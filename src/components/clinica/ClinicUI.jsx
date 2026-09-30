@@ -1,0 +1,401 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import {
+  ArrowRight,
+  Check,
+  ChevronDown,
+  Inbox,
+  Loader2,
+  Search,
+  Sparkles,
+  Pencil,
+  Trash2,
+  Save,
+  Plus,
+  RefreshCw,
+  Eye,
+} from 'lucide-react'
+
+const toneMap = {
+  sky: {
+    icon: 'bg-blue-50 text-[#0b56e8] ring-blue-100',
+    value: 'text-slate-950',
+    badge: 'bg-blue-50 text-blue-700 ring-blue-100',
+  },
+  emerald: {
+    icon: 'bg-emerald-50 text-emerald-600 ring-emerald-100',
+    value: 'text-slate-950',
+    badge: 'bg-emerald-50 text-emerald-700 ring-emerald-100',
+  },
+  amber: {
+    icon: 'bg-amber-50 text-amber-600 ring-amber-100',
+    value: 'text-slate-950',
+    badge: 'bg-amber-50 text-amber-700 ring-amber-100',
+  },
+  rose: {
+    icon: 'bg-rose-50 text-rose-600 ring-rose-100',
+    value: 'text-slate-950',
+    badge: 'bg-rose-50 text-rose-700 ring-rose-100',
+  },
+  violet: {
+    icon: 'bg-violet-50 text-violet-600 ring-violet-100',
+    value: 'text-slate-950',
+    badge: 'bg-violet-50 text-violet-700 ring-violet-100',
+  },
+  slate: {
+    icon: 'bg-slate-100 text-slate-600 ring-slate-200',
+    value: 'text-slate-950',
+    badge: 'bg-slate-100 text-slate-700 ring-slate-200',
+  },
+}
+
+export const clinicFieldClass = 'min-h-11 w-full touch-manipulation rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-400 focus:ring-3 focus:ring-blue-50 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400 md:min-h-12'
+export const clinicCompactFieldClass = 'min-h-11 w-full touch-manipulation rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-400 focus:ring-3 focus:ring-blue-50 md:min-h-12'
+export const clinicPrimaryButtonClass = 'inline-flex min-h-11 touch-manipulation items-center justify-center gap-2 rounded-lg bg-[#0757f2] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#0649cd] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 md:min-h-12'
+export const clinicSecondaryButtonClass = 'inline-flex min-h-11 touch-manipulation items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 md:min-h-12'
+export const clinicSuccessButtonClass = 'inline-flex min-h-11 touch-manipulation items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition duration-200 hover:-translate-y-0.5 hover:bg-emerald-700 hover:shadow-md active:translate-y-0 active:scale-[0.98] disabled:cursor-not-allowed disabled:translate-y-0 disabled:opacity-50 md:min-h-12'
+
+export const clinicActionIcon = {
+  novo: Plus,
+  editar: Pencil,
+  excluir: Trash2,
+  salvar: Save,
+  atualizar: RefreshCw,
+  visualizar: Eye,
+}
+
+export function ClinicActionButton({
+  icon: Icon,
+  action,
+  children,
+  tone = 'primary',
+  className = '',
+  ...props
+}) {
+  const ResolvedIcon = Icon || clinicActionIcon[action]
+  const toneClass = tone === 'secondary'
+    ? clinicSecondaryButtonClass
+    : tone === 'success'
+      ? clinicSuccessButtonClass
+      : clinicPrimaryButtonClass
+  return (
+    <button {...props} className={`${toneClass} group ${className}`}>
+      {ResolvedIcon && <ResolvedIcon className="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:scale-110" />}
+      {children}
+    </button>
+  )
+}
+
+export function ClinicIconButton({
+  icon: Icon,
+  label,
+  tone = 'slate',
+  className = '',
+  ...props
+}) {
+  const toneClass = tone === 'danger'
+    ? 'border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700'
+    : tone === 'primary'
+      ? 'border-blue-200 text-blue-600 hover:bg-blue-50 hover:text-blue-700'
+      : 'border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-slate-800'
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      {...props}
+      className={`group inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border bg-white shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md active:translate-y-0 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 ${toneClass} ${className}`}
+    >
+      {Icon && <Icon className="h-4 w-4 transition-transform duration-200 group-hover:scale-110" />}
+    </button>
+  )
+}
+
+export function ClinicPage({ children, className = '' }) {
+  return (
+    <div className={`min-h-full bg-[#f5f8fd] p-3 sm:p-4 md:p-5 animate-in fade-in duration-300 ${className}`}>
+      <div className="mx-auto max-w-[1620px] space-y-4">
+        {children}
+      </div>
+    </div>
+  )
+}
+
+export function ClinicPageHeader({
+  title,
+  description,
+  icon: Icon,
+  eyebrow = 'MedSync Clínica',
+  actions,
+  meta,
+}) {
+  return (
+    <section className="flex flex-col gap-4 px-1 py-1 lg:flex-row lg:items-end lg:justify-between">
+      <div className="min-w-0">
+        <div className="mb-1 flex flex-wrap items-center gap-2 text-xs font-medium text-[#3970d8]">
+          <span>{eyebrow}</span>
+          {meta}
+        </div>
+        <div className="flex items-center gap-2">
+          {Icon && <Icon className="h-5 w-5 text-[#0b56e8]" strokeWidth={1.9} />}
+          <h1 className="text-[26px] font-extrabold tracking-[-0.025em] text-slate-950 sm:text-[30px]">{title}</h1>
+        </div>
+        {description && <p className="mt-1 max-w-4xl text-sm leading-5 text-slate-500">{description}</p>}
+      </div>
+      {actions && <div className="flex shrink-0 flex-wrap gap-2">{actions}</div>}
+    </section>
+  )
+}
+
+export function ClinicPanel({ title, description, icon: Icon, action, children, className = '', contentClassName = '' }) {
+  return (
+    <section className={`overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-[0_3px_16px_rgba(15,23,42,0.035)] transition duration-300 hover:shadow-[0_10px_30px_rgba(15,23,42,0.06)] ${className}`}>
+      {(title || description || action) && (
+        <div className="flex flex-col gap-3 border-b border-slate-100 bg-white px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <div className="flex items-start gap-3">
+            {Icon && (
+              <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-[#0b56e8] ring-1 ring-blue-100">
+                <Icon className="h-4 w-4" />
+              </div>
+            )}
+            <div>
+              {title && <h2 className="font-semibold text-slate-900">{title}</h2>}
+              {description && <p className="mt-0.5 text-xs leading-5 text-slate-500">{description}</p>}
+            </div>
+          </div>
+          {action}
+        </div>
+      )}
+      <div className={`p-4 sm:p-5 ${contentClassName}`}>{children}</div>
+    </section>
+  )
+}
+
+export function ClinicMetricCard({ label, value, hint, icon: Icon, tone = 'sky', to, badge }) {
+  const toneStyle = toneMap[tone] || toneMap.sky
+  const content = (
+    <div className="group h-full rounded-xl border border-slate-200/80 bg-white p-4 shadow-[0_3px_16px_rgba(15,23,42,0.035)] transition duration-300 hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md">
+      <div className="flex items-start gap-3">
+        {Icon && (
+          <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ring-1 ${toneStyle.icon}`}>
+            <Icon className="h-[18px] w-[18px]" strokeWidth={2} />
+          </div>
+        )}
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-xs font-medium text-slate-500">{label}</p>
+            {badge && <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ${toneStyle.badge}`}>{badge}</span>}
+          </div>
+          <p className={`mt-1 text-[27px] font-extrabold leading-none tracking-[-0.02em] ${toneStyle.value}`}>{value}</p>
+          {hint && <p className="mt-2 text-[11px] leading-4 text-slate-500">{hint}</p>}
+        </div>
+      </div>
+      {to && (
+        <div className="mt-2 flex items-center gap-1 text-[11px] font-semibold text-[#0b56e8] opacity-0 transition group-hover:opacity-100">
+          Abrir detalhes <ArrowRight className="h-3.5 w-3.5" />
+        </div>
+      )}
+    </div>
+  )
+
+  return to ? <Link to={to} className="block h-full">{content}</Link> : content
+}
+
+export function ClinicSearch({ value, onChange, placeholder = 'Buscar...', right }) {
+  return (
+    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+      <label className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 shadow-inner shadow-slate-100 transition focus-within:border-sky-300 focus-within:bg-white focus-within:ring-4 focus-within:ring-sky-50">
+        <Search className="h-4 w-4 shrink-0 text-slate-400" />
+        <input
+          className="min-h-11 w-full bg-transparent py-2.5 text-base text-slate-800 outline-none placeholder:text-slate-400 sm:text-sm"
+          placeholder={placeholder}
+          value={value}
+          onChange={onChange}
+        />
+      </label>
+      {right}
+    </div>
+  )
+}
+
+export function ClinicCombobox({
+  value,
+  onChange,
+  options = [],
+  placeholder = 'Selecione...',
+  searchPlaceholder = 'Digite para buscar...',
+  required = false,
+  disabled = false,
+  className = '',
+  emptyText = 'Nenhuma opção encontrada.',
+}) {
+  const rootRef = useRef(null)
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const selected = useMemo(
+    () => options.find((option) => String(option.value) === String(value)) || null,
+    [options, value],
+  )
+
+  const filtered = useMemo(() => {
+    const term = query.trim().toLocaleLowerCase('pt-BR')
+    if (!term) return options
+    return options.filter((option) => {
+      const haystack = [
+        option.label,
+        option.value,
+        option.description,
+        option.group,
+      ].filter(Boolean).join(' ').toLocaleLowerCase('pt-BR')
+      return haystack.includes(term)
+    })
+  }, [options, query])
+
+  useEffect(() => {
+    if (!open) setQuery('')
+  }, [open])
+
+  useEffect(() => {
+    const close = (event) => {
+      if (!rootRef.current?.contains(event.target)) setOpen(false)
+    }
+    document.addEventListener('mousedown', close)
+    return () => document.removeEventListener('mousedown', close)
+  }, [])
+
+  const choose = (option) => {
+    if (option.disabled) return
+    onChange?.(option.value, option)
+    setOpen(false)
+    setQuery('')
+  }
+
+  return (
+    <div ref={rootRef} className={`relative ${className}`}>
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => setOpen((current) => !current)}
+        className={`${clinicFieldClass} flex items-center justify-between gap-3 text-left ${!selected ? 'text-slate-400' : ''}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+      >
+        <span className="min-w-0 flex-1 truncate">
+          {selected ? selected.label : placeholder}
+        </span>
+        <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      {required && (
+        <input
+          tabIndex={-1}
+          aria-hidden="true"
+          className="pointer-events-none absolute h-px w-px opacity-0"
+          value={value || ''}
+          onChange={() => {}}
+          required
+        />
+      )}
+
+      {open && !disabled && (
+        <div className="absolute z-50 mt-1 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
+          <div className="border-b border-slate-100 p-2">
+            <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 focus-within:border-blue-300 focus-within:bg-white">
+              <Search className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+              <input
+                autoFocus
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') setOpen(false)
+                  if (event.key === 'Enter') {
+                    const firstEnabled = filtered.find((option) => !option.disabled)
+                    if (firstEnabled) {
+                      event.preventDefault()
+                      choose(firstEnabled)
+                    }
+                  }
+                }}
+                placeholder={searchPlaceholder}
+                className="min-w-0 flex-1 bg-transparent py-2 text-sm text-slate-800 outline-none placeholder:text-slate-400"
+              />
+            </label>
+          </div>
+
+          <div role="listbox" className="max-h-64 overflow-y-auto p-1">
+            {filtered.length ? filtered.map((option) => {
+              const active = String(option.value) === String(value)
+              return (
+                <button
+                  key={String(option.value)}
+                  type="button"
+                  role="option"
+                  aria-selected={active}
+                  aria-disabled={option.disabled || undefined}
+                  disabled={option.disabled}
+                  onClick={() => choose(option)}
+                  className={`flex min-h-11 w-full touch-manipulation items-start gap-2 rounded-lg px-3 py-2.5 text-left transition md:min-h-12 ${
+                    option.disabled
+                      ? 'cursor-not-allowed bg-slate-50 text-slate-300'
+                      : active
+                        ? 'bg-blue-50 text-blue-800'
+                        : 'text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium">{option.label}</span>
+                    {(option.description || option.disabledReason) && (
+                      <span className={`mt-0.5 block text-[10px] leading-4 ${option.disabled ? 'text-slate-400' : 'text-slate-400'}`}>
+                        {option.disabledReason || option.description}
+                      </span>
+                    )}
+                  </span>
+                  {active && <Check className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />}
+                </button>
+              )
+            }) : (
+              <p className="px-3 py-6 text-center text-xs text-slate-400">{emptyText}</p>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function ClinicStatusBadge({ children, tone = 'slate', dot = true }) {
+  const toneStyle = toneMap[tone] || toneMap.slate
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ${toneStyle.badge}`}>
+      {dot && <span className="h-1.5 w-1.5 rounded-full bg-current opacity-70" />}
+      {children}
+    </span>
+  )
+}
+
+export function ClinicEmptyState({ title = 'Nenhum registro encontrado', description, icon: Icon = Inbox }) {
+  return (
+    <div className="flex flex-col items-center justify-center px-4 py-12 text-center">
+      <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-50 to-indigo-50 text-sky-600 ring-1 ring-sky-100">
+        <Icon className="h-6 w-6" />
+      </div>
+      <p className="mt-4 font-semibold text-slate-800">{title}</p>
+      {description && <p className="mt-1 max-w-md text-sm leading-6 text-slate-500">{description}</p>}
+    </div>
+  )
+}
+
+export function ClinicLoading({ label = 'Carregando...' }) {
+  return (
+    <div className="flex min-h-40 flex-col items-center justify-center gap-3 text-slate-500">
+      <div className="rounded-2xl bg-sky-50 p-3 text-sky-600 ring-1 ring-sky-100">
+        <Loader2 className="h-6 w-6 animate-spin" />
+      </div>
+      <span className="text-xs font-medium">{label}</span>
+    </div>
+  )
+}
+
+export function ClinicSectionLabel({ children }) {
+  return <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">{children}</p>
+}

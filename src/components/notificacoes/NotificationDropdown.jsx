@@ -11,7 +11,8 @@ import {
   X,
   Clock,
   ChevronRight,
-  Loader
+  Loader,
+  Stethoscope
 } from 'lucide-react'
 import { notificacaoService } from '../../services/notificacaoService'
 import { useAuth } from '../../contexts/AuthContext'
@@ -127,7 +128,8 @@ const NotificationDropdown = () => {
       success: <CheckCircle className="w-4 h-4 text-green-600" />,
       warning: <AlertCircle className="w-4 h-4 text-yellow-600" />,
       error: <AlertCircle className="w-4 h-4 text-red-600" />,
-      info: <Bell className="w-4 h-4 text-blue-600" />
+      info: <Bell className="w-4 h-4 text-blue-600" />,
+      clinica: <Stethoscope className="w-4 h-4 text-cyan-600" />
     }
     return icons[tipo] || <Bell className="w-4 h-4 text-gray-600" />
   }

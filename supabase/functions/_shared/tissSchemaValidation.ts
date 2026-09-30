@@ -21,7 +21,8 @@ const schemaBytes = new Map<string, Uint8Array>()
 const fileDescriptors = new Map<number, { bytes: Uint8Array; offset: number }>()
 let nextDescriptor = 1
 let inputProviderReady = false
-let validator401: XsdValidator | null = null
+const TISS_XSD_401_MESSAGE_MAIN = 'tissV4_01_00.xsd'
+const validators401 = new Map<string, XsdValidator>()
 
 const decodeBase64 = (value: string) => Uint8Array.from(atob(value), (char) => char.charCodeAt(0))
 
@@ -70,17 +71,19 @@ const ensureInputProvider = () => {
   inputProviderReady = true
 }
 
-const getValidator401 = () => {
-  if (validator401) return validator401
+const getValidator401 = (mainSchema: string) => {
+  const cached = validators401.get(mainSchema)
+  if (cached) return cached
   ensureInputProvider()
-  const main = bytesForSchema(TISS_XSD_401_MAIN)
-  if (!main) throw new Error('Schema principal TISS 4.01.00 não disponível no bundle runtime.')
+  const main = bytesForSchema(mainSchema)
+  if (!main) throw new Error(`Schema principal TISS 4.01.00 não disponível no bundle runtime: ${mainSchema}.`)
   const schemaDocument = XmlDocument.fromBuffer(main, {
-    url: `tiss://medsync/${TISS_XSD_401_VERSION}/${TISS_XSD_401_MAIN}`,
+    url: `tiss://medsync/${TISS_XSD_401_VERSION}/${mainSchema}`,
   })
   try {
-    validator401 = XsdValidator.fromDoc(schemaDocument)
-    return validator401
+    const validator = XsdValidator.fromDoc(schemaDocument)
+    validators401.set(mainSchema, validator)
+    return validator
   } finally {
     schemaDocument.dispose()
   }
@@ -171,9 +174,11 @@ export const validateTiss401Payload = (xml: string): TissSchemaValidationResult 
   if (!raw.startsWith('<')) throw new HttpError(400, 'Payload TISS não é um XML válido para validação XSD.')
   const payload = extractSoapPayload(raw)
   const root = payload.match(/^\s*(?:<\?xml[^>]*>\s*)?<((?:[\w.-]+:)?[\w.-]+)/i)?.[1] || null
+  const localRoot = String(root || '').split(':').pop() || ''
+  const mainSchema = localRoot === 'mensagemTISS' ? TISS_XSD_401_MESSAGE_MAIN : TISS_XSD_401_MAIN
   const document = XmlDocument.fromString(payload)
   try {
-    getValidator401().validate(document)
+    getValidator401(mainSchema).validate(document)
   } catch (error) {
     const location = validationLocation(error)
     const hint = validationHint(error)
@@ -187,7 +192,7 @@ export const validateTiss401Payload = (xml: string): TissSchemaValidationResult 
   return {
     validated: true,
     version: TISS_XSD_401_VERSION,
-    schema: TISS_XSD_401_MAIN,
+    schema: mainSchema,
     source_manifest_sha256: TISS_XSD_401_SOURCE_MANIFEST_SHA256,
     root,
   }

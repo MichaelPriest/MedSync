@@ -1,6 +1,7 @@
 import { swalConfirmText, swalInfo } from '../../lib/swal'
 import { useState, useEffect } from 'react'
 import { supabase } from '../../lib/supabase/client'
+import { loadProductsCompat, loadTenantProductsCompat } from '../../services/saasProductCompatibilityService'
 import { 
   Building2, Users, CreditCard, Calendar, Search, Filter, 
   Plus, Edit, Trash2, Eye, RefreshCw, Download, X,
@@ -11,7 +12,10 @@ import {
 
 export default function AdminTenants() {
   const [tenants, setTenants] = useState([])
+  const [products, setProducts] = useState([])
+  const [tenantProducts, setTenantProducts] = useState([])
   const [loading, setLoading] = useState(true)
+  const [multiProductReady, setMultiProductReady] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
   const [filterPlano, setFilterPlano] = useState('todos')
   const [filterStatus, setFilterStatus] = useState('todos')
@@ -24,7 +28,8 @@ export default function AdminTenants() {
     telefone: '',
     plano: 'trial',
     status: 'ativo',
-    data_expiracao_trial: ''
+    data_expiracao_trial: '',
+    produtos: ['conciliacao']
   })
 
   useEffect(() => {
@@ -34,13 +39,19 @@ export default function AdminTenants() {
   const carregarTenants = async () => {
     setLoading(true)
     try {
-      const { data, error } = await supabase
-        .from('tenants')
-        .select('*')
-        .order('created_at', { ascending: false })
+      const tenantsResult = await supabase.from('tenants').select('*').order('created_at', { ascending: false })
+      if (tenantsResult.error) throw tenantsResult.error
 
-      if (error) throw error
-      setTenants(data || [])
+      const tenantRows = tenantsResult.data || []
+      const [productsResult, tenantProductsResult] = await Promise.all([
+        loadProductsCompat(),
+        loadTenantProductsCompat(tenantRows)
+      ])
+
+      setTenants(tenantRows)
+      setProducts(productsResult.products || [])
+      setTenantProducts(tenantProductsResult.tenantProducts || [])
+      setMultiProductReady(productsResult.multiProductReady && tenantProductsResult.multiProductReady)
     } catch (error) {
       console.error('Erro ao carregar tenants:', error)
     } finally {
@@ -50,6 +61,8 @@ export default function AdminTenants() {
 
   const handleSalvar = async () => {
     try {
+      let tenantId = selectedTenant?.id || null
+
       if (selectedTenant) {
         const { error } = await supabase
           .from('tenants')
@@ -61,13 +74,13 @@ export default function AdminTenants() {
             plano: formData.plano,
             status: formData.status,
             data_expiracao_trial: formData.data_expiracao_trial || null,
-            updated_at: new Date()
+            updated_at: new Date().toISOString()
           })
           .eq('id', selectedTenant.id)
 
         if (error) throw error
       } else {
-        const { error } = await supabase
+        const { data, error } = await supabase
           .from('tenants')
           .insert([{
             nome: formData.nome,
@@ -78,17 +91,61 @@ export default function AdminTenants() {
             status: formData.status,
             data_expiracao_trial: formData.data_expiracao_trial || null
           }])
+          .select('id')
+          .single()
 
         if (error) throw error
+        tenantId = data?.id || null
       }
-      
+
+      if (!tenantId) throw new Error('Tenant salvo sem identificador.')
+
+      if (multiProductReady) {
+      const selecionados = new Set(formData.produtos || [])
+      const existentes = tenantProducts.filter((item) => item.tenant_id === tenantId)
+
+      for (const produto of products) {
+        const existente = existentes.find((item) => item.product_key === produto.product_key)
+
+        // Produtos vinculados ao gateway são controlados por assinatura/webhook.
+        if (existente?.source === 'billing') continue
+
+        if (selecionados.has(produto.product_key)) {
+          const { error } = await supabase.from('tenant_produtos').upsert({
+            tenant_id: tenantId,
+            product_key: produto.product_key,
+            status: 'ativo',
+            source: 'manual',
+            plan_id: existente?.plan_id || null,
+            assinatura_id: existente?.assinatura_id || null,
+            starts_at: existente?.starts_at || new Date().toISOString(),
+            ends_at: null,
+            config: existente?.config || {},
+            updated_at: new Date().toISOString(),
+          }, { onConflict: 'tenant_id,product_key' })
+          if (error) throw error
+        } else if (existente && ['ativo', 'trial'].includes(existente.status)) {
+          const { error } = await supabase
+            .from('tenant_produtos')
+            .update({
+              status: 'cancelado',
+              ends_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            })
+            .eq('tenant_id', tenantId)
+            .eq('product_key', produto.product_key)
+          if (error) throw error
+        }
+      }
+      }
+
       setShowModal(false)
       setSelectedTenant(null)
       resetForm()
-      carregarTenants()
+      await carregarTenants()
     } catch (error) {
       console.error('Erro ao salvar tenant:', error)
-      void swalInfo('Aviso', 'Erro ao salvar empresa. Verifique os dados e tente novamente.')
+      void swalInfo('Aviso', error.message || 'Erro ao salvar empresa. Verifique os dados e tente novamente.')
     }
   }
 
@@ -117,7 +174,8 @@ export default function AdminTenants() {
       telefone: '',
       plano: 'trial',
       status: 'ativo',
-      data_expiracao_trial: ''
+      data_expiracao_trial: '',
+      produtos: ['conciliacao']
     })
   }
 
@@ -130,7 +188,10 @@ export default function AdminTenants() {
       telefone: tenant.telefone || '',
       plano: tenant.plano || 'trial',
       status: tenant.status || 'ativo',
-      data_expiracao_trial: tenant.data_expiracao_trial || ''
+      data_expiracao_trial: tenant.data_expiracao_trial || '',
+      produtos: tenantProducts
+        .filter((item) => item.tenant_id === tenant.id && ['ativo', 'trial'].includes(item.status))
+        .map((item) => item.product_key)
     })
     setShowModal(true)
   }
@@ -162,14 +223,7 @@ export default function AdminTenants() {
     }
   }
 
-  const getPlanoPreco = (plano) => {
-    switch(plano) {
-      case 'basic': return 'R$ 297/mês'
-      case 'pro': return 'R$ 597/mês'
-      case 'enterprise': return 'Sob consulta'
-      default: return 'Grátis 30 dias'
-    }
-  }
+  const getPlanoPreco = () => 'Plano legado da Conciliação'
 
   const tenantsFiltrados = tenants.filter(tenant => {
     const matchSearch = searchTerm === '' || 
@@ -357,7 +411,8 @@ export default function AdminTenants() {
                 <th className="text-left py-4 px-6 text-sm font-semibold text-gray-600">Empresa</th>
                 <th className="text-left py-4 px-6 text-sm font-semibold text-gray-600">CNPJ</th>
                 <th className="text-left py-4 px-6 text-sm font-semibold text-gray-600">Contato</th>
-                <th className="text-left py-4 px-6 text-sm font-semibold text-gray-600">Plano</th>
+                <th className="text-left py-4 px-6 text-sm font-semibold text-gray-600">Produtos</th>
+                <th className="text-left py-4 px-6 text-sm font-semibold text-gray-600">Plano legado</th>
                 <th className="text-left py-4 px-6 text-sm font-semibold text-gray-600">Status</th>
                 <th className="text-left py-4 px-6 text-sm font-semibold text-gray-600">Cadastro</th>
                 <th className="text-left py-4 px-6 text-sm font-semibold text-gray-600">Ações</th>
@@ -366,14 +421,14 @@ export default function AdminTenants() {
             <tbody className="divide-y divide-gray-100">
               {loading ? (
                 <tr>
-                  <td colSpan="7" className="py-16 text-center text-gray-500">
+                  <td colSpan="8" className="py-16 text-center text-gray-500">
                     <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600 mx-auto mb-3"></div>
                     Carregando empresas...
                   </td>
                 </tr>
               ) : tenantsFiltrados.length === 0 ? (
                 <tr>
-                  <td colSpan="7" className="py-16 text-center">
+                  <td colSpan="8" className="py-16 text-center">
                     <Building2 className="w-12 h-12 mx-auto mb-3 text-gray-300" />
                     <p className="text-gray-500">Nenhuma empresa encontrada</p>
                     <p className="text-sm text-gray-400 mt-1">Tente ajustar os filtros ou cadastrar uma nova empresa</p>
@@ -412,6 +467,17 @@ export default function AdminTenants() {
                           <Phone className="w-3 h-3 text-gray-400" />
                           {tenant.telefone || '-'}
                         </p>
+                      </div>
+                    </td>
+                    <td className="py-4 px-6">
+                      <div className="flex flex-wrap gap-1.5">
+                        {tenantProducts
+                          .filter((item) => item.tenant_id === tenant.id && ['ativo', 'trial'].includes(item.status))
+                          .map((item) => {
+                            const product = products.find((entry) => entry.product_key === item.product_key)
+                            return <span key={item.product_key} className={`rounded-full px-2 py-1 text-xs font-semibold ${item.product_key === 'clinica' ? 'bg-sky-100 text-sky-700' : 'bg-violet-100 text-violet-700'}`}>{product?.nome || item.product_key}</span>
+                          })}
+                        {!tenantProducts.some((item) => item.tenant_id === tenant.id && ['ativo', 'trial'].includes(item.status)) && <span className="text-xs text-gray-400">Nenhum produto ativo</span>}
                       </div>
                     </td>
                     <td className="py-4 px-6">
@@ -538,18 +604,52 @@ export default function AdminTenants() {
                   />
                 </div>
 
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Produtos contratados</label>
+                  {!multiProductReady && <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">Banco atual em modo legado: a gestão multi-produto fica somente no ambiente de desenvolvimento. A Conciliação continua ativa normalmente.</div>}
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {products.map((product) => {
+                      const existing = selectedTenant
+                        ? tenantProducts.find((item) => item.tenant_id === selectedTenant.id && item.product_key === product.product_key)
+                        : null
+                      const billingManaged = existing?.source === 'billing'
+                      const checked = formData.produtos.includes(product.product_key)
+                      return (
+                        <label key={product.product_key} className={`flex items-start gap-3 rounded-xl border p-3 ${billingManaged ? 'bg-slate-50 opacity-75' : 'cursor-pointer hover:border-blue-300'}`}>
+                          <input
+                            type="checkbox"
+                            className="mt-1"
+                            checked={checked}
+                            disabled={billingManaged || !multiProductReady}
+                            onChange={(event) => setFormData((current) => ({
+                              ...current,
+                              produtos: event.target.checked
+                                ? [...new Set([...current.produtos, product.product_key])]
+                                : current.produtos.filter((key) => key !== product.product_key)
+                            }))}
+                          />
+                          <span>
+                            <span className="block text-sm font-semibold text-gray-900">{product.nome}</span>
+                            <span className="block text-xs text-gray-500">{billingManaged ? 'Gerenciado pela assinatura/billing' : product.descricao}</span>
+                          </span>
+                        </label>
+                      )
+                    })}
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Plano</label>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">Plano legado (Conciliação)</label>
                     <select
                       value={formData.plano}
                       onChange={(e) => setFormData({ ...formData, plano: e.target.value })}
                       className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
                     >
-                      <option value="trial">Trial (Grátis)</option>
-                      <option value="basic">Basic - R$ 297/mês</option>
-                      <option value="pro">Pro - R$ 597/mês</option>
-                      <option value="enterprise">Enterprise - Sob consulta</option>
+                      <option value="trial">Trial</option>
+                      <option value="basic">Basic</option>
+                      <option value="pro">Pro</option>
+                      <option value="enterprise">Enterprise</option>
                     </select>
                   </div>
                   <div>
@@ -575,7 +675,7 @@ export default function AdminTenants() {
                       onChange={(e) => setFormData({ ...formData, data_expiracao_trial: e.target.value })}
                       className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
-                    <p className="text-xs text-gray-500 mt-1">Deixe em branco para usar 30 dias padrão</p>
+                    <p className="text-xs text-gray-500 mt-1">Campo legado de transição; os novos trials são definidos nos planos por produto</p>
                   </div>
                 )}
               </div>

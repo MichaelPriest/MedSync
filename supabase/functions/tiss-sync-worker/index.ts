@@ -7,7 +7,7 @@ import {
   withProviderCode,
 } from '../_shared/tiss.ts'
 import { endpointFor, fetchTiss } from '../_shared/tissTransport.ts'
-import { requestDemonstrative, requestStatusResource } from '../_shared/tissRequests.ts'
+import { requestDemonstrative, requestStatusProtocol, requestStatusResource } from '../_shared/tissRequests.ts'
 import { persistIncomingXml } from '../_shared/tissQueue.ts'
 import { ensureAutoConciliationsFromXml } from '../_shared/tissAutoConciliation.ts'
 import { loadEffectiveIntegrationConfig } from '../_shared/tissCredentials.ts'
@@ -50,7 +50,11 @@ async function verifyKey(admin: any, req: Request) {
 type ProcessorRuntime = { supabaseUrl: string; serviceRoleKey: string; syncKey: string }
 type ProcessQueueResult = { status: 'processado' | 'ja_processado' | 'revisao' | 'ignorado' | 'processando' | 'erro'; erro?: string }
 
-async function processQueuedReturn(queued: any, runtime: ProcessorRuntime, { allow = true }: { allow?: boolean } = {}): Promise<ProcessQueueResult> {
+async function processQueuedReturn(
+  queued: any,
+  runtime: ProcessorRuntime,
+  { allow = true, allowedConciliationIds = [] }: { allow?: boolean; allowedConciliationIds?: string[] } = {},
+): Promise<ProcessQueueResult> {
   if (!queued?.id) return { status: 'erro', erro: 'Mensagem TISS não foi persistida para processamento.' }
   if (!allow) return { status: 'revisao' }
   const currentStatus = trim(queued.status_processamento)
@@ -61,7 +65,10 @@ async function processQueuedReturn(queued: any, runtime: ProcessorRuntime, { all
   const response = await fetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${runtime.serviceRoleKey}`, apikey: runtime.serviceRoleKey, 'x-medsync-sync-key': runtime.syncKey },
-    body: JSON.stringify({ mensagem_id: queued.id }),
+    body: JSON.stringify({
+      mensagem_id: queued.id,
+      ...(allowedConciliationIds.length ? { conciliacao_ids_permitidas: allowedConciliationIds } : {}),
+    }),
   })
   const text = await response.text()
   let payload: any = null
@@ -107,6 +114,64 @@ const safeAutoConciliation = async (admin: any, convenio: any, config: any, unid
   }
 }
 
+async function diagnoseStatusProtocols(admin: any, config: any, convenio: any, unidadeId: string) {
+  const requestedProtocols = [...new Set(asArray(config?._requested_protocols).map(trim).filter(Boolean))].slice(0, 30)
+  if (!requestedProtocols.length) throw new HttpError(400, 'Informe ao menos um protocolo para o diagnóstico de status.')
+
+  const { data, error } = await admin.from('conciliacoes')
+    .select('protocolo, codigo_prestador_operadora')
+    .eq('tenant_id', convenio.tenant_id)
+    .eq('convenio_id', convenio.id)
+    .eq('unidade_id', unidadeId)
+    .in('protocolo', requestedProtocols)
+    .limit(30)
+  if (error) throw error
+
+  const mappings = configuredProviderCodes(config)
+  const canonicalByKey = new Map(mappings.map((item) => [providerKey(item.codigo), item.codigo]))
+  const results: any[] = []
+  for (const row of data || []) {
+    const protocol = trim(row.protocolo)
+    if (!protocol) continue
+    const rawCode = trim(row.codigo_prestador_operadora)
+    const code = providerKey(rawCode) ? (canonicalByKey.get(providerKey(rawCode)) || rawCode) : (mappings.length === 1 ? mappings[0].codigo : '')
+    const scopedConfig = configForCode(config, code)
+    const endpoint = endpointFor(scopedConfig, 'status_protocolo')
+    const xml = requestStatusProtocol(scopedConfig, digits(convenio.registro_ans || convenio.codigo_ans), protocol)
+    const response = await fetchTiss(endpoint, scopedConfig, xml)
+    const text = await response.text()
+    requireSoap(response, text)
+    const queued = await persistIncomingXml({
+      admin,
+      tenantId: convenio.tenant_id,
+      convenioId: convenio.id,
+      requestProtocol: protocol,
+      expectedType: 'STATUS_PROTOCOLO',
+      endpoint,
+      httpStatus: response.status,
+      requestedVersion: scopedConfig.versao_padrao || TISS_DEFAULT_VERSION,
+      xml: text,
+      origem: 'webservice',
+      metadataExtra: {
+        registro_teste: true,
+        diagnostico_status_protocolo: true,
+        unidade_id: unidadeId,
+      },
+    })
+    results.push({
+      protocolo: protocol,
+      http_status: response.status,
+      mensagem_id: queued?.id || null,
+      duplicada: Boolean(queued?.duplicate),
+    })
+  }
+  return {
+    unidade_id: unidadeId,
+    protocolos_solicitados: requestedProtocols,
+    respostas: results,
+  }
+}
+
 async function syncAnalysis(admin: any, config: any, convenio: any, unidadeId: string, runtime: ProcessorRuntime) {
   const { data: concs, error } = await admin.from('conciliacoes')
     .select('id, protocolo, status, codigo_prestador_operadora')
@@ -117,10 +182,12 @@ async function syncAnalysis(admin: any, config: any, convenio: any, unidadeId: s
   const mappings = configuredProviderCodes(config)
   const canonicalByKey = new Map(mappings.map((item) => [providerKey(item.codigo), item.codigo]))
   const grouped = new Map<string, Set<string>>()
+  const requestedProtocols = new Set(asArray(config?._requested_protocols).map(trim).filter(Boolean))
   let semCodigo = 0
   for (const row of concs || []) {
     const protocol = trim(row.protocolo)
     if (!protocol) continue
+    if (requestedProtocols.size && !requestedProtocols.has(protocol)) continue
     const rawCode = trim(row.codigo_prestador_operadora)
     const code = providerKey(rawCode) ? (canonicalByKey.get(providerKey(rawCode)) || rawCode) : ''
     if (!code && mappings.length > 1) { semCodigo += 1; continue }
@@ -128,32 +195,95 @@ async function syncAnalysis(admin: any, config: any, convenio: any, unidadeId: s
     group.add(protocol); grouped.set(code, group)
   }
   let requests = 0; let messages = 0; let created = 0; let review = 0; let processed = 0; let errors = 0; let awaiting = 0
+  let statusFallbackRequests = 0; let statusFallbackProcessed = 0; let statusFallbackErrors = 0; let statusFallbackMessages = 0
+  const operatorAns = digits(convenio.registro_ans || convenio.codigo_ans)
+  const portoFamily = new Set(['000582', '312126', '417491']).has(operatorAns)
   for (const [code, protocolSet] of grouped.entries()) {
     const scopedConfig = configForCode(config, code)
     const protocols = [...protocolSet]
     for (let offset = 0; offset < protocols.length; offset += 30) {
       const batch = protocols.slice(offset, offset + 30)
-      const request = requestDemonstrative(scopedConfig, digits(convenio.registro_ans || convenio.codigo_ans), { tipo: 'ANALISE_CONTA', protocolos: batch })
+      const request = requestDemonstrative(scopedConfig, operatorAns, { tipo: 'ANALISE_CONTA', protocolos: batch })
       const endpoint = endpointFor(scopedConfig, 'solicitacao_demonstrativo')
       const response = await fetchTiss(endpoint, scopedConfig, request.xml)
       const text = await response.text(); requireSoap(response, text)
       const auto = await safeAutoConciliation(admin, convenio, scopedConfig, unidadeId, text, request.expectedType)
       const reviewCount = asArray(auto.revisao).length
+      const demonstrativeEmpty = !/(?:demonstrativoAnaliseConta|situacaoDemonstrativoRetorno|mensagemErro)\b/i.test(text)
+      const portoEmptyWithFallback = portoFamily && demonstrativeEmpty
+      const effectiveReviewCount = portoEmptyWithFallback ? 0 : reviewCount
       const linkedId = auto.conciliacoes.length === 1 ? auto.conciliacoes[0].id : null
       const queued = await persistIncomingXml({
         admin, tenantId: convenio.tenant_id, convenioId: convenio.id, conciliacaoId: linkedId,
         requestProtocol: request.requestProtocol, expectedType: request.expectedType, endpoint, httpStatus: response.status,
         requestedVersion: scopedConfig.versao_padrao || TISS_DEFAULT_VERSION, xml: text, origem: 'webservice', metadataExtra: autoMetadata(auto, unidadeId),
       })
-      const processing = await processQueuedReturn(queued, runtime, { allow: reviewCount === 0 })
-      requests += 1; created += Number(auto.criadas || 0); review += reviewCount
+      const processing = await processQueuedReturn(queued, runtime, { allow: effectiveReviewCount === 0 })
+      requests += 1; created += Number(auto.criadas || 0); review += effectiveReviewCount
       if (!queued?.duplicate) messages += 1
       if (processing.status === 'processado') processed += 1
-      if (processing.status === 'revisao') awaiting += 1
+      if (processing.status === 'revisao' && !portoEmptyWithFallback) awaiting += 1
       if (processing.status === 'erro') errors += 1
+      if (portoFamily && demonstrativeEmpty) {
+        for (const protocol of batch) {
+          try {
+            const statusEndpoint = endpointFor(scopedConfig, 'status_protocolo')
+            const statusXml = requestStatusProtocol(scopedConfig, operatorAns, protocol)
+            const statusResponse = await fetchTiss(statusEndpoint, scopedConfig, statusXml)
+            const statusText = await statusResponse.text()
+            requireSoap(statusResponse, statusText)
+            const statusQueued = await persistIncomingXml({
+              admin,
+              tenantId: convenio.tenant_id,
+              convenioId: convenio.id,
+              conciliacaoId: null,
+              requestProtocol: protocol,
+              expectedType: 'STATUS_PROTOCOLO',
+              endpoint: statusEndpoint,
+              httpStatus: statusResponse.status,
+              requestedVersion: scopedConfig.versao_padrao || TISS_DEFAULT_VERSION,
+              xml: statusText,
+              origem: 'webservice',
+              metadataExtra: {
+                coleta_automatica: true,
+                unidade_id: unidadeId,
+                porto_status_fallback: true,
+                demonstrativo_vazio_mensagem_id: queued?.id || null,
+              },
+            })
+            const statusProcessing = await processQueuedReturn(statusQueued, runtime)
+            statusFallbackRequests += 1
+            if (!statusQueued?.duplicate) statusFallbackMessages += 1
+            if (statusProcessing.status === 'processado' || statusProcessing.status === 'ja_processado') statusFallbackProcessed += 1
+            if (statusProcessing.status === 'erro') statusFallbackErrors += 1
+          } catch (statusError) {
+            statusFallbackRequests += 1
+            statusFallbackErrors += 1
+            console.warn('Falha no fallback Porto via status do protocolo:', statusError)
+          }
+        }
+      }
     }
   }
-  return { unidade_id: unidadeId, requisicoes: requests, mensagens: messages, grupos_prestador: grouped.size, ignorados_sem_codigo: semCodigo, conciliacoes_criadas: created, itens_revisao_auto_conciliacao: review, mensagens_aguardando_revisao: awaiting, processadas_automaticamente: processed, erros_processamento_automatico: errors }
+  return {
+    unidade_id: unidadeId,
+    requisicoes: requests,
+    mensagens: messages,
+    grupos_prestador: grouped.size,
+    ignorados_sem_codigo: semCodigo,
+    conciliacoes_criadas: created,
+    itens_revisao_auto_conciliacao: review,
+    mensagens_aguardando_revisao: awaiting,
+    processadas_automaticamente: processed + statusFallbackProcessed,
+    erros_processamento_automatico: errors + statusFallbackErrors,
+    fallback_status_protocolo: {
+      habilitado: portoFamily,
+      requisicoes: statusFallbackRequests,
+      mensagens: statusFallbackMessages,
+      processadas: statusFallbackProcessed,
+      erros: statusFallbackErrors,
+    },
+  }
 }
 
 const competenceFromDate = (value: unknown) => {
@@ -163,6 +293,17 @@ const competenceFromDate = (value: unknown) => {
 }
 
 async function paymentTargets(admin: any, config: any, convenio: any, unidadeId: string) {
+  const requestedConciliations = new Set(asArray(config?._requested_payment_conciliation_ids).map(trim).filter(validUuid))
+  const requestedCompetencies = [...new Set(
+    asArray(config?._requested_payment_competencies)
+      .map(trim)
+      .filter((value) => /^\d{4}-\d{2}$/.test(value)),
+  )]
+  const requestedDates = [...new Set(
+    asArray(config?._requested_payment_dates)
+      .map(trim)
+      .filter((value) => /^\d{4}-\d{2}-\d{2}$/.test(value)),
+  )]
   const { data, error } = await admin.from('conciliacoes')
     .select('id, data_pagamento, data_competencia, data_pagamento_realizada, historico_pagamentos, metadata, valor_cobrado, valor_pago, valor_glosa, status, codigo_prestador_operadora')
     .eq('tenant_id', convenio.tenant_id).eq('convenio_id', convenio.id).eq('unidade_id', unidadeId)
@@ -173,20 +314,28 @@ async function paymentTargets(admin: any, config: any, convenio: any, unidadeId:
   const grouped = new Map<string, Set<string>>()
   let semCodigo = 0
   for (const row of data || []) {
+    if (requestedConciliations.size && !requestedConciliations.has(trim(row.id))) continue
     const expected = Math.max(0, asNumber(row.valor_cobrado) - Math.max(0, asNumber(row.valor_glosa)))
     if (paymentEvidence(row) && expected > 0 && asNumber(row.valor_pago) + 0.005 >= expected) continue
     const rawCode = trim(row.codigo_prestador_operadora)
     const code = providerKey(rawCode) ? (canonicalByKey.get(providerKey(rawCode)) || rawCode) : ''
     if (!code && mappings.length > 1) { semCodigo += 1; continue }
-    const competence = competenceFromDate(row.data_pagamento) || competenceFromDate(row.data_competencia)
-    if (!competence) continue
+    const rowCompetence = competenceFromDate(row.data_pagamento) || competenceFromDate(row.data_competencia)
+    const periods = requestedDates.length
+      ? requestedDates.map((value) => `D:${value}`)
+      : requestedCompetencies.length
+        ? requestedCompetencies.map((value) => `C:${value}`)
+        : rowCompetence
+          ? [`C:${rowCompetence}`]
+          : []
+    if (!periods.length) continue
     const set = grouped.get(code) || new Set<string>()
-    set.add(competence)
+    for (const period of periods) set.add(period)
     grouped.set(code, set)
   }
   if (!grouped.size) {
     const fallbackCode = mappings.length === 1 ? mappings[0].codigo : ''
-    if (mappings.length <= 1) grouped.set(fallbackCode, new Set([new Date().toISOString().slice(0, 7)]))
+    if (mappings.length <= 1) grouped.set(fallbackCode, new Set([`C:${new Date().toISOString().slice(0, 7)}`]))
   }
   return { grouped, semCodigo }
 }
@@ -201,23 +350,37 @@ async function syncPayments(admin: any, config: any, convenio: any, unidadeId: s
   const requestedCompetencies: string[] = []
   for (const [code, competenceSet] of targets.grouped.entries()) {
     const scopedConfig = configForCode(config, code)
-    for (const competence of [...competenceSet].sort().slice(-4)) {
-      requestedCompetencies.push(`${code || 'prestador'}:${competence}`)
-      const request = requestDemonstrative(scopedConfig, digits(convenio.registro_ans || convenio.codigo_ans), { tipo: paymentKind, tipo_demonstrativo: paymentType, competencia: competence })
+    for (const period of [...competenceSet].sort().slice(-8)) {
+      const paymentDate = period.startsWith('D:') ? period.slice(2) : ''
+      const competence = period.startsWith('C:') ? period.slice(2) : ''
+      requestedCompetencies.push(`${code || 'prestador'}:${paymentDate ? `data:${paymentDate}` : `competencia:${competence}`}`)
+      const request = requestDemonstrative(scopedConfig, digits(convenio.registro_ans || convenio.codigo_ans), {
+        tipo: paymentKind,
+        tipo_demonstrativo: paymentType,
+        ...(paymentDate ? { data_pagamento: paymentDate } : { competencia: competence }),
+      })
       const endpoint = endpointFor(scopedConfig, 'solicitacao_demonstrativo')
       const response = await fetchTiss(endpoint, scopedConfig, request.xml)
       const text = await response.text(); requireSoap(response, text)
       const auto = await safeAutoConciliation(admin, convenio, scopedConfig, unidadeId, text, request.expectedType)
       const reviewCount = asArray(auto.revisao).length
+      const scopedPaymentConciliationIds = asArray(config?._requested_payment_conciliation_ids).map(trim).filter(validUuid)
+      const effectiveReviewCount = scopedPaymentConciliationIds.length ? 0 : reviewCount
       const linkedId = auto.conciliacoes.length === 1 ? auto.conciliacoes[0].id : null
       const queued = await persistIncomingXml({
         admin, tenantId: convenio.tenant_id, convenioId: convenio.id, conciliacaoId: linkedId,
         expectedType: request.expectedType, endpoint, httpStatus: response.status,
         requestedVersion: scopedConfig.versao_padrao || TISS_DEFAULT_VERSION, xml: text, origem: 'webservice',
-        metadataExtra: { ...autoMetadata(auto, unidadeId), competencia_solicitada: competence },
+        metadataExtra: {
+          ...autoMetadata(auto, unidadeId),
+          ...(paymentDate ? { data_pagamento_solicitada: paymentDate } : { competencia_solicitada: competence }),
+        },
       })
-      const processing = await processQueuedReturn(queued, runtime, { allow: reviewCount === 0 })
-      requests += 1; created += Number(auto.criadas || 0); review += reviewCount
+      const processing = await processQueuedReturn(queued, runtime, {
+        allow: effectiveReviewCount === 0,
+        allowedConciliationIds: scopedPaymentConciliationIds,
+      })
+      requests += 1; created += Number(auto.criadas || 0); review += effectiveReviewCount
       if (!queued?.duplicate) messages += 1
       if (processing.status === 'processado') processed += 1
       if (processing.status === 'revisao') awaiting += 1
@@ -339,7 +502,50 @@ Deno.serve(async (req: Request) => {
     const body = await req.json().catch(() => ({}))
     const requestedConvenios = [...new Set(asArray(body?.convenio_ids).map(trim).filter(validUuid))].slice(0, 10)
     const requestedUnidades = [...new Set(asArray(body?.unidade_ids).map(trim).filter(validUuid))].slice(0, 30)
+    const requestedProtocols = [...new Set(asArray(body?.protocolos).map(trim).filter(Boolean))].slice(0, 30)
+    const requestedContractProviderCode = trim(body?.codigo_prestador_corpo)
+    const requestedPaymentConciliations = [...new Set(asArray(body?.conciliacao_ids_pagamento).map(trim).filter(validUuid))].slice(0, 200)
+    const requestedPaymentCompetencies = [...new Set(
+      asArray(body?.competencias_pagamento).map(trim).filter((value) => /^\d{4}-\d{2}$/.test(value))
+    )].slice(0, 24)
+    const requestedPaymentDates = [...new Set(
+      asArray(body?.datas_pagamento).map(trim).filter((value) => /^\d{4}-\d{2}-\d{2}$/.test(value))
+    )].slice(0, 31)
+    const requestedMessageIds = [...new Set(asArray(body?.mensagem_ids_reprocessar).map(trim).filter(validUuid))].slice(0, 50)
+    if (requestedMessageIds.length) {
+      const { data: queuedMessages, error: queuedError } = await admin.from('tiss_mensagens_recebidas')
+        .select('id,status_processamento')
+        .in('id', requestedMessageIds)
+      if (queuedError) throw queuedError
+
+      const resultados = []
+      for (const queued of queuedMessages || []) {
+        const before = trim(queued.status_processamento)
+        try {
+          const result = await processQueuedReturn(queued, runtime)
+          resultados.push({ mensagem_id: queued.id, status_anterior: before, status: result.status, erro: result.erro || null })
+        } catch (error) {
+          resultados.push({
+            mensagem_id: queued.id,
+            status_anterior: before,
+            status: 'erro',
+            erro: error instanceof Error ? error.message : 'Falha ao reprocessar mensagem TISS.',
+          })
+        }
+      }
+
+      return json({
+        success: true,
+        data: {
+          modo: 'reprocessamento',
+          solicitadas: requestedMessageIds.length,
+          encontradas: (queuedMessages || []).length,
+          resultados,
+        },
+      })
+    }
     const scopedForce = body?.force === true && requestedConvenios.length > 0
+    const protocolStatusDiagnostic = scopedForce && body?.diagnostico_status_protocolo === true
     const allowedScopedTypes = new Set(['ANALISE_CONTA', 'PAGAMENTO', 'PAGAMENTO_ODONTOLOGICO', 'RETORNO_RECURSO_GLOSA'])
     const requestedTypes = [...new Set(asArray(body?.tipos_demonstrativos).map((value) => trim(value).toUpperCase()).filter((value) => allowedScopedTypes.has(value)))]
     const requestedPaymentType = trim(body?.tipo_demonstrativo_pagamento_auto)
@@ -364,7 +570,16 @@ Deno.serve(async (req: Request) => {
       for (const unidadeId of units) {
         const effective = await loadEffectiveIntegrationConfig({ admin, tenantId: convenio.tenant_id, convenioId: convenio.id, unidadeId })
         const config = scopedForce
-          ? { ...effective, ...(requestedTypes.length ? { tipos_demonstrativos: requestedTypes } : {}), ...(requestedPaymentType ? { tipo_demonstrativo_pagamento_auto: requestedPaymentType } : {}) }
+          ? {
+              ...effective,
+              ...(requestedTypes.length ? { tipos_demonstrativos: requestedTypes } : {}),
+              ...(requestedPaymentType ? { tipo_demonstrativo_pagamento_auto: requestedPaymentType } : {}),
+              ...(requestedProtocols.length ? { _requested_protocols: requestedProtocols } : {}),
+              ...(requestedContractProviderCode ? { codigo_prestador_corpo: requestedContractProviderCode } : {}),
+              ...(requestedPaymentConciliations.length ? { _requested_payment_conciliation_ids: requestedPaymentConciliations } : {}),
+              ...(requestedPaymentCompetencies.length ? { _requested_payment_competencies: requestedPaymentCompetencies } : {}),
+              ...(requestedPaymentDates.length ? { _requested_payment_dates: requestedPaymentDates } : {}),
+            }
           : effective
         if (!scopedForce && !shouldRun(config)) continue
         candidates.push({ convenio, unidadeId, config })
@@ -374,7 +589,17 @@ Deno.serve(async (req: Request) => {
     const results: any[] = []
     for (const candidate of candidates.slice(0, 100)) {
       try {
-        results.push(await runConfig(admin, candidate.config, candidate.convenio, candidate.unidadeId, runtime))
+        if (protocolStatusDiagnostic) {
+          results.push({
+            convenio_id: candidate.convenio.id,
+            unidade_id: candidate.unidadeId,
+            nome: candidate.convenio.nome,
+            status: 'diagnostico',
+            detalhes: await diagnoseStatusProtocols(admin, candidate.config, candidate.convenio, candidate.unidadeId),
+          })
+        } else {
+          results.push(await runConfig(admin, candidate.config, candidate.convenio, candidate.unidadeId, runtime))
+        }
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Falha desconhecida na sincronização.'
         try {
@@ -397,6 +622,12 @@ Deno.serve(async (req: Request) => {
       tipos_solicitados: scopedForce ? requestedTypes : [],
       tipo_pagamento_solicitado: scopedForce ? (requestedPaymentType || null) : null,
       unidades_solicitadas: requestedUnidades,
+      protocolos_solicitados: scopedForce ? requestedProtocols : [],
+      codigo_prestador_corpo_teste: scopedForce ? (requestedContractProviderCode || null) : null,
+      conciliacoes_pagamento_solicitadas: scopedForce ? requestedPaymentConciliations : [],
+      competencias_pagamento_solicitadas: scopedForce ? requestedPaymentCompetencies : [],
+      datas_pagamento_solicitadas: scopedForce ? requestedPaymentDates : [],
+      diagnostico_status_protocolo: protocolStatusDiagnostic,
       elegiveis: candidates.length,
       processados: results.length,
       resultados: results,

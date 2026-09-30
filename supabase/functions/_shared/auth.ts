@@ -12,6 +12,8 @@ const DEFAULT_ALLOWED_ORIGINS = new Set([
   'https://med-sync-gamma-self.vercel.app',
   'https://med-sync-michael-raimundos-projects.vercel.app',
   'https://med-sync-git-main-michael-raimundos-projects.vercel.app',
+  'https://medsync-clinica-dev.onrender.com',
+  'https://medsync-clinica-preview.onrender.com',
   'http://localhost:5173',
   'http://127.0.0.1:5173',
 ])
@@ -100,7 +102,12 @@ export function requireRole(profile: any, allowedRoles: string[]) {
 }
 
 export const errorResponse = (error: unknown, req?: Request) => {
-  const status = error instanceof HttpError ? error.status : 500
+  const declaredStatus = Number((error as any)?.status)
+  const status = error instanceof HttpError
+    ? error.status
+    : Number.isInteger(declaredStatus) && declaredStatus >= 400 && declaredStatus <= 599
+      ? declaredStatus
+      : 500
   const message = error instanceof Error ? error.message : 'Erro interno.'
   if (status >= 500) console.error(error)
   return jsonResponse({ success: false, error: message }, status, req)

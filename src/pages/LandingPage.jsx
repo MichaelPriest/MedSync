@@ -4,7 +4,9 @@ import {
   AlertTriangle,
   ArrowRight,
   BarChart3,
+  CalendarDays,
   CheckCircle2,
+  CircleDollarSign,
   ChevronRight,
   FileCheck2,
   FileText,
@@ -17,6 +19,7 @@ import {
   Scale,
   ShieldCheck,
   Sparkles,
+  Stethoscope,
   X,
   Zap
 } from 'lucide-react'
@@ -82,10 +85,11 @@ function Navbar() {
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 shadow-lg shadow-indigo-500/20">
             <ShieldCheck className="h-5 w-5 text-white" />
           </div>
-          <div><span className="text-xl font-bold tracking-tight text-slate-950">Med<span className="text-indigo-600">Sync</span></span><p className="text-[10px] font-medium uppercase tracking-[0.18em] text-slate-400">Conciliação em saúde</p></div>
+          <div><span className="text-xl font-bold tracking-tight text-slate-950">Med<span className="text-indigo-600">Sync</span></span><p className="text-[10px] font-medium uppercase tracking-[0.18em] text-slate-400">Plataforma de gestão em saúde</p></div>
         </a>
 
         <nav className="hidden items-center gap-7 md:flex">
+          <a href="#produtos" className="text-sm font-medium text-slate-600 hover:text-slate-950">Produtos</a>
           <a href="#como-funciona" className="text-sm font-medium text-slate-600 hover:text-slate-950">Como funciona</a>
           <a href="#recursos" className="text-sm font-medium text-slate-600 hover:text-slate-950">Recursos</a>
           <a href="#tiss" className="text-sm font-medium text-slate-600 hover:text-slate-950">TISS</a>
@@ -102,7 +106,7 @@ function Navbar() {
       {open && (
         <nav className="border-t bg-white px-4 py-4 md:hidden">
           <div className="mx-auto flex max-w-7xl flex-col gap-2">
-            {[['#como-funciona', 'Como funciona'], ['#recursos', 'Recursos'], ['#tiss', 'TISS'], ['#seguranca', 'Segurança']].map(([href, label]) => <a key={href} href={href} onClick={close} className="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">{label}</a>)}
+            {[['#produtos', 'Produtos'], ['#como-funciona', 'Como funciona'], ['#recursos', 'Recursos'], ['#tiss', 'TISS'], ['#seguranca', 'Segurança']].map(([href, label]) => <a key={href} href={href} onClick={close} className="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">{label}</a>)}
             <div className="mt-2 grid grid-cols-2 gap-2 border-t pt-4"><Link to="/login" onClick={close} className="rounded-xl border border-slate-200 px-4 py-2.5 text-center text-sm font-semibold text-slate-700">Entrar</Link><Link to="/registro" onClick={close} className="rounded-xl bg-slate-950 px-4 py-2.5 text-center text-sm font-semibold text-white">Criar conta</Link></div>
           </div>
         </nav>
@@ -117,17 +121,17 @@ function Hero() {
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(14,165,233,.22),transparent_38%),radial-gradient(circle_at_80%_20%,rgba(99,102,241,.22),transparent_36%)]" />
       <div className="relative mx-auto grid max-w-7xl gap-14 px-4 py-20 sm:px-6 lg:grid-cols-[1.1fr_.9fr] lg:px-8 lg:py-28">
         <div className="self-center">
-          <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-sky-400/30 bg-sky-400/10 px-4 py-2 text-sm font-medium text-sky-200"><Sparkles className="h-4 w-4" /> Manual quando precisa. Automático quando pode.</div>
-          <h1 className="max-w-4xl text-4xl font-bold tracking-tight sm:text-5xl lg:text-6xl">Conciliação hospitalar <span className="text-sky-400">pós-faturamento</span>, com operação manual e automação TISS.</h1>
-          <p className="mt-6 max-w-3xl text-lg leading-8 text-slate-300">O MedSync acompanha o que acontece depois que a conta já foi apresentada: protocolo, demonstrativos, pagamentos, divergências, glosas, recursos e conciliação final.</p>
+          <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-sky-400/30 bg-sky-400/10 px-4 py-2 text-sm font-medium text-sky-200"><Sparkles className="h-4 w-4" /> Uma plataforma. Produtos que podem ser contratados separadamente.</div>
+          <h1 className="max-w-4xl text-4xl font-bold tracking-tight sm:text-5xl lg:text-6xl">Do atendimento à <span className="text-sky-400">conciliação TISS</span>, no mesmo MedSync.</h1>
+          <p className="mt-6 max-w-3xl text-lg leading-8 text-slate-300">Use o MedSync Clínica para a operação assistencial e o faturamento TISS, o MedSync Conciliação para o ciclo financeiro pós-faturamento, ou os dois integrados no mesmo tenant.</p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
             <Link to="/login" className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-6 py-3.5 font-semibold text-slate-950 transition hover:bg-sky-50">Acessar MedSync <ArrowRight className="h-5 w-5" /></Link>
             <Link to="/registro" className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/5 px-6 py-3.5 font-semibold text-white transition hover:bg-white/10">Criar conta <ChevronRight className="h-5 w-5" /></Link>
           </div>
           <div className="mt-8 flex flex-wrap gap-x-6 gap-y-3 text-sm text-slate-300">
-            <span className="inline-flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-400" /> Multiunidade</span>
-            <span className="inline-flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-400" /> Glosa e recurso integrados</span>
-            <span className="inline-flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-400" /> Integração por convênio</span>
+            <span className="inline-flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-400" /> Mesmo login e tenant</span>
+            <span className="inline-flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-400" /> Produtos independentes</span>
+            <span className="inline-flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-400" /> Integração TISS compartilhada</span>
           </div>
         </div>
 
@@ -152,12 +156,73 @@ function Hero() {
   )
 }
 
+function Produtos() {
+  const produtos = [
+    {
+      icon: Stethoscope,
+      nome: 'MedSync Clínica',
+      destaque: 'Assistencial + faturamento TISS',
+      descricao: 'Agenda, pacientes, profissionais, prontuário, autorizações, guias, TUSS e lotes TISS em um fluxo clínico único.',
+      itens: ['Agenda e atendimentos', 'Prontuário e evoluções', 'Autorizações e elegibilidade', 'Faturamento e lotes TISS'],
+      tone: 'sky'
+    },
+    {
+      icon: CircleDollarSign,
+      nome: 'MedSync Conciliação',
+      destaque: 'Financeiro pós-faturamento',
+      descricao: 'Recebimentos, demonstrativos, glosas, recursos, divergências e fechamento financeiro após a apresentação da conta.',
+      itens: ['Conciliação por lote e protocolo', 'Pagamentos e tributos', 'Glosas e recursos', 'Fechamento e relatórios'],
+      tone: 'violet'
+    }
+  ]
+
+  return (
+    <section id="produtos" className="bg-white py-20">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="max-w-3xl">
+          <p className="text-sm font-bold uppercase tracking-[0.18em] text-indigo-600">Produtos MedSync</p>
+          <h2 className="mt-3 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">Contrate separadamente. Integre quando precisar.</h2>
+          <p className="mt-4 text-lg text-slate-600">Os produtos usam a mesma conta, empresa, unidades, convênios e infraestrutura TISS. A licença e o plano de cada produto continuam independentes.</p>
+        </div>
+        <div className="mt-10 grid gap-6 lg:grid-cols-2">
+          {produtos.map((produto) => {
+            const Icon = produto.icon
+            const clinic = produto.tone === 'sky'
+            return (
+              <article key={produto.nome} className={`rounded-3xl border p-7 shadow-sm ${clinic ? 'border-sky-200 bg-gradient-to-br from-sky-50 to-white' : 'border-violet-200 bg-gradient-to-br from-violet-50 to-white'}`}>
+                <div className="flex items-start justify-between gap-4">
+                  <div className={`flex h-12 w-12 items-center justify-center rounded-2xl ${clinic ? 'bg-sky-600 text-white' : 'bg-violet-600 text-white'}`}><Icon className="h-6 w-6" /></div>
+                  <span className={`rounded-full px-3 py-1 text-xs font-semibold ${clinic ? 'bg-sky-100 text-sky-700' : 'bg-violet-100 text-violet-700'}`}>{produto.destaque}</span>
+                </div>
+                <h3 className="mt-5 text-2xl font-bold text-slate-950">{produto.nome}</h3>
+                <p className="mt-3 text-sm leading-6 text-slate-600">{produto.descricao}</p>
+                <div className="mt-5 grid gap-2 sm:grid-cols-2">
+                  {produto.itens.map((item) => <div key={item} className="flex items-center gap-2 text-sm font-medium text-slate-700"><CheckCircle2 className={`h-4 w-4 ${clinic ? 'text-sky-600' : 'text-violet-600'}`} />{item}</div>)}
+                </div>
+              </article>
+            )
+          })}
+        </div>
+        <div className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
+          <div className="flex items-start gap-3">
+            <Network className="mt-0.5 h-5 w-5 text-emerald-700" />
+            <div>
+              <p className="font-semibold text-emerald-950">Quando os dois produtos estão ativos, o fluxo é contínuo.</p>
+              <p className="mt-1 text-sm text-emerald-800">A guia originada na Clínica pode ser vinculada ao retorno financeiro da Conciliação sem duplicar convênio, unidade ou identificação TISS.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  )
+}
+
 function Scope() {
   return (
     <section className="border-b border-slate-200 bg-sky-50">
       <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-start gap-3"><AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-sky-700" /><div><p className="font-semibold text-sky-950">Escopo claro: o MedSync não é o sistema de faturamento da conta médica.</p><p className="mt-1 text-sm text-sky-900">Ele começa a atuar a partir do lote/protocolo já apresentado e organiza o ciclo financeiro posterior.</p></div></div>
+          <div className="flex items-start gap-3"><AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-sky-700" /><div><p className="font-semibold text-sky-950">Escopo claro por produto.</p><p className="mt-1 text-sm text-sky-900">O MedSync Clínica cobre o fluxo assistencial e a formação do faturamento TISS; o MedSync Conciliação começa no lote/protocolo apresentado e acompanha o ciclo financeiro posterior.</p></div></div>
           <a href="#como-funciona" className="inline-flex items-center gap-2 text-sm font-semibold text-sky-800 hover:underline">Ver o fluxo <ArrowRight className="h-4 w-4" /></a>
         </div>
       </div>
@@ -236,8 +301,8 @@ function CTA() {
       <div className="mx-auto max-w-5xl px-4 text-center sm:px-6">
         <div className="rounded-[32px] bg-gradient-to-br from-indigo-600 to-sky-600 px-6 py-12 text-white shadow-2xl sm:px-12">
           <FileCheck2 className="mx-auto h-10 w-10 text-sky-100" />
-          <h2 className="mt-5 text-3xl font-bold sm:text-4xl">Conciliação com menos digitação e mais controle.</h2>
-          <p className="mx-auto mt-4 max-w-2xl text-indigo-100">Use o processo manual completo desde já e habilite a automação TISS por convênio à medida que cada integração for homologada.</p>
+          <h2 className="mt-5 text-3xl font-bold sm:text-4xl">Escolha o produto que sua operação precisa hoje.</h2>
+          <p className="mx-auto mt-4 max-w-2xl text-indigo-100">Clínica e Conciliação podem ser usados separadamente e passam a compartilhar o mesmo fluxo quando ambos estão contratados.</p>
           <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row"><Link to="/login" className="rounded-xl bg-white px-6 py-3.5 font-semibold text-indigo-700 hover:bg-slate-50">Entrar no sistema</Link><Link to="/registro" className="rounded-xl border border-white/30 bg-white/10 px-6 py-3.5 font-semibold text-white hover:bg-white/20">Criar conta</Link></div>
         </div>
       </div>
@@ -250,15 +315,15 @@ function Footer() {
     <footer className="border-t border-slate-800 bg-slate-950 text-slate-400">
       <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
         <div className="flex flex-col gap-8 md:flex-row md:items-center md:justify-between">
-          <div className="flex items-center gap-3"><div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600"><RefreshCw className="h-4 w-4 text-white" /></div><div><p className="font-bold text-white">MedSync</p><p className="text-xs">Conciliação pós-faturamento em saúde</p></div></div>
+          <div className="flex items-center gap-3"><div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600"><RefreshCw className="h-4 w-4 text-white" /></div><div><p className="font-bold text-white">MedSync</p><p className="text-xs">Plataforma integrada de gestão em saúde</p></div></div>
           <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm"><Link to="/termos" className="hover:text-white">Termos</Link><Link to="/privacidade" className="hover:text-white">Privacidade</Link><Link to="/lgpd" className="hover:text-white">LGPD</Link><Link to="/login" className="hover:text-white">Entrar</Link></div>
         </div>
-        <div className="mt-8 border-t border-slate-800 pt-6 text-xs">© 2026 MedSync. Plataforma de gestão e conciliação financeira pós-faturamento.</div>
+        <div className="mt-8 border-t border-slate-800 pt-6 text-xs">© 2026 MedSync. Produtos de operação clínica e conciliação TISS na mesma plataforma.</div>
       </div>
     </footer>
   )
 }
 
 export default function LandingPage() {
-  return <div className="min-h-screen bg-white"><Navbar /><main><Hero /><Scope /><ComoFunciona /><Recursos /><TissSection /><Segurança /><CTA /></main><Footer /></div>
+  return <div className="min-h-screen bg-white"><Navbar /><main><Hero /><Produtos /><Scope /><ComoFunciona /><Recursos /><TissSection /><Segurança /><CTA /></main><Footer /></div>
 }

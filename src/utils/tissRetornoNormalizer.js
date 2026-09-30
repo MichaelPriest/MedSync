@@ -14,6 +14,7 @@ export const TISS_RETURN_TYPES = Object.freeze({
   PAGAMENTO: 'DEMONSTRATIVO_PAGAMENTO',
   PAGAMENTO_ODONTOLOGICO: 'DEMONSTRATIVO_PAGAMENTO_ODONTOLOGICO',
   SITUACAO_DEMONSTRATIVO_RETORNO: 'SITUACAO_DEMONSTRATIVO_RETORNO',
+  STATUS_PROTOCOLO: 'STATUS_PROTOCOLO',
   RETORNO_RECURSO_GLOSA: 'RETORNO_RECURSO_GLOSA',
   STATUS_RECURSO_GLOSA: 'STATUS_RECURSO_GLOSA',
 })
@@ -94,6 +95,7 @@ export const detectTissReturnType = (xml) => {
   if (/(?:<|:)demonstrativoPagamentoOdonto\b/i.test(source)) return TISS_RETURN_TYPES.PAGAMENTO_ODONTOLOGICO
   if (/(?:<|:)demonstrativoPagamento\b/i.test(source)) return TISS_RETURN_TYPES.PAGAMENTO
   if (/(?:<|:)situacaoDemonstrativoRetorno\b/i.test(source)) return TISS_RETURN_TYPES.SITUACAO_DEMONSTRATIVO_RETORNO
+  if (/(?:<|:)(?:situacaoProtocoloWS|situacaoDoProtocolo|detalheLote)\b/i.test(source)) return TISS_RETURN_TYPES.STATUS_PROTOCOLO
   if (/(?:<|:)(?:respostaRecursoGlosa|retornoRecursoGlosa)\b/i.test(source)) return TISS_RETURN_TYPES.RETORNO_RECURSO_GLOSA
   if (/(?:<|:)(?:situacaoRecursoGlosa|statusRecursoGlosa)\b/i.test(source)) return TISS_RETURN_TYPES.STATUS_RECURSO_GLOSA
   return null
@@ -270,6 +272,78 @@ const normalizeDemonstrativeSituation = (xml) => {
   }
 }
 
+const normalizeStatusProtocol = (xml) => {
+  const statusScopes = blocks(xml, ['situacaoDoProtocolo'])
+  const scopes = statusScopes.length ? statusScopes : [xml]
+  const analises = []
+
+  for (const statusScope of scopes) {
+    const detailBlocks = blocks(statusScope, ['detalheLote'])
+    const details = detailBlocks.length ? detailBlocks : [statusScope]
+    for (const detail of details) {
+      const status = normalizeTissProtocolStatus(first(detail, ['statusProtocolo']))
+      const guideBlocks = blocks(detail, ['guias'])
+      const guias = []
+      const glosas = []
+
+      for (const guideXml of guideBlocks) {
+        const guide = normalizeGuide(guideXml)
+        if (guide.numero_guia_prestador || guide.numero_guia_operadora || guide.valor_processado || guide.valor_liberado || guide.valor_glosa) {
+          guias.push(guide)
+        }
+        glosas.push(...normalizeGlosaItems(guideXml).map((item) => ({
+          ...item,
+          numero_guia_prestador: guide.numero_guia_prestador,
+          numero_guia_operadora: guide.numero_guia_operadora,
+        })))
+      }
+
+      const totalScope = blocks(detail, ['valorTotalLote'])[0] || detail
+      const valorProcessado = firstMoney(totalScope, ['valorProcessado'])
+      const valorLiberado = firstMoney(totalScope, ['valorLiberado'])
+      const valorGlosa = firstMoney(totalScope, ['valorGlosa'])
+      const numeroProtocolo = first(detail, ['numeroProtocolo'])
+      const numeroLote = first(detail, ['numeroLote'])
+
+      if (!numeroProtocolo && !numeroLote && !status.code && !guias.length && !valorProcessado && !valorLiberado && !valorGlosa) continue
+
+      analises.push({
+        fonte: 'STATUS_PROTOCOLO',
+        numero_protocolo: numeroProtocolo,
+        numero_lote: numeroLote,
+        data_protocolo: first(detail, ['dataEnvioLote']),
+        situacao_protocolo: status.code,
+        situacao_protocolo_label: status.label,
+        terminal: status.terminal,
+        sucesso: status.success,
+        totais: {
+          valor_informado: 0,
+          valor_processado: valorProcessado,
+          valor_liberado: valorLiberado,
+          valor_glosa: valorGlosa,
+        },
+        guias,
+        glosas,
+      })
+    }
+  }
+
+  const firstGroup = analises[0] || {}
+  return {
+    fonte: 'STATUS_PROTOCOLO',
+    numero_protocolo: firstGroup.numero_protocolo || '',
+    numero_lote: firstGroup.numero_lote || '',
+    status: firstGroup.situacao_protocolo || '',
+    status_label: firstGroup.situacao_protocolo_label || '',
+    terminal: Boolean(firstGroup.terminal),
+    sucesso: Boolean(firstGroup.sucesso),
+    totais: firstGroup.totais || {},
+    analises,
+    guias: analises.flatMap((item) => item.guias || []),
+    glosas: analises.flatMap((item) => item.glosas || []),
+  }
+}
+
 const normalizeResource = (xml, type) => {
   const scope = blocks(xml, [
     'respostaRecursoGlosa', 'retornoRecursoGlosa', 'situacaoRecursoGlosa', 'statusRecursoGlosa',
@@ -318,7 +392,9 @@ export const normalizeTissReturnXml = (xml, options = {}) => {
         ? normalizeDentalPayment(source)
         : type === TISS_RETURN_TYPES.SITUACAO_DEMONSTRATIVO_RETORNO
           ? normalizeDemonstrativeSituation(source)
-          : normalizeResource(source, type)
+          : type === TISS_RETURN_TYPES.STATUS_PROTOCOLO
+            ? normalizeStatusProtocol(source)
+            : normalizeResource(source, type)
 
   const protocolos = [...new Set([
     payload.numero_protocolo,

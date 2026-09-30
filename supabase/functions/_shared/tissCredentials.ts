@@ -37,6 +37,7 @@ const UNIT_OVERRIDE_FIELDS = [
   'cnpj_prestador',
   'nome_prestador',
   'codigo_prestador_operadora',
+  'codigo_prestador_corpo',
   'prestador_codigos',
   'versao_padrao',
   'versoes_aceitas',

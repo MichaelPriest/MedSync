@@ -1,4 +1,4 @@
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter, HashRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { useEffect } from 'react'
 import { Toaster } from 'react-hot-toast'
 import { useAuth } from './contexts/AuthContext'
@@ -71,6 +71,23 @@ import FechamentoMensal from './pages/app/FechamentoMensal'
 import DashboardExecutivo from './pages/app/DashboardExecutivo'
 import CentralAjuda from './pages/app/CentralAjuda'
 import ImportarDemonstrativo from './pages/app/ImportarDemonstrativo'
+import DashboardClinica from './pages/app/clinica/DashboardClinica'
+import PacientesClinica from './pages/app/clinica/PacientesClinica'
+import ProfissionaisClinica from './pages/app/clinica/ProfissionaisClinica'
+import AgendaClinica from './pages/app/clinica/AgendaClinica'
+import RecepcaoTabletClinica from './pages/app/clinica/RecepcaoTabletClinica'
+import AtendimentosClinica from './pages/app/clinica/AtendimentosClinica'
+import AutorizacoesClinica from './pages/app/clinica/AutorizacoesClinica'
+import ProntuarioClinica from './pages/app/clinica/ProntuarioClinica'
+import FaturamentoClinicaTiss from './pages/app/clinica/FaturamentoClinicaTiss'
+import LotesClinicaTiss from './pages/app/clinica/LotesClinicaTiss'
+import GlosasRecursosClinica from './pages/app/clinica/GlosasRecursosClinica'
+import FinanceiroClinica from './pages/app/clinica/FinanceiroClinica'
+import UnidadesClinica from './pages/app/clinica/UnidadesClinica'
+import ConveniosClinica from './pages/app/clinica/ConveniosClinica'
+import TabelasClinica from './pages/app/clinica/TabelasClinica'
+import ContratosTabelasClinica from './pages/app/clinica/ContratosTabelasClinica'
+import ConfiguracoesClinica from './pages/app/clinica/ConfiguracoesClinica'
 import TesteSaaS from './pages/TesteSaaS'
 
 const ADMIN_ROLES = ['admin_grupo']
@@ -91,7 +108,7 @@ const RouteLoading = () => <div className="min-h-screen flex items-center justif
 const ProtectedRoute = ({ children, requiredPlan = null, requiredRoles = null, feature = null, platformAdminOnly = false }) => {
   const { user, profile, profileError, loading, logout, isPlatformAdmin, platformAccessLoading } = useAuth()
   const { tenantAtual, loading: tenantLoading, tenantError } = useTenant()
-  const { hasFeature, loading: entitlementsLoading, planSlug, source: entitlementSource } = useEntitlements()
+  const { hasFeature, hasProduct, loading: entitlementsLoading, planSlug, source: entitlementSource } = useEntitlements()
   const tenantRestoring = Boolean(user && profile?.tenant_id && !tenantError && (tenantLoading || !tenantAtual))
   const entitlementsRestoring = Boolean(user && profile && feature && (entitlementsLoading || (tenantAtual?.id && entitlementSource === 'initial')))
   if (loading || tenantRestoring || entitlementsRestoring || (user && profile && platformAdminOnly && platformAccessLoading) || (user && profile && requiredPlan && (tenantLoading || entitlementsLoading))) return <RouteLoading />
@@ -100,12 +117,13 @@ const ProtectedRoute = ({ children, requiredPlan = null, requiredRoles = null, f
   if (profile.status && profile.status !== 'ativo') return <AccessBlocked message="Seu usuário está inativo. Procure um administrador." onLogout={logout} />
   if (!profile.tenant_id) return <AccessBlocked message="Seu usuário não está associado a uma organização." onLogout={logout} />
   if (tenantError) return <AccessBlocked message={`Não foi possível restaurar sua organização: ${tenantError}`} onLogout={logout} />
-  if (platformAdminOnly && !isPlatformAdmin) return <Navigate to="/dashboard" replace state={{ denied: true, platformAdminRequired: true }} />
-  if (requiredRoles?.length && !requiredRoles.includes(profile.role)) return <Navigate to="/dashboard" replace state={{ denied: true }} />
-  if (feature && !hasFeature(feature)) return <Navigate to="/dashboard" replace state={{ requiredFeature: feature, denied: true }} />
+  const fallbackPath = hasProduct('clinica') && !hasProduct('conciliacao') ? '/clinica' : '/dashboard'
+  if (platformAdminOnly && !isPlatformAdmin) return <Navigate to={fallbackPath} replace state={{ denied: true, platformAdminRequired: true }} />
+  if (requiredRoles?.length && !requiredRoles.includes(profile.role)) return <Navigate to={fallbackPath} replace state={{ denied: true }} />
+  if (feature && !hasFeature(feature)) return <Navigate to={fallbackPath} replace state={{ requiredFeature: feature, denied: true }} />
   if (requiredPlan) {
     const planoAtual = planSlug || tenantAtual?.plano || 'trial'
-    if (PLANOS_HIERARQUIA.indexOf(requiredPlan) >= 0 && PLANOS_HIERARQUIA.indexOf(planoAtual) < PLANOS_HIERARQUIA.indexOf(requiredPlan)) return <Navigate to="/dashboard" replace state={{ required: requiredPlan, feature }} />
+    if (PLANOS_HIERARQUIA.indexOf(requiredPlan) >= 0 && PLANOS_HIERARQUIA.indexOf(planoAtual) < PLANOS_HIERARQUIA.indexOf(requiredPlan)) return <Navigate to={fallbackPath} replace state={{ required: requiredPlan, feature }} />
   }
   return children
 }
@@ -124,11 +142,32 @@ const AppRoutes = () => {
     <Route element={<SaasLayout />}><Route path="/selecionar-tenant" element={<ProtectedRoute platformAdminOnly><SelecionarTenant /></ProtectedRoute>} /><Route path="/configuracoes/conta" element={<ProtectedRoute><ConfiguracoesConta /></ProtectedRoute>} /><Route path="/planos" element={<ProtectedRoute platformAdminOnly><Planos /></ProtectedRoute>} /><Route path="/assinaturas" element={<ProtectedRoute platformAdminOnly><Assinaturas /></ProtectedRoute>} /><Route path="/faturamento" element={<ProtectedRoute platformAdminOnly><Faturamento /></ProtectedRoute>} /><Route path="/tenants" element={<ProtectedRoute platformAdminOnly><Tenants /></ProtectedRoute>} /><Route path="/dashboard-saas" element={<ProtectedRoute platformAdminOnly><DashboardSaaS /></ProtectedRoute>} /><Route path="/relatorios-saas" element={<ProtectedRoute platformAdminOnly><RelatoriosSaaS /></ProtectedRoute>} /><Route path="/saas/funcionalidades" element={<ProtectedRoute platformAdminOnly><FuncionalidadesSaaS /></ProtectedRoute>} /><Route path="/saas/uso" element={<ProtectedRoute platformAdminOnly><UsoLimitesSaaS /></ProtectedRoute>} /><Route path="/saas/billing" element={<ProtectedRoute platformAdminOnly><BillingOperacaoSaaS /></ProtectedRoute>} /><Route path="/saas/leads" element={<ProtectedRoute platformAdminOnly><LeadsSaaS /></ProtectedRoute>} /><Route path="/saas/administradores" element={<ProtectedRoute platformAdminOnly><AdministradoresSaaS /></ProtectedRoute>} /></Route>
     <Route element={<AppLayout />}>
       <Route path="/dashboard" element={<ProtectedRoute feature="dashboard"><Dashboard /></ProtectedRoute>} /><Route path="/unidades" element={<ProtectedRoute feature="unidades"><Unidades /></ProtectedRoute>} /><Route path="/convenios" element={<ProtectedRoute feature="convenios"><Convenios /></ProtectedRoute>} /><Route path="/conciliacao" element={<ProtectedRoute feature="conciliacoes"><Conciliacao /></ProtectedRoute>} /><Route path="/conciliacao/revisao" element={<ProtectedRoute feature="conciliacoes"><DivergenciasLiberacoes /></ProtectedRoute>} /><Route path="/conciliacao/pendencias" element={<ProtectedRoute feature="conciliacoes"><CentralPendencias /></ProtectedRoute>} /><Route path="/conciliacao/bancaria" element={<ProtectedRoute feature="conciliacoes"><ConciliacaoBancaria /></ProtectedRoute>} /><Route path="/conciliacao/glosas-recursos" element={<ProtectedRoute feature="conciliacoes"><CentralGlosasRecursos /></ProtectedRoute>} /><Route path="/conciliacao/fechamento-mensal" element={<ProtectedRoute feature="conciliacoes"><FechamentoMensal /></ProtectedRoute>} /><Route path="/conciliacao/dashboard-executivo" element={<ProtectedRoute feature="conciliacoes"><DashboardExecutivo /></ProtectedRoute>} />
+      <Route path="/clinica" element={<ProtectedRoute feature="clinica_dashboard"><DashboardClinica /></ProtectedRoute>} />
+      <Route path="/clinica/pacientes" element={<ProtectedRoute feature="clinica_pacientes"><PacientesClinica /></ProtectedRoute>} />
+      <Route path="/clinica/profissionais" element={<ProtectedRoute feature="clinica_profissionais"><ProfissionaisClinica /></ProtectedRoute>} />
+      <Route path="/clinica/agenda" element={<ProtectedRoute feature="clinica_agenda"><AgendaClinica /></ProtectedRoute>} />
+      <Route path="/clinica/recepcao-tablet" element={<ProtectedRoute feature="clinica_agenda"><RecepcaoTabletClinica /></ProtectedRoute>} />
+      <Route path="/clinica/atendimentos" element={<ProtectedRoute feature="clinica_atendimentos"><AtendimentosClinica /></ProtectedRoute>} />
+      <Route path="/clinica/autorizacoes" element={<ProtectedRoute feature="clinica_autorizacoes"><AutorizacoesClinica /></ProtectedRoute>} />
+      <Route path="/clinica/prontuario" element={<ProtectedRoute feature="clinica_prontuario"><ProntuarioClinica /></ProtectedRoute>} />
+      <Route path="/clinica/faturamento-tiss" element={<ProtectedRoute feature="clinica_faturamento_tiss"><FaturamentoClinicaTiss /></ProtectedRoute>} />
+      <Route path="/clinica/lotes-tiss" element={<ProtectedRoute feature="clinica_lotes_tiss"><LotesClinicaTiss /></ProtectedRoute>} />
+      <Route path="/clinica/glosas-recursos" element={<ProtectedRoute feature="clinica_faturamento_tiss"><GlosasRecursosClinica /></ProtectedRoute>} />
+      <Route path="/clinica/financeiro" element={<ProtectedRoute feature="clinica_faturamento_tiss"><FinanceiroClinica /></ProtectedRoute>} />
+      <Route path="/clinica/conciliacao/:id/glosas" element={<ProtectedRoute feature="clinica_faturamento_tiss"><Glosas /></ProtectedRoute>} />
+      <Route path="/clinica/conciliacao/:id/recursos" element={<ProtectedRoute feature="clinica_faturamento_tiss"><Recursos /></ProtectedRoute>} />
+      <Route path="/clinica/unidades" element={<ProtectedRoute feature="clinica_unidades"><UnidadesClinica /></ProtectedRoute>} />
+      <Route path="/clinica/convenios" element={<ProtectedRoute feature="clinica_convenios"><ConveniosClinica /></ProtectedRoute>} />
+      <Route path="/clinica/tabelas" element={<ProtectedRoute feature="clinica_tabelas"><TabelasClinica /></ProtectedRoute>} />
+      <Route path="/clinica/contratos" element={<ProtectedRoute feature="clinica_tabelas"><ContratosTabelasClinica /></ProtectedRoute>} />
+      <Route path="/clinica/configuracoes" element={<ProtectedRoute feature="clinica_configuracoes"><ConfiguracoesClinica /></ProtectedRoute>} />
       <Route path="/relatorios" element={<ProtectedRoute feature="relatorios"><Relatorios /></ProtectedRoute>} /><Route path="/notificacoes" element={<ProtectedRoute feature="notificacoes"><Notificacoes /></ProtectedRoute>} /><Route path="/ajuda" element={<ProtectedRoute><CentralAjuda /></ProtectedRoute>} /><Route path="/conciliacao/nova" element={<ProtectedRoute feature="conciliacoes"><NovaConciliacao /></ProtectedRoute>} /><Route path="/conciliacao/editar/:id" element={<ProtectedRoute feature="conciliacoes"><EditarConciliacao /></ProtectedRoute>} /><Route path="/conciliacao/detalhes/:id" element={<ProtectedRoute feature="conciliacoes"><DetalhesConciliacao /></ProtectedRoute>} /><Route path="/conciliacao/recebimento/:id" element={<ProtectedRoute feature="conciliacoes"><Recebimento /></ProtectedRoute>} /><Route path="/conciliacao/glosas/:id" element={<ProtectedRoute feature="glosas"><Glosas /></ProtectedRoute>} /><Route path="/conciliacao/recursos/:id" element={<ProtectedRoute feature="recursos"><Recursos /></ProtectedRoute>} /><Route path="/conciliacao/recebimento-recurso/:id" element={<ProtectedRoute feature="recebimento_recurso"><RecebimentoRecurso /></ProtectedRoute>} /><Route path="/conciliacao/upload-nota-fiscal/:id" element={<ProtectedRoute feature="conciliacoes"><UploadNotaFiscal /></ProtectedRoute>} /><Route path="/conciliacao/upload-protocolo/:id" element={<ProtectedRoute feature="conciliacoes"><UploadProtocolo /></ProtectedRoute>} /><Route path="/conciliacao/upload-xml/:id" element={<ProtectedRoute feature="conciliacoes"><UploadXML /></ProtectedRoute>} /><Route path="/conciliacao/listar/:id" element={<ProtectedRoute feature="conciliacoes"><ListarConciliacoes /></ProtectedRoute>} /><Route path="/conciliacao/resumo/:id" element={<ProtectedRoute feature="conciliacoes"><ResumoConciliacao /></ProtectedRoute>} /><Route path="/conciliacao/importar-demonstrativo" element={<ProtectedRoute feature="importar_demonstrativo"><ImportarDemonstrativo /></ProtectedRoute>} /><Route path="/conciliacao/guias/:id" element={<ProtectedRoute feature="conciliacoes"><GuiasConciliacao /></ProtectedRoute>} /><Route path="/conciliacao/guia/:guiaId" element={<ProtectedRoute feature="conciliacoes"><DetalhesGuia /></ProtectedRoute>} /><Route path="/integracoes/tiss/retornos" element={<ProtectedRoute feature="tiss_retornos"><RetornosTiss /></ProtectedRoute>} /><Route path="/integracoes/tiss/retornos/:id" element={<ProtectedRoute feature="tiss_retornos"><DetalheRetornoTiss /></ProtectedRoute>} /><Route path="/integracoes/tiss/atualizacao" element={<ProtectedRoute feature="tiss_retornos"><AtualizacaoTiss /></ProtectedRoute>} /><Route path="/integracoes/tiss/automacao" element={<ProtectedRoute feature="tiss_retornos"><AutomacaoTiss /></ProtectedRoute>} /><Route path="/configuracoes/integracao" element={<ProtectedRoute feature="configuracoes_integracao" requiredRoles={ADMIN_ROLES}><ConfiguracoesIntegracao /></ProtectedRoute>} /><Route path="/configuracoes/sistema" element={<ProtectedRoute feature="configuracoes_sistema" requiredRoles={ADMIN_ROLES}><ConfiguracoesSistema /></ProtectedRoute>} />
     </Route>
     <Route path="/teste-saas" element={<ProtectedRoute platformAdminOnly><TesteSaaS /></ProtectedRoute>} /><Route path="*" element={<Navigate to="/" replace />} />
   </Routes></>
 }
+
+const Router = String(import.meta.env.VITE_CLINICA_PREVIEW || '').toLowerCase() === 'true' ? HashRouter : BrowserRouter
 
 function App() { return <Router><AuthProvider><TenantProvider><EntitlementsProvider><AppRoutes /></EntitlementsProvider></TenantProvider></AuthProvider></Router> }
 export default App

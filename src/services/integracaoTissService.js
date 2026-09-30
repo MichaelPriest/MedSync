@@ -2,7 +2,21 @@ import { supabase } from '../lib/supabase/client'
 
 const invoke = async (body) => {
   const { data, error } = await supabase.functions.invoke('integracao-tiss', { body })
-  if (error) throw error
+
+  if (error) {
+    let message = error.message || 'Falha na integração TISS.'
+    const response = error?.context
+    if (response && typeof response.json === 'function') {
+      try {
+        const payload = await response.json()
+        message = payload?.error || payload?.message || message
+      } catch {
+        // Mantém a mensagem original quando a resposta não é JSON.
+      }
+    }
+    throw new Error(message)
+  }
+
   if (data?.success === false) throw new Error(data.error || 'Falha na integração TISS.')
   return data?.data ?? data
 }
@@ -32,6 +46,45 @@ class IntegracaoTissService {
 
   async enviarLoteGuias(conciliacaoId, convenioId, xmlContent) {
     return invoke({ acao: 'enviar_lote', conciliacao_id: conciliacaoId, convenio_id: convenioId, xml_content: xmlContent })
+  }
+
+  async gerarXmlLoteClinica(loteId, convenioId) {
+    return invoke({
+      acao: 'gerar_xml_lote_clinica',
+      contexto: 'clinica',
+      clinica_lote_id: loteId,
+      convenio_id: convenioId,
+    })
+  }
+
+  async registrarXmlLoteClinica(loteId, convenioId, xmlContent) {
+    return invoke({
+      acao: 'registrar_xml_lote_clinica',
+      contexto: 'clinica',
+      clinica_lote_id: loteId,
+      convenio_id: convenioId,
+      xml_content: xmlContent,
+    })
+  }
+
+  async enviarLoteClinica(loteId, convenioId, xmlContent = null) {
+    return invoke({
+      acao: 'enviar_lote_clinica',
+      contexto: 'clinica',
+      clinica_lote_id: loteId,
+      convenio_id: convenioId,
+      ...(xmlContent ? { xml_content: xmlContent } : {}),
+    })
+  }
+
+  async importarRetornoPortalClinica(loteId, convenioId, xmlContent) {
+    return invoke({
+      acao: 'importar_retorno_portal_clinica',
+      contexto: 'clinica',
+      clinica_lote_id: loteId,
+      convenio_id: convenioId,
+      xml_content: xmlContent,
+    })
   }
 
   async consultarStatusProtocolo(convenioId, numeroProtocolo, unidadeId = null) {

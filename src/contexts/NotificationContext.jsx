@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase/client'
 import { notificacaoService } from '../services/notificacaoService'
 import { useAuth } from './AuthContext'
 import { useTenant } from './TenantContext'
+import { showBrowserNotification } from '../services/browserNotificationService'
 
 const NotificationContext = createContext(null)
 
@@ -65,6 +66,14 @@ export function NotificationProvider({ children }) {
           if (registro.tenant_id && registro.tenant_id !== tenantId) return
 
           sinalizarAlteracao(payload.eventType)
+          if (payload.eventType === 'INSERT' && document.visibilityState !== 'visible') {
+            showBrowserNotification({
+              title: registro.titulo || 'MedSync',
+              body: registro.mensagem || '',
+              link: registro.link || null,
+              tag: registro.id || null,
+            })
+          }
           refreshNotificacoes()
         }
       )

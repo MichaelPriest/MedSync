@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { useTenant } from './TenantContext'
+import { useAuth } from './AuthContext'
 import { entitlementLimit, hasEntitlement, planosService } from '../services/planosService'
 
 const EntitlementsContext = createContext({})
@@ -10,11 +11,14 @@ export function useEntitlements() {
 
 export function EntitlementsProvider({ children }) {
   const { tenantAtual, loading: tenantLoading } = useTenant()
+  const { user } = useAuth()
   const [access, setAccess] = useState({
     plan: null,
     subscription: null,
     planSlug: null,
     entitlements: {},
+    products: {},
+    activeProducts: [],
     enforcementEnabled: false,
     source: 'initial'
   })
@@ -29,6 +33,8 @@ export function EntitlementsProvider({ children }) {
         subscription: null,
         planSlug: null,
         entitlements: {},
+        products: {},
+        activeProducts: [],
         enforcementEnabled: false,
         source: 'initial'
       })
@@ -42,7 +48,7 @@ export function EntitlementsProvider({ children }) {
     setLoading(true)
     setError(null)
     try {
-      const resolved = await planosService.resolveTenantAccess(tenantAtual)
+      const resolved = await planosService.resolveTenantAccess(tenantAtual, { userEmail: user?.email || null })
       setAccess(resolved)
       setResolvedTenantId(targetTenantId)
       if (resolved.error) setError(resolved.error)
@@ -53,7 +59,7 @@ export function EntitlementsProvider({ children }) {
     } finally {
       setLoading(false)
     }
-  }, [tenantAtual])
+  }, [tenantAtual, user?.email])
 
   useEffect(() => {
     if (tenantLoading) return
@@ -70,16 +76,21 @@ export function EntitlementsProvider({ children }) {
     entitlementLimit(access.entitlements, featureKey)
   ), [access.entitlements])
 
+  const hasProduct = useCallback((productKey) => (
+    Boolean(productKey && access.products?.[productKey] && access.activeProducts?.includes(productKey))
+  ), [access.products, access.activeProducts])
+
   const value = useMemo(() => ({
     ...access,
     loading: loading || tenantLoading || staleTenant,
     error,
     can,
     hasFeature: can,
+    hasProduct,
     limit,
     getLimit: limit,
     refreshEntitlements
-  }), [access, loading, tenantLoading, staleTenant, error, can, limit, refreshEntitlements])
+  }), [access, loading, tenantLoading, staleTenant, error, can, hasProduct, limit, refreshEntitlements])
 
   return (
     <EntitlementsContext.Provider value={value}>

@@ -1,0 +1,357 @@
+import { useCallback, useEffect, useState } from 'react'
+import { AlertTriangle, BellOff, BellRing, CheckCircle2, Loader2, Save, Settings, ShieldCheck } from 'lucide-react'
+import {
+  ClinicLoading,
+  ClinicPage,
+  ClinicPageHeader,
+  ClinicStatusBadge,
+  clinicFieldClass,
+  clinicPrimaryButtonClass,
+  clinicSecondaryButtonClass,
+} from '../../../components/clinica/ClinicUI'
+import { useTenant } from '../../../contexts/TenantContext'
+import { notify } from '../../../lib/notify'
+import { clinicSuccess } from '../../../lib/clinicFeedback'
+import { disableBrowserNotifications, enableBrowserNotifications, getBrowserNotificationState } from '../../../services/browserNotificationService'
+import {
+  configurarProximoNumeroClinica,
+  listarProntidaoTissClinica,
+  obterConfiguracaoClinica,
+  obterNumeracaoClinica,
+  salvarConfiguracaoClinica,
+} from '../../../services/clinicaCadastrosService'
+import {
+  TISS_VERSAO_PREFERENCIAL_ATUAL,
+  TISS_VERSOES_SUPORTADAS,
+  obterDefinicaoVersaoTiss,
+} from '../../../utils/tissVersionRegistry'
+
+const defaults = {
+  versaoTissPadrao: TISS_VERSAO_PREFERENCIAL_ATUAL,
+  validarXsdAntesEnvio: true,
+  permitirVersoesHistoricas: true,
+  exigirAutorizacaoQuandoAplicavel: true,
+  gerarGuiaAoEncerrar: false,
+  bloquearEnvioComPendencias: true,
+  timezone: 'America/Sao_Paulo',
+}
+
+export default function ConfiguracoesClinica() {
+  const { tenantAtual, unidadeAtual } = useTenant()
+  const [form, setForm] = useState(defaults)
+  const [loading, setLoading] = useState(true)
+  const [salvando, setSalvando] = useState(false)
+  const [prontidao, setProntidao] = useState([])
+  const [numeracao, setNumeracao] = useState({
+    prontuario: { proximoNumero: 1 },
+    atendimentoGuia: { proximoNumero: 1 },
+  })
+  const [numeracaoForm, setNumeracaoForm] = useState({
+    prontuario: 1,
+    atendimentoGuia: 1,
+  })
+  const [salvandoNumeracao, setSalvandoNumeracao] = useState(false)
+  const [browserNotifications, setBrowserNotifications] = useState(() => getBrowserNotificationState())
+
+  const carregar = useCallback(async () => {
+    if (!tenantAtual?.id) return
+    setLoading(true)
+    try {
+      const [data, readiness, numberConfig] = await Promise.all([
+        obterConfiguracaoClinica({
+          tenantId: tenantAtual.id,
+          unidadeId: unidadeAtual?.id || null,
+        }),
+        listarProntidaoTissClinica({ tenantId: tenantAtual.id }),
+        obterNumeracaoClinica({ tenantId: tenantAtual.id }),
+      ])
+      setProntidao(readiness)
+      setNumeracao(numberConfig)
+      setNumeracaoForm({
+        prontuario: numberConfig.prontuario.proximoNumero,
+        atendimentoGuia: numberConfig.atendimentoGuia.proximoNumero,
+      })
+      if (data) {
+        setForm({
+          versaoTissPadrao: data.versao_tiss_padrao || TISS_VERSAO_PREFERENCIAL_ATUAL,
+          validarXsdAntesEnvio: data.validar_xsd_antes_envio !== false,
+          permitirVersoesHistoricas: data.permitir_versoes_historicas !== false,
+          exigirAutorizacaoQuandoAplicavel: data.exigir_autorizacao_quando_aplicavel !== false,
+          gerarGuiaAoEncerrar: data.gerar_guia_ao_encerrar === true,
+          bloquearEnvioComPendencias: data.bloquear_envio_com_pendencias !== false,
+          timezone: data.timezone || 'America/Sao_Paulo',
+        })
+      } else {
+        setForm(defaults)
+      }
+    } catch (error) {
+      notify.error(error.message || 'Falha ao carregar configurações da Clínica.')
+    } finally {
+      setLoading(false)
+    }
+  }, [tenantAtual?.id, unidadeAtual?.id])
+
+  useEffect(() => { void carregar() }, [carregar])
+
+  const alternarNotificacoesNavegador = async () => {
+    try {
+      if (!browserNotifications.supported) {
+        notify.error('Este navegador não oferece notificações nativas.')
+        return
+      }
+
+      if (browserNotifications.enabled) {
+        setBrowserNotifications(disableBrowserNotifications())
+        notify.success('Notificações do navegador desativadas.')
+        return
+      }
+
+      const next = await enableBrowserNotifications()
+      setBrowserNotifications(next)
+
+      if (next.enabled) notify.success('Notificações do navegador ativadas.')
+      else if (next.permission === 'denied') notify.error('A permissão de notificações foi bloqueada no navegador.')
+      else notify.info('Permissão de notificações não concedida.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao configurar notificações do navegador.')
+    }
+  }
+
+  const salvar = async () => {
+    setSalvando(true)
+    try {
+      await salvarConfiguracaoClinica({
+        tenantId: tenantAtual.id,
+        unidadeId: unidadeAtual?.id || null,
+        configuracao: form,
+      })
+      await clinicSuccess('Configurações salvas!', 'As regras da Clínica foram atualizadas para esta unidade.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao salvar configurações.')
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  const salvarNumeracao = async () => {
+    setSalvandoNumeracao(true)
+    try {
+      const atualProntuario = Number(numeracao.prontuario.proximoNumero || 1)
+      const atualAtendimento = Number(numeracao.atendimentoGuia.proximoNumero || 1)
+      const novoProntuario = Number(numeracaoForm.prontuario)
+      const novoAtendimento = Number(numeracaoForm.atendimentoGuia)
+
+      if (novoProntuario !== atualProntuario) {
+        await configurarProximoNumeroClinica({
+          tenantId: tenantAtual.id,
+          tipo: 'prontuario',
+          proximoNumero: novoProntuario,
+        })
+      }
+      if (novoAtendimento !== atualAtendimento) {
+        await configurarProximoNumeroClinica({
+          tenantId: tenantAtual.id,
+          tipo: 'atendimento_guia',
+          proximoNumero: novoAtendimento,
+        })
+      }
+
+      const atualizado = await obterNumeracaoClinica({ tenantId: tenantAtual.id })
+      setNumeracao(atualizado)
+      setNumeracaoForm({
+        prontuario: atualizado.prontuario.proximoNumero,
+        atendimentoGuia: atualizado.atendimentoGuia.proximoNumero,
+      })
+      await clinicSuccess('Numeração atualizada!', 'Os próximos cadastros usarão os novos números sem repetir os já utilizados.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao atualizar a numeração.')
+    } finally {
+      setSalvandoNumeracao(false)
+    }
+  }
+
+  const definition = obterDefinicaoVersaoTiss(form.versaoTissPadrao)
+  const pendencias = prontidao.filter((item) => !item.pronto_tiss)
+  const prontas = prontidao.filter((item) => item.pronto_tiss)
+
+  return (
+    <ClinicPage>
+      <ClinicPageHeader
+        title="Configurações da Clínica"
+        description="Preferências assistenciais, faturamento e validação TISS próprias do produto Clínica."
+        icon={Settings}
+        eyebrow="Clínica › Configurações"
+        actions={<button type="button" onClick={salvar} disabled={salvando} className={clinicPrimaryButtonClass}>{salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}Salvar alterações</button>}
+      />
+
+      {loading ? <ClinicLoading label="Carregando configurações..." /> : (
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+          <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-[0_3px_16px_rgba(15,23,42,0.035)]">
+            <div className="mb-5">
+              <h2 className="text-base font-extrabold text-slate-950">Padrão TISS</h2>
+              <p className="mt-1 text-xs text-slate-500">A versão da operadora/unidade continua prevalecendo quando houver configuração específica.</p>
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-2">
+              <label className="space-y-1.5">
+                <span className="text-xs font-semibold text-slate-700">Versão padrão</span>
+                <select className={clinicFieldClass} value={form.versaoTissPadrao} onChange={(e) => setForm({ ...form, versaoTissPadrao: e.target.value })}>
+                  {TISS_VERSOES_SUPORTADAS.map((version) => <option key={version} value={version}>{version}</option>)}
+                </select>
+              </label>
+              <label className="space-y-1.5">
+                <span className="text-xs font-semibold text-slate-700">Fuso horário</span>
+                <input className={clinicFieldClass} value={form.timezone} onChange={(e) => setForm({ ...form, timezone: e.target.value })} />
+              </label>
+            </div>
+
+            <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50/40 p-4">
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-950">Numeração sequencial</h3>
+                <p className="mt-1 text-xs leading-5 text-slate-500">
+                  Use estes campos somente para migração ou continuidade de um sistema anterior. O prontuário é fixo por paciente; o número do atendimento é o mesmo número da guia do prestador.
+                </p>
+              </div>
+
+              <div className="mt-4 grid gap-3 md:grid-cols-2">
+                <label className="space-y-1.5">
+                  <span className="text-xs font-semibold text-slate-700">Próximo nº de prontuário</span>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    className={clinicFieldClass}
+                    value={numeracaoForm.prontuario}
+                    onChange={(e) => setNumeracaoForm({ ...numeracaoForm, prontuario: e.target.value })}
+                  />
+                  <span className="block text-[10px] text-slate-400">
+                    Atual: {numeracao.prontuario.proximoNumero}. O sistema impede reutilizar números já usados.
+                  </span>
+                </label>
+
+                <label className="space-y-1.5">
+                  <span className="text-xs font-semibold text-slate-700">Próximo nº de atendimento / guia</span>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    className={clinicFieldClass}
+                    value={numeracaoForm.atendimentoGuia}
+                    onChange={(e) => setNumeracaoForm({ ...numeracaoForm, atendimentoGuia: e.target.value })}
+                  />
+                  <span className="block text-[10px] text-slate-400">
+                    Esse número será gravado no atendimento e em numeroGuiaPrestador da TISS.
+                  </span>
+                </label>
+              </div>
+
+              <button
+                type="button"
+                onClick={salvarNumeracao}
+                disabled={salvandoNumeracao}
+                className={clinicPrimaryButtonClass + ' mt-4'}
+              >
+                {salvandoNumeracao ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                Salvar numeração
+              </button>
+            </div>
+
+            <div className="mt-5 rounded-xl border border-sky-200 bg-sky-50/50 p-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-sky-600 ring-1 ring-sky-100">
+                    {browserNotifications.enabled ? <BellRing className="h-5 w-5" /> : <BellOff className="h-5 w-5" />}
+                  </div>
+                  <div>
+                    <p className="text-sm font-bold text-slate-900">Notificações do navegador</p>
+                    <p className="mt-1 text-xs leading-5 text-slate-500">Mostra alertas do MedSync quando outra aba estiver em uso. A central interna em tempo real continua ativa.</p>
+                    <p className="mt-1 text-[10px] font-semibold text-slate-400">Permissão: {browserNotifications.permission} · {browserNotifications.enabled ? 'ativadas' : 'desativadas'}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={alternarNotificacoesNavegador}
+                  disabled={!browserNotifications.supported}
+                  className={browserNotifications.enabled ? clinicSecondaryButtonClass : clinicPrimaryButtonClass}
+                >
+                  {browserNotifications.enabled ? <BellOff className="h-4 w-4" /> : <BellRing className="h-4 w-4" />}
+                  {browserNotifications.enabled ? 'Desativar' : 'Ativar avisos'}
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-5 space-y-3">
+              {[
+                ['validarXsdAntesEnvio','Validar XML pelo XSD oficial antes do envio','Bloqueia transmissão quando a mensagem não respeitar o schema aplicável.'],
+                ['permitirVersoesHistoricas','Permitir versões históricas suportadas','Mantém compatibilidade de 3.05.00 até a versão atual suportada.'],
+                ['exigirAutorizacaoQuandoAplicavel','Exigir autorização quando aplicável','Impede faturamento quando a regra da operadora exigir autorização.'],
+                ['gerarGuiaAoEncerrar','Gerar guia automaticamente ao encerrar atendimento','Cria o rascunho da guia ao finalizar o atendimento clínico.'],
+                ['bloquearEnvioComPendencias','Bloquear envio com pendências','Evita lote com carteirinha, CBO, TUSS ou dados obrigatórios faltando.'],
+              ].map(([key,title,description]) => (
+                <label key={key} className="flex cursor-pointer items-start justify-between gap-4 rounded-xl border border-slate-200 p-4">
+                  <div>
+                    <p className="text-sm font-bold text-slate-900">{title}</p>
+                    <p className="mt-1 text-xs leading-5 text-slate-500">{description}</p>
+                  </div>
+                  <input type="checkbox" checked={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.checked })} className="mt-1 h-5 w-5 rounded border-slate-300 text-blue-600" />
+                </label>
+              ))}
+            </div>
+          </section>
+
+          <aside className="space-y-4">
+            <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#0757f2]">Comunicação selecionada</p>
+                  <p className="mt-1 text-xl font-extrabold text-slate-950">{definition?.version}</p>
+                </div>
+                <ClinicStatusBadge tone="emerald">Suportada</ClinicStatusBadge>
+              </div>
+              <div className="mt-4 space-y-2 text-xs text-slate-600">
+                <p><strong>Pacote ANS:</strong> {definition?.ansCommunicationCode}</p>
+                <p><strong>Schema efetivo:</strong> {definition?.schemaVersion}</p>
+                <p><strong>Token XSD:</strong> {definition?.schemaToken}</p>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-bold text-slate-900">Prontidão cadastral TISS</p>
+                  <p className="mt-1 text-[11px] text-slate-500">Corrija o dado na origem antes de liberar guia ou lote.</p>
+                </div>
+                <ClinicStatusBadge tone={pendencias.length ? 'amber' : 'emerald'}>{pendencias.length ? `${pendencias.length} pendência(s)` : 'Pronto'}</ClinicStatusBadge>
+              </div>
+              <div className="mt-3 space-y-2">
+                {pendencias.slice(0,8).map((item) => (
+                  <div key={`${item.tipo}-${item.entidade_id}`} className="rounded-lg border border-amber-100 bg-amber-50 p-3">
+                    <div className="flex items-start gap-2">
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-semibold text-slate-900">{item.entidade_nome}</p>
+                        <p className="mt-0.5 text-[10px] uppercase tracking-wide text-amber-700">{item.tipo}</p>
+                        <p className="mt-1 text-[10px] leading-4 text-slate-600">{(item.pendencias || []).join(' · ')}</p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+                {!pendencias.length && (
+                  <div className="flex items-center gap-2 rounded-lg bg-emerald-50 p-3 text-xs font-semibold text-emerald-700">
+                    <CheckCircle2 className="h-4 w-4" />{prontas.length} cadastro(s) verificados para TISS.
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <div className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-emerald-600" /><h3 className="text-sm font-bold text-slate-900">Validação obrigatória</h3></div>
+              <p className="mt-2 text-xs leading-5 text-slate-500">A Clínica deve validar a estrutura XML contra os artefatos oficiais da versão antes de transmissão.</p>
+              <div className="mt-3 flex items-center gap-2 text-xs font-semibold text-emerald-700"><CheckCircle2 className="h-4 w-4" />Configuração isolada da Conciliação</div>
+            </div>
+          </aside>
+        </div>
+      )}
+    </ClinicPage>
+  )
+}

@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { useEntitlements } from '../../contexts/EntitlementsContext'
@@ -20,22 +20,57 @@ import {
   Zap,
   Moon,
   Sun,
-  Palette
+  Palette,
+  Search
 } from 'lucide-react'
 import { useState, useRef, useEffect } from 'react'
 import NotificationDropdown from '../notificacoes/NotificationDropdown'
 
 export default function AppHeader() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const isClinicRoute = location.pathname.startsWith('/clinica')
   const { profile, logout, isPlatformAdmin } = useAuth()
   const { tenantAtual, unidades, unidadeAtual, setUnidadeAtual, loading: loadingUnidades } = useTenant()
-  const { hasFeature } = useEntitlements()
+  const { hasFeature, activeProducts = [], products = {} } = useEntitlements()
   const [showUserMenu, setShowUserMenu] = useState(false)
   const [showUnidadeMenu, setShowUnidadeMenu] = useState(false)
   const [avatarError, setAvatarError] = useState(false)
+  const [clinicSearch, setClinicSearch] = useState('')
+  const [clinicSearchOpen, setClinicSearchOpen] = useState(false)
   
   const userMenuRef = useRef(null)
   const unidadeMenuRef = useRef(null)
+
+  useEffect(() => {
+    if (!isClinicRoute) return undefined
+    const handleShortcut = (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        setClinicSearchOpen(true)
+        window.requestAnimationFrame(() => document.getElementById('medsync-clinic-global-search')?.focus())
+      }
+      if (event.key === 'Escape') setClinicSearchOpen(false)
+    }
+    window.addEventListener('keydown', handleShortcut)
+    return () => window.removeEventListener('keydown', handleShortcut)
+  }, [isClinicRoute])
+
+  const clinicQuickLinks = [
+    { label: 'Dashboard da Clínica', description: 'Visão geral operacional', to: '/clinica' },
+    { label: 'Pacientes e beneficiários', description: 'CPF, CNS, carteirinhas e elegibilidade', to: '/clinica/pacientes' },
+    { label: 'Profissionais', description: 'CBO, conselho e especialidades', to: '/clinica/profissionais' },
+    { label: 'Agenda', description: 'Consultas, exames e procedimentos', to: '/clinica/agenda' },
+    { label: 'Atendimentos', description: 'Fluxo clínico e abertura de guia', to: '/clinica/atendimentos' },
+    { label: 'Prontuário', description: 'Evoluções e linha do tempo', to: '/clinica/prontuario' },
+    { label: 'Autorizações TISS', description: 'Consulta e retorno da operadora', to: '/clinica/autorizacoes' },
+    { label: 'Faturamento TISS', description: 'Guias, TUSS, CBO e valores', to: '/clinica/faturamento-tiss' },
+    { label: 'Lotes TISS', description: 'Agrupamento e envio das guias', to: '/clinica/lotes-tiss' },
+  ]
+  const clinicSearchResults = clinicQuickLinks.filter((item) => {
+    const term = clinicSearch.trim().toLowerCase()
+    return !term || `${item.label} ${item.description}`.toLowerCase().includes(term)
+  }).slice(0, 6)
 
   // Fechar menus ao clicar fora
   useEffect(() => {
@@ -99,11 +134,16 @@ export default function AppHeader() {
     return 'Carregando...'
   }
 
-  // Obter plano
-  const getTenantPlan = () => {
-    if (tenantAtual?.plano) return tenantAtual.plano.toUpperCase()
-    if (profile?.tenants?.plano) return profile.tenants.plano.toUpperCase()
-    return 'TRIAL'
+  const productLabel = (key) => key === 'clinica' ? 'Clínica' : key === 'conciliacao' ? 'Conciliação' : key
+
+  const productBadgeClass = (key) => key === 'clinica'
+    ? 'bg-sky-100 text-sky-700'
+    : 'bg-violet-100 text-violet-700'
+
+  const productPlanLabel = (key) => {
+    const slug = String(products?.[key]?.planSlug || '').trim()
+    if (!slug || slug === 'custom') return ''
+    return slug.toUpperCase()
   }
 
   // Verificar se deve mostrar avatar ou iniciais
@@ -115,48 +155,83 @@ export default function AppHeader() {
   // Verificar se é admin do tenant (cliente)
   const isTenantAdmin = profile?.role === 'admin_grupo'
 
-  // Obter cor do plano
-  const getPlanColor = () => {
-    const plan = getTenantPlan()
-    switch(plan) {
-      case 'ENTERPRISE': return 'from-purple-500 to-indigo-500'
-      case 'PRO': return 'from-sky-500 to-blue-500'
-      case 'BASIC': return 'from-emerald-500 to-teal-500'
-      default: return 'from-gray-500 to-gray-600'
-    }
-  }
-
   return (
-    <header className="bg-white/80 backdrop-blur-md border-b border-gray-100 px-4 lg:px-6 py-3 sticky top-0 z-40 shadow-sm">
-      <div className="flex items-center justify-between">
-        {/* Logo e Saudação */}
-        <div className="flex items-center gap-4">
-          <div className="hidden lg:block">
-            <div className="w-10 h-10 bg-gradient-to-r from-sky-500 to-indigo-500 rounded-xl flex items-center justify-center shadow-md">
-              <Shield className="w-5 h-5 text-white" />
+    <header className={`sticky top-0 z-40 border-b backdrop-blur-xl ${isClinicRoute ? "h-[72px] border-slate-200/80 bg-white px-5 py-0 shadow-[0_4px_24px_rgba(15,23,42,0.03)] lg:px-6" : "border-gray-100 bg-white/80 px-4 py-3 shadow-sm lg:px-6"}`}>
+      <div className={`flex items-center justify-between ${isClinicRoute ? 'h-full' : ''}`}>
+        {isClinicRoute ? (
+          <div className="relative w-full max-w-[720px]">
+            <div className={`flex h-10 items-center gap-3 rounded-xl border bg-[#f7faff] px-3 shadow-inner shadow-slate-100/60 transition ${clinicSearchOpen ? 'border-blue-300 bg-white ring-4 ring-blue-50' : 'border-slate-200 hover:border-blue-200'}`}>
+              <Search className="h-4.5 w-4.5 shrink-0 text-slate-400" />
+              <input
+                id="medsync-clinic-global-search"
+                value={clinicSearch}
+                onChange={(event) => { setClinicSearch(event.target.value); setClinicSearchOpen(true) }}
+                onFocus={() => setClinicSearchOpen(true)}
+                placeholder="Buscar pacientes, atendimentos, guias, autorizações..."
+                className="min-w-0 flex-1 bg-transparent py-2 text-[13px] text-slate-800 outline-none placeholder:text-slate-400"
+              />
+              <span className="hidden rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold text-slate-400 sm:inline">⌘ K</span>
+            </div>
+            {clinicSearchOpen && (
+              <>
+                <button type="button" aria-label="Fechar busca" className="fixed inset-0 z-40 cursor-default" onClick={() => setClinicSearchOpen(false)} />
+                <div className="absolute left-0 right-0 top-[calc(100%+8px)] z-50 overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-2xl shadow-slate-950/10">
+                  <p className="px-3 py-2 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Acesso rápido</p>
+                  {clinicSearchResults.map((item) => (
+                    <button
+                      key={item.to}
+                      type="button"
+                      onClick={() => { navigate(item.to); setClinicSearchOpen(false); setClinicSearch('') }}
+                      className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-sky-50"
+                    >
+                      <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white">
+                        <Search className="h-3.5 w-3.5" />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-semibold text-slate-900">{item.label}</span>
+                        <span className="block truncate text-xs text-slate-500">{item.description}</span>
+                      </span>
+                    </button>
+                  ))}
+                  {!clinicSearchResults.length && <p className="px-3 py-6 text-center text-sm text-slate-500">Nenhum módulo encontrado.</p>}
+                </div>
+              </>
+            )}
+          </div>
+        ) : (
+          <div className="flex items-center gap-4">
+            <div className="hidden lg:block">
+              <div className="w-10 h-10 bg-gradient-to-r from-sky-500 to-indigo-500 rounded-xl flex items-center justify-center shadow-md">
+                <Shield className="w-5 h-5 text-white" />
+              </div>
+            </div>
+            <div>
+              <h1 className="text-xl lg:text-2xl font-bold bg-gradient-to-r from-sky-700 to-indigo-700 bg-clip-text text-transparent flex items-center gap-2">
+                Olá, {getUserFirstName()}
+                <Sparkles className="w-4 h-4 text-amber-500" />
+              </h1>
+              <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                <p className="text-sm text-gray-500 flex items-center gap-1">
+                  <Building2 className="w-3 h-3" />
+                  {getTenantName()}
+                </p>
+                {activeProducts.length > 0 && <span className="text-gray-300 hidden sm:inline">•</span>}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {activeProducts.map((productKey) => (
+                    <span key={productKey} className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${productBadgeClass(productKey)}`}>
+                      {productLabel(productKey)}
+                      {productPlanLabel(productKey) && <span className="opacity-70">· {productPlanLabel(productKey)}</span>}
+                    </span>
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
-          <div>
-            <h1 className="text-xl lg:text-2xl font-bold bg-gradient-to-r from-sky-700 to-indigo-700 bg-clip-text text-transparent flex items-center gap-2">
-              Olá, {getUserFirstName()}
-              <Sparkles className="w-4 h-4 text-amber-500" />
-            </h1>
-            <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-              <p className="text-sm text-gray-500 flex items-center gap-1">
-                <Building2 className="w-3 h-3" />
-                {getTenantName()}
-              </p>
-              <span className="text-gray-300 hidden sm:inline">•</span>
-              <span className={`text-xs px-2 py-0.5 rounded-full bg-gradient-to-r ${getPlanColor()} text-white shadow-sm`}>
-                {getTenantPlan()}
-              </span>
-            </div>
-          </div>
-        </div>
+        )}
         
         <div className="flex items-center gap-2 lg:gap-3">
           {/* Seletor de Unidade - disponível sempre que houver contexto de unidades */}
-          {unidades.length > 0 && (
+          {!isClinicRoute && unidades.length > 0 && (
             <div className="relative" ref={unidadeMenuRef}>
               <button
                 onClick={() => setShowUnidadeMenu(!showUnidadeMenu)}
@@ -234,9 +309,9 @@ export default function AppHeader() {
           <div className="relative" ref={userMenuRef}>
             <button 
               onClick={() => setShowUserMenu(!showUserMenu)}
-              className="flex items-center gap-2 lg:gap-3 p-1.5 lg:p-2 hover:bg-gray-100 rounded-xl transition group"
+              className={`flex items-center gap-2 rounded-xl transition group ${isClinicRoute ? 'px-2 py-1.5 hover:bg-slate-50' : 'p-1.5 lg:gap-3 lg:p-2 hover:bg-gray-100'}`}
             >
-              <div className="w-9 h-9 bg-gradient-to-br from-sky-500 to-indigo-500 rounded-xl flex items-center justify-center overflow-hidden flex-shrink-0 shadow-md group-hover:shadow-lg transition">
+              <div className={`flex h-9 w-9 flex-shrink-0 items-center justify-center overflow-hidden transition ${isClinicRoute ? 'rounded-full bg-slate-100 ring-1 ring-slate-200' : 'rounded-xl bg-gradient-to-br from-sky-500 to-indigo-500 shadow-md group-hover:shadow-lg'}`}>
                 {showAvatar ? (
                   <img 
                     src={profile.avatar_url} 
@@ -252,10 +327,10 @@ export default function AppHeader() {
               </div>
               
               <div className="hidden lg:block text-left">
-                <p className="text-sm font-semibold text-gray-900 truncate max-w-[120px]">
+                <p className={`truncate text-sm font-semibold text-gray-900 ${isClinicRoute ? 'max-w-[150px]' : 'max-w-[120px]'}`}>
                   {getUserFirstName()}
                 </p>
-                <p className="text-xs text-gray-500 truncate max-w-[120px] flex items-center gap-1">
+                <p className={`flex items-center gap-1 truncate text-xs text-gray-500 ${isClinicRoute ? 'max-w-[150px]' : 'max-w-[120px]'}`}>
                   {isSystemAdmin ? (
                     <>
                       <Crown className="w-3 h-3 text-amber-500" />
@@ -307,11 +382,11 @@ export default function AppHeader() {
                     }`}>
                       {isSystemAdmin ? '👑 Gestor SaaS' : (isTenantAdmin ? '🛡️ Administrador' : '👤 Usuário')}
                     </span>
-                    {tenantAtual?.plano && !isSystemAdmin && (
-                      <span className={`px-2.5 py-1 text-xs font-medium rounded-full bg-gradient-to-r ${getPlanColor()} text-white shadow-sm`}>
-                        {tenantAtual.plano.toUpperCase()}
+                    {!isSystemAdmin && activeProducts.map((productKey) => (
+                      <span key={productKey} className={`px-2.5 py-1 text-xs font-semibold rounded-full ${productBadgeClass(productKey)}`}>
+                        {productLabel(productKey)}{productPlanLabel(productKey) ? ` · ${productPlanLabel(productKey)}` : ''}
                       </span>
-                    )}
+                    ))}
                   </div>
                 </div>
                 

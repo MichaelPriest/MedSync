@@ -127,6 +127,44 @@ export const classifyIncomingTissResponse = ({
   }
 }
 
+const responseDiagnostics = (xml: string) => {
+  const source = String(xml || '')
+  const body = source.match(/<(?:[A-Za-z0-9_.-]+:)?Body\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z0-9_.-]+:)?Body>/i)?.[1] || source
+  const tags: string[] = []
+  const seen = new Set<string>()
+  for (const match of body.matchAll(/<(?:[A-Za-z0-9_.-]+:)?([A-Za-z_][A-Za-z0-9_.-]*)\b/g)) {
+    const tag = String(match[1] || '')
+    const key = tag.toLowerCase()
+    if (!tag || seen.has(key) || ['body', 'envelope'].includes(key)) continue
+    seen.add(key)
+    tags.push(tag)
+    if (tags.length >= 24) break
+  }
+
+  const countTag = (tag: string) => {
+    const pattern = new RegExp(`<(?:[A-Za-z0-9_.-]+:)?${tag}\\b`, 'gi')
+    return [...source.matchAll(pattern)].length
+  }
+
+  return {
+    raiz: tags[0] || null,
+    tags,
+    contagens: {
+      situacao_do_protocolo: countTag('situacaoDoProtocolo'),
+      detalhe_lote: countTag('detalheLote'),
+      numero_protocolo: countTag('numeroProtocolo'),
+      numero_lote: countTag('numeroLote'),
+      guias: countTag('guias'),
+      procedimentos_realizados: countTag('procedimentoRealizado'),
+    },
+    tipo_transacao: extractXmlTag(source, 'tipoTransacao') || null,
+    situacao_demonstrativo: extractXmlTag(source, 'situacaoDemonstrativo') || null,
+    status_protocolo: extractXmlTag(source, 'statusProtocolo') || extractXmlTag(source, 'situacaoProtocolo') || null,
+    protocolo_solicitacao_demonstrativo: extractXmlTag(source, 'protocoloSolicitacaoDemonstrativo') || null,
+    codigo_glosa: extractXmlTag(source, 'codigoGlosa') || null,
+  }
+}
+
 export async function persistIncomingXml({
   admin,
   userId = null,
@@ -219,6 +257,7 @@ export async function persistIncomingXml({
       requer_acao_humana: classification.actionRequired,
       motivo_classificacao: classification.reason,
       protocolo_origem: responseProtocol ? 'resposta' : (requestProtocol ? 'solicitacao' : null),
+      diagnostico_retorno: responseDiagnostics(xml),
       ...metadataExtra,
     },
   }).select('id, status_processamento, storage_path, tipo_mensagem, versao_tiss, numero_protocolo, numero_demonstrativo').single()

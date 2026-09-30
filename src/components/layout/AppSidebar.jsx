@@ -4,13 +4,16 @@ import {
   BarChart3,
   Bell,
   BookOpen,
+  CalendarDays,
   Building2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   CreditCard,
   CircleDollarSign,
+  Crown,
   Landmark,
+  Layers3,
   FileSpreadsheet,
   FileText,
   Heart,
@@ -24,8 +27,11 @@ import {
   Settings,
   Shield,
   Sparkles,
+  Stethoscope,
   Sun,
   User,
+  UserCog,
+  UsersRound,
   X,
   Zap
 } from 'lucide-react'
@@ -35,6 +41,7 @@ import { useTenant } from '../../contexts/TenantContext'
 import { useNotifications } from '../../contexts/NotificationContext'
 import { useEntitlements } from '../../contexts/EntitlementsContext'
 import { applyTheme, getSavedTheme, resolveTheme } from '../../lib/theme'
+import ProductSwitcher from './ProductSwitcher'
 
 export default function AppSidebar() {
   const { tenantAtual } = useTenant()
@@ -42,6 +49,7 @@ export default function AppSidebar() {
   const { naoLidas: notificacoesNaoLidas } = useNotifications()
   const { hasFeature, planSlug } = useEntitlements()
   const location = useLocation()
+  const isClinicRoute = location.pathname.startsWith('/clinica')
 
   const [collapsed, setCollapsed] = useState(false)
   const [logoError, setLogoError] = useState(false)
@@ -154,6 +162,21 @@ export default function AppSidebar() {
       ]
     },
     {
+      id: 'clinica',
+      label: 'Clínica',
+      items: [
+        { href: '/clinica', label: 'Visão Geral', icon: LayoutDashboard, color: 'text-sky-700', description: 'Dashboard operacional da clínica', feature: 'clinica_dashboard' },
+        { href: '/clinica/pacientes', label: 'Pacientes', icon: UsersRound, color: 'text-sky-600', description: 'Pacientes e beneficiários TISS', feature: 'clinica_pacientes' },
+        { href: '/clinica/profissionais', label: 'Profissionais', icon: UserCog, color: 'text-cyan-700', description: 'Profissionais, conselhos e CBO', feature: 'clinica_profissionais' },
+        { href: '/clinica/agenda', label: 'Agenda', icon: CalendarDays, color: 'text-emerald-600', description: 'Agenda clínica e ambulatorial', feature: 'clinica_agenda' },
+        { href: '/clinica/atendimentos', label: 'Atendimentos', icon: Stethoscope, color: 'text-indigo-600', description: 'Atendimento e origem da guia TISS', feature: 'clinica_atendimentos' },
+        { href: '/clinica/autorizacoes', label: 'Autorizações TISS', icon: Shield, color: 'text-emerald-700', description: 'Consultar autorizações na operadora', feature: 'clinica_autorizacoes' },
+        { href: '/clinica/prontuario', label: 'Prontuário', icon: BookOpen, color: 'text-sky-700', description: 'Evoluções e registros clínicos', feature: 'clinica_prontuario' },
+        { href: '/clinica/faturamento-tiss', label: 'Faturamento TISS', icon: FileText, color: 'text-violet-600', description: 'Procedimentos, guias e fila TISS', feature: 'clinica_faturamento_tiss' },
+        { href: '/clinica/lotes-tiss', label: 'Lotes TISS', icon: Layers3, color: 'text-fuchsia-600', description: 'Agrupar guias por operadora e versão TISS', feature: 'clinica_lotes_tiss' }
+      ]
+    },
+    {
       id: 'operacao',
       label: 'Operação',
       items: [
@@ -199,6 +222,47 @@ export default function AppSidebar() {
     }
   ], [notificacoesNaoLidas])
 
+  const displayMenuGroups = useMemo(() => {
+    if (!isClinicRoute) return menuGroups
+    const clinic = menuGroups.find((group) => group.id === 'clinica')
+    const analysis = menuGroups.find((group) => group.id === 'analises-alertas')
+    return [
+      {
+        id: 'clinica-principal',
+        label: 'MedSync Clínica',
+        items: clinic?.items || [],
+      },
+      {
+        id: 'clinica-integracoes',
+        label: 'Integrações',
+        items: [
+          { href: '/dashboard', label: 'Conciliação', icon: CircleDollarSign, color: 'text-sky-200', description: 'Voltar ao produto financeiro', feature: 'dashboard' },
+          ...(analysis?.items || []).filter((item) => item.href === '/relatorios'),
+          { href: '/configuracoes/sistema', label: 'Configurações', icon: Settings, color: 'text-slate-300', description: 'Configurações do sistema', feature: 'configuracoes_sistema' },
+        ],
+      },
+    ]
+  }, [isClinicRoute, menuGroups])
+
+  const clinicMenuItems = useMemo(() => [
+    { href: '/clinica', label: 'Dashboard', icon: LayoutDashboard, feature: 'clinica_dashboard' },
+    { href: '/clinica/pacientes', label: 'Pacientes', icon: UsersRound, feature: 'clinica_pacientes' },
+    { href: '/clinica/profissionais', label: 'Profissionais', icon: Stethoscope, feature: 'clinica_profissionais' },
+    { href: '/clinica/agenda', label: 'Agenda', icon: CalendarDays, feature: 'clinica_agenda' },
+    { href: '/clinica/atendimentos', label: 'Atendimentos', icon: FileText, feature: 'clinica_atendimentos' },
+    { href: '/clinica/prontuario', label: 'Prontuário', icon: BookOpen, feature: 'clinica_prontuario' },
+    { href: '/clinica/autorizacoes', label: 'Autorizações', icon: Shield, feature: 'clinica_autorizacoes' },
+    { href: '/clinica/faturamento-tiss', label: 'Faturamento TISS', icon: FileText, feature: 'clinica_faturamento_tiss' },
+    { href: '/clinica/lotes-tiss', label: 'Lotes TISS', icon: Layers3, feature: 'clinica_lotes_tiss' },
+    { href: '/clinica/unidades', label: 'Unidades', icon: Building2, feature: 'clinica_unidades' },
+    { href: '/clinica/convenios', label: 'Convênios', icon: Shield, feature: 'clinica_convenios' },
+    { href: '/clinica/tabelas', label: 'Tabelas TISS', icon: FileSpreadsheet, feature: 'clinica_tabelas' },
+    { href: '/clinica/contratos', label: 'Contratos e Tabelas', icon: FileText, feature: 'clinica_tabelas' },
+    { href: '/clinica/configuracoes', label: 'Configurações', icon: Settings, feature: 'clinica_configuracoes' },
+    { href: '/dashboard', label: 'Conciliação', icon: CircleDollarSign, feature: 'dashboard' },
+    { href: '/relatorios', label: 'Relatórios', icon: BarChart3, feature: 'relatorios' },
+  ], [])
+
   const userMenuItems = useMemo(() => [
     { href: '/configuracoes/conta', label: 'Meu Perfil', icon: User },
     { href: '/configuracoes/sistema', label: 'Configurações', icon: Settings, feature: 'configuracoes_sistema', roles: ['admin_grupo'] },
@@ -212,36 +276,110 @@ export default function AppSidebar() {
   }, [location.pathname])
 
   const sidebarClasses = useMemo(() => {
-    const base = 'bg-white border-r border-gray-100 flex flex-col transition-all duration-300 shadow-sm'
+    const base = isClinicRoute
+      ? 'bg-white border-r border-slate-200/80 flex flex-col transition-all duration-300 shadow-[10px_0_35px_rgba(15,23,42,0.035)] text-slate-900'
+      : 'bg-white border-r border-gray-100 flex flex-col transition-all duration-300 shadow-sm'
     const width = isMobile ? 'w-[min(86vw,20rem)]' : collapsed ? 'w-20' : 'w-64'
     const mobile = isMobile ? 'fixed inset-y-0 left-0 z-50 transform transition-transform duration-300' : ''
     const transform = isMobile && !mobileOpen ? '-translate-x-full' : 'translate-x-0'
     return `${base} ${width} ${mobile} ${transform}`
-  }, [collapsed, isMobile, mobileOpen])
+  }, [collapsed, isMobile, mobileOpen, isClinicRoute])
 
-  const renderContent = () => (
+  const renderContent = () => isClinicRoute ? (
     <>
-      <div className={`shrink-0 border-b border-gray-100 p-4 ${collapsed ? 'px-2' : 'px-5'}`}>
+      <div className={`flex h-[72px] shrink-0 items-center border-b border-slate-100 px-4 ${collapsed ? 'justify-center' : 'justify-between'}`}>
+        <div className={`flex min-w-0 items-center ${collapsed ? '' : 'gap-3'}`}>
+          <div className="relative flex h-10 w-10 shrink-0 items-center justify-center">
+            <span className="absolute h-8 w-3 rounded-full bg-gradient-to-b from-cyan-400 to-blue-600" />
+            <span className="absolute h-3 w-8 rounded-full bg-gradient-to-r from-blue-600 to-indigo-600" />
+          </div>
+          {!collapsed && (
+            <div className="min-w-0">
+              <div className="text-[21px] font-extrabold tracking-[-0.03em] text-slate-950">MedSync</div>
+              <p className="-mt-0.5 text-[10px] font-medium text-slate-400">Gestão que cuida</p>
+            </div>
+          )}
+        </div>
+        {!collapsed && !isMobile && (
+          <button type="button" onClick={toggleSidebar} className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-sm transition hover:bg-slate-50">
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+
+      <nav className="scrollbar-thin scrollbar-thumb-slate-200 scrollbar-track-transparent flex-1 overflow-y-auto px-3 py-4">
+        <div className="space-y-1">
+          {clinicMenuItems.filter((item) => !item.feature || hasFeature(item.feature)).map((item) => {
+            const Icon = item.icon
+            const active = isActive(item.href)
+            return (
+              <NavLink
+                key={item.href}
+                to={item.href}
+                title={collapsed ? item.label : ''}
+                onClick={() => isMobile && setMobileOpen(false)}
+                className={`group flex min-h-11 items-center rounded-xl px-3 transition-all duration-150 ${collapsed ? 'justify-center' : 'gap-3'} ${active
+                  ? 'bg-[#eaf2ff] text-[#0b56e8] shadow-[inset_0_0_0_1px_rgba(59,130,246,0.04)]'
+                  : 'text-slate-700 hover:bg-slate-50 hover:text-[#0b56e8]'}`}
+              >
+                <Icon className={`h-[19px] w-[19px] shrink-0 ${active ? 'text-[#0b56e8]' : 'text-slate-600 group-hover:text-[#0b56e8]'}`} strokeWidth={1.85} />
+                {!collapsed && <span className="text-[13px] font-semibold">{item.label}</span>}
+              </NavLink>
+            )
+          })}
+        </div>
+      </nav>
+
+      <div className="shrink-0 px-3 pb-4">
+        {!collapsed && (
+          <div className="rounded-2xl border border-blue-100 bg-gradient-to-br from-[#edf4ff] via-[#eef5ff] to-[#e4edff] p-4 shadow-sm">
+            <div className="flex items-start gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-[#0b56e8] shadow-sm">
+                <Crown className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[12px] font-bold text-[#0b56e8]">Plano Profissional</p>
+                <p className="mt-0.5 text-[10px] leading-4 text-slate-600">Recursos completos para sua clínica.</p>
+              </div>
+            </div>
+            <NavLink to="/clinica/configuracoes" className="mt-3 flex h-8 items-center justify-center rounded-lg bg-white text-[11px] font-bold text-[#0b56e8] shadow-sm ring-1 ring-blue-100">
+              Ver plano
+            </NavLink>
+          </div>
+        )}
+        {collapsed && !isMobile && (
+          <button type="button" onClick={toggleSidebar} className="mx-auto flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-sm">
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+    </>
+  ) : (
+    <>
+      <div className={`shrink-0 border-b p-4 ${collapsed ? 'px-2' : 'px-5'} ${isClinicRoute ? 'border-white/10' : 'border-gray-100'}`}>
         <div className={`flex items-center ${collapsed ? 'justify-center' : 'gap-3'}`}>
           {tenantLogo && !logoError ? (
             <img src={tenantLogo} alt={tenantAtual?.nome || 'Logo'} className={`rounded-xl object-contain shadow-md ${collapsed ? 'h-10 w-10' : 'h-12 w-12'}`} onError={() => setLogoError(true)} loading="lazy" />
           ) : (
-            <div className={`flex items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-indigo-500 shadow-md ${collapsed ? 'h-10 w-10' : 'h-12 w-12'}`}>
-              <Shield className="h-6 w-6 text-white" />
+            <div className={`flex items-center justify-center rounded-xl bg-gradient-to-br from-sky-400 via-blue-500 to-indigo-600 shadow-lg shadow-sky-950/20 ${collapsed ? 'h-10 w-10' : 'h-12 w-12'}`}>
+              <Stethoscope className="h-6 w-6 text-white" />
             </div>
           )}
           {!collapsed && (
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1"><span className="truncate bg-gradient-to-r from-sky-700 to-indigo-700 bg-clip-text text-xl font-bold text-transparent">MedSync</span><Sparkles className="h-3 w-3 shrink-0 text-amber-500" /></div>
+              <div className="flex items-center gap-1"><span className={`truncate text-xl font-bold ${isClinicRoute ? 'text-white' : 'bg-gradient-to-r from-sky-700 to-indigo-700 bg-clip-text text-transparent'}`}>MedSync</span><Sparkles className={`h-3 w-3 shrink-0 ${isClinicRoute ? 'text-sky-300' : 'text-amber-500'}`} /></div>
+              {isClinicRoute && <p className="text-xs font-semibold uppercase tracking-[0.18em] text-sky-300">Clínica</p>}
               {tenantAtual?.plano && <span className={`mt-1 inline-flex items-center gap-1 rounded-full bg-gradient-to-r px-2 py-0.5 text-xs text-white shadow-sm ${getPlanColor}`}>{getPlanIcon}{(planSlug || tenantAtual.plano).toUpperCase()}</span>}
-              {tenantAtual?.nome && <p className="mt-0.5 truncate text-xs text-gray-500">{tenantAtual.nome}</p>}
+              {tenantAtual?.nome && <p className={`mt-0.5 truncate text-xs ${isClinicRoute ? 'text-slate-400' : 'text-gray-500'}`}>{tenantAtual.nome}</p>}
             </div>
           )}
         </div>
       </div>
 
-      <nav className="scrollbar-thin scrollbar-thumb-gray-200 scrollbar-track-transparent flex-1 overflow-y-auto px-3 py-4">
-        {menuGroups.map((group) => {
+      {!isClinicRoute && <ProductSwitcher collapsed={collapsed} onNavigate={() => isMobile && setMobileOpen(false)} />}
+
+      <nav className={`scrollbar-thin flex-1 overflow-y-auto px-3 py-4 ${isClinicRoute ? 'scrollbar-thumb-slate-700 scrollbar-track-transparent' : 'scrollbar-thumb-gray-200 scrollbar-track-transparent'}`}>
+        {displayMenuGroups.map((group) => {
           const visibleItems = group.items.filter((item) => !item.feature || hasFeature(item.feature))
           if (!visibleItems.length) return null
 
@@ -256,7 +394,9 @@ export default function AppSidebar() {
                   onClick={() => toggleMenu(group.id, groupIsActive)}
                   aria-expanded={isExpanded}
                   aria-controls={`sidebar-group-${group.id}`}
-                  className={`flex w-full items-center justify-between rounded-xl border px-3 py-2.5 text-left transition ${groupIsActive ? 'border-sky-100 bg-sky-50 text-sky-800' : 'border-gray-100 bg-white text-gray-600 hover:bg-gray-50'}`}
+                  className={`flex w-full items-center justify-between rounded-xl border px-3 py-2.5 text-left transition ${isClinicRoute
+                    ? (groupIsActive ? 'border-sky-400/20 bg-sky-500/10 text-sky-200' : 'border-white/5 bg-white/[0.03] text-slate-400 hover:bg-white/[0.06] hover:text-white')
+                    : (groupIsActive ? 'border-sky-100 bg-sky-50 text-sky-800' : 'border-gray-100 bg-white text-gray-600 hover:bg-gray-50')}`}
                 >
                   <span className="text-xs font-bold uppercase tracking-wider">{group.label}</span>
                   <ChevronDown className={`h-4 w-4 shrink-0 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
@@ -264,13 +404,15 @@ export default function AppSidebar() {
               )}
 
               {isExpanded && (
-                <div id={`sidebar-group-${group.id}`} className={`${collapsed ? 'mt-1 space-y-1' : 'ml-2 mt-1 space-y-1 border-l border-gray-100 pl-2'}`}>
+                <div id={`sidebar-group-${group.id}`} className={`${collapsed ? 'mt-1 space-y-1' : `ml-2 mt-1 space-y-1 border-l pl-2 ${isClinicRoute ? 'border-white/10' : 'border-gray-100'}`}`}>
                   {visibleItems.map((item) => {
                     const Icon = item.icon
                     const active = isActive(item.href)
                     return (
-                      <NavLink key={item.href} to={item.href} title={collapsed ? item.label : ''} onClick={() => isMobile && setMobileOpen(false)} className={`group relative flex items-center rounded-xl px-3 py-2.5 transition-all duration-200 ${collapsed ? 'justify-center' : 'gap-3'} ${active ? 'bg-gradient-to-r from-sky-50 to-indigo-50 text-sky-700 shadow-sm' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'}`}>
-                        <div className={`rounded-lg p-1 transition-all ${collapsed ? '' : 'group-hover:scale-110'}`}><Icon className={`h-5 w-5 shrink-0 ${item.color}`} /></div>
+                      <NavLink key={item.href} to={item.href} title={collapsed ? item.label : ''} onClick={() => isMobile && setMobileOpen(false)} className={`group relative flex items-center rounded-xl px-3 py-2.5 transition-all duration-200 ${collapsed ? 'justify-center' : 'gap-3'} ${isClinicRoute
+                        ? (active ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-950/25' : 'text-slate-300 hover:bg-white/[0.07] hover:text-white')
+                        : (active ? 'bg-gradient-to-r from-sky-50 to-indigo-50 text-sky-700 shadow-sm' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900')}`}>
+                        <div className={`rounded-lg p-1 transition-all ${collapsed ? '' : 'group-hover:scale-110'}`}><Icon className={`h-5 w-5 shrink-0 ${isClinicRoute ? (active ? 'text-white' : 'text-slate-300') : item.color}`} /></div>
                         {!collapsed && <><span className="flex-1 text-sm font-medium">{item.label}</span>{item.badge && <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${item.badge === 'NOVO' ? 'bg-emerald-500 text-white' : 'bg-rose-100 text-rose-700'}`}>{item.badge}</span>}</>}
                         {collapsed && item.badge && item.badge !== 'NOVO' && <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">{item.badge}</span>}
                       </NavLink>
@@ -283,7 +425,7 @@ export default function AppSidebar() {
         })}
       </nav>
 
-      <div className="shrink-0 border-t border-gray-100 p-3">
+      <div className={`shrink-0 border-t p-3 ${isClinicRoute ? 'border-white/10' : 'border-gray-100'}`}>
         {profile && (
           collapsed ? (
             <NavLink

@@ -88,7 +88,7 @@ serve(async (req) => {
         .single(),
       supabaseAdmin
         .from('planos_config')
-        .select('id,slug,nome,descricao,preco_mensal,preco_anual,moeda,pricing_status,checkout_enabled,trial_days,ativo')
+        .select('id,slug,nome,descricao,produto_key,preco_mensal,preco_anual,moeda,pricing_status,checkout_enabled,trial_days,ativo')
         .eq('id', planId)
         .eq('ativo', true)
         .single(),
@@ -143,6 +143,7 @@ serve(async (req) => {
       .insert({
         tenant_id: tenant.id,
         plan_id: plan.id,
+        produto_key: plan.produto_key || 'conciliacao',
         plano: plan.slug,
         valor: value,
         moeda: 'BRL',
@@ -159,6 +160,7 @@ serve(async (req) => {
         metadata: {
           checkout_source: 'medsync_app',
           plan_slug: plan.slug,
+          product_key: plan.produto_key || 'conciliacao',
         },
       })
       .select('id')
@@ -207,6 +209,7 @@ serve(async (req) => {
           metadata: {
             checkout_source: 'medsync_app',
             plan_slug: plan.slug,
+            product_key: plan.produto_key || 'conciliacao',
             asaas_environment: config.environment,
           },
         })
@@ -223,6 +226,7 @@ serve(async (req) => {
         checkout_id: checkout.id,
         checkout_url: checkoutUrl,
         expires_at: checkoutExpiresAt.toISOString(),
+        product_key: plan.produto_key || 'conciliacao',
       }, 201, req)
     } catch (error) {
       await supabaseAdmin

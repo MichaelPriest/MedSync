@@ -229,9 +229,17 @@ export const providerContractXml = (config: any) => {
   const cnpj = providerCnpj(config)
   const explicitCode = explicitProviderCode(config)
   const globalCode = globalProviderCode(config)
+  // Algumas operadoras homologam uma identidade no cabecalho/autenticacao e
+  // outra identidade contratual no corpo TISS. A familia Porto e um caso real:
+  // o remetente usa o codigo com sufixo do contrato, enquanto dadosPrestador
+  // deve usar o codigo base do prestador. Quando configurado, este campo vale
+  // apenas para o corpo e nunca altera origem/loginSenhaPrestador do cabecalho.
+  const contractCode = String(config?.codigo_prestador_corpo || '').trim()
 
   let code = ''
-  if (explicitCode && !sameProviderIdentity(explicitCode, cnpj)) {
+  if (contractCode && !sameProviderIdentity(contractCode, cnpj)) {
+    code = contractCode
+  } else if (explicitCode && !sameProviderIdentity(explicitCode, cnpj)) {
     code = resolveProviderCode(config, explicitCode)
   } else if (globalCode && !sameProviderIdentity(globalCode, cnpj)) {
     code = resolveProviderCode(config, globalCode)
@@ -362,6 +370,7 @@ export const detectTissMessageType = (xml: string) => {
   if (text.includes('demonstrativoanaliseconta')) return 'DEMONSTRATIVO_ANALISE_CONTA'
   if (text.includes('demonstrativopagamento')) return 'DEMONSTRATIVO_PAGAMENTO'
   if (text.includes('respostarecursoglosa') || text.includes('situacaoprotocolorecurso')) return 'RETORNO_RECURSO_GLOSA'
+  if (text.includes('situacaoprotocolows') || text.includes('situacaodoprotocolo') || text.includes('detalhelote')) return 'STATUS_PROTOCOLO'
   if (text.includes('recursoglosa')) return 'RECURSO_GLOSA'
   if (text.includes('demonstrativoretornows') || text.includes('demonstrativosretorno')) return 'DEMONSTRATIVOS_RETORNO'
   return 'DESCONHECIDO'

@@ -19,7 +19,7 @@ import { applyResourceReturnGroups } from '../_shared/tissResourceApplication.ts
 
 const ADMIN_ROLES = ['admin_grupo']
 const STORAGE_BUCKET = 'anexos'
-const PROCESSOR_VERSION = '2026-09-10.5'
+const PROCESSOR_VERSION = '2026-09-30.2'
 const nowIso = () => new Date().toISOString()
 const asNumber = (value: unknown) => Number.isFinite(Number(value)) ? Number(value) : 0
 const asObject = (value: unknown): Record<string, any> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, any> : {}
@@ -169,7 +169,9 @@ const semanticGlosaKey = (item: Record<string, any>, protocol: unknown) => [
   String(item.sequencial_item || ''), String(item.codigo_glosa || ''), String(item.codigo_procedimento || ''), asNumber(item.valor_glosa).toFixed(2),
 ].join('|')
 
-async function applyAnalysisReturn(admin: any, queue: any, normalized: any) {
+async function applyAnalysisReturn(admin: any, queue: any, normalized: any, options: { source?: string; createDemonstrative?: boolean } = {}) {
+  const source = String(options.source || 'webservice_tiss')
+  const statusFallback = source === 'status_protocolo_tiss'
   const candidates = await loadConciliationCandidates(admin, queue.tenant_id, queue.convenio_id)
   const payload = asObject(normalized.payload)
   const totals = asObject(payload.totais)
@@ -178,7 +180,7 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any) {
   const metadata = asObject(conciliation.metadata)
   const totalGlosa = Math.max(0, asNumber(totals.valor_glosa))
   const analysisEntry: Record<string, any> = {
-    origem: 'webservice_tiss', tiss_mensagem_id: queue.id, numero_demonstrativo: normalized.numero_demonstrativo || null,
+    origem: source, tiss_mensagem_id: queue.id, numero_demonstrativo: normalized.numero_demonstrativo || null,
     numero_protocolo: normalized.numero_protocolo || null, numero_lote: payload.numero_lote || conciliation.numero_lote || null,
     versao_tiss: normalized.versao_tiss, data_emissao: payload.data_emissao || null,
     valor_informado: asNumber(totals.valor_informado), valor_processado: asNumber(totals.valor_processado),
@@ -186,26 +188,86 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any) {
     storage_path: queue.storage_path,
   }
   analysisEntry.chave_movimento = semanticAnalysisKey(analysisEntry)
-  const analysisHistory = appendUnique(asArray(metadata.demonstrativos_analise_tiss), [analysisEntry], (item) => semanticAnalysisKey(item))
-  const hasPayment = asNumber(conciliation.valor_pago) > 0
+  const historyField = statusFallback ? 'status_protocolos_tiss' : 'demonstrativos_analise_tiss'
+  const analysisHistory = appendUnique(asArray(metadata[historyField]), [analysisEntry], (item) => semanticAnalysisKey(item))
+  const protocolStatus = String(payload.situacao_protocolo || payload.status || '').trim()
+  const paymentConfirmedByStatus = statusFallback && protocolStatus === '6' && analysisEntry.valor_liberado > 0
+  const currentPaid = Math.max(0, asNumber(conciliation.valor_pago))
+  const nextPaid = paymentConfirmedByStatus ? Math.max(currentPaid, analysisEntry.valor_liberado) : currentPaid
+  const hasPayment = nextPaid > 0
   const currentStatus = String(conciliation.status || '')
-  const nextStatus = totalGlosa > 0 ? (hasPayment ? 'conciliada_com_glosa' : 'com_glosa') : (hasPayment ? 'conciliada' : (['com_glosa', 'conciliada_com_glosa'].includes(currentStatus) ? 'pendente' : currentStatus))
+  const nextStatus = totalGlosa > 0
+    ? (hasPayment ? 'conciliada_com_glosa' : 'com_glosa')
+    : statusFallback
+      ? (paymentConfirmedByStatus ? 'conciliada' : currentStatus)
+      : (hasPayment ? 'conciliada' : (['com_glosa', 'conciliada_com_glosa'].includes(currentStatus) ? 'pendente' : currentStatus))
   const informed = Math.max(0, asNumber(totals.valor_informado))
+  const statusPaymentEntry = paymentConfirmedByStatus ? {
+    origem: 'status_protocolo_tiss',
+    tiss_mensagem_id: queue.id,
+    numero_protocolo: normalized.numero_protocolo || null,
+    numero_lote: payload.numero_lote || conciliation.numero_lote || null,
+    tipo_pagamento_tiss: 'STATUS_6',
+    data_pagamento: null,
+    valor_informado: analysisEntry.valor_informado,
+    valor_processado: analysisEntry.valor_processado,
+    valor_liberado: analysisEntry.valor_liberado,
+    valor_pago: analysisEntry.valor_liberado,
+    valor_glosa: totalGlosa,
+    versao_tiss: normalized.versao_tiss,
+    storage_path: queue.storage_path,
+    status_protocolo: protocolStatus,
+    data_pagamento_indisponivel: true,
+  } : null
+  if (statusPaymentEntry) statusPaymentEntry.chave_movimento = semanticPaymentKey(statusPaymentEntry)
+  const paymentHistory = statusPaymentEntry
+    ? appendUnique(asArray(conciliation.historico_pagamentos), [statusPaymentEntry], (item) => semanticPaymentKey(asObject(item)))
+    : asArray(conciliation.historico_pagamentos)
 
   const { error: updateError } = await admin.from('conciliacoes').update({
     valor_cobrado: asNumber(conciliation.valor_cobrado) > 0 ? conciliation.valor_cobrado : informed,
+    valor_pago: nextPaid,
+    valor_pago_sem_recurso: paymentConfirmedByStatus
+      ? Math.max(asNumber(conciliation.valor_pago_sem_recurso), analysisEntry.valor_liberado)
+      : asNumber(conciliation.valor_pago_sem_recurso),
     valor_glosa: totalGlosa,
     valor_glosa_original: Math.max(asNumber(conciliation.valor_glosa_original), asNumber(conciliation.valor_glosa), totalGlosa),
+    historico_pagamentos: paymentHistory,
     status: nextStatus,
     metadata: {
       ...metadata,
-      demonstrativos_analise_tiss: analysisHistory,
-      ultimo_demonstrativo_analise_tiss: analysisEntry,
-      resumo_analise_tiss: {
-        valor_informado: analysisEntry.valor_informado, valor_processado: analysisEntry.valor_processado,
-        valor_liberado: analysisEntry.valor_liberado, valor_glosa: analysisEntry.valor_glosa,
-        quantidade_guias: analysisEntry.quantidade_guias,
-      },
+      ...(statusFallback ? {
+        status_protocolos_tiss: analysisHistory,
+        ultimo_status_protocolo_tiss: analysisEntry,
+        resumo_status_protocolo_tiss: {
+          valor_processado: analysisEntry.valor_processado,
+          valor_liberado: analysisEntry.valor_liberado,
+          valor_glosa: analysisEntry.valor_glosa,
+          quantidade_guias: analysisEntry.quantidade_guias,
+          status_protocolo: protocolStatus || null,
+        },
+        ...(paymentConfirmedByStatus ? {
+          pagamento_confirmado_status_protocolo: {
+            tiss_mensagem_id: queue.id,
+            numero_protocolo: normalized.numero_protocolo || null,
+            numero_lote: payload.numero_lote || conciliation.numero_lote || null,
+            valor_pago: analysisEntry.valor_liberado,
+            valor_glosa: totalGlosa,
+            status_protocolo: protocolStatus,
+            data_pagamento: null,
+            data_pagamento_indisponivel: true,
+            confirmado_em: nowIso(),
+          },
+        } : {}),
+      } : {
+        demonstrativos_analise_tiss: analysisHistory,
+        ultimo_demonstrativo_analise_tiss: analysisEntry,
+        resumo_analise_tiss: {
+          valor_informado: analysisEntry.valor_informado, valor_processado: analysisEntry.valor_processado,
+          valor_liberado: analysisEntry.valor_liberado, valor_glosa: analysisEntry.valor_glosa,
+          quantidade_guias: analysisEntry.quantidade_guias,
+        },
+      }),
       ultimo_retorno_tiss_em: nowIso(),
     },
     updated_at: nowIso(),
@@ -213,6 +275,9 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any) {
   if (updateError) throw updateError
 
   const guideResult = await materializeAnalysisGuides({ admin, queue, conciliation, normalized })
+  const statusPaymentGuides = paymentConfirmedByStatus
+    ? await applyPaymentGuides(admin, queue, conciliation, { guias: asArray(payload.guias) }, null)
+    : { atualizadas: 0 }
   const { data: existingGlosas, error: glosaLoadError } = await admin.from('glosas')
     .select('id, codigo_glosa, valor, metadata').eq('tenant_id', queue.tenant_id).eq('conciliacao_id', conciliation.id).limit(5000)
   if (glosaLoadError) throw glosaLoadError
@@ -249,15 +314,24 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any) {
   }
   if (inserts.length) {
     const { error } = await admin.from('glosas').insert(inserts)
-    if (error) throw error
+    if (error) {
+      const detail = [error?.message, error?.details, error?.hint, error?.code].filter(Boolean).join(' | ')
+      throw new Error(`Falha ao inserir glosas TISS: ${detail || 'erro sem detalhe'}`)
+    }
   }
 
-  const demonstrative = await ensureImportedDemonstrative({ admin, queue, conciliation, normalized })
+  const demonstrative = options.createDemonstrative === false
+    ? null
+    : await ensureImportedDemonstrative({ admin, queue, conciliation, normalized })
   return {
-    tipo: 'analise_conta', conciliacoes: [conciliation.id], criterio_vinculo: resolved.criterion,
-    demonstrativo_importado_id: demonstrative.id, guias_encontradas: guideResult.total,
+    tipo: statusFallback ? 'status_protocolo' : 'analise_conta', fonte: source,
+    conciliacoes: [conciliation.id], criterio_vinculo: resolved.criterion,
+    demonstrativo_importado_id: demonstrative?.id || null, guias_encontradas: guideResult.total,
     guias_inseridas: guideResult.inserted, guias_atualizadas: guideResult.updated,
     glosas_inseridas: inserts.length, valor_glosa: totalGlosa, valor_liberado: asNumber(totals.valor_liberado),
+    pagamento_confirmado_status_protocolo: paymentConfirmedByStatus,
+    valor_pago_status_protocolo: paymentConfirmedByStatus ? analysisEntry.valor_liberado : 0,
+    guias_pagamento_status_atualizadas: statusPaymentGuides.atualizadas,
   }
 }
 
@@ -310,8 +384,10 @@ const paymentGroupPayload = (payload: Record<string, any>, movements: any[], pay
   }
 }
 
-async function applyPaymentReturn(admin: any, queue: any, normalized: any) {
-  const candidates = await loadConciliationCandidates(admin, queue.tenant_id, queue.convenio_id)
+async function applyPaymentReturn(admin: any, queue: any, normalized: any, allowedConciliationIds: string[] = []) {
+  const allowedSet = new Set(allowedConciliationIds.map((value) => String(value || '').trim()).filter(Boolean))
+  const allCandidates = await loadConciliationCandidates(admin, queue.tenant_id, queue.convenio_id)
+  const candidates = allowedSet.size ? allCandidates.filter((item) => allowedSet.has(String(item.id))) : allCandidates
   const payload = asObject(normalized.payload)
   const isDental = normalized.tipo_mensagem === TISS_RETURN_TYPES.PAGAMENTO_ODONTOLOGICO
   const rawMovements = asArray(payload.movimentos)
@@ -323,8 +399,22 @@ async function applyPaymentReturn(admin: any, queue: any, normalized: any) {
     guias: asArray(payload.guias),
   }]
   const groups = new Map<string, { conciliation: any; criterion: string; movements: any[] }>()
+  let skippedOutsideScope = 0
   for (const movement of movements) {
-    const resolved = resolveConciliation({ candidates, explicitId: movements.length === 1 ? queue.conciliacao_id : null, protocol: movement.numero_protocolo || normalized.numero_protocolo, lot: movement.numero_lote })
+    const movementProtocol = movement.numero_protocolo || normalized.numero_protocolo
+    const normalizedProtocol = normalizeIdentifier(movementProtocol)
+    const incomingLot = parseLotIdentity(movement.numero_lote)
+    if (allowedSet.size) {
+      const compatible = candidates.some((row) =>
+        (!normalizedProtocol || protocolsFromConciliation(row).includes(normalizedProtocol)) &&
+        (!incomingLot.reference || lotMatchesConciliation(row, movement.numero_lote))
+      )
+      if (!compatible) {
+        skippedOutsideScope += 1
+        continue
+      }
+    }
+    const resolved = resolveConciliation({ candidates, explicitId: movements.length === 1 ? queue.conciliacao_id : null, protocol: movementProtocol, lot: movement.numero_lote })
     const current = groups.get(resolved.row.id) || { conciliation: resolved.row, criterion: resolved.criterion, movements: [] }
     current.movements.push(movement)
     groups.set(resolved.row.id, current)
@@ -381,7 +471,13 @@ async function applyPaymentReturn(admin: any, queue: any, normalized: any) {
     const demonstrative = await ensureImportedDemonstrative({ admin, queue, conciliation, normalized: scopedNormalized })
     applied.push({ conciliacao_id: conciliation.id, criterio_vinculo: group.criterion, movimentos_novos: trulyNew.length, valor_pago_adicionado: newPaid, valor_glosa_retorno: returnedGlosa, guias_pagamento_atualizadas: guidePayment.atualizadas, demonstrativo_importado_id: demonstrative.id })
   }
-  return { tipo: isDental ? 'pagamento_odontologico' : 'pagamento', conciliacoes: applied.map((item) => item.conciliacao_id), aplicacoes: applied }
+  return {
+    tipo: isDental ? 'pagamento_odontologico' : 'pagamento',
+    conciliacoes: applied.map((item) => item.conciliacao_id),
+    aplicacoes: applied,
+    movimentos_ignorados_fora_escopo: skippedOutsideScope,
+    escopo_conciliacoes: allowedSet.size ? [...allowedSet] : [],
+  }
 }
 
 async function applyDemonstrativeSituation(admin: any, queue: any, normalized: any) {
@@ -436,7 +532,7 @@ async function readPrivateXml(admin: any, storagePath: string) {
   return xml
 }
 
-async function processMessage(admin: any, tenantId: string, messageId: string) {
+async function processMessage(admin: any, tenantId: string, messageId: string, allowedConciliationIds: string[] = []) {
   const queue = await claimMessage(admin, tenantId, messageId)
   try {
     const xml = await readPrivateXml(admin, queue.storage_path)
@@ -474,7 +570,40 @@ async function processMessage(admin: any, tenantId: string, messageId: string) {
         application = await applyAnalysisReturn(admin, queue, normalized)
       }
     }
-    else if ([TISS_RETURN_TYPES.PAGAMENTO, TISS_RETURN_TYPES.PAGAMENTO_ODONTOLOGICO].includes(normalized.tipo_mensagem)) application = await applyPaymentReturn(admin, queue, normalized)
+    else if (normalized.tipo_mensagem === TISS_RETURN_TYPES.STATUS_PROTOCOLO) {
+      const payload = asObject(normalized.payload)
+      const groups = asArray(payload.analises)
+      const applications: any[] = []
+      const scopedGroups = groups.length ? groups : [payload]
+      for (const rawGroup of scopedGroups) {
+        const group = asObject(rawGroup)
+        const scopedPayload = {
+          ...payload,
+          numero_protocolo: group.numero_protocolo || payload.numero_protocolo || null,
+          numero_lote: group.numero_lote || payload.numero_lote || null,
+          situacao_protocolo: group.situacao_protocolo || payload.status || null,
+          totais: asObject(group.totais || payload.totais),
+          guias: asArray(group.guias || payload.guias),
+          glosas: asArray(group.glosas || payload.glosas),
+          analises: [group],
+        }
+        const scopedNormalized = {
+          ...normalized,
+          numero_protocolo: scopedPayload.numero_protocolo,
+          payload: scopedPayload,
+        }
+        applications.push(await applyAnalysisReturn(admin, { ...queue, conciliacao_id: null }, scopedNormalized, {
+          source: 'status_protocolo_tiss',
+          createDemonstrative: false,
+        }))
+      }
+      application = {
+        tipo: 'status_protocolo',
+        conciliacoes: [...new Set(applications.flatMap((item) => asArray(item?.conciliacoes)))],
+        aplicacoes: applications,
+      }
+    }
+        else if ([TISS_RETURN_TYPES.PAGAMENTO, TISS_RETURN_TYPES.PAGAMENTO_ODONTOLOGICO].includes(normalized.tipo_mensagem)) application = await applyPaymentReturn(admin, queue, normalized, allowedConciliationIds)
     else if (normalized.tipo_mensagem === TISS_RETURN_TYPES.SITUACAO_DEMONSTRATIVO_RETORNO) application = await applyDemonstrativeSituation(admin, queue, normalized)
     else if ([TISS_RETURN_TYPES.RETORNO_RECURSO_GLOSA, TISS_RETURN_TYPES.STATUS_RECURSO_GLOSA].includes(normalized.tipo_mensagem)) application = await applyResourceReturnGroups({ admin, queue, normalized, xml })
     else throw new Error(`Tipo TISS ainda não aplicável pelo processador: ${normalized.tipo_mensagem}.`)
@@ -501,7 +630,12 @@ async function processMessage(admin: any, tenantId: string, messageId: string) {
     if (error) throw error
     return data
   } catch (error) {
-    const message = (error instanceof Error ? error.message : 'Falha ao processar retorno TISS.').slice(0, 2000)
+    const rawMessage = error instanceof Error
+      ? error.message
+      : error && typeof error === 'object'
+        ? [error?.message, error?.details, error?.hint, error?.code].filter(Boolean).join(' | ')
+        : String(error || '')
+    const message = (rawMessage || 'Falha ao processar retorno TISS.').slice(0, 2000)
     await admin.from('tiss_mensagens_recebidas').update({
       status_processamento: 'erro', erro_processamento: message, updated_at: nowIso(),
       metadata: { ...asObject(queue.metadata), processamento_falhou_em: nowIso(), processador_versao: PROCESSOR_VERSION },
@@ -534,6 +668,11 @@ Deno.serve(async (req: Request) => {
     const messageId = String(body?.mensagem_id || '').trim()
     if (!messageId) throw new HttpError(400, 'mensagem_id é obrigatório.')
     const internal = await verifyInternalSyncKey(admin, req)
+    const allowedConciliationIds = asArray(body?.conciliacao_ids_permitidas)
+      .map((value) => String(value || '').trim())
+      .filter((value) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value))
+      .slice(0, 200)
+    if (allowedConciliationIds.length && !internal) throw new HttpError(403, 'Escopo seletivo de pagamento é permitido apenas no processamento interno.')
     let tenantId = ''
     if (internal) {
       const { data, error } = await admin.from('tiss_mensagens_recebidas').select('tenant_id').eq('id', messageId).maybeSingle()
@@ -545,7 +684,7 @@ Deno.serve(async (req: Request) => {
       requireRole(profile, ADMIN_ROLES)
       tenantId = profile.tenant_id
     }
-    return jsonResponse({ success: true, data: await processMessage(admin, tenantId, messageId) }, 200, req)
+    return jsonResponse({ success: true, data: await processMessage(admin, tenantId, messageId, allowedConciliationIds) }, 200, req)
   } catch (error) {
     return errorResponse(error, req)
   }

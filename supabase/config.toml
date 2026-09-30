@@ -4,6 +4,12 @@ verify_jwt = true
 [functions.integracao-tiss]
 verify_jwt = true
 
+[functions.clinica-elegibilidade]
+verify_jwt = true
+
+[functions.tuss-catalogo]
+verify_jwt = true
+
 [functions.integracao-orizon]
 verify_jwt = true
 

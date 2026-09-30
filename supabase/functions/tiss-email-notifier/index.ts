@@ -39,13 +39,46 @@ const STATUS_LABELS: Record<string, string> = {
   pendente: 'Pendente', processada: 'Processada', conciliada: 'Conciliada', conciliada_com_glosa: 'Conciliada com glosa',
   com_glosa: 'Com glosa', quitada: 'Quitada', cancelada: 'Cancelada', em_recurso: 'Em recurso',
 }
+const TISS_PROTOCOL_STATUS_LABELS: Record<string, string> = {
+  '1': 'Recebido',
+  '2': 'Em análise',
+  '3': 'Liberado para pagamento',
+  '4': 'Encerrado sem pagamento',
+  '5': 'Analisado e aguardando liberação para o pagamento',
+  '6': 'Pagamento efetuado',
+  '7': 'Não localizado',
+  '8': 'Aguardando informação complementar',
+  '9': 'Cancelado',
+  '10': 'Bloqueio judicial – prestador',
+}
+
 const TYPE_LABELS: Record<string, string> = {
+  MULTIPLOS: 'Atualizações TISS aplicadas',
+  STATUS_PROTOCOLO: 'Status do protocolo atualizado',
   DEMONSTRATIVO_ANALISE_CONTA: 'Análise de contas atualizada',
   DEMONSTRATIVO_PAGAMENTO: 'Pagamento atualizado',
   DEMONSTRATIVO_PAGAMENTO_ODONTOLOGICO: 'Pagamento odontológico atualizado',
   RETORNO_RECURSO_GLOSA: 'Recurso de glosa atualizado',
   STATUS_RECURSO_GLOSA: 'Status do recurso atualizado',
   SITUACAO_DEMONSTRATIVO_RETORNO: 'Situação do demonstrativo atualizada',
+}
+
+const plural = (count: number, singular: string, pluralForm: string) => `${count} ${count === 1 ? singular : pluralForm}`
+
+const tissFinancialSummary = (item: Record<string, any>) => {
+  const metadata = asObject(item?.metadata)
+  const protocol = asObject(metadata.resumo_status_protocolo_tiss)
+  const analysis = asObject(metadata.resumo_analise_tiss)
+  const source = Object.keys(protocol).length ? protocol : analysis
+  const statusCode = trim(protocol.status_protocolo)
+  const released = Object.prototype.hasOwnProperty.call(source, 'valor_liberado')
+    ? money(source.valor_liberado)
+    : Math.max(0, money(item?.valor_cobrado) - money(item?.valor_glosa))
+  return {
+    statusCode,
+    statusLabel: statusCode ? (TISS_PROTOCOL_STATUS_LABELS[statusCode] || statusCode) : '',
+    released,
+  }
 }
 
 const retryAt = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString()
@@ -64,9 +97,9 @@ function applicationChange(application: Record<string, any>, conciliationId: str
   const parts: string[] = []
   if (money(match.valor_pago_adicionado) > 0) parts.push(`Pagamento identificado neste retorno: ${formatMoney(match.valor_pago_adicionado)}`)
   if (money(match.valor_glosa_retorno) > 0) parts.push(`Glosa informada neste retorno: ${formatMoney(match.valor_glosa_retorno)}`)
-  if (Number(match.guias_inseridas || 0) > 0) parts.push(`${Number(match.guias_inseridas)} guia(s) incluída(s)`)
-  if (Number(match.guias_atualizadas || 0) > 0) parts.push(`${Number(match.guias_atualizadas)} guia(s) atualizada(s)`)
-  if (Number(match.glosas_inseridas || 0) > 0) parts.push(`${Number(match.glosas_inseridas)} glosa(s) incluída(s)`)
+  if (Number(match.guias_inseridas || 0) > 0) parts.push(plural(Number(match.guias_inseridas), 'guia incluída', 'guias incluídas'))
+  if (Number(match.guias_atualizadas || 0) > 0) parts.push(plural(Number(match.guias_atualizadas), 'guia atualizada', 'guias atualizadas'))
+  if (Number(match.glosas_inseridas || 0) > 0) parts.push(plural(Number(match.glosas_inseridas), 'glosa incluída', 'glosas incluídas'))
   return parts.join(' • ')
 }
 
@@ -82,7 +115,7 @@ function renderEmail(params: {
     const paid = money(item.valor_pago)
     const glosa = money(item.valor_glosa)
     const taxes = money(item.valor_tributos)
-    const base = Math.max(0, charged - glosa)
+    const tiss = tissFinancialSummary(item)
     const net = Math.max(0, paid - taxes)
     const guide = guideStats.get(item.id) || { total: 0, comGlosa: 0 }
     const resource = resourceStats.get(item.id) || { solicitado: 0, deferido: 0, indeferido: 0, aberto: 0 }
@@ -99,9 +132,10 @@ function renderEmail(params: {
           <table role="presentation" style="width:100%;border-collapse:collapse;font-size:13px;color:#334155">
             <tr><td style="padding:5px 0">Unidade</td><td style="padding:5px 0;text-align:right;font-weight:600">${escapeHtml(unidadeNames.get(item.unidade_id) || '—')}</td></tr>
             <tr><td style="padding:5px 0">Competência</td><td style="padding:5px 0;text-align:right;font-weight:600">${escapeHtml(formatCompetence(item.data_competencia))}</td></tr>
-            <tr><td style="padding:5px 0">Status final</td><td style="padding:5px 0;text-align:right;font-weight:700">${escapeHtml(STATUS_LABELS[trim(item.status)] || item.status || '—')}</td></tr>
+            ${tiss.statusLabel ? `<tr><td style="padding:5px 0">Status TISS da operadora</td><td style="padding:5px 0;text-align:right;font-weight:700">${escapeHtml(tiss.statusLabel)}</td></tr>` : ''}
+            <tr><td style="padding:5px 0">Status da conciliação</td><td style="padding:5px 0;text-align:right;font-weight:700">${escapeHtml(STATUS_LABELS[trim(item.status)] || item.status || '—')}</td></tr>
             <tr><td style="padding:5px 0">Valor cobrado</td><td style="padding:5px 0;text-align:right;font-weight:600">${formatMoney(charged)}</td></tr>
-            <tr><td style="padding:5px 0">Base para pagamento</td><td style="padding:5px 0;text-align:right;font-weight:600">${formatMoney(base)}</td></tr>
+            <tr><td style="padding:5px 0">Valor liberado pela operadora</td><td style="padding:5px 0;text-align:right;font-weight:600">${formatMoney(tiss.released)}</td></tr>
             <tr><td style="padding:5px 0">Valor pago bruto</td><td style="padding:5px 0;text-align:right;font-weight:700">${formatMoney(paid)}</td></tr>
             <tr><td style="padding:5px 0">Glosa</td><td style="padding:5px 0;text-align:right;font-weight:600">${formatMoney(glosa)}</td></tr>
             <tr><td style="padding:5px 0">Glosa aceita</td><td style="padding:5px 0;text-align:right;font-weight:600">${formatMoney(item.valor_glosa_aceito)}</td></tr>
@@ -133,7 +167,7 @@ function renderEmail(params: {
         <p>O MedSync recebeu e aplicou uma atualização automática para <strong>${escapeHtml(tenantName)}</strong>.</p>
         <div style="background:#e0f2fe;border-radius:12px;padding:14px 16px;margin:16px 0;font-size:14px">
           <strong>${escapeHtml(typeLabel)}</strong>${demonstrative ? ` · Demonstrativo ${escapeHtml(demonstrative)}` : ''}<br>
-          ${conciliations.length} lote(s) afetado(s) · Pago atualmente: <strong>${formatMoney(totalPaid)}</strong> · Glosa atual: <strong>${formatMoney(totalGlosa)}</strong>
+          ${plural(conciliations.length, 'lote afetado', 'lotes afetados')} · Pago atualmente: <strong>${formatMoney(totalPaid)}</strong> · Glosa atual: <strong>${formatMoney(totalGlosa)}</strong>
         </div>
         ${lotCards}
         <p style="font-size:12px;color:#64748b;margin-top:22px">Este e-mail é automático e contém somente dados operacionais e financeiros da conciliação. Dados pessoais de pacientes não são enviados por e-mail.</p>
@@ -145,8 +179,8 @@ function renderEmail(params: {
     const resource = resourceStats.get(item.id) || { solicitado: 0, deferido: 0, indeferido: 0, aberto: 0 }
     return [
       `${item.numero_lote || 'Lote'} | Protocolo ${item.protocolo || '—'} | ${convenioNames.get(item.convenio_id) || 'Convênio'}`,
-      `Status: ${STATUS_LABELS[trim(item.status)] || item.status || '—'} | Competência: ${formatCompetence(item.data_competencia)}`,
-      `Cobrado: ${formatMoney(item.valor_cobrado)} | Pago: ${formatMoney(item.valor_pago)} | Glosa: ${formatMoney(item.valor_glosa)} | Tributos: ${formatMoney(item.valor_tributos)} | Líquido: ${formatMoney(money(item.valor_pago) - money(item.valor_tributos))}`,
+      `${tissFinancialSummary(item).statusLabel ? `Status TISS: ${tissFinancialSummary(item).statusLabel} | ` : ''}Status da conciliação: ${STATUS_LABELS[trim(item.status)] || item.status || '—'} | Competência: ${formatCompetence(item.data_competencia)}`,
+      `Cobrado: ${formatMoney(item.valor_cobrado)} | Liberado pela operadora: ${formatMoney(tissFinancialSummary(item).released)} | Pago: ${formatMoney(item.valor_pago)} | Glosa: ${formatMoney(item.valor_glosa)} | Tributos: ${formatMoney(item.valor_tributos)} | Líquido: ${formatMoney(money(item.valor_pago) - money(item.valor_tributos))}`,
       `Guias: ${guide.total} (${guide.comGlosa} com glosa) | Recurso solicitado: ${formatMoney(resource.solicitado)} | Deferido: ${formatMoney(resource.deferido)} | Indeferido: ${formatMoney(resource.indeferido)} | Em aberto: ${formatMoney(resource.aberto)}`,
       `${APP_URL}/conciliacao/detalhes/${item.id}`,
     ].join('\n')
@@ -181,19 +215,28 @@ Deno.serve(async (req: Request) => {
     if (claimError) throw claimError
     if (!event) return json({ success: true, status: 'em_processamento', idempotente: true }, 202)
 
-    const { data: message, error: messageError } = await admin.from('tiss_mensagens_recebidas')
+    const sourceMessageIds = [...new Set(
+      (asArray(event.tiss_mensagem_ids).length ? asArray(event.tiss_mensagem_ids) : [event.tiss_mensagem_id])
+        .map(trim)
+        .filter(uuid),
+    )]
+    const { data: messages, error: messageError } = await admin.from('tiss_mensagens_recebidas')
       .select('id, tenant_id, tipo_mensagem, numero_demonstrativo, numero_protocolo, status_processamento, metadata')
-      .eq('id', event.tiss_mensagem_id).eq('tenant_id', event.tenant_id).maybeSingle()
+      .eq('tenant_id', event.tenant_id)
+      .in('id', sourceMessageIds)
     if (messageError) throw messageError
-    if (!message || message.status_processamento !== 'processado' || String(message.metadata?.coleta_automatica || '') !== 'true') {
-      await admin.from('tiss_email_notificacoes').update({ status: 'erro', ultimo_erro: 'Mensagem TISS automática ainda não está processada.', proxima_tentativa_em: retryAt(5), updated_at: nowIso() }).eq('id', event.id)
+    const automaticProcessed = (messages || []).filter((item: any) =>
+      item.status_processamento === 'processado' && String(item.metadata?.coleta_automatica || '') === 'true'
+    )
+    if (!sourceMessageIds.length || automaticProcessed.length !== sourceMessageIds.length) {
+      await admin.from('tiss_email_notificacoes').update({ status: 'erro', ultimo_erro: 'Uma ou mais mensagens TISS agregadas ainda não estão processadas.', proxima_tentativa_em: retryAt(5), updated_at: nowIso() }).eq('id', event.id)
       return json({ success: true, status: 'adiado' }, 202)
     }
 
     const conciliationIds = asArray(event.conciliacao_ids).map(trim).filter(uuid)
     if (!conciliationIds.length) throw new Error('Evento sem conciliações vinculadas.')
     const { data: conciliations, error: concError } = await admin.from('conciliacoes')
-      .select('id, tenant_id, convenio_id, unidade_id, numero_lote, protocolo, data_competencia, data_processamento, data_pagamento, data_pagamento_realizada, valor_cobrado, valor_pago, valor_glosa, valor_tributos, valor_glosa_aceito, valor_recurso_deferido, valor_recurso_indeferido, valor_recurso_em_aberto, status')
+      .select('id, tenant_id, convenio_id, unidade_id, numero_lote, protocolo, data_competencia, data_processamento, data_pagamento, data_pagamento_realizada, valor_cobrado, valor_pago, valor_glosa, valor_tributos, valor_glosa_aceito, valor_recurso_deferido, valor_recurso_indeferido, valor_recurso_em_aberto, status, metadata')
       .eq('tenant_id', event.tenant_id).in('id', conciliationIds)
     if (concError) throw concError
     if (!conciliations?.length) throw new Error('Nenhuma conciliação válida encontrada para o evento.')
@@ -254,8 +297,10 @@ Deno.serve(async (req: Request) => {
       return json({ success: true, status: 'sem_destinatarios' })
     }
 
-    const typeLabel = TYPE_LABELS[trim(message.tipo_mensagem)] || 'Conciliação atualizada'
-    const application = asObject(message.metadata?.aplicacao)
+    const typeLabel = TYPE_LABELS[trim(event.tipo_mensagem)] || 'Conciliação atualizada'
+    const application = {
+      aplicacoes: automaticProcessed.map((item: any) => asObject(item.metadata?.aplicacao)),
+    }
     const sentMap = { ...asObject(event.provider_message_ids) }
     const failures: string[] = []
 
@@ -263,7 +308,7 @@ Deno.serve(async (req: Request) => {
       if (sentMap[recipient.id]) continue
       const rendered = renderEmail({
         recipientName: trim(recipient.nome_completo), tenantName, typeLabel,
-        demonstrative: trim(message.numero_demonstrativo), conciliations,
+        demonstrative: trim(event.numero_demonstrativo), conciliations,
         convenioNames, unidadeNames, guideStats, resourceStats, application,
       })
       try {

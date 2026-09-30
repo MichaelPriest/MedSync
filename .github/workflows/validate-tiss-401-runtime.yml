@@ -41,3 +41,20 @@ jobs:
 
       - name: Deno XSD runtime regression
         run: deno test --node-modules-dir=auto --allow-read supabase/functions/_shared/tissSchemaValidation.test.ts
+
+
+  clinical-lot-xsd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Validate Clinical SP/SADT Other Expenses
+        run: deno test --node-modules-dir=auto --allow-read supabase/functions/_shared/tissSchemaValidation.test.ts --filter "SP/SADT separa procedimento"
