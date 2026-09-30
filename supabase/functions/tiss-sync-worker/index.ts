@@ -299,6 +299,11 @@ async function paymentTargets(admin: any, config: any, convenio: any, unidadeId:
       .map(trim)
       .filter((value) => /^\d{4}-\d{2}$/.test(value)),
   )]
+  const requestedDates = [...new Set(
+    asArray(config?._requested_payment_dates)
+      .map(trim)
+      .filter((value) => /^\d{4}-\d{2}-\d{2}$/.test(value)),
+  )]
   const { data, error } = await admin.from('conciliacoes')
     .select('id, data_pagamento, data_competencia, data_pagamento_realizada, historico_pagamentos, metadata, valor_cobrado, valor_pago, valor_glosa, status, codigo_prestador_operadora')
     .eq('tenant_id', convenio.tenant_id).eq('convenio_id', convenio.id).eq('unidade_id', unidadeId)
@@ -323,7 +328,7 @@ async function paymentTargets(admin: any, config: any, convenio: any, unidadeId:
   }
   if (!grouped.size) {
     const fallbackCode = mappings.length === 1 ? mappings[0].codigo : ''
-    if (mappings.length <= 1) grouped.set(fallbackCode, new Set([new Date().toISOString().slice(0, 7)]))
+    if (mappings.length <= 1) grouped.set(fallbackCode, new Set([`C:${new Date().toISOString().slice(0, 7)}`]))
   }
   return { grouped, semCodigo }
 }
@@ -338,9 +343,15 @@ async function syncPayments(admin: any, config: any, convenio: any, unidadeId: s
   const requestedCompetencies: string[] = []
   for (const [code, competenceSet] of targets.grouped.entries()) {
     const scopedConfig = configForCode(config, code)
-    for (const competence of [...competenceSet].sort().slice(-4)) {
-      requestedCompetencies.push(`${code || 'prestador'}:${competence}`)
-      const request = requestDemonstrative(scopedConfig, digits(convenio.registro_ans || convenio.codigo_ans), { tipo: paymentKind, tipo_demonstrativo: paymentType, competencia: competence })
+    for (const period of [...competenceSet].sort().slice(-8)) {
+      const paymentDate = period.startsWith('D:') ? period.slice(2) : ''
+      const competence = period.startsWith('C:') ? period.slice(2) : ''
+      requestedCompetencies.push(`${code || 'prestador'}:${paymentDate ? `data:${paymentDate}` : `competencia:${competence}`}`)
+      const request = requestDemonstrative(scopedConfig, digits(convenio.registro_ans || convenio.codigo_ans), {
+        tipo: paymentKind,
+        tipo_demonstrativo: paymentType,
+        ...(paymentDate ? { data_pagamento: paymentDate } : { competencia }),
+      })
       const endpoint = endpointFor(scopedConfig, 'solicitacao_demonstrativo')
       const response = await fetchTiss(endpoint, scopedConfig, request.xml)
       const text = await response.text(); requireSoap(response, text)
@@ -353,7 +364,10 @@ async function syncPayments(admin: any, config: any, convenio: any, unidadeId: s
         admin, tenantId: convenio.tenant_id, convenioId: convenio.id, conciliacaoId: linkedId,
         expectedType: request.expectedType, endpoint, httpStatus: response.status,
         requestedVersion: scopedConfig.versao_padrao || TISS_DEFAULT_VERSION, xml: text, origem: 'webservice',
-        metadataExtra: { ...autoMetadata(auto, unidadeId), competencia_solicitada: competence },
+        metadataExtra: {
+          ...autoMetadata(auto, unidadeId),
+          ...(paymentDate ? { data_pagamento_solicitada: paymentDate } : { competencia_solicitada: competence }),
+        },
       })
       const processing = await processQueuedReturn(queued, runtime, {
         allow: effectiveReviewCount === 0,
@@ -487,6 +501,9 @@ Deno.serve(async (req: Request) => {
     const requestedPaymentCompetencies = [...new Set(
       asArray(body?.competencias_pagamento).map(trim).filter((value) => /^\d{4}-\d{2}$/.test(value))
     )].slice(0, 24)
+    const requestedPaymentDates = [...new Set(
+      asArray(body?.datas_pagamento).map(trim).filter((value) => /^\d{4}-\d{2}-\d{2}$/.test(value))
+    )].slice(0, 31)
     const requestedMessageIds = [...new Set(asArray(body?.mensagem_ids_reprocessar).map(trim).filter(validUuid))].slice(0, 50)
     if (requestedMessageIds.length) {
       const { data: queuedMessages, error: queuedError } = await admin.from('tiss_mensagens_recebidas')
@@ -554,6 +571,7 @@ Deno.serve(async (req: Request) => {
               ...(requestedContractProviderCode ? { codigo_prestador_corpo: requestedContractProviderCode } : {}),
               ...(requestedPaymentConciliations.length ? { _requested_payment_conciliation_ids: requestedPaymentConciliations } : {}),
               ...(requestedPaymentCompetencies.length ? { _requested_payment_competencies: requestedPaymentCompetencies } : {}),
+              ...(requestedPaymentDates.length ? { _requested_payment_dates: requestedPaymentDates } : {}),
             }
           : effective
         if (!scopedForce && !shouldRun(config)) continue
@@ -601,6 +619,7 @@ Deno.serve(async (req: Request) => {
       codigo_prestador_corpo_teste: scopedForce ? (requestedContractProviderCode || null) : null,
       conciliacoes_pagamento_solicitadas: scopedForce ? requestedPaymentConciliations : [],
       competencias_pagamento_solicitadas: scopedForce ? requestedPaymentCompetencies : [],
+      datas_pagamento_solicitadas: scopedForce ? requestedPaymentDates : [],
       diagnostico_status_protocolo: protocolStatusDiagnostic,
       elegiveis: candidates.length,
       processados: results.length,
