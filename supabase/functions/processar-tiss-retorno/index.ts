@@ -335,8 +335,10 @@ const paymentGroupPayload = (payload: Record<string, any>, movements: any[], pay
   }
 }
 
-async function applyPaymentReturn(admin: any, queue: any, normalized: any) {
-  const candidates = await loadConciliationCandidates(admin, queue.tenant_id, queue.convenio_id)
+async function applyPaymentReturn(admin: any, queue: any, normalized: any, allowedConciliationIds: string[] = []) {
+  const allowedSet = new Set(allowedConciliationIds.map((value) => String(value || '').trim()).filter(Boolean))
+  const allCandidates = await loadConciliationCandidates(admin, queue.tenant_id, queue.convenio_id)
+  const candidates = allowedSet.size ? allCandidates.filter((item) => allowedSet.has(String(item.id))) : allCandidates
   const payload = asObject(normalized.payload)
   const isDental = normalized.tipo_mensagem === TISS_RETURN_TYPES.PAGAMENTO_ODONTOLOGICO
   const rawMovements = asArray(payload.movimentos)
@@ -348,8 +350,22 @@ async function applyPaymentReturn(admin: any, queue: any, normalized: any) {
     guias: asArray(payload.guias),
   }]
   const groups = new Map<string, { conciliation: any; criterion: string; movements: any[] }>()
+  let skippedOutsideScope = 0
   for (const movement of movements) {
-    const resolved = resolveConciliation({ candidates, explicitId: movements.length === 1 ? queue.conciliacao_id : null, protocol: movement.numero_protocolo || normalized.numero_protocolo, lot: movement.numero_lote })
+    const movementProtocol = movement.numero_protocolo || normalized.numero_protocolo
+    const normalizedProtocol = normalizeIdentifier(movementProtocol)
+    const incomingLot = parseLotIdentity(movement.numero_lote)
+    if (allowedSet.size) {
+      const compatible = candidates.some((row) =>
+        (!normalizedProtocol || protocolsFromConciliation(row).includes(normalizedProtocol)) &&
+        (!incomingLot.reference || lotMatchesConciliation(row, movement.numero_lote))
+      )
+      if (!compatible) {
+        skippedOutsideScope += 1
+        continue
+      }
+    }
+    const resolved = resolveConciliation({ candidates, explicitId: movements.length === 1 ? queue.conciliacao_id : null, protocol: movementProtocol, lot: movement.numero_lote })
     const current = groups.get(resolved.row.id) || { conciliation: resolved.row, criterion: resolved.criterion, movements: [] }
     current.movements.push(movement)
     groups.set(resolved.row.id, current)
@@ -406,7 +422,13 @@ async function applyPaymentReturn(admin: any, queue: any, normalized: any) {
     const demonstrative = await ensureImportedDemonstrative({ admin, queue, conciliation, normalized: scopedNormalized })
     applied.push({ conciliacao_id: conciliation.id, criterio_vinculo: group.criterion, movimentos_novos: trulyNew.length, valor_pago_adicionado: newPaid, valor_glosa_retorno: returnedGlosa, guias_pagamento_atualizadas: guidePayment.atualizadas, demonstrativo_importado_id: demonstrative.id })
   }
-  return { tipo: isDental ? 'pagamento_odontologico' : 'pagamento', conciliacoes: applied.map((item) => item.conciliacao_id), aplicacoes: applied }
+  return {
+    tipo: isDental ? 'pagamento_odontologico' : 'pagamento',
+    conciliacoes: applied.map((item) => item.conciliacao_id),
+    aplicacoes: applied,
+    movimentos_ignorados_fora_escopo: skippedOutsideScope,
+    escopo_conciliacoes: allowedSet.size ? [...allowedSet] : [],
+  }
 }
 
 async function applyDemonstrativeSituation(admin: any, queue: any, normalized: any) {
@@ -461,7 +483,7 @@ async function readPrivateXml(admin: any, storagePath: string) {
   return xml
 }
 
-async function processMessage(admin: any, tenantId: string, messageId: string) {
+async function processMessage(admin: any, tenantId: string, messageId: string, allowedConciliationIds: string[] = []) {
   const queue = await claimMessage(admin, tenantId, messageId)
   try {
     const xml = await readPrivateXml(admin, queue.storage_path)
@@ -532,7 +554,7 @@ async function processMessage(admin: any, tenantId: string, messageId: string) {
         aplicacoes: applications,
       }
     }
-        else if ([TISS_RETURN_TYPES.PAGAMENTO, TISS_RETURN_TYPES.PAGAMENTO_ODONTOLOGICO].includes(normalized.tipo_mensagem)) application = await applyPaymentReturn(admin, queue, normalized)
+        else if ([TISS_RETURN_TYPES.PAGAMENTO, TISS_RETURN_TYPES.PAGAMENTO_ODONTOLOGICO].includes(normalized.tipo_mensagem)) application = await applyPaymentReturn(admin, queue, normalized, allowedConciliationIds)
     else if (normalized.tipo_mensagem === TISS_RETURN_TYPES.SITUACAO_DEMONSTRATIVO_RETORNO) application = await applyDemonstrativeSituation(admin, queue, normalized)
     else if ([TISS_RETURN_TYPES.RETORNO_RECURSO_GLOSA, TISS_RETURN_TYPES.STATUS_RECURSO_GLOSA].includes(normalized.tipo_mensagem)) application = await applyResourceReturnGroups({ admin, queue, normalized, xml })
     else throw new Error(`Tipo TISS ainda não aplicável pelo processador: ${normalized.tipo_mensagem}.`)
@@ -597,6 +619,11 @@ Deno.serve(async (req: Request) => {
     const messageId = String(body?.mensagem_id || '').trim()
     if (!messageId) throw new HttpError(400, 'mensagem_id é obrigatório.')
     const internal = await verifyInternalSyncKey(admin, req)
+    const allowedConciliationIds = asArray(body?.conciliacao_ids_permitidas)
+      .map((value) => String(value || '').trim())
+      .filter((value) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value))
+      .slice(0, 200)
+    if (allowedConciliationIds.length && !internal) throw new HttpError(403, 'Escopo seletivo de pagamento é permitido apenas no processamento interno.')
     let tenantId = ''
     if (internal) {
       const { data, error } = await admin.from('tiss_mensagens_recebidas').select('tenant_id').eq('id', messageId).maybeSingle()
@@ -608,7 +635,7 @@ Deno.serve(async (req: Request) => {
       requireRole(profile, ADMIN_ROLES)
       tenantId = profile.tenant_id
     }
-    return jsonResponse({ success: true, data: await processMessage(admin, tenantId, messageId) }, 200, req)
+    return jsonResponse({ success: true, data: await processMessage(admin, tenantId, messageId, allowedConciliationIds) }, 200, req)
   } catch (error) {
     return errorResponse(error, req)
   }
