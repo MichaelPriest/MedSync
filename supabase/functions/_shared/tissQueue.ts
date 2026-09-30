@@ -141,9 +141,22 @@ const responseDiagnostics = (xml: string) => {
     if (tags.length >= 24) break
   }
 
+  const countTag = (tag: string) => {
+    const pattern = new RegExp(`<(?:[A-Za-z0-9_.-]+:)?${tag}\\b`, 'gi')
+    return [...source.matchAll(pattern)].length
+  }
+
   return {
     raiz: tags[0] || null,
     tags,
+    contagens: {
+      situacao_do_protocolo: countTag('situacaoDoProtocolo'),
+      detalhe_lote: countTag('detalheLote'),
+      numero_protocolo: countTag('numeroProtocolo'),
+      numero_lote: countTag('numeroLote'),
+      guias: countTag('guias'),
+      procedimentos_realizados: countTag('procedimentoRealizado'),
+    },
     tipo_transacao: extractXmlTag(source, 'tipoTransacao') || null,
     situacao_demonstrativo: extractXmlTag(source, 'situacaoDemonstrativo') || null,
     status_protocolo: extractXmlTag(source, 'statusProtocolo') || extractXmlTag(source, 'situacaoProtocolo') || null,
