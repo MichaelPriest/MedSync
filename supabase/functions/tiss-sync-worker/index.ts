@@ -299,11 +299,6 @@ async function paymentTargets(admin: any, config: any, convenio: any, unidadeId:
       .map(trim)
       .filter((value) => /^\d{4}-\d{2}$/.test(value)),
   )]
-  const requestedPaymentDates = [...new Set(
-    asArray(config?._requested_payment_dates)
-      .map(trim)
-      .filter((value) => /^\d{4}-\d{2}-\d{2}$/.test(value)),
-  )]
   const requestedDates = [...new Set(
     asArray(config?._requested_payment_dates)
       .map(trim)
@@ -516,9 +511,6 @@ Deno.serve(async (req: Request) => {
     const requestedPaymentDates = [...new Set(
       asArray(body?.datas_pagamento).map(trim).filter((value) => /^\d{4}-\d{2}-\d{2}$/.test(value))
     )].slice(0, 31)
-    const requestedPaymentDates = [...new Set(
-      asArray(body?.datas_pagamento).map(trim).filter((value) => /^\d{4}-\d{2}-\d{2}$/.test(value))
-    )].slice(0, 31)
     const requestedMessageIds = [...new Set(asArray(body?.mensagem_ids_reprocessar).map(trim).filter(validUuid))].slice(0, 50)
     if (requestedMessageIds.length) {
       const { data: queuedMessages, error: queuedError } = await admin.from('tiss_mensagens_recebidas')
@@ -634,7 +626,6 @@ Deno.serve(async (req: Request) => {
       codigo_prestador_corpo_teste: scopedForce ? (requestedContractProviderCode || null) : null,
       conciliacoes_pagamento_solicitadas: scopedForce ? requestedPaymentConciliations : [],
       competencias_pagamento_solicitadas: scopedForce ? requestedPaymentCompetencies : [],
-      datas_pagamento_solicitadas: scopedForce ? requestedPaymentDates : [],
       datas_pagamento_solicitadas: scopedForce ? requestedPaymentDates : [],
       diagnostico_status_protocolo: protocolStatusDiagnostic,
       elegiveis: candidates.length,
