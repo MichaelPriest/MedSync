@@ -50,7 +50,11 @@ async function verifyKey(admin: any, req: Request) {
 type ProcessorRuntime = { supabaseUrl: string; serviceRoleKey: string; syncKey: string }
 type ProcessQueueResult = { status: 'processado' | 'ja_processado' | 'revisao' | 'ignorado' | 'processando' | 'erro'; erro?: string }
 
-async function processQueuedReturn(queued: any, runtime: ProcessorRuntime, { allow = true }: { allow?: boolean } = {}): Promise<ProcessQueueResult> {
+async function processQueuedReturn(
+  queued: any,
+  runtime: ProcessorRuntime,
+  { allow = true, allowedConciliationIds = [] }: { allow?: boolean; allowedConciliationIds?: string[] } = {},
+): Promise<ProcessQueueResult> {
   if (!queued?.id) return { status: 'erro', erro: 'Mensagem TISS não foi persistida para processamento.' }
   if (!allow) return { status: 'revisao' }
   const currentStatus = trim(queued.status_processamento)
