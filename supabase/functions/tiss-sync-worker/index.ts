@@ -202,20 +202,21 @@ async function syncAnalysis(admin: any, config: any, convenio: any, unidadeId: s
       const text = await response.text(); requireSoap(response, text)
       const auto = await safeAutoConciliation(admin, convenio, scopedConfig, unidadeId, text, request.expectedType)
       const reviewCount = asArray(auto.revisao).length
+      const demonstrativeEmpty = !/(?:demonstrativoAnaliseConta|situacaoDemonstrativoRetorno|mensagemErro)\b/i.test(text)
+      const portoEmptyWithFallback = portoFamily && demonstrativeEmpty
+      const effectiveReviewCount = portoEmptyWithFallback ? 0 : reviewCount
       const linkedId = auto.conciliacoes.length === 1 ? auto.conciliacoes[0].id : null
       const queued = await persistIncomingXml({
         admin, tenantId: convenio.tenant_id, convenioId: convenio.id, conciliacaoId: linkedId,
         requestProtocol: request.requestProtocol, expectedType: request.expectedType, endpoint, httpStatus: response.status,
         requestedVersion: scopedConfig.versao_padrao || TISS_DEFAULT_VERSION, xml: text, origem: 'webservice', metadataExtra: autoMetadata(auto, unidadeId),
       })
-      const processing = await processQueuedReturn(queued, runtime, { allow: reviewCount === 0 })
-      requests += 1; created += Number(auto.criadas || 0); review += reviewCount
+      const processing = await processQueuedReturn(queued, runtime, { allow: effectiveReviewCount === 0 })
+      requests += 1; created += Number(auto.criadas || 0); review += effectiveReviewCount
       if (!queued?.duplicate) messages += 1
       if (processing.status === 'processado') processed += 1
-      if (processing.status === 'revisao') awaiting += 1
+      if (processing.status === 'revisao' && !portoEmptyWithFallback) awaiting += 1
       if (processing.status === 'erro') errors += 1
-
-      const demonstrativeEmpty = !/(?:demonstrativoAnaliseConta|situacaoDemonstrativoRetorno|mensagemErro)\b/i.test(text)
       if (portoFamily && demonstrativeEmpty) {
         for (const protocol of batch) {
           try {
@@ -266,8 +267,8 @@ async function syncAnalysis(admin: any, config: any, convenio: any, unidadeId: s
     conciliacoes_criadas: created,
     itens_revisao_auto_conciliacao: review,
     mensagens_aguardando_revisao: awaiting,
-    processadas_automaticamente: processed,
-    erros_processamento_automatico: errors,
+    processadas_automaticamente: processed + statusFallbackProcessed,
+    erros_processamento_automatico: errors + statusFallbackErrors,
     fallback_status_protocolo: {
       habilitado: portoFamily,
       requisicoes: statusFallbackRequests,
