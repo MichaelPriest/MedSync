@@ -335,7 +335,14 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any, opti
   }
 }
 
-async function applyPaymentGuides(admin: any, queue: any, conciliation: any, payload: any, paymentDate: string | null) {
+async function applyPaymentGuides(
+  admin: any,
+  queue: any,
+  conciliation: any,
+  payload: any,
+  paymentDate: string | null,
+  replaceProvisional = false,
+) {
   const guides = asArray(payload.guias).filter((guide) => guideLookupKeys(asObject(guide)).length)
   if (!guides.length) return { atualizadas: 0 }
   const { data: rows, error } = await admin.from('guias_tiss')
@@ -350,12 +357,24 @@ async function applyPaymentGuides(admin: any, queue: any, conciliation: any, pay
     const matches = [...new Set(guideLookupKeys(guide).map((key) => byKey.get(key)?.id).filter(Boolean))]
     if (matches.length !== 1) continue
     const row = (rows || []).find((item: any) => item.id === matches[0])
-    const paid = Math.max(asNumber(row?.valor_pago_guia), asNumber(guide.valor_liberado))
+    const rowMetadata = asObject(row?.metadata)
+    const provisionalGuide = Boolean(rowMetadata.pagamento_confirmado_usuario_provisorio)
+    const paid = (replaceProvisional || provisionalGuide)
+      ? Math.max(0, asNumber(guide.valor_liberado))
+      : Math.max(asNumber(row?.valor_pago_guia), asNumber(guide.valor_liberado))
     const { error: updateError } = await admin.from('guias_tiss').update({
       valor_pago_guia: paid,
       data_pagamento: paymentDate || undefined,
       data_pagamento_realizada: paymentDate || undefined,
-      metadata: { ...asObject(row?.metadata), ultimo_pagamento_tiss_mensagem_id: queue.id, pagamento_tiss_atualizado_em: nowIso() },
+      metadata: {
+        ...rowMetadata,
+        ultimo_pagamento_tiss_mensagem_id: queue.id,
+        pagamento_tiss_atualizado_em: nowIso(),
+        ...((replaceProvisional || provisionalGuide) ? {
+          pagamento_confirmado_usuario_provisorio: false,
+          pagamento_provisorio_substituido_em: nowIso(),
+        } : {}),
+      },
       updated_at: nowIso(),
     }).eq('id', matches[0]).eq('tenant_id', queue.tenant_id)
     if (updateError) throw updateError
@@ -435,6 +454,7 @@ async function applyPaymentReturn(admin: any, queue: any, normalized: any, allow
       versao_tiss: normalized.versao_tiss, storage_path: queue.storage_path,
     })).map((item) => ({ ...item, chave_movimento: semanticPaymentKey(item) }))
 
+    const provisionalPayment = Boolean(metadata?.pagamento_confirmado_usuario?.aguardando_demonstrativo)
     const previous = [...asArray(metadata.demonstrativos_pagamento), ...asArray(conciliation.historico_pagamentos)]
     const existingKeys = new Set(previous.map((item) => semanticPaymentKey(asObject(item))).filter(Boolean))
     const trulyNew = incoming.filter((item) => !existingKeys.has(semanticPaymentKey(item)))
@@ -442,14 +462,21 @@ async function applyPaymentReturn(admin: any, queue: any, normalized: any, allow
     const history = appendUnique(asArray(conciliation.historico_pagamentos), incoming, (item) => semanticPaymentKey(asObject(item)))
     const newPaid = trulyNew.reduce((sum, item) => sum + Math.max(0, asNumber(item.valor_pago)), 0)
     const newProductionPaid = trulyNew.filter((item) => String(item.tipo_pagamento_tiss || '') !== '2').reduce((sum, item) => sum + Math.max(0, asNumber(item.valor_pago)), 0)
+    const incomingPaid = incoming.reduce((sum, item) => sum + Math.max(0, asNumber(item.valor_pago)), 0)
+    const incomingProductionPaid = incoming.filter((item) => String(item.tipo_pagamento_tiss || '') !== '2').reduce((sum, item) => sum + Math.max(0, asNumber(item.valor_pago)), 0)
     const paymentDate = [...incoming.map((item) => validDate(item.data_pagamento)).filter(Boolean)].sort().at(-1) || null
-    const nextPaid = asNumber(conciliation.valor_pago) + newPaid
     const returnedGlosa = incoming.reduce((sum, item) => sum + Math.max(0, asNumber(item.valor_glosa)), 0)
+    const hasFinancialDetail = incoming.some((item) =>
+      asNumber(item.valor_processado) > 0 || asNumber(item.valor_pago) > 0 || asNumber(item.valor_glosa) > 0
+    )
+    const replaceProvisional = provisionalPayment && hasFinancialDetail
+    const nextPaid = replaceProvisional ? incomingPaid : asNumber(conciliation.valor_pago) + newPaid
+    const nextProductionPaid = replaceProvisional ? incomingProductionPaid : asNumber(conciliation.valor_pago_sem_recurso) + newProductionPaid
     const nextGlosa = Math.max(asNumber(conciliation.valor_glosa), returnedGlosa)
 
     const { error: updateError } = await admin.from('conciliacoes').update({
       valor_pago: nextPaid,
-      valor_pago_sem_recurso: asNumber(conciliation.valor_pago_sem_recurso) + newProductionPaid,
+      valor_pago_sem_recurso: nextProductionPaid,
       valor_glosa: nextGlosa,
       valor_glosa_original: Math.max(asNumber(conciliation.valor_glosa_original), nextGlosa),
       data_pagamento: paymentDate || conciliation.data_pagamento,
@@ -457,8 +484,20 @@ async function applyPaymentReturn(admin: any, queue: any, normalized: any, allow
       historico_pagamentos: history,
       status: nextGlosa > 0 ? 'conciliada_com_glosa' : (nextPaid > 0 ? 'conciliada' : conciliation.status),
       metadata: {
-        ...metadata, demonstrativos_pagamento: demonstratives,
+        ...metadata,
+        demonstrativos_pagamento: demonstratives,
         ...(isDental ? { demonstrativos_pagamento_odontologico: appendUnique(asArray(metadata.demonstrativos_pagamento_odontologico), incoming, (item) => semanticPaymentKey(asObject(item))) } : {}),
+        ...(replaceProvisional ? {
+          pagamento_confirmado_usuario: {
+            ...asObject(metadata.pagamento_confirmado_usuario),
+            aguardando_demonstrativo: false,
+            substituido_por_tiss_em: nowIso(),
+            tiss_mensagem_id: queue.id,
+            numero_demonstrativo: normalized.numero_demonstrativo || null,
+            valor_pago_tiss: nextPaid,
+            valor_glosa_tiss: nextGlosa,
+          },
+        } : {}),
         ultimo_retorno_tiss_em: nowIso(), ultimo_demonstrativo_pagamento_tiss: normalized.numero_demonstrativo || null,
       },
       updated_at: nowIso(),
@@ -466,10 +505,20 @@ async function applyPaymentReturn(admin: any, queue: any, normalized: any, allow
     if (updateError) throw updateError
 
     const scopedPayload = paymentGroupPayload(payload, group.movements, paymentDate)
-    const guidePayment = await applyPaymentGuides(admin, queue, conciliation, scopedPayload, paymentDate)
+    const guidePayment = await applyPaymentGuides(admin, queue, conciliation, scopedPayload, paymentDate, replaceProvisional)
     const scopedNormalized = { ...normalized, numero_protocolo: scopedPayload.numero_protocolo, payload: scopedPayload }
     const demonstrative = await ensureImportedDemonstrative({ admin, queue, conciliation, normalized: scopedNormalized })
-    applied.push({ conciliacao_id: conciliation.id, criterio_vinculo: group.criterion, movimentos_novos: trulyNew.length, valor_pago_adicionado: newPaid, valor_glosa_retorno: returnedGlosa, guias_pagamento_atualizadas: guidePayment.atualizadas, demonstrativo_importado_id: demonstrative.id })
+    applied.push({
+      conciliacao_id: conciliation.id,
+      criterio_vinculo: group.criterion,
+      movimentos_novos: trulyNew.length,
+      pagamento_provisorio_substituido: replaceProvisional,
+      valor_pago_adicionado: replaceProvisional ? nextPaid - asNumber(conciliation.valor_pago) : newPaid,
+      valor_pago_aplicado: nextPaid,
+      valor_glosa_retorno: returnedGlosa,
+      guias_pagamento_atualizadas: guidePayment.atualizadas,
+      demonstrativo_importado_id: demonstrative.id,
+    })
   }
   return {
     tipo: isDental ? 'pagamento_odontologico' : 'pagamento',
