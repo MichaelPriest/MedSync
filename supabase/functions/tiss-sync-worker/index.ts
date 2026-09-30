@@ -346,6 +346,8 @@ async function syncPayments(admin: any, config: any, convenio: any, unidadeId: s
       const text = await response.text(); requireSoap(response, text)
       const auto = await safeAutoConciliation(admin, convenio, scopedConfig, unidadeId, text, request.expectedType)
       const reviewCount = asArray(auto.revisao).length
+      const scopedPaymentConciliationIds = asArray(config?._requested_payment_conciliation_ids).map(trim).filter(validUuid)
+      const effectiveReviewCount = scopedPaymentConciliationIds.length ? 0 : reviewCount
       const linkedId = auto.conciliacoes.length === 1 ? auto.conciliacoes[0].id : null
       const queued = await persistIncomingXml({
         admin, tenantId: convenio.tenant_id, convenioId: convenio.id, conciliacaoId: linkedId,
@@ -354,10 +356,10 @@ async function syncPayments(admin: any, config: any, convenio: any, unidadeId: s
         metadataExtra: { ...autoMetadata(auto, unidadeId), competencia_solicitada: competence },
       })
       const processing = await processQueuedReturn(queued, runtime, {
-        allow: reviewCount === 0,
-        allowedConciliationIds: asArray(config?._requested_payment_conciliation_ids).map(trim).filter(validUuid),
+        allow: effectiveReviewCount === 0,
+        allowedConciliationIds: scopedPaymentConciliationIds,
       })
-      requests += 1; created += Number(auto.criadas || 0); review += reviewCount
+      requests += 1; created += Number(auto.criadas || 0); review += effectiveReviewCount
       if (!queued?.duplicate) messages += 1
       if (processing.status === 'processado') processed += 1
       if (processing.status === 'revisao') awaiting += 1
