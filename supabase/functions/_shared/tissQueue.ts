@@ -129,10 +129,10 @@ export const classifyIncomingTissResponse = ({
 
 const responseDiagnostics = (xml: string) => {
   const source = String(xml || '')
-  const body = source.match(/<(?:[A-Za-z0-9_.-]+:)?Body\\b[^>]*>([\\s\\S]*?)<\\/(?:[A-Za-z0-9_.-]+:)?Body>/i)?.[1] || source
+  const body = source.match(/<(?:[A-Za-z0-9_.-]+:)?Body\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z0-9_.-]+:)?Body>/i)?.[1] || source
   const tags: string[] = []
   const seen = new Set<string>()
-  for (const match of body.matchAll(/<(?:[A-Za-z0-9_.-]+:)?([A-Za-z_][A-Za-z0-9_.-]*)\\b/g)) {
+  for (const match of body.matchAll(/<(?:[A-Za-z0-9_.-]+:)?([A-Za-z_][A-Za-z0-9_.-]*)\b/g)) {
     const tag = String(match[1] || '')
     const key = tag.toLowerCase()
     if (!tag || seen.has(key) || ['body', 'envelope'].includes(key)) continue
