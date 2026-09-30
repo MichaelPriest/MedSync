@@ -190,19 +190,49 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any, opti
   analysisEntry.chave_movimento = semanticAnalysisKey(analysisEntry)
   const historyField = statusFallback ? 'status_protocolos_tiss' : 'demonstrativos_analise_tiss'
   const analysisHistory = appendUnique(asArray(metadata[historyField]), [analysisEntry], (item) => semanticAnalysisKey(item))
-  const hasPayment = asNumber(conciliation.valor_pago) > 0
+  const protocolStatus = String(payload.situacao_protocolo || payload.status || '').trim()
+  const paymentConfirmedByStatus = statusFallback && protocolStatus === '6' && analysisEntry.valor_liberado > 0
+  const currentPaid = Math.max(0, asNumber(conciliation.valor_pago))
+  const nextPaid = paymentConfirmedByStatus ? Math.max(currentPaid, analysisEntry.valor_liberado) : currentPaid
+  const hasPayment = nextPaid > 0
   const currentStatus = String(conciliation.status || '')
   const nextStatus = totalGlosa > 0
     ? (hasPayment ? 'conciliada_com_glosa' : 'com_glosa')
     : statusFallback
-      ? currentStatus
+      ? (paymentConfirmedByStatus ? 'conciliada' : currentStatus)
       : (hasPayment ? 'conciliada' : (['com_glosa', 'conciliada_com_glosa'].includes(currentStatus) ? 'pendente' : currentStatus))
   const informed = Math.max(0, asNumber(totals.valor_informado))
+  const statusPaymentEntry = paymentConfirmedByStatus ? {
+    origem: 'status_protocolo_tiss',
+    tiss_mensagem_id: queue.id,
+    numero_protocolo: normalized.numero_protocolo || null,
+    numero_lote: payload.numero_lote || conciliation.numero_lote || null,
+    tipo_pagamento_tiss: 'STATUS_6',
+    data_pagamento: null,
+    valor_informado: analysisEntry.valor_informado,
+    valor_processado: analysisEntry.valor_processado,
+    valor_liberado: analysisEntry.valor_liberado,
+    valor_pago: analysisEntry.valor_liberado,
+    valor_glosa: totalGlosa,
+    versao_tiss: normalized.versao_tiss,
+    storage_path: queue.storage_path,
+    status_protocolo: protocolStatus,
+    data_pagamento_indisponivel: true,
+  } : null
+  if (statusPaymentEntry) statusPaymentEntry.chave_movimento = semanticPaymentKey(statusPaymentEntry)
+  const paymentHistory = statusPaymentEntry
+    ? appendUnique(asArray(conciliation.historico_pagamentos), [statusPaymentEntry], (item) => semanticPaymentKey(asObject(item)))
+    : asArray(conciliation.historico_pagamentos)
 
   const { error: updateError } = await admin.from('conciliacoes').update({
     valor_cobrado: asNumber(conciliation.valor_cobrado) > 0 ? conciliation.valor_cobrado : informed,
+    valor_pago: nextPaid,
+    valor_pago_sem_recurso: paymentConfirmedByStatus
+      ? Math.max(asNumber(conciliation.valor_pago_sem_recurso), analysisEntry.valor_liberado)
+      : asNumber(conciliation.valor_pago_sem_recurso),
     valor_glosa: totalGlosa,
     valor_glosa_original: Math.max(asNumber(conciliation.valor_glosa_original), asNumber(conciliation.valor_glosa), totalGlosa),
+    historico_pagamentos: paymentHistory,
     status: nextStatus,
     metadata: {
       ...metadata,
@@ -214,8 +244,21 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any, opti
           valor_liberado: analysisEntry.valor_liberado,
           valor_glosa: analysisEntry.valor_glosa,
           quantidade_guias: analysisEntry.quantidade_guias,
-          status_protocolo: payload.situacao_protocolo || payload.status || null,
+          status_protocolo: protocolStatus || null,
         },
+        ...(paymentConfirmedByStatus ? {
+          pagamento_confirmado_status_protocolo: {
+            tiss_mensagem_id: queue.id,
+            numero_protocolo: normalized.numero_protocolo || null,
+            numero_lote: payload.numero_lote || conciliation.numero_lote || null,
+            valor_pago: analysisEntry.valor_liberado,
+            valor_glosa: totalGlosa,
+            status_protocolo: protocolStatus,
+            data_pagamento: null,
+            data_pagamento_indisponivel: true,
+            confirmado_em: nowIso(),
+          },
+        } : {}),
       } : {
         demonstrativos_analise_tiss: analysisHistory,
         ultimo_demonstrativo_analise_tiss: analysisEntry,
@@ -232,6 +275,9 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any, opti
   if (updateError) throw updateError
 
   const guideResult = await materializeAnalysisGuides({ admin, queue, conciliation, normalized })
+  const statusPaymentGuides = paymentConfirmedByStatus
+    ? await applyPaymentGuides(admin, queue, conciliation, { guias: asArray(payload.guias) }, null)
+    : { atualizadas: 0 }
   const { data: existingGlosas, error: glosaLoadError } = await admin.from('glosas')
     .select('id, codigo_glosa, valor, metadata').eq('tenant_id', queue.tenant_id).eq('conciliacao_id', conciliation.id).limit(5000)
   if (glosaLoadError) throw glosaLoadError
@@ -283,6 +329,9 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any, opti
     demonstrativo_importado_id: demonstrative?.id || null, guias_encontradas: guideResult.total,
     guias_inseridas: guideResult.inserted, guias_atualizadas: guideResult.updated,
     glosas_inseridas: inserts.length, valor_glosa: totalGlosa, valor_liberado: asNumber(totals.valor_liberado),
+    pagamento_confirmado_status_protocolo: paymentConfirmedByStatus,
+    valor_pago_status_protocolo: paymentConfirmedByStatus ? analysisEntry.valor_liberado : 0,
+    guias_pagamento_status_atualizadas: statusPaymentGuides.atualizadas,
   }
 }
 
