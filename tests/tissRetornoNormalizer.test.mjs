@@ -151,6 +151,57 @@ test('normaliza situação de demonstrativo pelo domínio oficial TISS', () => {
   assert.equal(result.payload.sucesso, true)
 })
 
+test('normaliza status de protocolo com múltiplos protocolos, lotes e guias sem misturar grupos', () => {
+  const xml = `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+    <soap:Body>
+      <situacaoProtocoloWS xmlns="http://www.ans.gov.br/padroes/tiss/schemas">
+        <cabecalho><Padrao>4.01.00</Padrao></cabecalho>
+        <situacaoProtocolo>
+          <situacaoDoProtocolo>
+            <identificacaoOperadora>000582</identificacaoOperadora>
+            <dadosPrestador><codigoPrestadorNaOperadora>00542600</codigoPrestadorNaOperadora></dadosPrestador>
+            <lote><detalheLote>
+              <statusProtocolo>3</statusProtocolo>
+              <numeroProtocolo>20138345</numeroProtocolo>
+              <numeroLote>AMB81</numeroLote>
+              <dataEnvioLote>2026-04-01</dataEnvioLote>
+              <valorTotalLote><valorProcessado>1000.00</valorProcessado><valorGlosa>100.00</valorGlosa><valorLiberado>900.00</valorLiberado></valorTotalLote>
+              <guiasTISS>
+                <guiasMedicas><guias><numeroGuiaPrestador>G1</numeroGuiaPrestador><vlInformadoGuia><valorProcessado>600.00</valorProcessado><valorGlosa>50.00</valorGlosa><valorLiberado>550.00</valorLiberado></vlInformadoGuia></guias></guiasMedicas>
+                <guiasMedicas><guias><numeroGuiaPrestador>G2</numeroGuiaPrestador><vlInformadoGuia><valorProcessado>400.00</valorProcessado><valorGlosa>50.00</valorGlosa><valorLiberado>350.00</valorLiberado></vlInformadoGuia></guias></guiasMedicas>
+              </guiasTISS>
+            </detalheLote></lote>
+          </situacaoDoProtocolo>
+          <situacaoDoProtocolo>
+            <identificacaoOperadora>417491</identificacaoOperadora>
+            <dadosPrestador><codigoPrestadorNaOperadora>00542600</codigoPrestadorNaOperadora></dadosPrestador>
+            <lote><detalheLote>
+              <statusProtocolo>6</statusProtocolo>
+              <numeroProtocolo>20138568</numeroProtocolo>
+              <numeroLote>AMB87</numeroLote>
+              <dataEnvioLote>2026-04-01</dataEnvioLote>
+              <valorTotalLote><valorProcessado>800.00</valorProcessado><valorGlosa>0.00</valorGlosa><valorLiberado>800.00</valorLiberado></valorTotalLote>
+              <guiasTISS><guiasMedicas><guias><numeroGuiaPrestador>G3</numeroGuiaPrestador><vlInformadoGuia><valorProcessado>800.00</valorProcessado><valorGlosa>0.00</valorGlosa><valorLiberado>800.00</valorLiberado></vlInformadoGuia></guias></guiasMedicas></guiasTISS>
+            </detalheLote></lote>
+          </situacaoDoProtocolo>
+        </situacaoProtocolo>
+      </situacaoProtocoloWS>
+    </soap:Body>
+  </soap:Envelope>`
+
+  const result = normalizeTissReturnXml(xml)
+  assert.equal(result.tipo_mensagem, TISS_RETURN_TYPES.STATUS_PROTOCOLO)
+  assert.deepEqual(result.protocolos.sort(), ['20138345', '20138568'])
+  assert.equal(result.payload.analises.length, 2)
+  assert.equal(result.payload.analises[0].numero_lote, 'AMB81')
+  assert.equal(result.payload.analises[0].guias.length, 2)
+  assert.equal(result.payload.analises[0].totais.valor_glosa, 100)
+  assert.equal(result.payload.analises[1].numero_lote, 'AMB87')
+  assert.equal(result.payload.analises[1].situacao_protocolo, '6')
+  assert.equal(result.payload.analises[1].guias.length, 1)
+  assert.equal(result.payload.guias.length, 3)
+})
+
 test('normaliza retorno de recurso de glosa e valores deferidos', () => {
   const xml = `<mensagemTISS xmlns="http://www.ans.gov.br/padroes/tiss/schemas/tissV4_02_00.xsd">
     <cabecalho><Padrao>4.02.00</Padrao></cabecalho>
