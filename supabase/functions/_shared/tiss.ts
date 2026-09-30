@@ -370,6 +370,7 @@ export const detectTissMessageType = (xml: string) => {
   if (text.includes('demonstrativoanaliseconta')) return 'DEMONSTRATIVO_ANALISE_CONTA'
   if (text.includes('demonstrativopagamento')) return 'DEMONSTRATIVO_PAGAMENTO'
   if (text.includes('respostarecursoglosa') || text.includes('situacaoprotocolorecurso')) return 'RETORNO_RECURSO_GLOSA'
+  if (text.includes('situacaoprotocolows') || text.includes('situacaodoprotocolo') || text.includes('detalhelote')) return 'STATUS_PROTOCOLO'
   if (text.includes('recursoglosa')) return 'RECURSO_GLOSA'
   if (text.includes('demonstrativoretornows') || text.includes('demonstrativosretorno')) return 'DEMONSTRATIVOS_RETORNO'
   return 'DESCONHECIDO'
