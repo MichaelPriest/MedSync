@@ -193,6 +193,7 @@ const sanitizeConfig = (config: any) => ({
   cnpj_prestador: config.cnpj_prestador || '',
   nome_prestador: config.nome_prestador || '',
   codigo_prestador_operadora: config.codigo_prestador_operadora || '',
+  codigo_prestador_corpo: config.codigo_prestador_corpo || '',
   prestador_codigos: configuredProviderCodes(config),
   versao_padrao: config.versao_padrao || TISS_DEFAULT_VERSION,
   versoes_aceitas: config.versoes_aceitas || TISS_SUPPORTED_VERSIONS,
@@ -290,6 +291,9 @@ async function saveConfig(admin: any, tenantId: string, convenioId: string, unid
     cnpj_prestador: digits(input?.cnpj_prestador),
     nome_prestador: trim(input?.nome_prestador),
     codigo_prestador_operadora: providerCodes && providerCodes.length > 1 ? null : trim(input?.codigo_prestador_operadora),
+    codigo_prestador_corpo: Object.prototype.hasOwnProperty.call(input || {}, 'codigo_prestador_corpo')
+      ? trim(input?.codigo_prestador_corpo)
+      : trim(existing?.codigo_prestador_corpo),
     versao_padrao: version,
     versoes_aceitas: [...new Set(accepted)],
     timeout_segundos: Math.min(180, Math.max(5, Number(input?.timeout_segundos || 60))),
