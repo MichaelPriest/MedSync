@@ -19,7 +19,7 @@ import { applyResourceReturnGroups } from '../_shared/tissResourceApplication.ts
 
 const ADMIN_ROLES = ['admin_grupo']
 const STORAGE_BUCKET = 'anexos'
-const PROCESSOR_VERSION = '2026-09-30.1'
+const PROCESSOR_VERSION = '2026-09-30.2'
 const nowIso = () => new Date().toISOString()
 const asNumber = (value: unknown) => Number.isFinite(Number(value)) ? Number(value) : 0
 const asObject = (value: unknown): Record<string, any> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, any> : {}
@@ -268,7 +268,10 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any, opti
   }
   if (inserts.length) {
     const { error } = await admin.from('glosas').insert(inserts)
-    if (error) throw error
+    if (error) {
+      const detail = [error?.message, error?.details, error?.hint, error?.code].filter(Boolean).join(' | ')
+      throw new Error(`Falha ao inserir glosas TISS: ${detail || 'erro sem detalhe'}`)
+    }
   }
 
   const demonstrative = options.createDemonstrative === false
@@ -556,7 +559,12 @@ async function processMessage(admin: any, tenantId: string, messageId: string) {
     if (error) throw error
     return data
   } catch (error) {
-    const message = (error instanceof Error ? error.message : 'Falha ao processar retorno TISS.').slice(0, 2000)
+    const rawMessage = error instanceof Error
+      ? error.message
+      : error && typeof error === 'object'
+        ? [error?.message, error?.details, error?.hint, error?.code].filter(Boolean).join(' | ')
+        : String(error || '')
+    const message = (rawMessage || 'Falha ao processar retorno TISS.').slice(0, 2000)
     await admin.from('tiss_mensagens_recebidas').update({
       status_processamento: 'erro', erro_processamento: message, updated_at: nowIso(),
       metadata: { ...asObject(queue.metadata), processamento_falhou_em: nowIso(), processador_versao: PROCESSOR_VERSION },
