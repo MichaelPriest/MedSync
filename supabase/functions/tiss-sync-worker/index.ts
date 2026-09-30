@@ -400,6 +400,7 @@ Deno.serve(async (req: Request) => {
     const requestedConvenios = [...new Set(asArray(body?.convenio_ids).map(trim).filter(validUuid))].slice(0, 10)
     const requestedUnidades = [...new Set(asArray(body?.unidade_ids).map(trim).filter(validUuid))].slice(0, 30)
     const requestedProtocols = [...new Set(asArray(body?.protocolos).map(trim).filter(Boolean))].slice(0, 30)
+    const requestedContractProviderCode = trim(body?.codigo_prestador_corpo)
     const scopedForce = body?.force === true && requestedConvenios.length > 0
     const protocolStatusDiagnostic = scopedForce && body?.diagnostico_status_protocolo === true
     const allowedScopedTypes = new Set(['ANALISE_CONTA', 'PAGAMENTO', 'PAGAMENTO_ODONTOLOGICO', 'RETORNO_RECURSO_GLOSA'])
@@ -431,6 +432,7 @@ Deno.serve(async (req: Request) => {
               ...(requestedTypes.length ? { tipos_demonstrativos: requestedTypes } : {}),
               ...(requestedPaymentType ? { tipo_demonstrativo_pagamento_auto: requestedPaymentType } : {}),
               ...(requestedProtocols.length ? { _requested_protocols: requestedProtocols } : {}),
+              ...(requestedContractProviderCode ? { codigo_prestador_corpo: requestedContractProviderCode } : {}),
             }
           : effective
         if (!scopedForce && !shouldRun(config)) continue
@@ -475,6 +477,7 @@ Deno.serve(async (req: Request) => {
       tipo_pagamento_solicitado: scopedForce ? (requestedPaymentType || null) : null,
       unidades_solicitadas: requestedUnidades,
       protocolos_solicitados: scopedForce ? requestedProtocols : [],
+      codigo_prestador_corpo_teste: scopedForce ? (requestedContractProviderCode || null) : null,
       diagnostico_status_protocolo: protocolStatusDiagnostic,
       elegiveis: candidates.length,
       processados: results.length,
