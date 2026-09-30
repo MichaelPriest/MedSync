@@ -61,7 +61,10 @@ async function processQueuedReturn(queued: any, runtime: ProcessorRuntime, { all
   const response = await fetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${runtime.serviceRoleKey}`, apikey: runtime.serviceRoleKey, 'x-medsync-sync-key': runtime.syncKey },
-    body: JSON.stringify({ mensagem_id: queued.id }),
+    body: JSON.stringify({
+      mensagem_id: queued.id,
+      ...(allowedConciliationIds.length ? { conciliacao_ids_permitidas: allowedConciliationIds } : {}),
+    }),
   })
   const text = await response.text()
   let payload: any = null
@@ -286,6 +289,12 @@ const competenceFromDate = (value: unknown) => {
 }
 
 async function paymentTargets(admin: any, config: any, convenio: any, unidadeId: string) {
+  const requestedConciliations = new Set(asArray(config?._requested_payment_conciliation_ids).map(trim).filter(validUuid))
+  const requestedCompetencies = [...new Set(
+    asArray(config?._requested_payment_competencies)
+      .map(trim)
+      .filter((value) => /^\d{4}-\d{2}$/.test(value)),
+  )]
   const { data, error } = await admin.from('conciliacoes')
     .select('id, data_pagamento, data_competencia, data_pagamento_realizada, historico_pagamentos, metadata, valor_cobrado, valor_pago, valor_glosa, status, codigo_prestador_operadora')
     .eq('tenant_id', convenio.tenant_id).eq('convenio_id', convenio.id).eq('unidade_id', unidadeId)
@@ -296,6 +305,7 @@ async function paymentTargets(admin: any, config: any, convenio: any, unidadeId:
   const grouped = new Map<string, Set<string>>()
   let semCodigo = 0
   for (const row of data || []) {
+    if (requestedConciliations.size && !requestedConciliations.has(trim(row.id))) continue
     const expected = Math.max(0, asNumber(row.valor_cobrado) - Math.max(0, asNumber(row.valor_glosa)))
     if (paymentEvidence(row) && expected > 0 && asNumber(row.valor_pago) + 0.005 >= expected) continue
     const rawCode = trim(row.codigo_prestador_operadora)
@@ -339,7 +349,10 @@ async function syncPayments(admin: any, config: any, convenio: any, unidadeId: s
         requestedVersion: scopedConfig.versao_padrao || TISS_DEFAULT_VERSION, xml: text, origem: 'webservice',
         metadataExtra: { ...autoMetadata(auto, unidadeId), competencia_solicitada: competence },
       })
-      const processing = await processQueuedReturn(queued, runtime, { allow: reviewCount === 0 })
+      const processing = await processQueuedReturn(queued, runtime, {
+        allow: reviewCount === 0,
+        allowedConciliationIds: asArray(config?._requested_payment_conciliation_ids).map(trim).filter(validUuid),
+      })
       requests += 1; created += Number(auto.criadas || 0); review += reviewCount
       if (!queued?.duplicate) messages += 1
       if (processing.status === 'processado') processed += 1
@@ -464,6 +477,10 @@ Deno.serve(async (req: Request) => {
     const requestedUnidades = [...new Set(asArray(body?.unidade_ids).map(trim).filter(validUuid))].slice(0, 30)
     const requestedProtocols = [...new Set(asArray(body?.protocolos).map(trim).filter(Boolean))].slice(0, 30)
     const requestedContractProviderCode = trim(body?.codigo_prestador_corpo)
+    const requestedPaymentConciliations = [...new Set(asArray(body?.conciliacao_ids_pagamento).map(trim).filter(validUuid))].slice(0, 200)
+    const requestedPaymentCompetencies = [...new Set(
+      asArray(body?.competencias_pagamento).map(trim).filter((value) => /^\d{4}-\d{2}$/.test(value))
+    )].slice(0, 24)
     const requestedMessageIds = [...new Set(asArray(body?.mensagem_ids_reprocessar).map(trim).filter(validUuid))].slice(0, 50)
     if (requestedMessageIds.length) {
       const { data: queuedMessages, error: queuedError } = await admin.from('tiss_mensagens_recebidas')
@@ -529,6 +546,8 @@ Deno.serve(async (req: Request) => {
               ...(requestedPaymentType ? { tipo_demonstrativo_pagamento_auto: requestedPaymentType } : {}),
               ...(requestedProtocols.length ? { _requested_protocols: requestedProtocols } : {}),
               ...(requestedContractProviderCode ? { codigo_prestador_corpo: requestedContractProviderCode } : {}),
+              ...(requestedPaymentConciliations.length ? { _requested_payment_conciliation_ids: requestedPaymentConciliations } : {}),
+              ...(requestedPaymentCompetencies.length ? { _requested_payment_competencies: requestedPaymentCompetencies } : {}),
             }
           : effective
         if (!scopedForce && !shouldRun(config)) continue
@@ -574,6 +593,8 @@ Deno.serve(async (req: Request) => {
       unidades_solicitadas: requestedUnidades,
       protocolos_solicitados: scopedForce ? requestedProtocols : [],
       codigo_prestador_corpo_teste: scopedForce ? (requestedContractProviderCode || null) : null,
+      conciliacoes_pagamento_solicitadas: scopedForce ? requestedPaymentConciliations : [],
+      competencias_pagamento_solicitadas: scopedForce ? requestedPaymentCompetencies : [],
       diagnostico_status_protocolo: protocolStatusDiagnostic,
       elegiveis: candidates.length,
       processados: results.length,
