@@ -19,7 +19,7 @@ import { applyResourceReturnGroups } from '../_shared/tissResourceApplication.ts
 
 const ADMIN_ROLES = ['admin_grupo']
 const STORAGE_BUCKET = 'anexos'
-const PROCESSOR_VERSION = '2026-09-10.5'
+const PROCESSOR_VERSION = '2026-09-30.1'
 const nowIso = () => new Date().toISOString()
 const asNumber = (value: unknown) => Number.isFinite(Number(value)) ? Number(value) : 0
 const asObject = (value: unknown): Record<string, any> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, any> : {}
@@ -169,7 +169,9 @@ const semanticGlosaKey = (item: Record<string, any>, protocol: unknown) => [
   String(item.sequencial_item || ''), String(item.codigo_glosa || ''), String(item.codigo_procedimento || ''), asNumber(item.valor_glosa).toFixed(2),
 ].join('|')
 
-async function applyAnalysisReturn(admin: any, queue: any, normalized: any) {
+async function applyAnalysisReturn(admin: any, queue: any, normalized: any, options: { source?: string; createDemonstrative?: boolean } = {}) {
+  const source = String(options.source || 'webservice_tiss')
+  const statusFallback = source === 'status_protocolo_tiss'
   const candidates = await loadConciliationCandidates(admin, queue.tenant_id, queue.convenio_id)
   const payload = asObject(normalized.payload)
   const totals = asObject(payload.totais)
@@ -178,7 +180,7 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any) {
   const metadata = asObject(conciliation.metadata)
   const totalGlosa = Math.max(0, asNumber(totals.valor_glosa))
   const analysisEntry: Record<string, any> = {
-    origem: 'webservice_tiss', tiss_mensagem_id: queue.id, numero_demonstrativo: normalized.numero_demonstrativo || null,
+    origem: source, tiss_mensagem_id: queue.id, numero_demonstrativo: normalized.numero_demonstrativo || null,
     numero_protocolo: normalized.numero_protocolo || null, numero_lote: payload.numero_lote || conciliation.numero_lote || null,
     versao_tiss: normalized.versao_tiss, data_emissao: payload.data_emissao || null,
     valor_informado: asNumber(totals.valor_informado), valor_processado: asNumber(totals.valor_processado),
@@ -186,10 +188,15 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any) {
     storage_path: queue.storage_path,
   }
   analysisEntry.chave_movimento = semanticAnalysisKey(analysisEntry)
-  const analysisHistory = appendUnique(asArray(metadata.demonstrativos_analise_tiss), [analysisEntry], (item) => semanticAnalysisKey(item))
+  const historyField = statusFallback ? 'status_protocolos_tiss' : 'demonstrativos_analise_tiss'
+  const analysisHistory = appendUnique(asArray(metadata[historyField]), [analysisEntry], (item) => semanticAnalysisKey(item))
   const hasPayment = asNumber(conciliation.valor_pago) > 0
   const currentStatus = String(conciliation.status || '')
-  const nextStatus = totalGlosa > 0 ? (hasPayment ? 'conciliada_com_glosa' : 'com_glosa') : (hasPayment ? 'conciliada' : (['com_glosa', 'conciliada_com_glosa'].includes(currentStatus) ? 'pendente' : currentStatus))
+  const nextStatus = totalGlosa > 0
+    ? (hasPayment ? 'conciliada_com_glosa' : 'com_glosa')
+    : statusFallback
+      ? currentStatus
+      : (hasPayment ? 'conciliada' : (['com_glosa', 'conciliada_com_glosa'].includes(currentStatus) ? 'pendente' : currentStatus))
   const informed = Math.max(0, asNumber(totals.valor_informado))
 
   const { error: updateError } = await admin.from('conciliacoes').update({
@@ -199,13 +206,25 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any) {
     status: nextStatus,
     metadata: {
       ...metadata,
-      demonstrativos_analise_tiss: analysisHistory,
-      ultimo_demonstrativo_analise_tiss: analysisEntry,
-      resumo_analise_tiss: {
-        valor_informado: analysisEntry.valor_informado, valor_processado: analysisEntry.valor_processado,
-        valor_liberado: analysisEntry.valor_liberado, valor_glosa: analysisEntry.valor_glosa,
-        quantidade_guias: analysisEntry.quantidade_guias,
-      },
+      ...(statusFallback ? {
+        status_protocolos_tiss: analysisHistory,
+        ultimo_status_protocolo_tiss: analysisEntry,
+        resumo_status_protocolo_tiss: {
+          valor_processado: analysisEntry.valor_processado,
+          valor_liberado: analysisEntry.valor_liberado,
+          valor_glosa: analysisEntry.valor_glosa,
+          quantidade_guias: analysisEntry.quantidade_guias,
+          status_protocolo: payload.situacao_protocolo || payload.status || null,
+        },
+      } : {
+        demonstrativos_analise_tiss: analysisHistory,
+        ultimo_demonstrativo_analise_tiss: analysisEntry,
+        resumo_analise_tiss: {
+          valor_informado: analysisEntry.valor_informado, valor_processado: analysisEntry.valor_processado,
+          valor_liberado: analysisEntry.valor_liberado, valor_glosa: analysisEntry.valor_glosa,
+          quantidade_guias: analysisEntry.quantidade_guias,
+        },
+      }),
       ultimo_retorno_tiss_em: nowIso(),
     },
     updated_at: nowIso(),
@@ -252,10 +271,13 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any) {
     if (error) throw error
   }
 
-  const demonstrative = await ensureImportedDemonstrative({ admin, queue, conciliation, normalized })
+  const demonstrative = options.createDemonstrative === false
+    ? null
+    : await ensureImportedDemonstrative({ admin, queue, conciliation, normalized })
   return {
-    tipo: 'analise_conta', conciliacoes: [conciliation.id], criterio_vinculo: resolved.criterion,
-    demonstrativo_importado_id: demonstrative.id, guias_encontradas: guideResult.total,
+    tipo: statusFallback ? 'status_protocolo' : 'analise_conta', fonte: source,
+    conciliacoes: [conciliation.id], criterio_vinculo: resolved.criterion,
+    demonstrativo_importado_id: demonstrative?.id || null, guias_encontradas: guideResult.total,
     guias_inseridas: guideResult.inserted, guias_atualizadas: guideResult.updated,
     glosas_inseridas: inserts.length, valor_glosa: totalGlosa, valor_liberado: asNumber(totals.valor_liberado),
   }
@@ -474,7 +496,40 @@ async function processMessage(admin: any, tenantId: string, messageId: string) {
         application = await applyAnalysisReturn(admin, queue, normalized)
       }
     }
-    else if ([TISS_RETURN_TYPES.PAGAMENTO, TISS_RETURN_TYPES.PAGAMENTO_ODONTOLOGICO].includes(normalized.tipo_mensagem)) application = await applyPaymentReturn(admin, queue, normalized)
+    else if (normalized.tipo_mensagem === TISS_RETURN_TYPES.STATUS_PROTOCOLO) {
+      const payload = asObject(normalized.payload)
+      const groups = asArray(payload.analises)
+      const applications: any[] = []
+      const scopedGroups = groups.length ? groups : [payload]
+      for (const rawGroup of scopedGroups) {
+        const group = asObject(rawGroup)
+        const scopedPayload = {
+          ...payload,
+          numero_protocolo: group.numero_protocolo || payload.numero_protocolo || null,
+          numero_lote: group.numero_lote || payload.numero_lote || null,
+          situacao_protocolo: group.situacao_protocolo || payload.status || null,
+          totais: asObject(group.totais || payload.totais),
+          guias: asArray(group.guias || payload.guias),
+          glosas: asArray(group.glosas || payload.glosas),
+          analises: [group],
+        }
+        const scopedNormalized = {
+          ...normalized,
+          numero_protocolo: scopedPayload.numero_protocolo,
+          payload: scopedPayload,
+        }
+        applications.push(await applyAnalysisReturn(admin, { ...queue, conciliacao_id: null }, scopedNormalized, {
+          source: 'status_protocolo_tiss',
+          createDemonstrative: false,
+        }))
+      }
+      application = {
+        tipo: 'status_protocolo',
+        conciliacoes: [...new Set(applications.flatMap((item) => asArray(item?.conciliacoes)))],
+        aplicacoes: applications,
+      }
+    }
+        else if ([TISS_RETURN_TYPES.PAGAMENTO, TISS_RETURN_TYPES.PAGAMENTO_ODONTOLOGICO].includes(normalized.tipo_mensagem)) application = await applyPaymentReturn(admin, queue, normalized)
     else if (normalized.tipo_mensagem === TISS_RETURN_TYPES.SITUACAO_DEMONSTRATIVO_RETORNO) application = await applyDemonstrativeSituation(admin, queue, normalized)
     else if ([TISS_RETURN_TYPES.RETORNO_RECURSO_GLOSA, TISS_RETURN_TYPES.STATUS_RECURSO_GLOSA].includes(normalized.tipo_mensagem)) application = await applyResourceReturnGroups({ admin, queue, normalized, xml })
     else throw new Error(`Tipo TISS ainda não aplicável pelo processador: ${normalized.tipo_mensagem}.`)
