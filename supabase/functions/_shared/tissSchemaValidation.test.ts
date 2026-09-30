@@ -17,6 +17,7 @@ const portoConfig = {
   login: 'usuario-teste',
   senha: '0123456789abcdef0123456789abcdef',
   codigo_prestador_operadora: '00542600-15',
+  codigo_prestador_corpo: '00542600',
 }
 
 Deno.test('TISS 4.01: status de protocolo gerado pelo MedSync valida no XSD ANS', () => {
@@ -26,6 +27,25 @@ Deno.test('TISS 4.01: status de protocolo gerado pelo MedSync valida no XSD ANS'
   assert(result.version === '4.01.00', 'Versão validada deveria ser 4.01.00.')
   assert(result.schema === 'tissWebServicesV4_01_00.xsd', 'Schema de WebServices 4.01.00 deveria ser usado.')
   assert(result.root?.endsWith('solicitacaoStatusProtocoloWS'), 'Wrapper TISS inesperado.')
+})
+
+Deno.test('TISS Porto: separa identidade do cabeçalho e dadosPrestador financeiro', () => {
+  const request = requestDemonstrative(portoConfig, '000582', {
+    tipo: 'ANALISE_CONTA',
+    protocolos: ['12345678'],
+  })
+  assert(
+    request.xml.includes('<tiss:origem><tiss:identificacaoPrestador><tiss:codigoPrestadorNaOperadora>00542600-15</tiss:codigoPrestadorNaOperadora>'),
+    'Cabeçalho Porto deve manter a identidade homologada com sufixo.',
+  )
+  assert(
+    request.xml.includes('<tiss:dadosPrestador><tiss:codigoPrestadorNaOperadora>00542600</tiss:codigoPrestadorNaOperadora></tiss:dadosPrestador>'),
+    'Corpo financeiro Porto deve usar o código contratual base.',
+  )
+  assert(
+    !request.xml.includes('<tiss:dadosPrestador><tiss:codigoPrestadorNaOperadora>00542600-15</tiss:codigoPrestadorNaOperadora></tiss:dadosPrestador>'),
+    'Código de autenticação Porto não pode ser reutilizado em dadosPrestador quando houver identidade contratual configurada.',
+  )
 })
 
 Deno.test('TISS 4.01: solicitação de análise de conta valida no XSD ANS', () => {
