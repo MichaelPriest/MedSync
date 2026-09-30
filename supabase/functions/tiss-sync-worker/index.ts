@@ -464,6 +464,39 @@ Deno.serve(async (req: Request) => {
     const requestedUnidades = [...new Set(asArray(body?.unidade_ids).map(trim).filter(validUuid))].slice(0, 30)
     const requestedProtocols = [...new Set(asArray(body?.protocolos).map(trim).filter(Boolean))].slice(0, 30)
     const requestedContractProviderCode = trim(body?.codigo_prestador_corpo)
+    const requestedMessageIds = [...new Set(asArray(body?.mensagem_ids_reprocessar).map(trim).filter(validUuid))].slice(0, 50)
+    if (requestedMessageIds.length) {
+      const { data: queuedMessages, error: queuedError } = await admin.from('tiss_mensagens_recebidas')
+        .select('id,status_processamento')
+        .in('id', requestedMessageIds)
+      if (queuedError) throw queuedError
+
+      const resultados = []
+      for (const queued of queuedMessages || []) {
+        const before = trim(queued.status_processamento)
+        try {
+          const result = await processQueuedReturn(queued, runtime)
+          resultados.push({ mensagem_id: queued.id, status_anterior: before, status: result.status, erro: result.erro || null })
+        } catch (error) {
+          resultados.push({
+            mensagem_id: queued.id,
+            status_anterior: before,
+            status: 'erro',
+            erro: error instanceof Error ? error.message : 'Falha ao reprocessar mensagem TISS.',
+          })
+        }
+      }
+
+      return json({
+        success: true,
+        data: {
+          modo: 'reprocessamento',
+          solicitadas: requestedMessageIds.length,
+          encontradas: (queuedMessages || []).length,
+          resultados,
+        },
+      })
+    }
     const scopedForce = body?.force === true && requestedConvenios.length > 0
     const protocolStatusDiagnostic = scopedForce && body?.diagnostico_status_protocolo === true
     const allowedScopedTypes = new Set(['ANALISE_CONTA', 'PAGAMENTO', 'PAGAMENTO_ODONTOLOGICO', 'RETORNO_RECURSO_GLOSA'])
