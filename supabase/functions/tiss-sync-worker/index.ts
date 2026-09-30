@@ -117,10 +117,12 @@ async function syncAnalysis(admin: any, config: any, convenio: any, unidadeId: s
   const mappings = configuredProviderCodes(config)
   const canonicalByKey = new Map(mappings.map((item) => [providerKey(item.codigo), item.codigo]))
   const grouped = new Map<string, Set<string>>()
+  const requestedProtocols = new Set(asArray(config?._requested_protocols).map(trim).filter(Boolean))
   let semCodigo = 0
   for (const row of concs || []) {
     const protocol = trim(row.protocolo)
     if (!protocol) continue
+    if (requestedProtocols.size && !requestedProtocols.has(protocol)) continue
     const rawCode = trim(row.codigo_prestador_operadora)
     const code = providerKey(rawCode) ? (canonicalByKey.get(providerKey(rawCode)) || rawCode) : ''
     if (!code && mappings.length > 1) { semCodigo += 1; continue }
@@ -339,6 +341,7 @@ Deno.serve(async (req: Request) => {
     const body = await req.json().catch(() => ({}))
     const requestedConvenios = [...new Set(asArray(body?.convenio_ids).map(trim).filter(validUuid))].slice(0, 10)
     const requestedUnidades = [...new Set(asArray(body?.unidade_ids).map(trim).filter(validUuid))].slice(0, 30)
+    const requestedProtocols = [...new Set(asArray(body?.protocolos).map(trim).filter(Boolean))].slice(0, 30)
     const scopedForce = body?.force === true && requestedConvenios.length > 0
     const allowedScopedTypes = new Set(['ANALISE_CONTA', 'PAGAMENTO', 'PAGAMENTO_ODONTOLOGICO', 'RETORNO_RECURSO_GLOSA'])
     const requestedTypes = [...new Set(asArray(body?.tipos_demonstrativos).map((value) => trim(value).toUpperCase()).filter((value) => allowedScopedTypes.has(value)))]
@@ -364,7 +367,12 @@ Deno.serve(async (req: Request) => {
       for (const unidadeId of units) {
         const effective = await loadEffectiveIntegrationConfig({ admin, tenantId: convenio.tenant_id, convenioId: convenio.id, unidadeId })
         const config = scopedForce
-          ? { ...effective, ...(requestedTypes.length ? { tipos_demonstrativos: requestedTypes } : {}), ...(requestedPaymentType ? { tipo_demonstrativo_pagamento_auto: requestedPaymentType } : {}) }
+          ? {
+              ...effective,
+              ...(requestedTypes.length ? { tipos_demonstrativos: requestedTypes } : {}),
+              ...(requestedPaymentType ? { tipo_demonstrativo_pagamento_auto: requestedPaymentType } : {}),
+              ...(requestedProtocols.length ? { _requested_protocols: requestedProtocols } : {}),
+            }
           : effective
         if (!scopedForce && !shouldRun(config)) continue
         candidates.push({ convenio, unidadeId, config })
@@ -397,6 +405,7 @@ Deno.serve(async (req: Request) => {
       tipos_solicitados: scopedForce ? requestedTypes : [],
       tipo_pagamento_solicitado: scopedForce ? (requestedPaymentType || null) : null,
       unidades_solicitadas: requestedUnidades,
+      protocolos_solicitados: scopedForce ? requestedProtocols : [],
       elegiveis: candidates.length,
       processados: results.length,
       resultados: results,
