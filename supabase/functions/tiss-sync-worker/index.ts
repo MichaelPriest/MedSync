@@ -188,12 +188,15 @@ async function syncAnalysis(admin: any, config: any, convenio: any, unidadeId: s
     group.add(protocol); grouped.set(code, group)
   }
   let requests = 0; let messages = 0; let created = 0; let review = 0; let processed = 0; let errors = 0; let awaiting = 0
+  let statusFallbackRequests = 0; let statusFallbackProcessed = 0; let statusFallbackErrors = 0; let statusFallbackMessages = 0
+  const operatorAns = digits(convenio.registro_ans || convenio.codigo_ans)
+  const portoFamily = new Set(['000582', '312126', '417491']).has(operatorAns)
   for (const [code, protocolSet] of grouped.entries()) {
     const scopedConfig = configForCode(config, code)
     const protocols = [...protocolSet]
     for (let offset = 0; offset < protocols.length; offset += 30) {
       const batch = protocols.slice(offset, offset + 30)
-      const request = requestDemonstrative(scopedConfig, digits(convenio.registro_ans || convenio.codigo_ans), { tipo: 'ANALISE_CONTA', protocolos: batch })
+      const request = requestDemonstrative(scopedConfig, operatorAns, { tipo: 'ANALISE_CONTA', protocolos: batch })
       const endpoint = endpointFor(scopedConfig, 'solicitacao_demonstrativo')
       const response = await fetchTiss(endpoint, scopedConfig, request.xml)
       const text = await response.text(); requireSoap(response, text)
@@ -211,9 +214,68 @@ async function syncAnalysis(admin: any, config: any, convenio: any, unidadeId: s
       if (processing.status === 'processado') processed += 1
       if (processing.status === 'revisao') awaiting += 1
       if (processing.status === 'erro') errors += 1
+
+      const demonstrativeEmpty = !/(?:demonstrativoAnaliseConta|situacaoDemonstrativoRetorno|mensagemErro)\b/i.test(text)
+      if (portoFamily && demonstrativeEmpty) {
+        for (const protocol of batch) {
+          try {
+            const statusEndpoint = endpointFor(scopedConfig, 'status_protocolo')
+            const statusXml = requestStatusProtocol(scopedConfig, operatorAns, protocol)
+            const statusResponse = await fetchTiss(statusEndpoint, scopedConfig, statusXml)
+            const statusText = await statusResponse.text()
+            requireSoap(statusResponse, statusText)
+            const statusQueued = await persistIncomingXml({
+              admin,
+              tenantId: convenio.tenant_id,
+              convenioId: convenio.id,
+              conciliacaoId: null,
+              requestProtocol: protocol,
+              expectedType: 'STATUS_PROTOCOLO',
+              endpoint: statusEndpoint,
+              httpStatus: statusResponse.status,
+              requestedVersion: scopedConfig.versao_padrao || TISS_DEFAULT_VERSION,
+              xml: statusText,
+              origem: 'webservice',
+              metadataExtra: {
+                coleta_automatica: true,
+                unidade_id: unidadeId,
+                porto_status_fallback: true,
+                demonstrativo_vazio_mensagem_id: queued?.id || null,
+              },
+            })
+            const statusProcessing = await processQueuedReturn(statusQueued, runtime)
+            statusFallbackRequests += 1
+            if (!statusQueued?.duplicate) statusFallbackMessages += 1
+            if (statusProcessing.status === 'processado' || statusProcessing.status === 'ja_processado') statusFallbackProcessed += 1
+            if (statusProcessing.status === 'erro') statusFallbackErrors += 1
+          } catch (statusError) {
+            statusFallbackRequests += 1
+            statusFallbackErrors += 1
+            console.warn('Falha no fallback Porto via status do protocolo:', statusError)
+          }
+        }
+      }
     }
   }
-  return { unidade_id: unidadeId, requisicoes: requests, mensagens: messages, grupos_prestador: grouped.size, ignorados_sem_codigo: semCodigo, conciliacoes_criadas: created, itens_revisao_auto_conciliacao: review, mensagens_aguardando_revisao: awaiting, processadas_automaticamente: processed, erros_processamento_automatico: errors }
+  return {
+    unidade_id: unidadeId,
+    requisicoes: requests,
+    mensagens: messages,
+    grupos_prestador: grouped.size,
+    ignorados_sem_codigo: semCodigo,
+    conciliacoes_criadas: created,
+    itens_revisao_auto_conciliacao: review,
+    mensagens_aguardando_revisao: awaiting,
+    processadas_automaticamente: processed,
+    erros_processamento_automatico: errors,
+    fallback_status_protocolo: {
+      habilitado: portoFamily,
+      requisicoes: statusFallbackRequests,
+      mensagens: statusFallbackMessages,
+      processadas: statusFallbackProcessed,
+      erros: statusFallbackErrors,
+    },
+  }
 }
 
 const competenceFromDate = (value: unknown) => {
