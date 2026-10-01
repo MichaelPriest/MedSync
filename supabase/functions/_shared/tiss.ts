@@ -277,6 +277,21 @@ export const providerContractXml = (config: any) => {
   }
 }
 
+export const providerWebServiceContractXml = (config: any) => {
+  if (!isOrizonProvider(config)) return providerContractXml(config)
+
+  const cnpj = providerCnpj(config)
+  const globalCode = globalProviderCode(config)
+  if (globalCode && !sameProviderIdentity(globalCode, cnpj)) {
+    return {
+      xml: `<tiss:dadosPrestador><tiss:codigoPrestadorNaOperadora>${escapeXml(globalCode)}</tiss:codigoPrestadorNaOperadora></tiss:dadosPrestador>`,
+      values: [globalCode],
+    }
+  }
+
+  return providerContractXml(config)
+}
+
 export type TissHeaderContext = {
   xml: string
   values: string[]
