@@ -4,6 +4,7 @@ import {
   escapeXml,
   providerContractXml,
   providerIdentityXml,
+  providerWebServiceContractXml,
 } from './tiss.ts'
 import { HttpError } from './auth.ts'
 import { tissDemonstrativeCodeForKind } from './tissDomains.ts'
@@ -26,7 +27,7 @@ const normalizePaymentCompetence = (value: unknown) => {
 }
 
 export const requestStatusProtocol = (config: any, operatorAns: string, protocol: string) => {
-  const provider = providerContractXml(config)
+  const provider = providerWebServiceContractXml(config)
   const header = buildTissHeader(config, operatorAns, 'SOLIC_STATUS_PROTOCOLO')
   return buildTissWebServiceEnvelope({
     wrapper: 'solicitacaoStatusProtocoloWS',
@@ -39,7 +40,7 @@ export const requestStatusProtocol = (config: any, operatorAns: string, protocol
 
 export const requestStatusResource = (config: any, operatorAns: string, protocol: string) => {
   assertTissWebServiceCapability(config?.versao_padrao, TISS_WEBSERVICE_CAPABILITIES.STATUS_RECURSO_GLOSA)
-  const provider = providerContractXml(config)
+  const provider = providerWebServiceContractXml(config)
   const header = buildTissHeader(config, operatorAns, 'SOLIC_STATUS_RECURSO_GLOSA')
   return buildTissWebServiceEnvelope({
     wrapper: 'solicitacaoStatusRecursoGlosaWS',
@@ -89,7 +90,7 @@ export const requestEligibility = (config: any, operatorAns: string, input: any)
 export const requestDemonstrative = (config: any, operatorAns: string, input: any) => {
   assertTissWebServiceCapability(config?.versao_padrao, TISS_WEBSERVICE_CAPABILITIES.SOLICITACAO_DEMONSTRATIVO_RETORNO)
   const type = String(input?.tipo || '').toUpperCase()
-  const provider = providerContractXml(config)
+  const provider = providerWebServiceContractXml(config)
   const requestDate = new Date().toISOString().slice(0, 10)
   const header = buildTissHeader(config, operatorAns, 'SOLIC_DEMONSTRATIVO_RETORNO')
 
