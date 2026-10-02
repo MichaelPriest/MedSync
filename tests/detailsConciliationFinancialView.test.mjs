@@ -23,7 +23,7 @@ test('design original continua com as abas e identidade visual existentes', () =
 })
 
 test('detalhes original preserva financeiro, previsão e pagamento real', () => {
-  assert.match(details, /Valor Pago \(Bruto\)/)
+  assert.match(details, /Recebido Evidenciado \(bruto\)/)
   assert.match(details, /Tributos Retidos/)
   assert.match(details, /data_pagamento_realizada/)
   assert.match(details, /data_pagamento/)
