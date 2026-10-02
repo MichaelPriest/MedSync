@@ -37,6 +37,21 @@ test('todos os controles editaveis dos formularios da clinica usam o campo visua
   }
 })
 
+
+test('todos os formularios da clinica usam rotulos visuais compartilhados', () => {
+  for (const path of clinicPages) {
+    const source = fs.readFileSync(path, 'utf8')
+    const forms = [...source.matchAll(/<form\b[\s\S]*?<\/form>/g)].map((match) => match[0])
+    for (const form of forms) {
+      const controls = [...form.matchAll(/<(input|select|textarea)\b[^>]*>/g)]
+        .map((match) => match[0])
+        .filter((control) => !/type=["'](?:checkbox|file|radio|hidden)["']/.test(control))
+      if (!controls.length) continue
+      assert.match(form, /ClinicFormField/, path + ' possui formulario sem ClinicFormField')
+    }
+  }
+})
+
 test('campos compartilhados suportam foco, toque e destaque de validacao', () => {
   assert.match(ui, /data-\[clinic-invalid=true\]:border-rose-400/)
   assert.match(ui, /focus:ring-4 focus:ring-blue-50/)
