@@ -134,7 +134,7 @@ export default function UnidadesClinica() {
                 <input inputMode="numeric" autoComplete="off" className={clinicFieldClass} placeholder="00.000.000/0000-00" value={form.cnpj} onChange={(e)=>setForm({...form,cnpj:e.target.value})}/>
               </ClinicFormField>
               <ClinicFormField label="CNES" hint={form.cnes && form.cnes.length !== 7 ? 'O CNES precisa ter 7 dígitos.' : 'Obrigatório para identificação do prestador em diversos fluxos TISS.'}>
-                <input inputMode="numeric" maxLength={7} pattern="\d{7}" className={clinicFieldClass} placeholder="7 dígitos" value={form.cnes} onChange={(e)=>setForm({...form,cnes:e.target.value.replace(/\D/g,'').slice(0,7)})}/>
+                <input inputMode="numeric" maxLength={7} pattern="[0-9]{7}" className={clinicFieldClass} placeholder="7 dígitos" value={form.cnes} onChange={(e)=>setForm({...form,cnes:e.target.value.replace(/\D/g,'').slice(0,7)})}/>
               </ClinicFormField>
               <ClinicFormField label="Tipo de unidade">
                 <select className={clinicFieldClass} value={form.tipo} onChange={(e)=>setForm({...form,tipo:e.target.value})}><option value="clinica">Clínica</option><option value="hospital">Hospital / unidade ambulatorial</option><option value="laboratorio">Laboratório</option><option value="consultorio">Consultório</option><option value="outro">Outro</option></select>
