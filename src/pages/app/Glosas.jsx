@@ -1,9 +1,13 @@
 import { swalConfirmText, swalInfo } from '../../lib/swal'
 import { useState, useEffect, useRef } from 'react'
-import { useParams, useNavigate, Link } from 'react-router-dom'
+import { useParams, useNavigate, Link, useLocation } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { abrirAnexoPrivado } from '../../services/anexosService'
 import { recalcularFinanceiroConciliacao } from '../../services/conciliacaoFinanceiroService'
+import {
+  ClinicLoading, ClinicMetricCard, ClinicPage, ClinicPageHeader, ClinicStatusBadge,
+  clinicPrimaryButtonClass, clinicSecondaryButtonClass,
+} from '../../components/clinica/ClinicUI'
 import {
   Plus, DollarSign, AlertCircle, Paperclip, Eye, Trash2,
   ChevronDown, ChevronRight, Image, File, FileCode, ArrowLeft,
@@ -1638,6 +1642,10 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
 export default function Glosas() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
+  const isClinicRoute = location.pathname.startsWith('/clinica/')
+  const backHref = isClinicRoute ? '/clinica/glosas-recursos' : '/conciliacao'
+  const recursoHref = isClinicRoute ? `/clinica/conciliacao/${id}/recursos` : `/conciliacao/recursos/${id}`
   const [loading, setLoading] = useState(true)
   const [conciliacao, setConciliacao] = useState(null)
   const [glosas, setGlosas] = useState([])
@@ -1952,46 +1960,69 @@ export default function Glosas() {
   }
 
   const handleIrParaRecurso = () => {
-    navigate(`/conciliacao/recursos/${id}`)
+    navigate(recursoHref)
   }
 
   const handleVoltar = async () => {
     if (glosas.length > 0) {
       if (await swalConfirmText('Glosas adicionadas. Deseja registrar um recurso agora?')) {
-        navigate(`/conciliacao/recursos/${id}`)
+        navigate(recursoHref)
       } else {
-        navigate('/conciliacao')
+        navigate(backHref)
       }
     } else {
-      navigate('/conciliacao')
+      navigate(backHref)
     }
   }
 
-  if (loading) return (
-    <div className="flex items-center justify-center h-screen bg-gray-50">
-      <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600"></div>
-    </div>
-  )
+  if (loading) {
+    if (isClinicRoute) return <ClinicPage><ClinicLoading label="Carregando glosas da conciliação..." /></ClinicPage>
+    return (
+      <div className="flex items-center justify-center h-screen bg-gray-50">
+        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600"></div>
+      </div>
+    )
+  }
 
   const valorDisponivelCalc = (conciliacao?.valor_cobrado || 0) - (conciliacao?.valor_pago || 0)
   const totalGlosas = glosas.reduce((sum, g) => sum + (g.valor || 0), 0)
 
-  return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="flex items-center gap-3 border-b bg-white px-3 py-3 sm:px-4">
-        <Link to="/conciliacao" className="p-1.5 hover:bg-gray-100 rounded-lg">
-          <ArrowLeft className="w-5 h-5 text-gray-600" />
-        </Link>
-        <div className="min-w-0">
-          <h1 className="flex items-center gap-2 text-lg font-bold text-gray-900">
-            <AlertCircle className="w-5 h-5 text-red-600" />
-            Adicionar Glosas
-          </h1>
-          <p className="break-all text-sm text-gray-600">Conciliação: {conciliacao?.numero_lote}</p>
-        </div>
-      </div>
+  const Shell = isClinicRoute ? ClinicPage : 'div'
 
-      <div className="grid grid-cols-1 gap-0 lg:grid-cols-3">
+  return (
+    <Shell className={isClinicRoute ? '' : 'min-h-screen bg-gray-50'}>
+      {isClinicRoute ? (
+        <>
+          <ClinicPageHeader
+            title="Glosas da conciliação"
+            description="Revise glosas identificadas, complemente dados e encaminhe os itens para recurso sem perder o vínculo com a guia clínica."
+            icon={AlertCircle}
+            eyebrow="Clínica › Glosas e recursos"
+            meta={<ClinicStatusBadge tone="rose">Lote {conciliacao?.numero_lote || '—'}</ClinicStatusBadge>}
+            actions={<Link to={backHref} className={clinicSecondaryButtonClass}><ArrowLeft className="h-4 w-4" />Voltar à central</Link>}
+          />
+          <section className="grid gap-3 sm:grid-cols-3">
+            <ClinicMetricCard label="Valor cobrado" value={`R$ ${Number(conciliacao?.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`} icon={Receipt} tone="sky" />
+            <ClinicMetricCard label="Total de glosas" value={`R$ ${Number(totalGlosas || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`} icon={FileWarning} tone="rose" />
+            <ClinicMetricCard label="Saldo disponível" value={`R$ ${Number(valorDisponivelCalc || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`} icon={DollarSign} tone="amber" />
+          </section>
+        </>
+      ) : (
+        <div className="flex items-center gap-3 border-b bg-white px-3 py-3 sm:px-4">
+          <Link to={backHref} className="p-1.5 hover:bg-gray-100 rounded-lg">
+            <ArrowLeft className="w-5 h-5 text-gray-600" />
+          </Link>
+          <div className="min-w-0">
+            <h1 className="flex items-center gap-2 text-lg font-bold text-gray-900">
+              <AlertCircle className="w-5 h-5 text-red-600" />
+              Adicionar Glosas
+            </h1>
+            <p className="break-all text-sm text-gray-600">Conciliação: {conciliacao?.numero_lote}</p>
+          </div>
+        </div>
+      )}
+
+      <div className={isClinicRoute ? 'grid grid-cols-1 gap-4 lg:grid-cols-3' : 'grid grid-cols-1 gap-0 lg:grid-cols-3'}>
         <div className="lg:col-span-2 lg:border-r">
           <div className="p-3 sm:p-4">
             <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 mb-4">
@@ -2022,7 +2053,7 @@ export default function Glosas() {
 
             <button
               onClick={() => setShowFormularioCompleto(!showFormularioCompleto)}
-              className="w-full mb-4 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm flex items-center justify-center gap-2"
+              className={isClinicRoute ? clinicPrimaryButtonClass + ' mb-4 w-full' : 'w-full mb-4 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm flex items-center justify-center gap-2'}
             >
               <Plus className="w-4 h-4" />
               {showFormularioCompleto ? 'Ocultar Formulário' : 'Nova Glosa Manual com Dados da Guia'}
@@ -2350,7 +2381,7 @@ export default function Glosas() {
             </div>
 
             <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Link to="/conciliacao" className="flex w-full items-center justify-center gap-1.5 rounded-lg border px-4 py-2 hover:bg-gray-50 sm:w-auto">
+              <Link to={backHref} className="flex w-full items-center justify-center gap-1.5 rounded-lg border px-4 py-2 hover:bg-gray-50 sm:w-auto">
                 <X className="w-4 h-4" /> Cancelar
               </Link>
               {glosas.length > 0 ? (
@@ -2379,6 +2410,6 @@ export default function Glosas() {
           </div>
         </div>
       </div>
-    </div>
+    </Shell>
   )
 }
