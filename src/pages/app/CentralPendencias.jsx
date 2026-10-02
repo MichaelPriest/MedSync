@@ -20,11 +20,28 @@ export const classificarPendencias = (row) => {
   const pago = valorPagoEvidenciado(row)
   const glosa = Number(row?.valor_glosa || 0)
   const previsao = row?.data_pagamento
+  const regras = row?.metadata?.regras_convenio_snapshot || row?.convenios || {}
+  const toleranciaAtrasoDias = Math.max(0, Number(regras?.tolerancia_atraso_dias || 0))
+  const limiteGlosaPercentual = Number(regras?.limite_glosa_percentual || 0)
+  const percentualGlosa = cobrado > 0 ? (glosa / cobrado) * 100 : 0
   const status = String(row?.status || '').toLowerCase()
   const encerrado = ['finalizada', 'finalizado', 'fechada', 'fechado', 'conciliada', 'conciliada_com_glosa'].includes(status)
 
   if (!temProtocolo(row)) items.push({ codigo: 'SEM_PROTOCOLO', severidade: 'alta', titulo: 'Protocolo ausente', descricao: 'A conciliação ainda não possui protocolo confirmado.', icone: ShieldAlert })
-  if (previsao && !temPagamentoReal(row) && dias(previsao) > 0) items.push({ codigo: 'PAGAMENTO_ATRASADO', severidade: 'alta', titulo: 'Pagamento previsto vencido', descricao: `Previsão vencida há ${dias(previsao)} dia(s), sem pagamento efetivo confirmado.`, icone: CalendarClock })
+  if (previsao && !temPagamentoReal(row) && dias(previsao) > toleranciaAtrasoDias) items.push({
+    codigo: 'PAGAMENTO_ATRASADO',
+    severidade: 'alta',
+    titulo: 'Pagamento previsto vencido',
+    descricao: `Previsão vencida há ${dias(previsao)} dia(s). Tolerância contratual: ${toleranciaAtrasoDias} dia(s).`,
+    icone: CalendarClock,
+  })
+  if (limiteGlosaPercentual > 0 && percentualGlosa > limiteGlosaPercentual) items.push({
+    codigo: 'LIMITE_GLOSA_EXCEDIDO',
+    severidade: 'alta',
+    titulo: 'Limite de glosa excedido',
+    descricao: `Glosa de ${percentualGlosa.toFixed(2).replace('.', ',')}% supera o limite contratual de ${limiteGlosaPercentual.toFixed(2).replace('.', ',')}%.`,
+    icone: AlertTriangle,
+  })
   if (glosa > 0 && !recursoAberto(row) && !encerrado) items.push({ codigo: 'GLOSA_SEM_RECURSO', severidade: 'media', titulo: 'Glosa sem recurso aberto', descricao: `Há ${dinheiro(glosa)} de glosa e nenhum recurso em andamento.`, icone: FileWarning })
   if (recursoAberto(row)) items.push({ codigo: 'RECURSO_ABERTO', severidade: 'media', titulo: 'Recurso aguardando desfecho', descricao: 'Existe recurso em andamento nesta conciliação.', icone: RefreshCw })
   if (!temNota(row) && (temPagamentoReal(row) || encerrado)) items.push({ codigo: 'NF_AUSENTE', severidade: 'media', titulo: 'Nota fiscal ausente', descricao: 'Há evidência de recebimento/fechamento sem nota fiscal vinculada.', icone: Receipt })
@@ -49,7 +66,7 @@ export default function CentralPendencias() {
   const carregar = async () => {
     if (!tenantAtual?.id) return
     setLoading(true)
-    const { data, error } = await supabase.from('conciliacoes').select('*, unidades(id,nome), convenios(id,nome), recursos(id,status,valor_solicitado,valor_deferido)').eq('tenant_id', tenantAtual.id).order('updated_at', { ascending: false }).limit(500)
+    const { data, error } = await supabase.from('conciliacoes').select('*, unidades(id,nome), convenios(id,nome,tolerancia_atraso_dias,limite_glosa_percentual,limite_diferenca_pagamento_percentual,prazo_pagamento_dias,prazo_recurso_glosa_dias), recursos(id,status,valor_solicitado,valor_deferido)').eq('tenant_id', tenantAtual.id).order('updated_at', { ascending: false }).limit(500)
     if (error) console.error('Erro ao carregar pendências:', error)
     setRows(data || [])
     setLoading(false)
