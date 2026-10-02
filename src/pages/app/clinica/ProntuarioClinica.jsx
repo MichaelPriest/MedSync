@@ -27,6 +27,10 @@ import {
 } from 'lucide-react'
 import {
   ClinicEmptyState,
+  ClinicFormField,
+  ClinicFormGrid,
+  ClinicFormHint,
+  ClinicFormSection,
   ClinicLoading,
   ClinicMetricCard,
   ClinicPage,
@@ -1602,18 +1606,47 @@ export default function ProntuarioClinica() {
       </ClinicModal>
 
       <ClinicModal open={modal === 'vital'} onOpenChange={(open) => !open && setModal(null)} title="Registrar sinais vitais" description={atendimentoSelecionado?.clinica_pacientes?.nome || 'Atendimento'} size="lg" footer={modalFooter('clinic-vitals-form', 'Salvar aferição')}>
-        <form id="clinic-vitals-form" onSubmit={salvarVital} className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
-          <input type="number" className={clinicFieldClass} placeholder="PA sistólica" value={vitalForm.pressaoSistolica} onChange={(e) => setVitalForm({ ...vitalForm, pressaoSistolica: e.target.value })} />
-          <input type="number" className={clinicFieldClass} placeholder="PA diastólica" value={vitalForm.pressaoDiastolica} onChange={(e) => setVitalForm({ ...vitalForm, pressaoDiastolica: e.target.value })} />
-          <input type="number" className={clinicFieldClass} placeholder="FC (bpm)" value={vitalForm.frequenciaCardiaca} onChange={(e) => setVitalForm({ ...vitalForm, frequenciaCardiaca: e.target.value })} />
-          <input type="number" className={clinicFieldClass} placeholder="FR (irpm)" value={vitalForm.frequenciaRespiratoria} onChange={(e) => setVitalForm({ ...vitalForm, frequenciaRespiratoria: e.target.value })} />
-          <input type="number" step="0.1" className={clinicFieldClass} placeholder="Temperatura °C" value={vitalForm.temperatura} onChange={(e) => setVitalForm({ ...vitalForm, temperatura: e.target.value })} />
-          <input type="number" step="0.1" className={clinicFieldClass} placeholder="SpO₂ %" value={vitalForm.spo2} onChange={(e) => setVitalForm({ ...vitalForm, spo2: e.target.value })} />
-          <input type="number" step="0.01" className={clinicFieldClass} placeholder="Peso kg" value={vitalForm.pesoKg} onChange={(e) => setVitalForm({ ...vitalForm, pesoKg: e.target.value })} />
-          <input type="number" step="0.1" className={clinicFieldClass} placeholder="Altura cm" value={vitalForm.alturaCm} onChange={(e) => setVitalForm({ ...vitalForm, alturaCm: e.target.value })} />
-          <input type="number" className={clinicFieldClass} placeholder="Glicemia mg/dL" value={vitalForm.glicemiaMgDl} onChange={(e) => setVitalForm({ ...vitalForm, glicemiaMgDl: e.target.value })} />
-          <input type="number" min="0" max="10" className={clinicFieldClass} placeholder="Dor 0–10" value={vitalForm.escalaDor} onChange={(e) => setVitalForm({ ...vitalForm, escalaDor: e.target.value })} />
-          <textarea className={`${clinicFieldClass} sm:col-span-2 md:col-span-3`} rows={3} placeholder="Observação" value={vitalForm.observacao} onChange={(e) => setVitalForm({ ...vitalForm, observacao: e.target.value })} />
+        <form id="clinic-vitals-form" onSubmit={salvarVital} className="space-y-4">
+          <ClinicFormHint>
+            Registre somente valores aferidos. Campos vazios não serão interpretados como valores normais.
+          </ClinicFormHint>
+          <ClinicFormSection title="Sinais vitais" description="Aferição do episódio atual." icon={HeartPulse} tone="blue">
+            <ClinicFormGrid columns={3}>
+              <ClinicFormField label="PA sistólica" hint="mmHg">
+                <input type="number" min="0" inputMode="numeric" className={clinicFieldClass} placeholder="120" value={vitalForm.pressaoSistolica} onChange={(e) => setVitalForm({ ...vitalForm, pressaoSistolica: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="PA diastólica" hint="mmHg">
+                <input type="number" min="0" inputMode="numeric" className={clinicFieldClass} placeholder="80" value={vitalForm.pressaoDiastolica} onChange={(e) => setVitalForm({ ...vitalForm, pressaoDiastolica: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Frequência cardíaca" hint="bpm">
+                <input type="number" min="0" inputMode="numeric" className={clinicFieldClass} placeholder="72" value={vitalForm.frequenciaCardiaca} onChange={(e) => setVitalForm({ ...vitalForm, frequenciaCardiaca: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Frequência respiratória" hint="irpm">
+                <input type="number" min="0" inputMode="numeric" className={clinicFieldClass} placeholder="16" value={vitalForm.frequenciaRespiratoria} onChange={(e) => setVitalForm({ ...vitalForm, frequenciaRespiratoria: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Temperatura" hint="°C">
+                <input type="number" min="25" max="45" step="0.1" inputMode="decimal" className={clinicFieldClass} placeholder="36,5" value={vitalForm.temperatura} onChange={(e) => setVitalForm({ ...vitalForm, temperatura: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="SpO₂" hint="%">
+                <input type="number" min="0" max="100" step="0.1" inputMode="decimal" className={clinicFieldClass} placeholder="98" value={vitalForm.spo2} onChange={(e) => setVitalForm({ ...vitalForm, spo2: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Peso" hint="kg">
+                <input type="number" min="0" step="0.01" inputMode="decimal" className={clinicFieldClass} placeholder="70,00" value={vitalForm.pesoKg} onChange={(e) => setVitalForm({ ...vitalForm, pesoKg: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Altura" hint="cm">
+                <input type="number" min="0" step="0.1" inputMode="decimal" className={clinicFieldClass} placeholder="170" value={vitalForm.alturaCm} onChange={(e) => setVitalForm({ ...vitalForm, alturaCm: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Glicemia" hint="mg/dL">
+                <input type="number" min="0" inputMode="numeric" className={clinicFieldClass} placeholder="90" value={vitalForm.glicemiaMgDl} onChange={(e) => setVitalForm({ ...vitalForm, glicemiaMgDl: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Escala de dor" hint="0 a 10">
+                <input type="number" min="0" max="10" inputMode="numeric" className={clinicFieldClass} placeholder="0" value={vitalForm.escalaDor} onChange={(e) => setVitalForm({ ...vitalForm, escalaDor: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Observação" className="md:col-span-2 xl:col-span-3">
+                <textarea className={clinicFieldClass + ' min-h-24'} rows={3} placeholder="Contexto da aferição, posição do paciente, intercorrências..." value={vitalForm.observacao} onChange={(e) => setVitalForm({ ...vitalForm, observacao: e.target.value })} />
+              </ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
         </form>
       </ClinicModal>
 
@@ -1682,59 +1715,103 @@ export default function ProntuarioClinica() {
       </ClinicModal>
 
       <ClinicModal open={modal === 'exame'} onOpenChange={(open) => !open && setModal(null)} title="Solicitar exame" description={atendimentoSelecionado?.clinica_pacientes?.nome || 'Atendimento'} size="lg" footer={modalFooter('clinic-exam-form', 'Solicitar exame')}>
-        <form id="clinic-exam-form" onSubmit={salvarExame} className="space-y-3">
-          <ClinicTussProcedureAutocomplete
-            codigo={exameForm.codigoTuss}
-            descricao={exameForm.descricao}
-            label="Buscar exame/procedimento na TUSS 22"
-            placeholder="Digite código TUSS ou nome do exame..."
-            onSelect={(item) => setExameForm((current) => ({
-              ...current,
-              codigoTuss: item.codigo,
-              descricao: item.descricao,
-            }))}
-          />
-          {!exameForm.codigoTuss && (
-            <p className="rounded-lg border border-amber-100 bg-amber-50 px-3 py-2 text-[10px] leading-4 text-amber-800">
-              Selecione o exame no catálogo TUSS para preencher código e descrição oficial juntos.
-            </p>
-          )}
-          <textarea className={clinicFieldClass} rows={5} placeholder="Justificativa clínica" value={exameForm.justificativa} onChange={(e) => setExameForm({ ...exameForm, justificativa: e.target.value })} />
+        <form id="clinic-exam-form" onSubmit={salvarExame} className="space-y-4">
+          <ClinicFormSection title="Exame / procedimento" description="Selecione no catálogo oficial para manter código e descrição consistentes." icon={FlaskConical} tone="blue">
+            <ClinicTussProcedureAutocomplete
+              codigo={exameForm.codigoTuss}
+              descricao={exameForm.descricao}
+              label="Buscar exame/procedimento na TUSS 22"
+              placeholder="Digite código TUSS ou nome do exame..."
+              onSelect={(item) => setExameForm((current) => ({
+                ...current,
+                codigoTuss: item.codigo,
+                descricao: item.descricao,
+              }))}
+            />
+            {!exameForm.codigoTuss && (
+              <ClinicFormHint tone="warning" className="mt-3">
+                Selecione o exame no catálogo TUSS para preencher código e descrição oficial juntos.
+              </ClinicFormHint>
+            )}
+            <ClinicFormField label="Justificativa clínica" className="mt-4">
+              <textarea className={clinicFieldClass + ' min-h-28'} rows={5} placeholder="Motivo da solicitação e contexto clínico relevante" value={exameForm.justificativa} onChange={(e) => setExameForm({ ...exameForm, justificativa: e.target.value })} />
+            </ClinicFormField>
+          </ClinicFormSection>
         </form>
       </ClinicModal>
 
       <ClinicModal open={modal === 'diagnostico'} onOpenChange={(open) => !open && setModal(null)} title="Adicionar diagnóstico" description="Registre hipótese ou diagnóstico do episódio ambulatorial." size="lg" footer={modalFooter('clinic-diagnosis-form', 'Salvar diagnóstico')}>
-        <form id="clinic-diagnosis-form" onSubmit={salvarDiagnostico} className="grid gap-3 md:grid-cols-2">
-          <select className={clinicFieldClass} value={diagnosticoForm.sistemaCodigo} onChange={(e) => setDiagnosticoForm({ ...diagnosticoForm, sistemaCodigo: e.target.value })}><option value="CID10">CID-10</option><option value="CID11">CID-11</option><option value="CIAP2">CIAP-2</option></select>
-          <input className={clinicFieldClass} placeholder="Código" value={diagnosticoForm.codigo} onChange={(e) => setDiagnosticoForm({ ...diagnosticoForm, codigo: e.target.value })} />
-          <input required className={`${clinicFieldClass} md:col-span-2`} placeholder="Descrição *" value={diagnosticoForm.descricao} onChange={(e) => setDiagnosticoForm({ ...diagnosticoForm, descricao: e.target.value })} />
-          <select className={clinicFieldClass} value={diagnosticoForm.tipo} onChange={(e) => setDiagnosticoForm({ ...diagnosticoForm, tipo: e.target.value })}><option value="principal">Principal</option><option value="secundario">Secundário</option></select>
-          <select className={clinicFieldClass} value={diagnosticoForm.status} onChange={(e) => setDiagnosticoForm({ ...diagnosticoForm, status: e.target.value })}><option value="suspeito">Suspeito</option><option value="confirmado">Confirmado</option><option value="resolvido">Resolvido</option><option value="descartado">Descartado</option></select>
+        <form id="clinic-diagnosis-form" onSubmit={salvarDiagnostico} className="space-y-4">
+          <ClinicFormSection title="Diagnóstico" description="Registre o sistema de codificação e o status clínico." icon={Stethoscope} tone="blue">
+            <ClinicFormGrid>
+              <ClinicFormField label="Sistema de codificação">
+                <select className={clinicFieldClass} value={diagnosticoForm.sistemaCodigo} onChange={(e) => setDiagnosticoForm({ ...diagnosticoForm, sistemaCodigo: e.target.value })}><option value="CID10">CID-10</option><option value="CID11">CID-11</option><option value="CIAP2">CIAP-2</option></select>
+              </ClinicFormField>
+              <ClinicFormField label="Código">
+                <input className={clinicFieldClass} placeholder="Código do diagnóstico" value={diagnosticoForm.codigo} onChange={(e) => setDiagnosticoForm({ ...diagnosticoForm, codigo: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Descrição" required className="md:col-span-2">
+                <input required className={clinicFieldClass} placeholder="Descrição do diagnóstico" value={diagnosticoForm.descricao} onChange={(e) => setDiagnosticoForm({ ...diagnosticoForm, descricao: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Tipo">
+                <select className={clinicFieldClass} value={diagnosticoForm.tipo} onChange={(e) => setDiagnosticoForm({ ...diagnosticoForm, tipo: e.target.value })}><option value="principal">Principal</option><option value="secundario">Secundário</option></select>
+              </ClinicFormField>
+              <ClinicFormField label="Status">
+                <select className={clinicFieldClass} value={diagnosticoForm.status} onChange={(e) => setDiagnosticoForm({ ...diagnosticoForm, status: e.target.value })}><option value="suspeito">Suspeito</option><option value="confirmado">Confirmado</option><option value="resolvido">Resolvido</option><option value="descartado">Descartado</option></select>
+              </ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
         </form>
       </ClinicModal>
 
       <ClinicModal open={modal === 'alerta'} onOpenChange={(open) => !open && setModal(null)} title="Informação longitudinal do paciente" description="Alergias, comorbidades, medicações contínuas, antecedentes e alertas permanecem no prontuário único." size="lg" footer={modalFooter('clinic-alert-form', 'Salvar informação')}>
-        <form id="clinic-alert-form" onSubmit={salvarAlerta} className="grid gap-3 md:grid-cols-2">
-          <select className={clinicFieldClass} value={alertaForm.tipo} onChange={(e) => setAlertaForm({ ...alertaForm, tipo: e.target.value })}><option value="alergia">Alergia</option><option value="comorbidade">Comorbidade</option><option value="medicacao_continua">Medicação contínua</option><option value="antecedente">Antecedente</option><option value="informacao_permanente">Informação permanente</option><option value="gestacao">Gestação</option><option value="assistencial">Assistencial</option><option value="operacional">Operacional</option></select>
-          <select className={clinicFieldClass} value={alertaForm.severidade} onChange={(e) => setAlertaForm({ ...alertaForm, severidade: e.target.value })}><option value="baixa">Baixa</option><option value="media">Média</option><option value="alta">Alta</option><option value="critica">Crítica</option></select>
-          <textarea required className={`${clinicFieldClass} md:col-span-2`} rows={5} placeholder="Descrição do alerta *" value={alertaForm.descricao} onChange={(e) => setAlertaForm({ ...alertaForm, descricao: e.target.value })} />
+        <form id="clinic-alert-form" onSubmit={salvarAlerta} className="space-y-4">
+          <ClinicFormSection title="Alerta longitudinal" description="O alerta seguirá o paciente nos próximos atendimentos." icon={ShieldAlert} tone="violet">
+            <ClinicFormGrid>
+              <ClinicFormField label="Tipo">
+                <select className={clinicFieldClass} value={alertaForm.tipo} onChange={(e) => setAlertaForm({ ...alertaForm, tipo: e.target.value })}><option value="alergia">Alergia</option><option value="comorbidade">Comorbidade</option><option value="medicacao_continua">Medicação contínua</option><option value="antecedente">Antecedente</option><option value="informacao_permanente">Informação permanente</option><option value="gestacao">Gestação</option><option value="assistencial">Assistencial</option><option value="operacional">Operacional</option></select>
+              </ClinicFormField>
+              <ClinicFormField label="Severidade">
+                <select className={clinicFieldClass} value={alertaForm.severidade} onChange={(e) => setAlertaForm({ ...alertaForm, severidade: e.target.value })}><option value="baixa">Baixa</option><option value="media">Média</option><option value="alta">Alta</option><option value="critica">Crítica</option></select>
+              </ClinicFormField>
+              <ClinicFormField label="Descrição" required className="md:col-span-2">
+                <textarea required className={clinicFieldClass + ' min-h-28'} rows={5} placeholder="Descreva o alerta de forma objetiva" value={alertaForm.descricao} onChange={(e) => setAlertaForm({ ...alertaForm, descricao: e.target.value })} />
+              </ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
         </form>
       </ClinicModal>
 
       <ClinicModal open={modal === 'encerrar'} onOpenChange={(open) => !open && setModal(null)} title="Encerrar atendimento ambulatorial" description="Exige ao menos um registro clínico assinado e encaminha o episódio para faturamento." size="lg" footer={modalFooter('clinic-close-form', 'Encerrar e enviar ao faturamento')}>
-        <form id="clinic-close-form" onSubmit={encerrar} className="space-y-3">
-          <select className={clinicFieldClass} value={encerramentoForm.desfecho} onChange={(e) => setEncerramentoForm({ ...encerramentoForm, desfecho: e.target.value })}>
-            <option value="conclusao">Conclusão do atendimento</option>
-            <option value="retorno_programado">Retorno programado</option>
-            <option value="encaminhamento_externo">Encaminhamento externo</option>
-          </select>
-          {encerramentoForm.desfecho === 'retorno_programado' && <input required type="date" className={clinicFieldClass} value={encerramentoForm.retornoEm} onChange={(e) => setEncerramentoForm({ ...encerramentoForm, retornoEm: e.target.value })} />}
-          {encerramentoForm.desfecho === 'encaminhamento_externo' && <input required className={clinicFieldClass} placeholder="Destino do encaminhamento" value={encerramentoForm.destinoEncaminhamento} onChange={(e) => setEncerramentoForm({ ...encerramentoForm, destinoEncaminhamento: e.target.value })} />}
-          <textarea required rows={7} className={clinicFieldClass} placeholder="Orientações ao paciente *" value={encerramentoForm.orientacoes} onChange={(e) => setEncerramentoForm({ ...encerramentoForm, orientacoes: e.target.value })} />
+        <form id="clinic-close-form" onSubmit={encerrar} className="space-y-4">
+          <ClinicFormSection title="Encerramento do episódio" description="Defina o desfecho e registre orientações claras ao paciente." icon={CheckCircle2} tone="emerald">
+            <ClinicFormGrid>
+              <ClinicFormField label="Desfecho" className="md:col-span-2">
+                <select className={clinicFieldClass} value={encerramentoForm.desfecho} onChange={(e) => setEncerramentoForm({ ...encerramentoForm, desfecho: e.target.value })}>
+                  <option value="conclusao">Conclusão do atendimento</option>
+                  <option value="retorno_programado">Retorno programado</option>
+                  <option value="encaminhamento_externo">Encaminhamento externo</option>
+                </select>
+              </ClinicFormField>
+              {encerramentoForm.desfecho === 'retorno_programado' && (
+                <ClinicFormField label="Data do retorno" required className="md:col-span-2">
+                  <input required type="date" className={clinicFieldClass} value={encerramentoForm.retornoEm} onChange={(e) => setEncerramentoForm({ ...encerramentoForm, retornoEm: e.target.value })} />
+                </ClinicFormField>
+              )}
+              {encerramentoForm.desfecho === 'encaminhamento_externo' && (
+                <ClinicFormField label="Destino do encaminhamento" required className="md:col-span-2">
+                  <input required className={clinicFieldClass} placeholder="Serviço, especialidade ou instituição" value={encerramentoForm.destinoEncaminhamento} onChange={(e) => setEncerramentoForm({ ...encerramentoForm, destinoEncaminhamento: e.target.value })} />
+                </ClinicFormField>
+              )}
+              <ClinicFormField label="Orientações ao paciente" required className="md:col-span-2">
+                <textarea required rows={7} className={clinicFieldClass + ' min-h-36'} placeholder="Cuidados, sinais de alerta, retorno e orientações pós-atendimento" value={encerramentoForm.orientacoes} onChange={(e) => setEncerramentoForm({ ...encerramentoForm, orientacoes: e.target.value })} />
+              </ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
           {signedCount === 0 && (
-            <div className="rounded-2xl border border-amber-100 bg-amber-50 p-4 text-xs leading-5 text-amber-900">
+            <ClinicFormHint tone="warning">
               Assine ao menos uma evolução antes de encerrar o atendimento.
-            </div>
+            </ClinicFormHint>
           )}
         </form>
       </ClinicModal>
