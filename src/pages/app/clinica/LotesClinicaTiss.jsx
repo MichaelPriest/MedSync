@@ -103,6 +103,7 @@ export default function LotesClinicaTiss() {
   const [tab, setTab] = useState('elaboracao')
   const [descricao, setDescricao] = useState('')
   const [competencia, setCompetencia] = useState(() => competenciaAtual())
+  const [convenioId, setConvenioId] = useState('')
   const [loteSelecionado, setLoteSelecionado] = useState(null)
   const [transmitindo, setTransmitindo] = useState(false)
   const [portalModal, setPortalModal] = useState(false)
@@ -135,6 +136,28 @@ export default function LotesClinicaTiss() {
 
   useEffect(() => { void carregar() }, [carregar])
 
+  const conveniosDisponiveis = useMemo(() => {
+    const map = new Map()
+    for (const guia of guias) {
+      if (!guia?.convenio_id || map.has(guia.convenio_id)) continue
+      map.set(guia.convenio_id, {
+        id: guia.convenio_id,
+        nome: guia.convenio_nome || 'Convênio sem nome',
+      })
+    }
+    return [...map.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
+  }, [guias])
+
+  const guiasConvenio = useMemo(
+    () => convenioId ? guias.filter((guia) => guia.convenio_id === convenioId) : [],
+    [guias, convenioId]
+  )
+
+  const convenioSelecionado = useMemo(
+    () => conveniosDisponiveis.find((item) => item.id === convenioId) || null,
+    [conveniosDisponiveis, convenioId]
+  )
+
   const alternar = (guia) => {
     setSelecionadas((atual) => atual.includes(guia.id)
       ? atual.filter((id) => id !== guia.id)
@@ -142,12 +165,12 @@ export default function LotesClinicaTiss() {
   }
 
   const selecionarTodas = () => {
-    setSelecionadas((atual) => atual.length === guias.length ? [] : guias.map((guia) => guia.id))
+    setSelecionadas((atual) => atual.length === guiasConvenio.length ? [] : guiasConvenio.map((guia) => guia.id))
   }
 
   const selecionadasRows = useMemo(
-    () => guias.filter((g) => selecionadas.includes(g.id)),
-    [guias, selecionadas]
+    () => guiasConvenio.filter((g) => selecionadas.includes(g.id)),
+    [guiasConvenio, selecionadas]
   )
 
   const valorSelecionado = useMemo(
@@ -180,11 +203,17 @@ export default function LotesClinicaTiss() {
     setSelecionadas([])
     setDescricao('')
     setCompetencia(competenciaAtual())
+    setConvenioId('')
     setStep(0)
     setModalOpen(true)
   }
 
   const avancar = async () => {
+    if (step === 0 && !convenioId) {
+      await clinicWarning('Selecione o convênio', 'Escolha primeiro o convênio para carregar somente as guias correspondentes.')
+      return
+    }
+
     if (step === 0 && !/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(competencia)) {
       await clinicWarning('Informe a competência', 'Selecione o mês e o ano de competência deste lote.')
       return
@@ -675,8 +704,26 @@ export default function LotesClinicaTiss() {
           {step === 0 && (
             <div className="grid gap-3 md:grid-cols-2">
               <label className="space-y-1.5">
-                <span className="text-xs font-semibold text-slate-600">Separação TISS</span>
-                <div className={`${clinicFieldClass} flex items-center`}>Automática por operadora, unidade, versão e tipo de guia</div>
+                <span className="text-xs font-semibold text-slate-600">Convênio *</span>
+                <select
+                  required
+                  value={convenioId}
+                  onChange={(event) => {
+                    setConvenioId(event.target.value)
+                    setSelecionadas([])
+                  }}
+                  className={clinicFieldClass}
+                >
+                  <option value="">Selecione o convênio</option>
+                  {conveniosDisponiveis.map((convenio) => (
+                    <option key={convenio.id} value={convenio.id}>{convenio.nome}</option>
+                  ))}
+                </select>
+                <span className="block text-[10px] text-slate-400">
+                  {convenioSelecionado
+                    ? `${guiasConvenio.length} guia(s) pronta(s) para ${convenioSelecionado.nome}`
+                    : 'Após selecionar, serão exibidas somente as guias deste convênio.'}
+                </span>
               </label>
               <label className="space-y-1.5">
                 <span className="text-xs font-semibold text-slate-600">Competência *</span>
@@ -696,6 +743,9 @@ export default function LotesClinicaTiss() {
                 <span className="text-xs font-semibold text-slate-600">Descrição</span>
                 <input value={descricao} onChange={(e)=>setDescricao(e.target.value)} className={clinicFieldClass} placeholder="Ex.: Lote de consultas e exames..." />
               </label>
+              <ClinicFormHint className="md:col-span-2">
+                Depois de selecionar o convênio, o MedSync mostra apenas as guias prontas dele. Na criação, a separação continua automática por unidade, versão TISS e tipo de guia, com no máximo 100 guias em cada XML.
+              </ClinicFormHint>
             </div>
           )}
 
@@ -709,16 +759,16 @@ export default function LotesClinicaTiss() {
                 <div className="flex flex-wrap items-center gap-2">
                   <ClinicStatusBadge tone="sky">{selecionadas.length} selecionada(s)</ClinicStatusBadge>
                   {selecionadas.length > 0 && <ClinicStatusBadge tone="violet">{planoLotes.length} lote(s)/XML(s)</ClinicStatusBadge>}
-                  {!!guias.length && (
+                  {!!guiasConvenio.length && (
                     <button type="button" onClick={selecionarTodas} className={clinicSecondaryButtonClass}>
-                      {selecionadas.length === guias.length ? 'Limpar seleção' : 'Selecionar todas'}
+                      {selecionadas.length === guiasConvenio.length ? 'Limpar seleção' : 'Selecionar todas'}
                     </button>
                   )}
                 </div>
               </div>
-              {guias.length ? (
+              {guiasConvenio.length ? (
                 <div className="max-h-[390px] overflow-y-auto rounded-xl border border-slate-200">
-                  {guias.map((g) => {
+                  {guiasConvenio.map((g) => {
                     return (
                       <label key={g.id} className="grid cursor-pointer grid-cols-[32px_minmax(0,1fr)_140px_100px] items-center gap-3 border-b border-slate-100 bg-white px-4 py-3 last:border-0 hover:bg-blue-50/30">
                         <input type="checkbox" checked={selecionadas.includes(g.id)} onChange={() => alternar(g)} className="h-4 w-4 rounded border-slate-300 text-[#0757f2]" />
@@ -756,7 +806,7 @@ export default function LotesClinicaTiss() {
             <div className="mx-auto max-w-xl rounded-xl border border-blue-100 bg-blue-50/50 p-5 text-center">
               <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-500" />
               <h3 className="mt-3 text-lg font-extrabold text-slate-950">Confirmar criação dos lotes?</h3>
-              <p className="mt-2 text-sm text-slate-600">{selecionadas.length} guia(s) serão distribuídas em {planoLotes.length} lote(s)/XML(s) · valor total {money(valorSelecionado)}</p>
+              <p className="mt-2 text-sm text-slate-600">{convenioSelecionado?.nome || 'Convênio'} · {selecionadas.length} guia(s) serão distribuídas em {planoLotes.length} lote(s)/XML(s) · valor total {money(valorSelecionado)}</p>
               <p className="mt-2 text-xs font-semibold text-violet-700">Limite automático: até 100 guias por XML e um único tipo de guia por lote.</p>
               <p className="mt-2 text-xs capitalize text-slate-500">Competência: {competenciaLabel(competencia)}</p>
               {descricao && <p className="mt-2 text-xs text-slate-500">{descricao}</p>}
