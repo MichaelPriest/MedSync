@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
-  Activity, ChevronDown, ExternalLink, FilePlus2, FileText, HeartPulse, Loader2,
-  MoreHorizontal, Paperclip, Plus, Search, Stethoscope, Upload, UserRound
+  Activity, CheckCircle2, ChevronDown, ClipboardCheck, ExternalLink, FilePlus2, FileText,
+  HeartPulse, ListChecks, Loader2, MoreHorizontal, Paperclip, PlayCircle, Plus, Search,
+  ShieldCheck, Sparkles, Stethoscope, Upload, UserRound
 } from 'lucide-react'
 import {
   ClinicCombobox,
@@ -18,11 +19,13 @@ import { ClinicModal, ClinicTabs } from '../../../components/clinica/ClinicOverl
 import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
 import ClinicTussProcedureAutocomplete from '../../../components/clinica/ClinicTussProcedureAutocomplete'
 import { useTenant } from '../../../contexts/TenantContext'
+import { useAuth } from '../../../contexts/AuthContext'
 import { notify } from '../../../lib/notify'
 import { clinicSuccess } from '../../../lib/clinicFeedback'
 import {
   abrirAtendimentoClinica,
   atualizarDadosTissAtendimentoClinica,
+  atualizarStatusAtendimentoClinica,
   gerarGuiaRascunhoClinica,
   listarAtendimentosClinica,
   criarExameClinica,
@@ -35,6 +38,7 @@ import {
   listarPrescricoesClinica,
   listarProfissionaisClinica,
   listarSinaisVitaisClinica,
+  obterProfissionalLogadoClinica,
   registrarSinaisVitaisClinica,
   uploadAnexoClinica,
   criarUrlAssinadaAnexoClinica
@@ -94,11 +98,13 @@ const emptyForm = {
 
 export default function AtendimentosClinica() {
   const { tenantAtual, unidadeAtual } = useTenant()
+  const { user, profile } = useAuth()
   const [searchParams] = useSearchParams()
   const pacienteQuery = searchParams.get('paciente')
   const [pacientes, setPacientes] = useState([])
   const [beneficiarios, setBeneficiarios] = useState([])
   const [profissionais, setProfissionais] = useState([])
+  const [profissionalLogado, setProfissionalLogado] = useState(null)
   const [atendimentos, setAtendimentos] = useState([])
   const [evolucoes, setEvolucoes] = useState([])
   const [sinais, setSinais] = useState([])
@@ -113,9 +119,8 @@ export default function AtendimentosClinica() {
   const [novoOpen, setNovoOpen] = useState(false)
   const [selecionadoId, setSelecionadoId] = useState(null)
   const [tab, setTab] = useState('prontuario')
-  const [filtro, setFiltro] = useState('todos')
+  const [filtro, setFiltro] = useState('andamento')
   const [busca, setBusca] = useState('')
-  const [sideTab, setSideTab] = useState('prescricoes')
   const [vitalOpen, setVitalOpen] = useState(false)
   const [prescricaoOpen, setPrescricaoOpen] = useState(false)
   const [exameOpen, setExameOpen] = useState(false)
@@ -141,33 +146,53 @@ export default function AtendimentosClinica() {
   })
   const [exameForm, setExameForm] = useState({ codigoTuss: '', descricao: '', justificativa: '' })
 
+  const isTenantAdmin = profile?.role === 'admin_grupo' || profile?.is_tenant_admin === true
+  const isEspecialistaRestrito = Boolean(profissionalLogado?.id) && !isTenantAdmin
+
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
     setLoading(true)
     try {
+      const profissionalAtual = await obterProfissionalLogadoClinica({
+        tenantId: tenantAtual.id,
+        userId: user?.id || null,
+      })
+      const restringirAoProfissional = Boolean(profissionalAtual?.id) && !isTenantAdmin
+      const profissionalId = restringirAoProfissional ? profissionalAtual.id : null
+
       const [p, b, pr, a] = await Promise.all([
         listarPacientesClinica({ tenantId: tenantAtual.id }),
         listarBeneficiariosClinica({ tenantId: tenantAtual.id }),
         listarProfissionaisClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null }),
-        listarAtendimentosClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null }),
+        listarAtendimentosClinica({
+          tenantId: tenantAtual.id,
+          unidadeId: unidadeAtual?.id || null,
+          profissionalId,
+        }),
       ])
+
+      setProfissionalLogado(profissionalAtual)
       setPacientes(p)
       setBeneficiarios(b)
-      setProfissionais(pr)
+      setProfissionais(restringirAoProfissional ? pr.filter((item) => item.id === profissionalAtual.id) : pr)
       setAtendimentos(a)
+      if (restringirAoProfissional) {
+        setForm((current) => ({ ...current, profissionalId: profissionalAtual.id }))
+      }
       setSelecionadoId((current) => {
         if (pacienteQuery) {
           const match = a.find((item) => item.paciente_id === pacienteQuery)
           if (match) return match.id
         }
-        return current || a?.[0]?.id || null
+        if (current && a.some((item) => item.id === current)) return current
+        return a?.[0]?.id || null
       })
     } catch (error) {
       notify.error(error.message || 'Falha ao carregar atendimentos.')
     } finally {
       setLoading(false)
     }
-  }, [tenantAtual?.id, unidadeAtual?.id, pacienteQuery])
+  }, [tenantAtual?.id, unidadeAtual?.id, pacienteQuery, user?.id, isTenantAdmin])
 
   useEffect(() => { void carregar() }, [carregar])
 
