@@ -419,8 +419,8 @@ export default function LotesClinicaTiss() {
         <ClinicMetricCard label="Valor em lotes" value={money(valorLotes)} hint="somatório dos lotes" icon={CircleDollarSign} tone="emerald" />
       </section>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_400px]">
-        <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_3px_16px_rgba(15,23,42,0.035)]">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_400px] xl:items-start">
+        <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_10px_30px_rgba(15,23,42,0.05)]">
           <div className="flex items-center justify-between border-b border-slate-100 p-4">
             <div>
               <h2 className="text-sm font-bold text-slate-900">Lotes TISS</h2>
@@ -466,7 +466,7 @@ export default function LotesClinicaTiss() {
           </div>
         </section>
 
-        <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-[0_3px_16px_rgba(15,23,42,0.035)]">
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_10px_30px_rgba(15,23,42,0.05)] xl:sticky xl:top-[88px]">
           <h2 className="text-sm font-bold text-slate-900">Resumo do lote selecionado</h2>
           {loteSelecionado ? (
             <div className="mt-4 space-y-4">
