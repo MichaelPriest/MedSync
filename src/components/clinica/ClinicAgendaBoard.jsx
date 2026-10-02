@@ -9,7 +9,6 @@ import {
   Plus,
   Search,
   UserRound,
-  XCircle,
 } from 'lucide-react'
 import {
   buildAgendaSlots,
