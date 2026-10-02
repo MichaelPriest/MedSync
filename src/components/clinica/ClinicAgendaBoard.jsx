@@ -29,12 +29,12 @@ const statusLabel = {
 }
 
 const statusPillClass = {
-  agendado: 'bg-sky-500 text-white',
+  agendado: 'bg-blue-500 text-white',
   confirmado: 'bg-indigo-600 text-white',
   presente: 'bg-violet-600 text-white',
-  atendido: 'bg-lime-600 text-white',
+  atendido: 'bg-emerald-600 text-white',
   cancelado: 'bg-rose-500 text-white',
-  faltou: 'bg-rose-500 text-white',
+  faltou: 'bg-amber-500 text-white',
 }
 
 const appointmentTypeLabel = {
@@ -90,16 +90,16 @@ function AppointmentCard({ item, compact = false, selected = false, onSelect, on
 
   return (
     <div
-      className={'rounded-lg border transition ' + (selected
-        ? 'border-cyan-400 bg-white shadow-md ring-2 ring-cyan-100'
-        : 'border-slate-200 bg-[#f1f1f6] hover:border-cyan-300 hover:bg-white')}
+      className={'group overflow-hidden rounded-xl border transition duration-200 ' + (selected
+        ? 'border-blue-400 bg-white shadow-lg ring-2 ring-blue-100'
+        : 'border-slate-200 bg-white shadow-[0_2px_8px_rgba(15,23,42,0.035)] hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md')}
     >
       <button
         type="button"
-        className={'w-full text-left ' + (compact ? 'px-2 py-1.5' : 'px-2.5 py-2')}
+        className={'w-full text-left ' + (compact ? 'px-2.5 py-2' : 'px-3 py-2.5')}
         onClick={() => onSelect?.(item)}
       >
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-2 border-l-2 border-blue-400 pl-2">
           <span className={'min-w-0 truncate font-extrabold text-slate-800 ' + (compact ? 'text-[10px]' : 'text-[11px]')}>
             {item.clinica_pacientes?.nome || 'Paciente'}
           </span>
@@ -297,10 +297,10 @@ export default function ClinicAgendaBoard({
   }, [profissionais])
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <div className="border-b border-slate-200 px-4 py-4 lg:px-5">
+    <section className="overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-[0_12px_36px_rgba(15,23,42,0.06)]">
+      <div className="border-b border-slate-200 bg-gradient-to-r from-white via-white to-blue-50/40 px-4 py-4 lg:px-5">
         <div className="grid gap-4 xl:grid-cols-[1fr_auto_1fr] xl:items-center">
-          <div className="flex flex-wrap items-center gap-1 rounded-xl bg-[#f0eef4] p-1 justify-self-start">
+          <div className="flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1 justify-self-start">
             {[
               ['list', 'Lista'],
               ['day', 'Dia'],
@@ -312,7 +312,7 @@ export default function ClinicAgendaBoard({
                 type="button"
                 onClick={() => setViewMode(value)}
                 className={'rounded-lg px-3 py-2 text-xs font-bold transition ' + (viewMode === value
-                  ? 'bg-cyan-100 text-cyan-700 shadow-sm'
+                  ? 'bg-white text-blue-700 shadow-sm ring-1 ring-slate-200'
                   : 'text-slate-500 hover:bg-white/70 hover:text-slate-700')}
               >
                 {label}
@@ -321,14 +321,14 @@ export default function ClinicAgendaBoard({
           </div>
 
           <div className="flex items-center justify-center gap-2">
-            <button type="button" onClick={() => navigatePeriod(-1)} className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100" aria-label="Período anterior">
+            <button type="button" onClick={() => navigatePeriod(-1)} className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 shadow-sm transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700" aria-label="Período anterior">
               <ChevronLeft className="h-4 w-4" />
             </button>
             <button type="button" onClick={() => setAnchorDate(formatDateKey(new Date()))} className="min-w-[190px] rounded-xl px-3 py-1.5 text-center transition hover:bg-slate-50">
               <span className="block text-sm font-extrabold text-indigo-950">{rangeTitle}</span>
               <span className="mt-0.5 block text-[10px] font-semibold text-slate-400">{rangeSubtitle}</span>
             </button>
-            <button type="button" onClick={() => navigatePeriod(1)} className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100" aria-label="Próximo período">
+            <button type="button" onClick={() => navigatePeriod(1)} className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 shadow-sm transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700" aria-label="Próximo período">
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>
@@ -337,7 +337,7 @@ export default function ClinicAgendaBoard({
             <button
               type="button"
               onClick={() => onCreate?.()}
-              className="inline-flex items-center gap-2 rounded-lg bg-cyan-500 px-4 py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-cyan-600"
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-gradient-to-r from-[#0757f2] to-[#356df3] px-4 py-2.5 text-xs font-extrabold text-white shadow-[0_6px_18px_rgba(7,87,242,0.18)] transition hover:-translate-y-0.5 hover:shadow-md"
             >
               <Plus className="h-4 w-4" />
               Novo Agendamento
@@ -354,7 +354,7 @@ export default function ClinicAgendaBoard({
             </span>
           ))}
           <span className="ml-auto inline-flex items-center gap-1.5 text-slate-400">
-            <CircleDot className="h-3.5 w-3.5 text-cyan-500" />
+            <CircleDot className="h-3.5 w-3.5 text-blue-500" />
             {unidadeAtual?.nome || 'Todas as unidades'}
           </span>
         </div>
@@ -362,7 +362,7 @@ export default function ClinicAgendaBoard({
         <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           <label className="relative">
             <UserRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <select value={patientFilter} onChange={(event) => setPatientFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-[#f4f3f7] pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none transition focus:border-cyan-400 focus:bg-white">
+            <select value={patientFilter} onChange={(event) => setPatientFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none transition focus:border-blue-400 focus:bg-white">
               <option value="todos">Pacientes (todos)</option>
               {filteredPatients.map((item) => <option key={item.id} value={String(item.id)}>{item.nome}</option>)}
             </select>
@@ -370,7 +370,7 @@ export default function ClinicAgendaBoard({
 
           <label className="relative">
             <CalendarDays className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <select value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-[#f4f3f7] pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none transition focus:border-cyan-400 focus:bg-white">
+            <select value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none transition focus:border-blue-400 focus:bg-white">
               <option value="todos">Serviços / tipos (todos)</option>
               {Object.entries(appointmentTypeLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
@@ -378,7 +378,7 @@ export default function ClinicAgendaBoard({
 
           <label className="relative">
             <UserRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <select value={professionalFilter} onChange={(event) => setProfessionalFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-[#f4f3f7] pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none transition focus:border-cyan-400 focus:bg-white">
+            <select value={professionalFilter} onChange={(event) => setProfessionalFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none transition focus:border-blue-400 focus:bg-white">
               <option value="todos">Profissional (todos)</option>
               {filteredProfessionals.map((item) => <option key={item.id} value={String(item.id)}>{item.nome}</option>)}
             </select>
@@ -386,7 +386,7 @@ export default function ClinicAgendaBoard({
 
           <label className="relative">
             <CheckCircle2 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <select value={convenioFilter} onChange={(event) => setConvenioFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-[#f4f3f7] pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none transition focus:border-cyan-400 focus:bg-white">
+            <select value={convenioFilter} onChange={(event) => setConvenioFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none transition focus:border-blue-400 focus:bg-white">
               <option value="todos">Operadoras / convênios (todos)</option>
               {convenioOptions.map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}
             </select>
@@ -394,7 +394,7 @@ export default function ClinicAgendaBoard({
 
           <label className="relative">
             <Clock3 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-[#f4f3f7] pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none transition focus:border-cyan-400 focus:bg-white">
+            <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none transition focus:border-blue-400 focus:bg-white">
               <option value="todos">Status (todos)</option>
               {statusOrder.map((status) => <option key={status} value={status}>{statusLabel[status]}</option>)}
             </select>
@@ -406,7 +406,7 @@ export default function ClinicAgendaBoard({
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Buscar na agenda"
-              className="h-10 w-full rounded-lg border border-slate-200 bg-[#f4f3f7] pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none transition placeholder:text-slate-400 focus:border-cyan-400 focus:bg-white"
+              className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:bg-white"
             />
           </label>
         </div>
@@ -434,7 +434,7 @@ export default function ClinicAgendaBoard({
                 const today = dayKey === formatDateKey(new Date())
                 return (
                   <div key={dayKey} className={'min-h-[138px] border-b border-r border-slate-200 p-2 last:border-r-0 ' + (currentMonth ? 'bg-white' : 'bg-slate-50/70')}>
-                    <button type="button" onClick={() => { setAnchorDate(dayKey); setViewMode('day') }} className={'mb-2 flex h-7 w-7 items-center justify-center rounded-full text-xs font-extrabold ' + (today ? 'bg-cyan-500 text-white' : currentMonth ? 'text-slate-700 hover:bg-slate-100' : 'text-slate-400')}>
+                    <button type="button" onClick={() => { setAnchorDate(dayKey); setViewMode('day') }} className={'mb-2 flex h-7 w-7 items-center justify-center rounded-full text-xs font-extrabold ' + (today ? 'bg-blue-500 text-white' : currentMonth ? 'text-slate-700 hover:bg-slate-100' : 'text-slate-400')}>
                       {day.getDate()}
                     </button>
                     <div className="space-y-1">
@@ -447,7 +447,7 @@ export default function ClinicAgendaBoard({
                           onSelect={(selected) => setSelectedId(selectedId === selected.id ? null : selected.id)}
                         />
                       ))}
-                      {items.length > 4 && <p className="px-1 text-[9px] font-bold text-cyan-600">+ {items.length - 4} agendamento(s)</p>}
+                      {items.length > 4 && <p className="px-1 text-[9px] font-bold text-blue-600">+ {items.length - 4} agendamento(s)</p>}
                     </div>
                   </div>
                 )
