@@ -237,14 +237,41 @@ export default function AtendimentosClinica() {
 
   const filtrados = useMemo(() => {
     const termo = busca.trim().toLowerCase()
+    const prioridade = { em_atendimento: 0, aguardando_autorizacao: 1, aberto: 2, pronto_faturar: 3, encerrado: 4, cancelado: 5 }
     return atendimentos.filter((a) => {
       if (termo && ![a.numero_atendimento, a.clinica_pacientes?.nome, a.codigo_atendimento, a.clinica_profissionais?.nome]
         .filter(Boolean).join(' ').toLowerCase().includes(termo)) return false
       if (filtro === 'andamento') return ['aberto', 'em_atendimento', 'aguardando_autorizacao'].includes(a.status)
       if (filtro === 'finalizados') return ['encerrado', 'pronto_faturar'].includes(a.status)
       return true
-    })
+    }).sort((a, b) => (
+      (prioridade[a.status] ?? 9) - (prioridade[b.status] ?? 9)
+      || new Date(b.data_entrada) - new Date(a.data_entrada)
+    ))
   }, [atendimentos, busca, filtro])
+
+  const abrirNovoAtendimento = () => {
+    setForm({
+      ...emptyForm,
+      profissionalId: isEspecialistaRestrito ? profissionalLogado.id : '',
+    })
+    setNovoOpen(true)
+  }
+
+  const mudarStatusAtendimento = async (status) => {
+    if (!selecionado?.id) return
+    try {
+      await atualizarStatusAtendimentoClinica({
+        tenantId: tenantAtual.id,
+        atendimentoId: selecionado.id,
+        status,
+      })
+      await carregar()
+      notify.success(status === 'em_atendimento' ? 'Atendimento iniciado.' : 'Status do atendimento atualizado.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao atualizar o atendimento.')
+    }
+  }
 
   const abrir = async (event) => {
     event.preventDefault()
@@ -252,10 +279,16 @@ export default function AtendimentosClinica() {
       const novo = await abrirAtendimentoClinica({
         tenantId: tenantAtual.id,
         unidadeId: unidadeAtual?.id || null,
-        payload: form
+        payload: {
+          ...form,
+          profissionalId: isEspecialistaRestrito ? profissionalLogado.id : form.profissionalId,
+        }
       })
       setNovoOpen(false)
-      setForm(emptyForm)
+      setForm({
+        ...emptyForm,
+        profissionalId: isEspecialistaRestrito ? profissionalLogado.id : '',
+      })
       await carregar()
       setSelecionadoId(novo?.id || null)
       await clinicSuccess('Atendimento aberto!', 'O atendimento foi iniciado e já está disponível no workspace clínico.')
@@ -456,6 +489,63 @@ export default function AtendimentosClinica() {
     for (const item of evolucoes) if (!map.has(item.tipo)) map.set(item.tipo, item)
     return map
   }, [evolucoes])
+
+  const pendenciasAtendimento = useMemo(() => {
+    if (!selecionado) return []
+    const itens = [
+      { id: 'profissional', label: 'Profissional responsável', ok: Boolean(selecionado.profissional_id) },
+      { id: 'sinais', label: 'Sinais vitais registrados', ok: Boolean(ultimoSinal) },
+      { id: 'evolucao', label: 'Evolução clínica registrada', ok: evolucoes.length > 0 },
+      { id: 'acidente', label: 'Indicação de acidente TISS', ok: Boolean(selecionado.tiss_indicador_acidente) },
+      { id: 'regime', label: 'Regime de atendimento TISS', ok: Boolean(selecionado.tiss_regime_atendimento) },
+    ]
+    if (selecionado.tipo_guia_tiss === 'CONSULTA') {
+      itens.push({ id: 'consulta', label: 'Tipo de consulta TISS', ok: Boolean(selecionado.tiss_tipo_consulta) })
+    }
+    if (selecionado.tipo_guia_tiss === 'SP_SADT') {
+      itens.push({ id: 'tipo', label: 'Tipo de atendimento TISS', ok: Boolean(selecionado.tiss_tipo_atendimento) })
+    }
+    return itens
+  }, [selecionado, ultimoSinal, evolucoes])
+
+  const progressoAtendimento = useMemo(() => {
+    if (!pendenciasAtendimento.length) return 0
+    return Math.round((pendenciasAtendimento.filter((item) => item.ok).length / pendenciasAtendimento.length) * 100)
+  }, [pendenciasAtendimento])
+
+  const resumoAssistido = useMemo(() => {
+    if (!selecionado) return ''
+    const partes = [
+      'Paciente: ' + (selecionado.clinica_pacientes?.nome || 'Paciente'),
+      'Atendimento: ' + (selecionado.numero_atendimento || selecionado.codigo_atendimento || '—'),
+      'Profissional: ' + (selecionado.clinica_profissionais?.nome || '—'),
+      'Especialidade: ' + (selecionado.clinica_profissionais?.especialidade || '—'),
+      'Status: ' + String(selecionado.status || '—').replaceAll('_', ' '),
+    ]
+    if (ultimoSinal) {
+      partes.push(
+        'Últimos sinais: PA ' +
+        (ultimoSinal.pressao_sistolica && ultimoSinal.pressao_diastolica ? ultimoSinal.pressao_sistolica + '/' + ultimoSinal.pressao_diastolica : '—') +
+        ', FC ' + (ultimoSinal.frequencia_cardiaca ?? '—') +
+        ', SpO₂ ' + (ultimoSinal.spo2 != null ? ultimoSinal.spo2 + '%' : '—') +
+        ', Temp. ' + (ultimoSinal.temperatura != null ? ultimoSinal.temperatura + '°C' : '—')
+      )
+    }
+    const ultimaEvolucao = evolucoes[0]
+    if (ultimaEvolucao?.conteudo) partes.push('Último registro: ' + String(ultimaEvolucao.conteudo).slice(0, 500))
+    partes.push('Prescrições: ' + prescricoes.length + ' · Exames: ' + exames.length + ' · Anexos: ' + anexos.length)
+    return partes.join('\n')
+  }, [selecionado, ultimoSinal, evolucoes, prescricoes.length, exames.length, anexos.length])
+
+  const copiarResumoAssistido = async () => {
+    if (!resumoAssistido) return
+    try {
+      await navigator.clipboard.writeText(resumoAssistido)
+      notify.success('Resumo do episódio copiado.')
+    } catch {
+      notify.error('Não foi possível copiar o resumo automaticamente.')
+    }
+  }
 
   return (
     <ClinicPage className="md:p-4">
