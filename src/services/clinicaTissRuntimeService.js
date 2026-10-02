@@ -555,6 +555,31 @@ export async function listarBeneficiariosClinica({ tenantId, pacienteId = null }
   return data || []
 }
 
+export async function listarUsuariosClinica({ tenantId }) {
+  if (!tenantId) return []
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id,nome_completo,email,cargo,role,status,unidade_id,is_tenant_admin')
+    .eq('tenant_id', tenantId)
+    .eq('status', 'ativo')
+    .order('nome_completo')
+  if (error) throw clinicRuntimeError(error)
+  return data || []
+}
+
+export async function obterProfissionalLogadoClinica({ tenantId, userId = null }) {
+  if (!tenantId || !userId) return null
+  const { data, error } = await supabase
+    .from('clinica_profissionais')
+    .select('id,tenant_id,unidade_id,nome,cbo,especialidade,conselho,numero_conselho,uf_conselho,email,auth_user_id,ativo')
+    .eq('tenant_id', tenantId)
+    .eq('auth_user_id', userId)
+    .eq('ativo', true)
+    .maybeSingle()
+  if (error) throw clinicRuntimeError(error)
+  return data || null
+}
+
 export async function listarProfissionaisClinica({ tenantId, unidadeId = null }) {
   if (!tenantId) return []
   let query = supabase
@@ -704,10 +729,17 @@ export async function criarProfissionalClinica({
       especialidade: clean(profissional.especialidade),
       codigo_prestador: clean(profissional.codigoPrestador),
       habilitado_tiss: profissional.habilitadoTiss === true,
+      auth_user_id: clean(profissional.usuarioId) || null,
     })
     .select('*')
     .single()
-  if (error) throw clinicRuntimeError(error)
+  if (error) {
+    const message = String(error.message || '')
+    if (message.includes('clinica_profissionais_tenant_auth_user_uidx')) {
+      throw new Error('Este usuário do MedSync já está vinculado a outro profissional.')
+    }
+    throw clinicRuntimeError(error)
+  }
 
   try {
     if (contrato?.vigenciaInicio) {
@@ -802,6 +834,7 @@ export async function atualizarProfissionalClinica({
       especialidade: clean(profissional.especialidade),
       codigo_prestador: clean(profissional.codigoPrestador),
       habilitado_tiss: profissional.habilitadoTiss === true,
+      auth_user_id: clean(profissional.usuarioId) || null,
       ativo: profissional.ativo !== false,
       updated_at: new Date().toISOString(),
     })
@@ -809,7 +842,13 @@ export async function atualizarProfissionalClinica({
     .eq('id', profissionalId)
     .select('*')
     .single()
-  if (error) throw clinicRuntimeError(error)
+  if (error) {
+    const message = String(error.message || '')
+    if (message.includes('clinica_profissionais_tenant_auth_user_uidx')) {
+      throw new Error('Este usuário do MedSync já está vinculado a outro profissional.')
+    }
+    throw clinicRuntimeError(error)
+  }
 
   if (contrato?.vigenciaInicio) {
     const contractPayload = {
@@ -1075,7 +1114,7 @@ export async function checkinAgendaClinica({ tenantId, agendaId }) {
   return data
 }
 
-export async function listarAtendimentosClinica({ tenantId, unidadeId = null }) {
+export async function listarAtendimentosClinica({ tenantId, unidadeId = null, profissionalId = null }) {
   if (!tenantId) return []
   let query = supabase
     .from('clinica_atendimentos')
@@ -1083,6 +1122,7 @@ export async function listarAtendimentosClinica({ tenantId, unidadeId = null }) 
     .eq('tenant_id', tenantId)
     .order('data_entrada', { ascending: false })
   if (unidadeId) query = query.eq('unidade_id', unidadeId)
+  if (profissionalId) query = query.eq('profissional_id', profissionalId)
   const { data, error } = await query
   if (error) throw clinicRuntimeError(error)
   return data || []
@@ -1175,7 +1215,12 @@ export async function abrirAtendimentoClinica({ tenantId, unidadeId = null, payl
     })
     .select('*')
     .single()
-  if (error) throw clinicRuntimeError(error)
+  if (error) {
+    if (String(error.code || '') === '42501' || String(error.message || '').toLowerCase().includes('row-level security')) {
+      throw new Error('O especialista logado só pode abrir ou alterar atendimentos vinculados ao próprio cadastro profissional.')
+    }
+    throw clinicRuntimeError(error)
+  }
   return data
 }
 
