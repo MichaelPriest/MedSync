@@ -952,7 +952,8 @@ export default function ProntuarioClinica() {
         title="Prontuário ambulatorial"
         description="Workspace clínico longitudinal com SOAP, sinais vitais, prescrições, exames, diagnósticos, anexos e fechamento do episódio."
         icon={BookOpen}
-        meta={<ClinicStatusBadge tone="violet">Assistencial</ClinicStatusBadge>}
+        eyebrow="Clínica › Prontuário"
+        meta={<div className="flex flex-wrap gap-2"><ClinicStatusBadge tone="violet">Assistencial</ClinicStatusBadge><ClinicStatusBadge tone="sky">{unidadeAtual?.nome || 'Todas as unidades'}</ClinicStatusBadge></div>}
         actions={
           <div className="flex flex-wrap gap-2">
             <button type="button" disabled={!pacienteId} onClick={() => setModal('alerta')} className={clinicSecondaryButtonClass}>
@@ -974,6 +975,7 @@ export default function ProntuarioClinica() {
 
       <div className="grid gap-5 xl:grid-cols-[330px_minmax(0,1fr)]">
         <ClinicPanel
+          className="xl:sticky xl:top-[88px] xl:self-start"
           title="Prontuários"
           description="Um prontuário longitudinal por paciente; os atendimentos aparecem como episódios."
           icon={BookOpen}
@@ -985,10 +987,10 @@ export default function ProntuarioClinica() {
                 const active = pacienteId === prontuario.pacienteId
                 const episodioMaisRecente = prontuario.episodios[0]
                 return (
-                  <div key={prontuario.pacienteId} className={`rounded-2xl border transition-all ${active ? 'border-sky-300 bg-gradient-to-r from-sky-50 to-indigo-50 shadow-sm ring-2 ring-sky-100' : 'border-slate-200 bg-white'}`}>
+                  <div key={prontuario.pacienteId} className={`rounded-2xl border transition-all ${active ? 'border-blue-300 bg-gradient-to-r from-blue-50 to-indigo-50 shadow-sm ring-2 ring-blue-100' : 'border-slate-200 bg-white'}`}>
                     <button type="button" onClick={() => episodioMaisRecente && abrirProntuario(episodioMaisRecente.id)} className="w-full p-3 text-left">
                       <div className="flex items-start gap-3">
-                        <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${active ? 'bg-gradient-to-br from-sky-500 to-indigo-600 text-white' : 'bg-slate-100 text-slate-500'}`}>
+                        <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${active ? 'bg-gradient-to-br from-blue-500 to-indigo-600 text-white' : 'bg-slate-100 text-slate-500'}`}>
                           <UserRound className="h-4 w-4" />
                         </div>
                         <div className="min-w-0 flex-1">
@@ -1036,7 +1038,7 @@ export default function ProntuarioClinica() {
               <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                 <div className="grid gap-4 bg-gradient-to-r from-white via-sky-50/50 to-indigo-50/50 p-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
                   <div className="flex min-w-0 items-center gap-4">
-                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white shadow-sm">
+                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-sm">
                       <UserRound className="h-6 w-6" />
                     </div>
                     <div className="min-w-0">
@@ -1129,7 +1131,7 @@ export default function ProntuarioClinica() {
                           <div className="relative space-y-3 before:absolute before:left-[19px] before:top-3 before:h-[calc(100%-24px)] before:w-px before:bg-slate-200">
                             {timeline.map((item) => (
                               <article key={item.id} className="relative pl-11">
-                                <span className="absolute left-3 top-4 h-3 w-3 rounded-full border-2 border-white bg-sky-500 shadow ring-2 ring-sky-100" />
+                                <span className="absolute left-3 top-4 h-3 w-3 rounded-full border-2 border-white bg-sky-500 shadow ring-2 ring-blue-100" />
                                 <div className="rounded-2xl border border-slate-200 bg-white p-4">
                                   <div className="flex flex-wrap items-center justify-between gap-2">
                                     <div className="flex items-center gap-2">
