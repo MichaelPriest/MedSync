@@ -100,14 +100,13 @@ export default function AppHeader() {
   const handleSelectUnidade = (unidadeId) => {
     setUnidadeAtual(unidadeId)
     setShowUnidadeMenu(false)
-    // Recarregar a página para atualizar todos os dados
-    window.location.reload()
+    if (!isClinicRoute) window.location.reload()
   }
 
   const handleSelectTodasUnidades = () => {
     setUnidadeAtual(null)
     setShowUnidadeMenu(false)
-    window.location.reload()
+    if (!isClinicRoute) window.location.reload()
   }
 
   // Obter nome do usuário de forma segura
@@ -231,25 +230,33 @@ export default function AppHeader() {
         
         <div className="flex items-center gap-2 lg:gap-3">
           {/* Seletor de Unidade - disponível sempre que houver contexto de unidades */}
-          {!isClinicRoute && unidades.length > 0 && (
+          {unidades.length > 0 && (
             <div className="relative" ref={unidadeMenuRef}>
               <button
                 onClick={() => setShowUnidadeMenu(!showUnidadeMenu)}
-                className="flex items-center gap-2 px-3 lg:px-4 py-2 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition shadow-sm"
+                className={`flex items-center gap-2 rounded-xl border bg-white transition shadow-sm ${isClinicRoute
+                  ? 'h-11 border-slate-200 px-3 hover:border-cyan-300 hover:bg-cyan-50/40'
+                  : 'border-gray-200 px-3 py-2 hover:bg-gray-50 lg:px-4'}`}
                 disabled={loadingUnidades}
+                title="Selecionar unidade"
               >
-                <Building2 className="w-4 h-4 text-gray-500" />
-                <span className="text-sm font-medium text-gray-700 hidden sm:inline">
-                  {loadingUnidades ? (
-                    <span className="flex items-center gap-1">
-                      <Loader className="w-3 h-3 animate-spin" />
-                      <span className="hidden lg:inline">Carregando...</span>
-                    </span>
-                  ) : (
-                    unidadeAtual?.nome || 'Todas as Unidades'
-                  )}
+                <span className={`flex items-center justify-center rounded-lg ${isClinicRoute ? 'h-8 w-8 bg-emerald-50 text-emerald-600' : ''}`}>
+                  <Building2 className={isClinicRoute ? 'h-4 w-4' : 'h-4 w-4 text-gray-500'} />
                 </span>
-                <ChevronDown className={`w-4 h-4 text-gray-500 transition-transform duration-200 ${showUnidadeMenu ? 'rotate-180' : ''}`} />
+                <span className="min-w-0 text-left">
+                  {isClinicRoute && <span className="block text-[9px] font-extrabold uppercase tracking-wider text-emerald-600">Unidade</span>}
+                  <span className={`block max-w-[150px] truncate font-semibold ${isClinicRoute ? 'text-[11px] text-slate-700' : 'hidden text-sm text-gray-700 sm:block'}`}>
+                    {loadingUnidades ? (
+                      <span className="flex items-center gap-1">
+                        <Loader className="h-3 w-3 animate-spin" />
+                        <span>Carregando...</span>
+                      </span>
+                    ) : (
+                      unidadeAtual?.nome || 'Todas as Unidades'
+                    )}
+                  </span>
+                </span>
+                <ChevronDown className={`h-4 w-4 text-gray-500 transition-transform duration-200 ${showUnidadeMenu ? 'rotate-180' : ''}`} />
               </button>
               
               {showUnidadeMenu && unidades.length > 0 && (
