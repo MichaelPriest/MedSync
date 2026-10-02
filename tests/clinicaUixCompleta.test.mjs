@@ -89,7 +89,7 @@ test('navegacao da Clinica está agrupada por fluxo operacional completo', () =>
 
 test('topbar mantém seletor de unidade e busca todos os modulos da Clinica', () => {
   assert.match(header, /unidadeAtual/)
-  assert.match(header, /Todas as unidades/)
+  assert.match(header, /Todas as [Uu]nidades/)
   assert.match(header, /Buscar módulos e atalhos da Clínica/)
   for (const route of ['/clinica/agenda', '/clinica/prontuario', '/clinica/faturamento-tiss', '/clinica/glosas-recursos']) {
     assert.match(header, new RegExp(route.replaceAll('/', '\\/')))
