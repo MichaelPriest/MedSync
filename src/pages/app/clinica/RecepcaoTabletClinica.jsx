@@ -11,6 +11,10 @@ import {
 } from 'lucide-react'
 import {
   ClinicEmptyState,
+  ClinicFormField,
+  ClinicFormGrid,
+  ClinicFormHint,
+  ClinicFormSection,
   ClinicLoading,
   ClinicMetricCard,
   ClinicPage,
@@ -346,27 +350,31 @@ export default function RecepcaoTabletClinica() {
         }
       >
         <form id="tablet-signature-form" onSubmit={salvarAssinatura} className="space-y-4">
-          <div className="grid gap-3 md:grid-cols-3">
-            <label className="space-y-1.5 md:col-span-2">
-              <span className="text-xs font-semibold text-slate-600">Nome do assinante *</span>
-              <input required className={clinicFieldClass} value={assinante.nome} onChange={(e) => setAssinante({ ...assinante, nome: e.target.value })} />
-            </label>
-            <label className="space-y-1.5">
-              <span className="text-xs font-semibold text-slate-600">Papel</span>
-              <select className={clinicFieldClass} value={assinante.papel} onChange={(e) => setAssinante({ ...assinante, papel: e.target.value })}>
-                <option value="paciente">Paciente</option>
-                <option value="responsavel">Responsável</option>
-                <option value="testemunha">Testemunha</option>
-                <option value="outro">Outro</option>
-              </select>
-            </label>
-            <label className="space-y-1.5 md:col-span-3">
-              <span className="text-xs font-semibold text-slate-600">Documento do assinante</span>
-              <input className={clinicFieldClass} value={assinante.documento} onChange={(e) => setAssinante({ ...assinante, documento: e.target.value })} inputMode="numeric" />
-            </label>
-          </div>
+          <ClinicFormHint>
+            Confirme a identidade do assinante antes da coleta. A assinatura é vinculada ao atendimento selecionado e permanece auditável.
+          </ClinicFormHint>
+          <ClinicFormSection title="Identificação do assinante" description="Dados de quem está assinando no tablet." icon={PenLine} tone="blue">
+            <ClinicFormGrid columns={3}>
+              <ClinicFormField label="Nome do assinante" required className="md:col-span-2">
+                <input required autoFocus autoComplete="name" className={clinicFieldClass} value={assinante.nome} onChange={(e) => setAssinante({ ...assinante, nome: e.target.value })} placeholder="Nome completo" />
+              </ClinicFormField>
+              <ClinicFormField label="Papel">
+                <select className={clinicFieldClass} value={assinante.papel} onChange={(e) => setAssinante({ ...assinante, papel: e.target.value })}>
+                  <option value="paciente">Paciente</option>
+                  <option value="responsavel">Responsável</option>
+                  <option value="testemunha">Testemunha</option>
+                  <option value="outro">Outro</option>
+                </select>
+              </ClinicFormField>
+              <ClinicFormField label="Documento do assinante" className="md:col-span-3" hint="CPF ou outro documento usado para identificação.">
+                <input className={clinicFieldClass} value={assinante.documento} onChange={(e) => setAssinante({ ...assinante, documento: e.target.value })} inputMode="numeric" placeholder="Documento" />
+              </ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
 
-          <ClinicSignaturePad value={assinatura} onChange={setAssinatura} />
+          <ClinicFormSection title="Assinatura" description="Peça ao paciente ou responsável para assinar dentro da área abaixo." icon={Tablet}>
+            <ClinicSignaturePad value={assinatura} onChange={setAssinatura} />
+          </ClinicFormSection>
         </form>
       </ClinicModal>
     </ClinicPage>
