@@ -85,7 +85,7 @@ const dateBr = (value) => {
 }
 
 const steps = [
-  { id: 'dados', label: 'Dados do lote', description: 'Operadora e competência' },
+  { id: 'dados', label: 'Dados do lote', description: 'Convênio e competência' },
   { id: 'selecao', label: 'Seleção', description: 'Escolha das guias' },
   { id: 'revisao', label: 'Revisão', description: 'Conferência final' },
   { id: 'confirmacao', label: 'Confirmação', description: 'Criação do lote' },
@@ -779,7 +779,7 @@ export default function LotesClinicaTiss() {
                     )
                   })}
                 </div>
-              ) : <ClinicEmptyState title="Nenhuma guia liberada" description="Libere guias no Faturamento TISS antes de criar o lote." icon={FileCheck2} />}
+              ) : <ClinicEmptyState title="Nenhuma guia liberada para este convênio" description="Libere as guias no Faturamento TISS ou volte e escolha outro convênio." icon={FileCheck2} />}
             </div>
           )}
 
