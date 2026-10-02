@@ -14,6 +14,10 @@ import {
 } from 'lucide-react'
 import {
   ClinicEmptyState,
+  ClinicFormField,
+  ClinicFormGrid,
+  ClinicFormHint,
+  ClinicFormSection,
   ClinicLoading,
   ClinicMetricCard,
   ClinicPage,
@@ -356,28 +360,54 @@ export default function FinanceiroClinica() {
           </div>
         }
       >
-        <form id="finance-title-form" onSubmit={salvarTitulo} className="grid gap-3 md:grid-cols-2">
-          <label className="space-y-1.5">
-            <span className="text-xs font-semibold text-slate-600">Tipo</span>
-            <select className={clinicFieldClass} value={tituloForm.tipo} onChange={(e) => setTituloForm({ ...tituloForm, tipo: e.target.value })}>
-              <option value="receber">Conta a receber</option>
-              <option value="pagar">Conta a pagar</option>
-            </select>
-          </label>
-          <label className="space-y-1.5">
-            <span className="text-xs font-semibold text-slate-600">Natureza</span>
-            <select className={clinicFieldClass} value={tituloForm.natureza} onChange={(e) => setTituloForm({ ...tituloForm, natureza: e.target.value })}>
-              {NATUREZAS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
-          </label>
-          <input required className={clinicFieldClass + ' md:col-span-2'} placeholder="Descrição *" value={tituloForm.descricao} onChange={(e) => setTituloForm({ ...tituloForm, descricao: e.target.value })} />
-          <input className={clinicFieldClass} placeholder="Número do documento" value={tituloForm.numeroDocumento} onChange={(e) => setTituloForm({ ...tituloForm, numeroDocumento: e.target.value })} />
-          <input required type="number" min="0.01" step="0.01" className={clinicFieldClass} placeholder="Valor original *" value={tituloForm.valorOriginal} onChange={(e) => setTituloForm({ ...tituloForm, valorOriginal: e.target.value })} />
-          <label className="space-y-1.5"><span className="text-xs font-semibold text-slate-600">Competência</span><input type="date" className={clinicFieldClass} value={tituloForm.competencia} onChange={(e) => setTituloForm({ ...tituloForm, competencia: e.target.value })} /></label>
-          <label className="space-y-1.5"><span className="text-xs font-semibold text-slate-600">Vencimento</span><input type="date" className={clinicFieldClass} value={tituloForm.vencimentoEm} onChange={(e) => setTituloForm({ ...tituloForm, vencimentoEm: e.target.value })} /></label>
-          <input type="number" min="0" step="0.01" className={clinicFieldClass} placeholder="Desconto" value={tituloForm.valorDesconto} onChange={(e) => setTituloForm({ ...tituloForm, valorDesconto: e.target.value })} />
-          <input type="number" min="0" step="0.01" className={clinicFieldClass} placeholder="Acréscimo" value={tituloForm.valorAcrescimo} onChange={(e) => setTituloForm({ ...tituloForm, valorAcrescimo: e.target.value })} />
-          <input type="number" min="0" step="0.01" className={clinicFieldClass + ' md:col-span-2'} placeholder="Tributos" value={tituloForm.valorTributos} onChange={(e) => setTituloForm({ ...tituloForm, valorTributos: e.target.value })} />
+        <form id="finance-title-form" onSubmit={salvarTitulo} className="space-y-4">
+          <ClinicFormHint>
+            Valores líquidos são calculados a partir do original, descontos, acréscimos e tributos. Use a competência para organizar o resultado mensal.
+          </ClinicFormHint>
+          <ClinicFormSection title="Identificação do título" description="Defina a natureza financeira antes dos valores." icon={WalletCards} tone="blue">
+            <ClinicFormGrid>
+              <ClinicFormField label="Tipo">
+                <select className={clinicFieldClass} value={tituloForm.tipo} onChange={(e) => setTituloForm({ ...tituloForm, tipo: e.target.value })}>
+                  <option value="receber">Conta a receber</option>
+                  <option value="pagar">Conta a pagar</option>
+                </select>
+              </ClinicFormField>
+              <ClinicFormField label="Natureza">
+                <select className={clinicFieldClass} value={tituloForm.natureza} onChange={(e) => setTituloForm({ ...tituloForm, natureza: e.target.value })}>
+                  {NATUREZAS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </ClinicFormField>
+              <ClinicFormField label="Descrição" required className="md:col-span-2">
+                <input required autoFocus className={clinicFieldClass} placeholder="Descrição do título" value={tituloForm.descricao} onChange={(e) => setTituloForm({ ...tituloForm, descricao: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Número do documento">
+                <input className={clinicFieldClass} placeholder="NF, recibo, documento..." value={tituloForm.numeroDocumento} onChange={(e) => setTituloForm({ ...tituloForm, numeroDocumento: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Valor original" required>
+                <input required type="number" min="0.01" step="0.01" inputMode="decimal" className={clinicFieldClass} placeholder="0,00" value={tituloForm.valorOriginal} onChange={(e) => setTituloForm({ ...tituloForm, valorOriginal: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Competência">
+                <input type="date" className={clinicFieldClass} value={tituloForm.competencia} onChange={(e) => setTituloForm({ ...tituloForm, competencia: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Vencimento">
+                <input type="date" className={clinicFieldClass} value={tituloForm.vencimentoEm} onChange={(e) => setTituloForm({ ...tituloForm, vencimentoEm: e.target.value })} />
+              </ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
+
+          <ClinicFormSection title="Ajustes financeiros" description="Informe somente valores que realmente incidam sobre o título." icon={CircleDollarSign}>
+            <ClinicFormGrid columns={3}>
+              <ClinicFormField label="Desconto">
+                <input type="number" min="0" step="0.01" inputMode="decimal" className={clinicFieldClass} placeholder="0,00" value={tituloForm.valorDesconto} onChange={(e) => setTituloForm({ ...tituloForm, valorDesconto: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Acréscimo">
+                <input type="number" min="0" step="0.01" inputMode="decimal" className={clinicFieldClass} placeholder="0,00" value={tituloForm.valorAcrescimo} onChange={(e) => setTituloForm({ ...tituloForm, valorAcrescimo: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Tributos">
+                <input type="number" min="0" step="0.01" inputMode="decimal" className={clinicFieldClass} placeholder="0,00" value={tituloForm.valorTributos} onChange={(e) => setTituloForm({ ...tituloForm, valorTributos: e.target.value })} />
+              </ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
         </form>
       </ClinicModal>
 
@@ -396,16 +426,32 @@ export default function FinanceiroClinica() {
           </div>
         }
       >
-        <form id="finance-payment-form" onSubmit={salvarBaixa} className="space-y-3">
-          <div className="rounded-xl bg-slate-50 p-3 text-sm">
-            Saldo atual: <strong>{dinheiro(baixaTitulo?.saldo)}</strong>
-          </div>
-          <input required type="number" min="0.01" step="0.01" max={baixaTitulo?.saldo || undefined} className={clinicFieldClass} placeholder="Valor da baixa *" value={baixaForm.valor} onChange={(e) => setBaixaForm({ ...baixaForm, valor: e.target.value })} />
-          <input type="datetime-local" className={clinicFieldClass} value={baixaForm.realizadoEm} onChange={(e) => setBaixaForm({ ...baixaForm, realizadoEm: e.target.value })} />
-          <input className={clinicFieldClass} placeholder="Forma de pagamento" value={baixaForm.formaPagamento} onChange={(e) => setBaixaForm({ ...baixaForm, formaPagamento: e.target.value })} />
-          <input className={clinicFieldClass} placeholder="Conta / caixa" value={baixaForm.conta} onChange={(e) => setBaixaForm({ ...baixaForm, conta: e.target.value })} />
-          <input className={clinicFieldClass} placeholder="Referência / comprovante" value={baixaForm.referencia} onChange={(e) => setBaixaForm({ ...baixaForm, referencia: e.target.value })} />
-          <textarea rows={3} className={clinicFieldClass} placeholder="Observações" value={baixaForm.observacoes} onChange={(e) => setBaixaForm({ ...baixaForm, observacoes: e.target.value })} />
+        <form id="finance-payment-form" onSubmit={salvarBaixa} className="space-y-4">
+          <ClinicFormHint tone="success">
+            Saldo atual: <strong>{dinheiro(baixaTitulo?.saldo)}</strong>. A baixa não poderá ultrapassar esse valor.
+          </ClinicFormHint>
+          <ClinicFormSection title="Registrar baixa" description="Informe valor, data e referência do pagamento ou recebimento." icon={Banknote} tone="emerald">
+            <ClinicFormGrid>
+              <ClinicFormField label="Valor da baixa" required>
+                <input required autoFocus type="number" min="0.01" step="0.01" inputMode="decimal" max={baixaTitulo?.saldo || undefined} className={clinicFieldClass} placeholder="0,00" value={baixaForm.valor} onChange={(e) => setBaixaForm({ ...baixaForm, valor: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Data e hora">
+                <input type="datetime-local" className={clinicFieldClass} value={baixaForm.realizadoEm} onChange={(e) => setBaixaForm({ ...baixaForm, realizadoEm: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Forma de pagamento">
+                <input className={clinicFieldClass} placeholder="PIX, transferência, boleto..." value={baixaForm.formaPagamento} onChange={(e) => setBaixaForm({ ...baixaForm, formaPagamento: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Conta / caixa">
+                <input className={clinicFieldClass} placeholder="Conta ou caixa utilizado" value={baixaForm.conta} onChange={(e) => setBaixaForm({ ...baixaForm, conta: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Referência / comprovante" className="md:col-span-2">
+                <input className={clinicFieldClass} placeholder="Número, protocolo ou identificação do comprovante" value={baixaForm.referencia} onChange={(e) => setBaixaForm({ ...baixaForm, referencia: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Observações" className="md:col-span-2">
+                <textarea rows={3} className={clinicFieldClass + ' min-h-24'} placeholder="Observações da baixa" value={baixaForm.observacoes} onChange={(e) => setBaixaForm({ ...baixaForm, observacoes: e.target.value })} />
+              </ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
         </form>
       </ClinicModal>
     </ClinicPage>
