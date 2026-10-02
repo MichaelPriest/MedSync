@@ -112,8 +112,28 @@ export function ClinicIconButton({
 }
 
 export function ClinicPage({ children, className = '' }) {
+  const handleInvalid = (event) => {
+    const target = event.target
+    if (!target?.setAttribute) return
+    target.setAttribute('data-clinic-invalid', 'true')
+    target.setAttribute('aria-invalid', 'true')
+    window.requestAnimationFrame(() => target.scrollIntoView?.({ block: 'center', behavior: 'smooth' }))
+  }
+
+  const handleInput = (event) => {
+    const target = event.target
+    if (!target?.checkValidity?.()) return
+    target.removeAttribute?.('data-clinic-invalid')
+    target.removeAttribute?.('aria-invalid')
+  }
+
   return (
-    <div className={`min-h-full bg-[#f5f8fd] p-3 sm:p-4 md:p-5 animate-in fade-in duration-300 ${className}`}>
+    <div
+      onInvalidCapture={handleInvalid}
+      onInputCapture={handleInput}
+      onChangeCapture={handleInput}
+      className={`min-h-full bg-[#f5f8fd] p-3 sm:p-4 md:p-5 animate-in fade-in duration-300 [&_form]:accent-[#0757f2] [&_form_textarea]:resize-y ${className}`}
+    >
       <div className="mx-auto max-w-[1620px] space-y-4">
         {children}
       </div>
