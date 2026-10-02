@@ -957,204 +957,194 @@ export default function AtendimentosClinica() {
           </div>
         }
       >
-        <form id="clinic-open-attendance" onSubmit={abrir} className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          <div>
-            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Paciente *</label>
-            <ClinicCombobox
-              required
-              value={form.pacienteId}
-              onChange={(value) => setForm({ ...form, pacienteId: value, beneficiarioId: '' })}
-              options={pacientes.map((p) => ({ value: p.id, label: p.nome }))}
-              placeholder="Selecione o paciente"
-              searchPlaceholder="Digite nome do paciente..."
-            />
-          </div>
+        <form id="clinic-open-attendance" onSubmit={abrir} className="space-y-4">
+          <ClinicFormHint>
+            Selecione paciente, carteira e profissional. Os campos TISS abaixo serão preservados no snapshot do atendimento para reduzir divergências no faturamento.
+          </ClinicFormHint>
 
-          <div>
-            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Convênio / carteira *</label>
-            <ClinicCombobox
-              required
-              value={form.beneficiarioId}
-              onChange={(value) => setForm({ ...form, beneficiarioId: value })}
-              options={beneficiosPaciente.map((b) => ({
-                value: b.id,
-                label: `${b.convenios?.nome || 'Convênio'} · ${b.numero_carteira}`,
-                description: b.plano || undefined,
-              }))}
-              placeholder="Selecione a carteirinha"
-              searchPlaceholder="Digite convênio ou carteirinha..."
-            />
-          </div>
+          <ClinicFormSection title="Identificação do atendimento" description="Paciente, convênio, profissional e contexto geral." icon={UserRound} tone="blue">
+            <ClinicFormGrid columns={3}>
+              <ClinicFormField label="Paciente" required>
+                <ClinicCombobox
+                  required
+                  value={form.pacienteId}
+                  onChange={(value) => setForm({ ...form, pacienteId: value, beneficiarioId: '' })}
+                  options={pacientes.map((item) => ({ value: item.id, label: item.nome }))}
+                  placeholder="Selecione o paciente"
+                  searchPlaceholder="Digite nome do paciente..."
+                />
+              </ClinicFormField>
 
-          <div>
-            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Profissional *</label>
-            {isEspecialistaRestrito ? (
-              <div className="flex min-h-[42px] items-center gap-3 rounded-lg border border-indigo-200 bg-indigo-50/60 px-3">
-                <ShieldCheck className="h-4 w-4 shrink-0 text-indigo-600" />
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-bold text-slate-800">{profissionalLogado?.nome}</p>
-                  <p className="truncate text-[9px] text-slate-500">{profissionalLogado?.especialidade || 'Especialista'} · profissional definido pelo login</p>
+              <ClinicFormField label="Convênio / carteira" required>
+                <ClinicCombobox
+                  required
+                  value={form.beneficiarioId}
+                  onChange={(value) => setForm({ ...form, beneficiarioId: value })}
+                  options={beneficiosPaciente.map((item) => ({
+                    value: item.id,
+                    label: `${item.convenios?.nome || 'Convênio'} · ${item.numero_carteira}`,
+                    description: item.plano || undefined,
+                  }))}
+                  placeholder="Selecione a carteirinha"
+                  searchPlaceholder="Digite convênio ou carteirinha..."
+                />
+              </ClinicFormField>
+
+              <ClinicFormField label="Profissional" required>
+                {isEspecialistaRestrito ? (
+                  <div className="flex min-h-12 items-center gap-3 rounded-xl border border-indigo-200 bg-indigo-50/60 px-3">
+                    <ShieldCheck className="h-4 w-4 shrink-0 text-indigo-600" />
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-bold text-slate-800">{profissionalLogado?.nome}</p>
+                      <p className="truncate text-[9px] text-slate-500">{profissionalLogado?.especialidade || 'Especialista'} · definido pelo login</p>
+                    </div>
+                  </div>
+                ) : (
+                  <ClinicCombobox
+                    required
+                    value={form.profissionalId}
+                    onChange={(value) => setForm({ ...form, profissionalId: value })}
+                    options={profissionais.map((item) => ({
+                      value: item.id,
+                      label: item.nome,
+                      description: `CBO ${item.cbo || 'pendente'}`,
+                    }))}
+                    placeholder="Selecione o profissional"
+                    searchPlaceholder="Digite nome, especialidade ou CBO..."
+                  />
+                )}
+              </ClinicFormField>
+
+              <ClinicFormField label="Tipo de guia TISS" required>
+                <ClinicCombobox
+                  required
+                  value={form.tipoGuiaTiss}
+                  onChange={(value) => setForm({ ...form, tipoGuiaTiss: value })}
+                  options={TISS_TIPO_GUIA_CLINICA}
+                  placeholder="Selecione a guia"
+                  searchPlaceholder="Digite para buscar..."
+                />
+              </ClinicFormField>
+
+              <ClinicFormField label="Caráter do atendimento" required>
+                <ClinicCombobox
+                  required
+                  value={form.caraterAtendimento}
+                  onChange={(value) => setForm({ ...form, caraterAtendimento: value })}
+                  options={TISS_CARATER_ATENDIMENTO}
+                  placeholder="Selecione o caráter"
+                  searchPlaceholder="Digite para buscar..."
+                />
+              </ClinicFormField>
+
+              <ClinicFormField label="Produto">
+                <div className={`${clinicFieldClass} flex items-center bg-slate-50 text-slate-600`}>
+                  Clínica ambulatorial
                 </div>
-              </div>
-            ) : (
-              <ClinicCombobox
-                required
-                value={form.profissionalId}
-                onChange={(value) => setForm({ ...form, profissionalId: value })}
-                options={profissionais.map((p) => ({
-                  value: p.id,
-                  label: p.nome,
-                  description: `CBO ${p.cbo || 'pendente'}`,
-                }))}
-                placeholder="Selecione o profissional"
-                searchPlaceholder="Digite nome, especialidade ou CBO..."
-              />
-            )}
-          </div>
+              </ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
 
-          <div>
-            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Tipo de guia TISS *</label>
-            <ClinicCombobox
-              required
-              value={form.tipoGuiaTiss}
-              onChange={(value) => setForm({ ...form, tipoGuiaTiss: value })}
-              options={TISS_TIPO_GUIA_CLINICA}
-              placeholder="Selecione a guia"
-              searchPlaceholder="Digite para buscar..."
-            />
-          </div>
-
-          <div>
-            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Caráter do atendimento *</label>
-            <ClinicCombobox
-              required
-              value={form.caraterAtendimento}
-              onChange={(value) => setForm({ ...form, caraterAtendimento: value })}
-              options={TISS_CARATER_ATENDIMENTO}
-              placeholder="Selecione o caráter"
-              searchPlaceholder="Digite para buscar..."
-            />
-          </div>
-
-          <div>
-            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Produto</label>
-            <div className={`${clinicFieldClass} flex items-center bg-slate-50 text-slate-600`}>
-              Clínica ambulatorial
-            </div>
-          </div>
-
-          <div className="md:col-span-2 xl:col-span-3 mt-2 border-t border-slate-100 pt-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="text-sm font-extrabold text-slate-950">Dados do Atendimento</p>
-                <p className="mt-0.5 text-[11px] text-slate-500">Campos regulatórios TISS usados na guia e no snapshot antiglosa.</p>
-              </div>
+          <ClinicFormSection title="Dados regulatórios TISS" description="Campos usados na guia e no snapshot antiglosa." icon={ShieldCheck} tone="violet">
+            <div className="mb-3 flex justify-end">
               <ClinicStatusBadge tone="violet">TISS</ClinicStatusBadge>
             </div>
-          </div>
+            <ClinicFormGrid columns={3}>
+              <ClinicFormField label="Tipo de atendimento" required>
+                <ClinicCombobox
+                  required
+                  value={form.tissTipoAtendimento}
+                  onChange={(value) => setForm({ ...form, tissTipoAtendimento: value })}
+                  options={TISS_TIPO_ATENDIMENTO}
+                  placeholder="Selecione"
+                  searchPlaceholder="Digite tipo ou código..."
+                />
+              </ClinicFormField>
 
-          <div>
-            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Tipo de Atendimento *</label>
-            <ClinicCombobox
-              required
-              value={form.tissTipoAtendimento}
-              onChange={(value) => setForm({ ...form, tissTipoAtendimento: value })}
-              options={TISS_TIPO_ATENDIMENTO}
-              placeholder="Selecione"
-              searchPlaceholder="Digite tipo ou código..."
-            />
-          </div>
+              <ClinicFormField label="Indicação de acidente" required>
+                <ClinicCombobox
+                  required
+                  value={form.tissIndicadorAcidente}
+                  onChange={(value) => setForm({ ...form, tissIndicadorAcidente: value })}
+                  options={TISS_INDICADOR_ACIDENTE}
+                  placeholder="Selecione"
+                  searchPlaceholder="Digite para buscar..."
+                />
+              </ClinicFormField>
 
-          <div>
-            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Indicação de Acidente *</label>
-            <ClinicCombobox
-              required
-              value={form.tissIndicadorAcidente}
-              onChange={(value) => setForm({ ...form, tissIndicadorAcidente: value })}
-              options={TISS_INDICADOR_ACIDENTE}
-              placeholder="Selecione"
-              searchPlaceholder="Digite para buscar..."
-            />
-          </div>
+              <ClinicFormField label="Tipo de consulta" required>
+                <ClinicCombobox
+                  required
+                  value={form.tissTipoConsulta}
+                  onChange={(value) => setForm({ ...form, tissTipoConsulta: value })}
+                  options={TISS_TIPO_CONSULTA}
+                  placeholder="Selecione"
+                  searchPlaceholder="Digite para buscar..."
+                />
+              </ClinicFormField>
 
-          <div>
-            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Tipo de Consulta *</label>
-            <ClinicCombobox
-              required
-              value={form.tissTipoConsulta}
-              onChange={(value) => setForm({ ...form, tissTipoConsulta: value })}
-              options={TISS_TIPO_CONSULTA}
-              placeholder="Selecione"
-              searchPlaceholder="Digite para buscar..."
-            />
-          </div>
+              <ClinicFormField label="Motivo de encerramento">
+                <ClinicCombobox
+                  value={form.tissMotivoEncerramento}
+                  onChange={(value) => setForm({ ...form, tissMotivoEncerramento: value })}
+                  options={TISS_MOTIVO_ENCERRAMENTO}
+                  placeholder="Selecione quando aplicável"
+                  searchPlaceholder="Digite motivo ou código..."
+                />
+              </ClinicFormField>
 
-          <div>
-            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Motivo de Encerramento</label>
-            <ClinicCombobox
-              value={form.tissMotivoEncerramento}
-              onChange={(value) => setForm({ ...form, tissMotivoEncerramento: value })}
-              options={TISS_MOTIVO_ENCERRAMENTO}
-              placeholder="Selecione"
-              searchPlaceholder="Digite motivo ou código..."
-            />
-          </div>
+              <ClinicFormField label="Cobertura especial">
+                <ClinicCombobox
+                  value={form.tissCoberturaEspecial}
+                  onChange={(value) => setForm({ ...form, tissCoberturaEspecial: value })}
+                  options={TISS_COBERTURA_ESPECIAL}
+                  placeholder="Selecione quando aplicável"
+                  searchPlaceholder="Digite para buscar..."
+                />
+              </ClinicFormField>
 
-          <div>
-            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Cobertura Especial</label>
-            <ClinicCombobox
-              value={form.tissCoberturaEspecial}
-              onChange={(value) => setForm({ ...form, tissCoberturaEspecial: value })}
-              options={TISS_COBERTURA_ESPECIAL}
-              placeholder="Selecione"
-              searchPlaceholder="Digite para buscar..."
-            />
-          </div>
+              <ClinicFormField label="Regime de atendimento" required>
+                <ClinicCombobox
+                  required
+                  value={form.tissRegimeAtendimento}
+                  onChange={(value) => setForm({ ...form, tissRegimeAtendimento: value })}
+                  options={TISS_REGIME_ATENDIMENTO}
+                  placeholder="Selecione"
+                  searchPlaceholder="Digite regime ou código..."
+                />
+              </ClinicFormField>
 
-          <div>
-            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Regime de Atendimento *</label>
-            <ClinicCombobox
-              required
-              value={form.tissRegimeAtendimento}
-              onChange={(value) => setForm({ ...form, tissRegimeAtendimento: value })}
-              options={TISS_REGIME_ATENDIMENTO}
-              placeholder="Selecione"
-              searchPlaceholder="Digite regime ou código..."
-            />
-          </div>
+              <ClinicFormField label="Saúde ocupacional">
+                <ClinicCombobox
+                  value={form.tissSaudeOcupacional}
+                  onChange={(value) => setForm({ ...form, tissSaudeOcupacional: value })}
+                  options={TISS_SAUDE_OCUPACIONAL}
+                  placeholder="Selecione quando aplicável"
+                  searchPlaceholder="Digite para buscar..."
+                />
+              </ClinicFormField>
 
-          <div>
-            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Saúde Ocupacional</label>
-            <ClinicCombobox
-              value={form.tissSaudeOcupacional}
-              onChange={(value) => setForm({ ...form, tissSaudeOcupacional: value })}
-              options={TISS_SAUDE_OCUPACIONAL}
-              placeholder="Selecione"
-              searchPlaceholder="Digite para buscar..."
-            />
-          </div>
+              <ClinicFormField label="Atendimento a RN" required>
+                <ClinicCombobox
+                  required
+                  value={form.atendimentoRn}
+                  onChange={(value) => setForm({ ...form, atendimentoRn: value })}
+                  options={TISS_ATENDIMENTO_RN}
+                  placeholder="Selecione"
+                  searchPlaceholder="Digite Sim ou Não..."
+                />
+              </ClinicFormField>
 
-          <div>
-            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Atendimento a RN *</label>
-            <ClinicCombobox
-              required
-              value={form.atendimentoRn}
-              onChange={(value) => setForm({ ...form, atendimentoRn: value })}
-              options={TISS_ATENDIMENTO_RN}
-              placeholder="Selecione"
-              searchPlaceholder="Digite Sim ou Não..."
-            />
-          </div>
-
-          <div className="md:col-span-2">
-            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Indicação clínica</label>
-            <input
-              className={clinicFieldClass}
-              placeholder="Indicação clínica"
-              value={form.indicacaoClinica}
-              onChange={(e) => setForm({ ...form, indicacaoClinica: e.target.value })}
-            />
-          </div>
+              <ClinicFormField label="Indicação clínica" className="md:col-span-2 xl:col-span-3">
+                <input
+                  className={clinicFieldClass}
+                  placeholder="Indicação clínica"
+                  value={form.indicacaoClinica}
+                  onChange={(e) => setForm({ ...form, indicacaoClinica: e.target.value })}
+                />
+              </ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
         </form>
       </ClinicModal>
 
