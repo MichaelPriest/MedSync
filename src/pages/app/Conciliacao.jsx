@@ -500,6 +500,7 @@ export default function Conciliacao() {
   const { tenantAtual, unidadeAtual } = useTenant()
   const [loading, setLoading] = useState(true)
   const [conciliacoes, setConciliacoes] = useState([])
+  const [lotesClinicaAguardando, setLotesClinicaAguardando] = useState([])
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState('todas')
   const [notaFilter, setNotaFilter] = useState('todas')
@@ -532,12 +533,28 @@ export default function Conciliacao() {
     setLoading(true)
     try {
       let query = supabase.from('conciliacoes').select('*').eq('tenant_id', tenantAtual.id)
-      if (unidadeAtual?.id) query = query.eq('unidade_id', unidadeAtual.id)
-      const { data, error } = await query.order('data_processamento', { ascending: false })
-      if (error) throw error
-      const base = data || []
-      const unidadeIds = [...new Set(base.map((row) => row.unidade_id).filter(Boolean))]
-      const convenioIds = [...new Set(base.map((row) => row.convenio_id).filter(Boolean))]
+      let lotesQuery = supabase
+        .from('clinica_lotes_tiss')
+        .select('id,unidade_id,convenio_id,numero_lote,competencia,versao_tiss,status,quantidade_guias,valor_total,xml_gerado_em,created_at,metadata')
+        .eq('tenant_id', tenantAtual.id)
+        .eq('status', 'pronto_envio')
+        .order('created_at', { ascending: false })
+      if (unidadeAtual?.id) {
+        query = query.eq('unidade_id', unidadeAtual.id)
+        lotesQuery = lotesQuery.eq('unidade_id', unidadeAtual.id)
+      }
+
+      const [concResult, lotesResult] = await Promise.all([
+        query.order('data_processamento', { ascending: false }),
+        lotesQuery,
+      ])
+      if (concResult.error) throw concResult.error
+      if (lotesResult.error) throw lotesResult.error
+
+      const base = concResult.data || []
+      const lotesClinica = (lotesResult.data || []).filter((lote) => !lote.metadata?.conciliacao_id)
+      const unidadeIds = [...new Set([...base.map((row) => row.unidade_id), ...lotesClinica.map((row) => row.unidade_id)].filter(Boolean))]
+      const convenioIds = [...new Set([...base.map((row) => row.convenio_id), ...lotesClinica.map((row) => row.convenio_id)].filter(Boolean))]
       const [uResult, cResult] = await Promise.all([
         unidadeIds.length ? supabase.from('unidades').select('id,nome').in('id', unidadeIds) : Promise.resolve({ data: [], error: null }),
         convenioIds.length ? supabase.from('convenios').select('id,nome').in('id', convenioIds) : Promise.resolve({ data: [], error: null }),
@@ -547,6 +564,7 @@ export default function Conciliacao() {
       const unidades = new Map((uResult.data || []).map((item) => [item.id, item]))
       const convenios = new Map((cResult.data || []).map((item) => [item.id, item]))
       setConciliacoes(base.map((row) => ({ ...row, unidades: unidades.get(row.unidade_id) || null, convenios: convenios.get(row.convenio_id) || null })))
+      setLotesClinicaAguardando(lotesClinica.map((row) => ({ ...row, unidades: unidades.get(row.unidade_id) || null, convenios: convenios.get(row.convenio_id) || null })))
     } catch (error) {
       console.error('Erro ao carregar conciliações:', error)
       notify.error(error?.message || 'Erro ao carregar conciliações')
@@ -707,6 +725,45 @@ export default function Conciliacao() {
           <StatCard title="Tributos" value={stats.comTributos} icon={Receipt} active={activeFilter === 'com_tributos'} onClick={() => statFilter('com_tributos', 'com_tributos')} />
           <StatCard title="Canceladas" value={stats.canceladas} icon={X} active={activeFilter === 'canceladas'} onClick={() => statFilter('canceladas', 'canceladas')} />
         </div>
+
+        {lotesClinicaAguardando.length > 0 && (
+          <section className="mb-5 overflow-hidden rounded-2xl border border-violet-200 bg-white shadow-sm">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-violet-100 bg-violet-50/70 p-4">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="font-bold text-slate-900">Clínica · aguardando apresentação</h2>
+                  <span className="rounded-full bg-violet-100 px-2.5 py-1 text-xs font-bold text-violet-700">{lotesClinicaAguardando.length}</span>
+                </div>
+                <p className="mt-1 max-w-3xl text-xs leading-5 text-slate-600">
+                  Lotes montados na Clínica que ainda não foram enviados/protocolados. Eles aparecem aqui para continuidade operacional, mas não entram nos totais de conciliação nem são tratados como recebimento antes da apresentação à operadora.
+                </p>
+              </div>
+              <button type="button" onClick={() => navigate('/clinica/lotes-tiss')} className="inline-flex items-center gap-2 rounded-xl border border-violet-200 bg-white px-3 py-2 text-sm font-semibold text-violet-700 hover:bg-violet-50">
+                <FileCode className="h-4 w-4" />Abrir Lotes TISS
+              </button>
+            </div>
+            <div className="grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-3">
+              {lotesClinicaAguardando.map((lote) => (
+                <button key={lote.id} type="button" onClick={() => navigate('/clinica/lotes-tiss')} className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 text-left transition hover:border-violet-200 hover:bg-violet-50/50">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-slate-900">Lote {lote.numero_lote || '—'}</p>
+                      <p className="mt-1 truncate text-xs text-slate-500">{lote.convenios?.nome || 'Convênio'} · {lote.unidades?.nome || 'Unidade'}</p>
+                    </div>
+                    <span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-bold ${lote.xml_gerado_em ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
+                      {lote.xml_gerado_em ? 'XML pronto' : 'XML pendente'}
+                    </span>
+                  </div>
+                  <div className="mt-3 grid grid-cols-3 gap-2 text-xs">
+                    <div><p className="text-[10px] text-slate-400">Guias</p><p className="font-bold text-slate-800">{lote.quantidade_guias || 0}</p></div>
+                    <div><p className="text-[10px] text-slate-400">Competência</p><p className="font-bold text-slate-800">{lote.competencia || '—'}</p></div>
+                    <div><p className="text-[10px] text-slate-400">Valor</p><p className="font-bold text-slate-800">R$ {moeda(lote.valor_total)}</p></div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
 
         <section data-manual-id="conciliacao-filtros" className="mb-4 rounded-xl border border-gray-100 bg-white p-4 shadow-sm"><div className="flex flex-wrap items-center gap-2"><div className="relative min-w-[240px] flex-1"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" /><input data-manual-id="conciliacao-busca" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Buscar lote, protocolo, unidade ou convênio" className="w-full rounded-xl border border-gray-200 bg-gray-50 py-2.5 pl-10 pr-3 text-sm" /></div><FilterDropdown label="Status" value={statusFilter} onChange={(value) => { setStatusFilter(value); setActiveFilter(value === 'todas' ? null : value) }} options={[['todas','Todas'],['pendentes','Pendentes'],['processadas','Processadas'],['conciliadas','Finalizadas'],['pagas','Pagas com evidência'],['com_glosa','Com glosa'],['com_recurso','Com recurso'],['com_tributos','Com tributos'],['canceladas','Canceladas']].map(([value,label]) => ({ value, label }))} /><FilterDropdown label="NF" value={notaFilter} onChange={setNotaFilter} options={[{value:'todas',label:'Todas NFs'},{value:'pendentes',label:'NF pendente'},{value:'anexadas',label:'NF anexada'}]} /><FilterDropdown label="Protocolo" value={protocoloFilter} onChange={setProtocoloFilter} options={[{value:'todas',label:'Todos protocolos'},{value:'pendentes',label:'Protocolo pendente'},{value:'anexados',label:'Protocolo anexado'}]} /><FilterDropdown label="Período" value={dateFilter} onChange={setDateFilter} options={[{value:'todos',label:'Todo período'},{value:'hoje',label:'Criadas hoje'},{value:'semana',label:'Últimos 7 dias'},{value:'mes',label:'Último mês'}]} /><button onClick={() => setAdvancedOpen((v) => !v)} className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm ${advancedOpen ? 'bg-sky-600 text-white' : 'bg-white'}`}><Sliders className="h-4 w-4" />Avançados</button><button onClick={saveFilter} className="flex items-center gap-2 rounded-xl border px-3 py-2 text-sm"><Save className="h-4 w-4" />Salvar filtro</button><div className="relative"><button onClick={() => setSavedFiltersOpen((v) => !v)} className="rounded-xl border px-3 py-2 text-sm">Filtros salvos ({savedFilters.length})</button>{savedFiltersOpen && <div className="absolute right-0 z-50 mt-2 w-64 rounded-xl border bg-white py-2 shadow-lg">{savedFilters.length === 0 ? <p className="px-4 py-2 text-sm text-gray-500">Nenhum filtro salvo.</p> : savedFilters.map((item) => <div key={item.id} className="flex items-center gap-2 px-3 py-1"><button onClick={() => loadFilter(item)} className="flex-1 rounded-lg px-2 py-2 text-left text-sm hover:bg-gray-50">{item.nome}</button><button onClick={() => removeSavedFilter(item.id)} className="p-2 text-rose-600"><Trash2 className="h-4 w-4" /></button></div>)}</div>}</div><ColumnsMenu visible={visibleColumns} onToggle={(key) => setVisibleColumns((current) => ({ ...current, [key]: !current[key] }))} onReset={() => { setVisibleColumns(DEFAULT_VISIBLE_COLUMNS); setColumnWidths(DEFAULT_COLUMN_WIDTHS) }} /><button onClick={() => exportCsv(filteredRows)} className="flex items-center gap-2 rounded-xl border px-3 py-2 text-sm"><Download className="h-4 w-4" />Exportar</button>{(searchTerm || statusFilter !== 'todas' || notaFilter !== 'todas' || protocoloFilter !== 'todas' || dateFilter !== 'todos' || Object.values(filters).some(Boolean)) && <button onClick={clearFilters} className="rounded-xl border px-3 py-2 text-sm text-rose-600">Limpar</button>}</div></section>
         {advancedOpen && <FiltrosAvancados filters={filters} onChange={(key, value) => setFilters((current) => ({ ...current, [key]: value }))} onClear={() => setFilters({})} />}
