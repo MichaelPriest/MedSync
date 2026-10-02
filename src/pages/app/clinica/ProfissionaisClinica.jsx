@@ -25,6 +25,7 @@ import {
   criarProfissionalClinica,
   excluirExcecaoAgendaProfissionalClinica,
   listarProfissionaisClinica,
+  listarUsuariosClinica,
   salvarContratoProfissionalClinica,
   salvarDocumentoProfissionalClinica,
   salvarExcecaoAgendaProfissionalClinica,
@@ -37,7 +38,7 @@ const vazio = {
   complemento: '', bairro: '', cidade: '', uf: '', chavePix: '', banco: '',
   agencia: '', conta: '', tipoConta: '', conselho: '', codigoConselhoAns: '',
   numeroConselho: '', ufConselho: '', cbo: '', especialidade: '',
-  codigoPrestador: '', habilitadoTiss: false, ativo: true,
+  codigoPrestador: '', usuarioId: '', habilitadoTiss: false, ativo: true,
 }
 
 const contratoVazio = {
@@ -86,6 +87,7 @@ export default function ProfissionaisClinica() {
   const [lista, setLista] = useState([])
   const [cbos, setCbos] = useState([])
   const [conselhos, setConselhos] = useState([])
+  const [usuarios, setUsuarios] = useState([])
   const [form, setForm] = useState(vazio)
   const [contratoForm, setContratoForm] = useState(contratoVazio)
   const [documentoForm, setDocumentoForm] = useState(documentoVazio)
@@ -106,14 +108,16 @@ export default function ProfissionaisClinica() {
     if (!tenantAtual?.id) return
     setLoading(true)
     try {
-      const [profissionais, tuss24, tuss26] = await Promise.all([
+      const [profissionais, tuss24, tuss26, usuariosTenant] = await Promise.all([
         listarProfissionaisClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null }),
         listarDominioTussClinica(24),
         listarDominioTussClinica(26),
+        listarUsuariosClinica({ tenantId: tenantAtual.id }),
       ])
       setLista(profissionais)
       setCbos(tuss24)
       setConselhos(tuss26)
+      setUsuarios(usuariosTenant)
       return profissionais
     } catch (error) {
       notify.error(error.message || 'Falha ao carregar profissionais.')
@@ -185,6 +189,7 @@ export default function ProfissionaisClinica() {
       cbo: profissional.cbo || '',
       especialidade: profissional.especialidade || '',
       codigoPrestador: profissional.codigo_prestador || '',
+      usuarioId: profissional.auth_user_id || '',
       habilitadoTiss: profissional.habilitado_tiss === true,
       ativo: profissional.ativo !== false,
     })
@@ -459,6 +464,13 @@ export default function ProfissionaisClinica() {
 
   const habilitados = useMemo(() => lista.filter((p) => p.habilitado_tiss).length, [lista])
   const pendentesTiss = useMemo(() => lista.filter((p) => !p.habilitado_tiss).length, [lista])
+  const vinculadosUsuario = useMemo(() => lista.filter((p) => Boolean(p.auth_user_id)).length, [lista])
+  const usuariosDisponiveis = useMemo(
+    () => usuarios.filter((usuario) => !lista.some((profissional) => (
+      profissional.id !== editandoId && profissional.auth_user_id === usuario.id
+    ))),
+    [usuarios, lista, editandoId],
+  )
 
   return (
     <ClinicPage>
@@ -474,8 +486,9 @@ export default function ProfissionaisClinica() {
         }
       />
 
-      <section className="grid gap-3 sm:grid-cols-3">
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <ClinicMetricCard label="Profissionais cadastrados" value={lista.length} hint="equipe da unidade" icon={UserCog} tone="sky" />
+        <ClinicMetricCard label="Com acesso vinculado" value={vinculadosUsuario} hint="veem apenas os próprios atendimentos" icon={ShieldCheck} tone="violet" />
         <ClinicMetricCard label="Habilitados para TISS" value={habilitados} hint="cadastro regulatório completo" icon={BadgeCheck} tone="emerald" />
         <ClinicMetricCard label="Pendentes para TISS" value={pendentesTiss} hint="não impede uso administrativo" icon={AlertTriangle} tone="amber" />
       </section>
@@ -502,6 +515,7 @@ export default function ProfissionaisClinica() {
             { key:'conselho', header:'Conselho TUSS 26', sortValue:(p)=>p.codigo_conselho_ans || p.conselho || '', cell:(p)=><div className="text-xs text-slate-600">{p.codigo_conselho_ans?`${p.codigo_conselho_ans} · ${p.conselho || 'Conselho'}`:(p.conselho||'—')}{p.numero_conselho?<span className="block text-[10px] text-slate-400">{p.numero_conselho}{p.uf_conselho?`/${p.uf_conselho}`:''}</span>:null}</div> },
             { key:'contrato', header:'Contrato / remuneração', sortValue:(p)=>{const contrato=(p.clinica_profissional_contratos||[]).find((item)=>item.status==='ativo')||p.clinica_profissional_contratos?.[0];return contrato?.valor_salario ?? contrato?.percentual_repasse ?? 0}, cell:(p)=>{const contrato=(p.clinica_profissional_contratos||[]).find((item)=>item.status==='ativo')||p.clinica_profissional_contratos?.[0];if(!contrato)return '—';const valor=contrato.forma_remuneracao==='salario'&&contrato.valor_salario!=null?Number(contrato.valor_salario).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):contrato.forma_remuneracao==='repasse_percentual'&&contrato.percentual_repasse!=null?`${Number(contrato.percentual_repasse)}%`:contrato.forma_remuneracao;return <div className="text-xs text-slate-600"><span className="font-semibold text-slate-800">{valor}</span><span className="block text-[10px] text-slate-400">{contrato.vigencia_inicio} a {contrato.vigencia_fim||'vigente'}</span></div>} },
             { key:'codigo_prestador', header:'Código prestador', className:'text-xs text-slate-600', cell:(p)=>p.codigo_prestador||'—' },
+            { key:'usuario', header:'Acesso MedSync', sortValue:(p)=>p.auth_user_id?1:0, cell:(p)=><ClinicStatusBadge tone={p.auth_user_id?'violet':'slate'}>{p.auth_user_id?'Usuário vinculado':'Sem vínculo'}</ClinicStatusBadge> },
             { key:'habilitado_tiss', header:'Status TISS', sortValue:(p)=>p.habilitado_tiss?1:0, cell:(p)=><ClinicStatusBadge tone={p.habilitado_tiss?'emerald':'amber'}>{p.habilitado_tiss?'Pronto TISS':'Não habilitado'}</ClinicStatusBadge> },
             { key:'acoes', header:'Ações', sortable:false, headerClassName:'text-center', className:'text-center', cell:(p)=><div className="flex items-center justify-center gap-1"><button type="button" onClick={()=>abrirEdicao(p)} className="flex min-h-11 min-w-11 touch-manipulation items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-blue-200 hover:bg-blue-50 hover:text-[#0757f2]" title="Editar profissional"><Pencil className="h-4 w-4"/></button><button type="button" onClick={()=>abrirGestaoProfissional(p)} className="flex min-h-11 min-w-11 touch-manipulation items-center justify-center rounded-lg border border-violet-200 bg-violet-50 text-violet-600 transition hover:bg-violet-100" title="Contratos e documentos"><Briefcase className="h-4 w-4"/></button></div> },
           ]}
@@ -539,6 +553,35 @@ export default function ProfissionaisClinica() {
               <input className={clinicFieldClass} placeholder="Telefone" value={form.telefone} onChange={(e) => setForm({ ...form, telefone: clinicMask.phone(e.target.value) })} />
               <input className={clinicFieldClass} placeholder="Celular / WhatsApp" value={form.celular} onChange={(e) => setForm({ ...form, celular: clinicMask.phone(e.target.value) })} />
               <input type="email" className={clinicFieldClass} placeholder="E-mail" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4">
+            <div className="flex items-start gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700">
+                <ShieldCheck className="h-4 w-4" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-bold text-slate-900">Acesso do especialista ao MedSync</p>
+                <p className="mt-1 text-xs leading-5 text-slate-500">
+                  Vincule este profissional a um usuário do sistema. Usuários vinculados e não administradores verão somente os atendimentos deste profissional.
+                </p>
+                <select
+                  className={clinicFieldClass + ' mt-3'}
+                  value={form.usuarioId}
+                  onChange={(event) => setForm({ ...form, usuarioId: event.target.value })}
+                >
+                  <option value="">Sem usuário vinculado</option>
+                  {usuariosDisponiveis.map((usuario) => (
+                    <option key={usuario.id} value={usuario.id}>
+                      {usuario.nome_completo || usuario.email || 'Usuário'}{usuario.email ? ' · ' + usuario.email : ''}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-2 text-[10px] font-medium text-indigo-700">
+                  O vínculo é explícito e não depende apenas do nome ou do e-mail do profissional.
+                </p>
+              </div>
             </div>
           </div>
 
