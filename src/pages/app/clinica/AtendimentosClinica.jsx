@@ -13,7 +13,9 @@ import {
   ClinicFormHint,
   ClinicFormSection,
   ClinicLoading,
+  ClinicMetricCard,
   ClinicPage,
+  ClinicPageHeader,
   ClinicStatusBadge,
   clinicFieldClass,
   clinicPrimaryButtonClass,
@@ -61,8 +63,6 @@ import {
   TISS_TIPO_GUIA_CLINICA,
 } from '../../../constants/clinicaTissAtendimento'
 
-const PATIENT_AVATAR = "data:image/webp;base64,UklGRooFAABXRUJQVlA4IH4FAADQGwCdASpfAF0APl0ojkUjoqEYfQ4cOAXEsYBjHx3vX0ypr3lxy4U23eu8P0AIxo1C/Tca+Ij8g/GMYY+32Aa5C2qan5iLLfZFB6xcJbh/u8tc29We3R3xq+DP8FCLUc81+hEDOXTTD7NlZRKXcz/L4Kkf0ERgFnqjD6KjIwBKbX8xSbentHdF5wgrt8O76wEyKM42OAdhMgqh78ANOa8qiUpIVqm0om1GceS3bEv18AtTw53qz4iJa4Dd2qnr+FEq5R/vshKNSrjII4hpOZStf1XVN7rQIFUy4WJPnVCKes078/RxIAAA/v8yXMwvp5eTKjojyUFPYfzqorH9DFrdNx52XjG4BjWugEoMmwtCFg1nPIEDw66YJJYB/UGAKV694pcSeRjaClGLJychX40YCUBT4mDpHV8znA/mx+xcCMywypMFb9CxMCD3pqU9Ah+RRA13s9tpu16yq+YVD+kXIvo4NO83iTUlyxU6e+g1OSVph1TKhcjOBJQqcTn0WGXm/doPilDjjrXCIiEdufNalWpVwdpUc1EDx+4A8zuNqPqZsRgBPBahNBM5siBCHpVYMsv9taqrdehLyfsPEyoNQ8D2GGTgylzsIbHfza5uKncsYvhVODe/ljUny+vde3Q4eLtGJ7zlbLbWI576QkD7VY0O0/cqfF0J5YkXFhXqalJAiCCByaYbXpMvvgMn3bPz9R/gq3cTvjRxlI/ni0M1W00udoGJvHg7SiUpzcCug9ZQyckaip8QzNUfOvkEpvXF4XoKYach9ZubfC+a/whHdKAc4itz9ctE7WJycHpBfTsnNBtmROgTct4MChdvgY+PCgYZVjRnHLQMZcfmQGdMiRXV05439HZVWVm/Z4LBLyn99OWLSMCGdcFvF6oi5L2QJIsNxCvDDzRroUtZjdBWRS9WzWzERTXGaKcNj7qQv7r1pBx/bGsdCk8qgMhcHLOXCYcPmHjoYEKTxta39N0G5EZiRzAfjotHRl2KbFLWg50RaZE9sH8Qt+eNsYeWVBcze66m+KQziGE5v6AWTZUb1gO0RUllgcc9RK0gd8sBY4uJO3BklFQEyqACmCjOoBk7+zp2NItymKGA2mtB6CsgtvNPqAZWNYzwd387Q++08e1atPS0rjm8DBbKHSSvxrmIvEvmO2zTNrV+tby8Z/Ko1c378X7kzwa3xhfr8y34AjgSltKgPqnLrtr9V+qK0oT9lNkyINwfZ6v9mOjtB9mJpCrtd/ZQue2hsbXFLqki7Y2dDffDLsvmBuNmNu0Fq2rs2AVpGSNTwOTrZ4OwW328++1kDsPH+1DVc6s7huP2c0VRC/i2Gkep4eVdwhaPEgAOQKIiiXSHu+ETzcL8DQqeWPL1FsRzrlFIswehDAZi7MzvVF2OQR5fnFfkm8ZbK5VUGS/knYucpwWSIYrMkkfhFVUfa+2lCZQX0Mqnwo033XKM6zlQRMp1Skn5g4V8AIxLN35KiQ1Pigi5nbJTD00sD0uutLqEo503PkpoDjiTHOZYZ7M41bdCRBwoPqbYQPkMwQ/orNW4kKvld8vgCYq5Y8kQ7S0xcmZmRJzrFqRyKEp7GIGC5wUJ0s7T/7Kj9RasixLLF2I8meJ80Rzb0ZsitKrtlYHSY4/mPXTLGTml9i1Rknx2yH8qTag9GLmZP3YNiPvjMlgqF892PfSaNrIyzHbynPJkc4Ks7LDe0ZJIPt/4HZlr98HcjhoL6+X/1SErWUFROW2jC+Ru4g/hefnvKNjJKbYPUI5M0DChjfpiLNnfs/+28+STND+F2Al+dGZUFVf83AsKc68T/IB1+ad67+jZpXvlBBc7ELpaYJ3BXizCkVE0Wy2ZJ9ccr7WlV/ci/pWQPvDpdkr8hcAAAA=="
-
 const statusTone = {
   aberto: 'sky',
   em_atendimento: 'emerald',
@@ -70,6 +70,11 @@ const statusTone = {
   aguardando_autorizacao: 'amber',
   encerrado: 'slate',
   cancelado: 'rose',
+}
+
+const patientInitials = (name) => {
+  const parts = String(name || 'Paciente').trim().split(/\s+/).filter(Boolean)
+  return (parts.length > 1 ? parts[0][0] + parts[parts.length - 1][0] : parts[0]?.slice(0, 2) || 'P').toUpperCase()
 }
 
 const ENCERRAMENTO_AMBULATORIAL_OPTIONS = [
@@ -553,8 +558,30 @@ export default function AtendimentosClinica() {
 
   return (
     <ClinicPage className="md:p-4">
-      <div className="grid min-h-[calc(100vh-104px)] gap-3 xl:grid-cols-[320px_minmax(0,1fr)]">
-        <section className="rounded-xl border border-slate-200 bg-white shadow-[0_3px_16px_rgba(15,23,42,0.035)]">
+      <ClinicPageHeader
+        title={isEspecialistaRestrito ? 'Meu atendimento' : 'Atendimentos'}
+        description={isEspecialistaRestrito
+          ? 'Sua fila assistencial, prontuário e ações clínicas em um workspace único.'
+          : 'Acompanhe a fila assistencial, inicie episódios e conclua atendimentos com contexto TISS.'}
+        icon={Stethoscope}
+        eyebrow="Clínica › Atendimento"
+        meta={<ClinicStatusBadge tone={isEspecialistaRestrito ? 'violet' : 'sky'}>{isEspecialistaRestrito ? 'Visão do especialista' : (unidadeAtual?.nome || 'Todas as unidades')}</ClinicStatusBadge>}
+        actions={
+          <button type="button" onClick={abrirNovoAtendimento} className={clinicPrimaryButtonClass}>
+            <Plus className="h-4 w-4" />Novo atendimento
+          </button>
+        }
+      />
+
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <ClinicMetricCard label="Na fila" value={atendimentos.filter((item) => ['aberto','em_atendimento','aguardando_autorizacao'].includes(item.status)).length} hint="episódios que exigem ação" icon={Activity} tone="sky" />
+        <ClinicMetricCard label="Em atendimento" value={atendimentos.filter((item) => item.status === 'em_atendimento').length} hint="episódios iniciados" icon={PlayCircle} tone="emerald" />
+        <ClinicMetricCard label="Aguardando autorização" value={atendimentos.filter((item) => item.status === 'aguardando_autorizacao').length} hint="pendência regulatória" icon={ShieldCheck} tone="amber" />
+        <ClinicMetricCard label="Prontos para faturar" value={atendimentos.filter((item) => item.status === 'pronto_faturar').length} hint="episódios encerrados" icon={CheckCircle2} tone="violet" />
+      </section>
+
+      <div className="grid min-h-[calc(100vh-260px)] gap-4 xl:grid-cols-[330px_minmax(0,1fr)]">
+        <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_10px_30px_rgba(15,23,42,0.05)] xl:sticky xl:top-[88px] xl:self-start">
           <div className="border-b border-slate-100 p-4">
             <div className="flex items-center justify-between gap-2">
               <div>
@@ -563,9 +590,7 @@ export default function AtendimentosClinica() {
                   {isEspecialistaRestrito ? 'Somente seus pacientes e episódios.' : 'Fila assistencial da unidade selecionada.'}
                 </p>
               </div>
-              <button type="button" onClick={abrirNovoAtendimento} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0757f2] px-3 text-xs font-semibold text-white">
-                <Plus className="h-3.5 w-3.5" />Novo
-              </button>
+              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-500">{filtrados.length} item(ns)</span>
             </div>
             {isEspecialistaRestrito && (
               <div className="mt-3 rounded-xl border border-indigo-100 bg-gradient-to-r from-indigo-50 to-sky-50 p-3">
@@ -607,7 +632,9 @@ export default function AtendimentosClinica() {
                 const active = a.id === selecionadoId
                 return (
                   <button key={a.id} type="button" onClick={() => setSelecionadoId(a.id)} className={`mb-1.5 flex w-full gap-3 rounded-lg border p-3 text-left transition ${active ? 'border-blue-200 bg-blue-50/70 ring-1 ring-blue-100' : 'border-transparent hover:bg-slate-50'}`}>
-                    <img src={PATIENT_AVATAR} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover" />
+                    <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[11px] font-extrabold ${active ? 'bg-blue-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600'}`}>
+                      {patientInitials(a.clinica_pacientes?.nome)}
+                    </span>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
                         <p className="min-w-0 flex-1 truncate text-xs font-bold text-slate-900">{a.clinica_pacientes?.nome || 'Paciente'}</p>
@@ -658,7 +685,7 @@ export default function AtendimentosClinica() {
               >
                 Encerrar atendimento <ChevronDown className="h-4 w-4" />
               </button>
-              <button type="button" disabled={!selecionado} onClick={() => setAcoesOpen((value) => !value)} className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 disabled:opacity-40"><MoreHorizontal className="h-4 w-4" /></button>
+
             </div>
           </div>
 
@@ -666,10 +693,12 @@ export default function AtendimentosClinica() {
             <section className="rounded-xl border border-slate-200 bg-white"><ClinicEmptyState title="Selecione um atendimento" description="O workspace clínico aparecerá aqui." icon={Activity} /></section>
           ) : (
             <>
-              <section className="rounded-xl border border-slate-200 bg-white shadow-[0_3px_16px_rgba(15,23,42,0.035)]">
+              <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_10px_30px_rgba(15,23,42,0.05)]">
                 <div className="grid gap-4 border-b border-slate-100 p-4 xl:grid-cols-[1.1fr_1fr]">
                   <div className="flex items-center gap-4">
-                    <img src={PATIENT_AVATAR} alt="" className="h-16 w-16 rounded-full object-cover ring-4 ring-white shadow-sm" />
+                    <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-lg font-extrabold text-white shadow-lg shadow-blue-200/60 ring-4 ring-white">
+                      {patientInitials(selecionado.clinica_pacientes?.nome)}
+                    </span>
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <h2 className="text-xl font-extrabold text-slate-950">{selecionado.clinica_pacientes?.nome || 'Paciente'}</h2>
