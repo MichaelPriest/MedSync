@@ -549,15 +549,33 @@ export default function AtendimentosClinica() {
 
   return (
     <ClinicPage className="md:p-4">
-      <div className="grid min-h-[calc(100vh-104px)] gap-3 2xl:grid-cols-[300px_minmax(0,1fr)_330px]">
+      <div className="grid min-h-[calc(100vh-104px)] gap-3 xl:grid-cols-[320px_minmax(0,1fr)]">
         <section className="rounded-xl border border-slate-200 bg-white shadow-[0_3px_16px_rgba(15,23,42,0.035)]">
           <div className="border-b border-slate-100 p-4">
             <div className="flex items-center justify-between gap-2">
-              <h1 className="text-[22px] font-extrabold text-slate-950">Atendimentos</h1>
-              <button type="button" onClick={() => setNovoOpen(true)} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0757f2] px-3 text-xs font-semibold text-white">
-                <Plus className="h-3.5 w-3.5" />Novo atendimento
+              <div>
+                <h1 className="text-[22px] font-extrabold text-slate-950">{isEspecialistaRestrito ? 'Minha fila' : 'Atendimentos'}</h1>
+                <p className="mt-0.5 text-[10px] font-medium text-slate-400">
+                  {isEspecialistaRestrito ? 'Somente seus pacientes e episódios.' : 'Fila assistencial da unidade selecionada.'}
+                </p>
+              </div>
+              <button type="button" onClick={abrirNovoAtendimento} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0757f2] px-3 text-xs font-semibold text-white">
+                <Plus className="h-3.5 w-3.5" />Novo
               </button>
             </div>
+            {isEspecialistaRestrito && (
+              <div className="mt-3 rounded-xl border border-indigo-100 bg-gradient-to-r from-indigo-50 to-sky-50 p-3">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-indigo-600 shadow-sm">
+                    <ShieldCheck className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-bold text-slate-900">{profissionalLogado?.nome}</p>
+                    <p className="truncate text-[10px] text-slate-500">{profissionalLogado?.especialidade || 'Especialista'} · acesso restrito ao próprio atendimento</p>
+                  </div>
+                </div>
+              </div>
+            )}
             <label className="mt-3 flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3">
               <Search className="h-4 w-4 text-slate-400" />
               <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por paciente, CPF ou prontuário..." className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-slate-400" />
@@ -573,9 +591,9 @@ export default function AtendimentosClinica() {
                 </button>
               ))}
             </div>
-            <div className="mt-3 flex h-9 items-center justify-between rounded-lg border border-slate-200 px-3 text-xs text-slate-600">
+            <div className="mt-3 flex min-h-9 items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-2 text-[10px] text-slate-600">
               <span>Hoje, {new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' })}</span>
-              <ChevronDown className="h-3.5 w-3.5" />
+              <span className="truncate font-semibold text-slate-500">{unidadeAtual?.nome || 'Todas as unidades'}</span>
             </div>
           </div>
 
@@ -588,12 +606,12 @@ export default function AtendimentosClinica() {
                     <img src={PATIENT_AVATAR} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover" />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
-                        <p className="truncate text-xs font-bold text-slate-900">{a.clinica_pacientes?.nome || 'Paciente'}</p>
-                        <p className="mt-0.5 text-[10px] font-semibold text-[#0757f2]">Atendimento / Guia #{a.numero_atendimento || a.codigo_atendimento}</p>
-                        <ClinicStatusBadge tone={statusTone[a.status] || 'slate'}>{a.status === 'em_atendimento' ? 'Em atendimento' : a.status}</ClinicStatusBadge>
+                        <p className="min-w-0 flex-1 truncate text-xs font-bold text-slate-900">{a.clinica_pacientes?.nome || 'Paciente'}</p>
+                        <ClinicStatusBadge tone={statusTone[a.status] || 'slate'}>{a.status === 'em_atendimento' ? 'Em atendimento' : a.status?.replaceAll('_',' ')}</ClinicStatusBadge>
                       </div>
+                      <p className="mt-1 truncate text-[10px] font-semibold text-[#0757f2]">#{a.numero_atendimento || a.codigo_atendimento}</p>
                       <p className="mt-1 truncate text-[11px] text-slate-600">{new Date(a.data_entrada).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})} · {a.tipo_atendimento}</p>
-                      <p className="mt-0.5 truncate text-[10px] text-slate-400">{a.clinica_profissionais?.nome || 'Sem profissional'}</p>
+                      {!isEspecialistaRestrito && <p className="mt-0.5 truncate text-[10px] text-slate-400">{a.clinica_profissionais?.nome || 'Sem profissional'}</p>}
                     </div>
                   </button>
                 )
