@@ -446,137 +446,117 @@ export default function ConveniosClinica() {
             {drawerTab === 'cadastro' && (
               <form onSubmit={salvarConfig} className="space-y-4">
                 <div className="grid gap-3 sm:grid-cols-3">
-                  <div className="rounded-lg border border-slate-200 p-3">
-                    <p className="text-[10px] text-slate-400">Registro ANS</p>
-                    <p className="mt-1 text-xs font-bold text-slate-800">{selecionado.registro_ans || selecionado.codigo_ans || '—'}</p>
-                  </div>
-                  <div className="rounded-lg border border-slate-200 p-3">
-                    <p className="text-[10px] text-slate-400">CNPJ</p>
-                    <p className="mt-1 text-xs font-bold text-slate-800">{selecionado.cnpj || '—'}</p>
-                  </div>
-                  <div className="rounded-lg border border-slate-200 p-3">
-                    <p className="text-[10px] text-slate-400">Status</p>
-                    <p className="mt-1 text-xs font-bold text-slate-800">{selecionado.status || 'ativo'}</p>
-                  </div>
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3"><p className="text-[10px] text-slate-400">Registro ANS</p><p className="mt-1 text-xs font-bold text-slate-800">{selecionado.registro_ans || selecionado.codigo_ans || '—'}</p></div>
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3"><p className="text-[10px] text-slate-400">CNPJ</p><p className="mt-1 text-xs font-bold text-slate-800">{selecionado.cnpj || '—'}</p></div>
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3"><p className="text-[10px] text-slate-400">Status</p><p className="mt-1 text-xs font-bold text-slate-800">{selecionado.status || 'ativo'}</p></div>
                 </div>
 
-                <div className="rounded-xl border border-slate-200 p-4">
-                  <p className="text-sm font-bold text-slate-900">Identificação jurídica</p>
-                  <div className="mt-3 grid gap-3 md:grid-cols-2">
-                    <input className={clinicFieldClass} placeholder="Razão social" value={configForm.razaoSocial} onChange={(e) => setConfigForm({ ...configForm, razaoSocial: e.target.value })} />
-                    <input className={clinicFieldClass} placeholder="Nome fantasia" value={configForm.nomeFantasia} onChange={(e) => setConfigForm({ ...configForm, nomeFantasia: e.target.value })} />
-                    <input className={clinicFieldClass} placeholder="Inscrição estadual" value={configForm.inscricaoEstadual} onChange={(e) => setConfigForm({ ...configForm, inscricaoEstadual: e.target.value })} />
-                    <input className={clinicFieldClass} placeholder="Inscrição municipal" value={configForm.inscricaoMunicipal} onChange={(e) => setConfigForm({ ...configForm, inscricaoMunicipal: e.target.value })} />
-                  </div>
-                </div>
+                <ClinicFormSection title="Identificação jurídica" description="Dados cadastrais utilizados em documentos e integração." icon={Building2} tone="blue">
+                  <ClinicFormGrid>
+                    <ClinicFormField label="Razão social"><input className={clinicFieldClass} placeholder="Razão social" value={configForm.razaoSocial} onChange={(e) => setConfigForm({ ...configForm, razaoSocial: e.target.value })} /></ClinicFormField>
+                    <ClinicFormField label="Nome fantasia"><input className={clinicFieldClass} placeholder="Nome fantasia" value={configForm.nomeFantasia} onChange={(e) => setConfigForm({ ...configForm, nomeFantasia: e.target.value })} /></ClinicFormField>
+                    <ClinicFormField label="Inscrição estadual"><input className={clinicFieldClass} placeholder="Inscrição estadual" value={configForm.inscricaoEstadual} onChange={(e) => setConfigForm({ ...configForm, inscricaoEstadual: e.target.value })} /></ClinicFormField>
+                    <ClinicFormField label="Inscrição municipal"><input className={clinicFieldClass} placeholder="Inscrição municipal" value={configForm.inscricaoMunicipal} onChange={(e) => setConfigForm({ ...configForm, inscricaoMunicipal: e.target.value })} /></ClinicFormField>
+                  </ClinicFormGrid>
+                </ClinicFormSection>
 
-                <div className="rounded-xl border border-slate-200 p-4">
-                  <p className="text-sm font-bold text-slate-900">Endereço e contato geral</p>
-                  <div className="mt-3 grid gap-3 md:grid-cols-4">
-                    <ClinicCepInput value={configForm.cep} onChange={(cep) => setConfigForm((current) => ({ ...current, cep }))} onAddress={(address) => setConfigForm((current) => ({ ...current, cep: clinicMask.cep(address.cep), logradouro: address.logradouro || current.logradouro, bairro: address.bairro || current.bairro, cidade: address.cidade || current.cidade, uf: address.uf || current.uf }))} />
-                    <input className={clinicFieldClass + ' md:col-span-2'} placeholder="Logradouro" value={configForm.logradouro} onChange={(e) => setConfigForm({ ...configForm, logradouro: e.target.value })} />
-                    <input className={clinicFieldClass} placeholder="Número" value={configForm.numero} onChange={(e) => setConfigForm({ ...configForm, numero: e.target.value })} />
-                    <input className={clinicFieldClass} placeholder="Complemento" value={configForm.complemento} onChange={(e) => setConfigForm({ ...configForm, complemento: e.target.value })} />
-                    <input className={clinicFieldClass} placeholder="Bairro" value={configForm.bairro} onChange={(e) => setConfigForm({ ...configForm, bairro: e.target.value })} />
-                    <input className={clinicFieldClass} placeholder="Cidade" value={configForm.cidade} onChange={(e) => setConfigForm({ ...configForm, cidade: e.target.value })} />
-                    <select className={clinicFieldClass} value={configForm.uf} onChange={(e) => setConfigForm({ ...configForm, uf: clinicMask.uf(e.target.value) })}>
-                      <option value="">UF</option>{UFS.map((uf) => <option key={uf} value={uf}>{uf}</option>)}
-                    </select>
-                    <input className={clinicFieldClass} placeholder="Telefone geral" value={configForm.telefoneGeral} onChange={(e) => setConfigForm({ ...configForm, telefoneGeral: clinicMask.phone(e.target.value) })} />
-                    <input type="email" className={clinicFieldClass} placeholder="E-mail geral" value={configForm.emailGeral} onChange={(e) => setConfigForm({ ...configForm, emailGeral: e.target.value })} />
-                  </div>
-                </div>
+                <ClinicFormSection title="Endereço e contato geral" description="O CEP pode completar automaticamente parte do endereço.">
+                  <ClinicFormGrid columns={4}>
+                    <ClinicFormField label="CEP"><ClinicCepInput value={configForm.cep} onChange={(cep) => setConfigForm((current) => ({ ...current, cep }))} onAddress={(address) => setConfigForm((current) => ({ ...current, cep: clinicMask.cep(address.cep), logradouro: address.logradouro || current.logradouro, bairro: address.bairro || current.bairro, cidade: address.cidade || current.cidade, uf: address.uf || current.uf }))} /></ClinicFormField>
+                    <ClinicFormField label="Logradouro" className="xl:col-span-2"><input className={clinicFieldClass} placeholder="Rua, avenida..." value={configForm.logradouro} onChange={(e) => setConfigForm({ ...configForm, logradouro: e.target.value })} /></ClinicFormField>
+                    <ClinicFormField label="Número"><input className={clinicFieldClass} placeholder="Número" value={configForm.numero} onChange={(e) => setConfigForm({ ...configForm, numero: e.target.value })} /></ClinicFormField>
+                    <ClinicFormField label="Complemento"><input className={clinicFieldClass} placeholder="Complemento" value={configForm.complemento} onChange={(e) => setConfigForm({ ...configForm, complemento: e.target.value })} /></ClinicFormField>
+                    <ClinicFormField label="Bairro"><input className={clinicFieldClass} placeholder="Bairro" value={configForm.bairro} onChange={(e) => setConfigForm({ ...configForm, bairro: e.target.value })} /></ClinicFormField>
+                    <ClinicFormField label="Cidade"><input className={clinicFieldClass} placeholder="Cidade" value={configForm.cidade} onChange={(e) => setConfigForm({ ...configForm, cidade: e.target.value })} /></ClinicFormField>
+                    <ClinicFormField label="UF"><select className={clinicFieldClass} value={configForm.uf} onChange={(e) => setConfigForm({ ...configForm, uf: clinicMask.uf(e.target.value) })}><option value="">Selecione</option>{UFS.map((uf) => <option key={uf} value={uf}>{uf}</option>)}</select></ClinicFormField>
+                    <ClinicFormField label="Telefone geral"><input type="tel" className={clinicFieldClass} placeholder="(11) 0000-0000" value={configForm.telefoneGeral} onChange={(e) => setConfigForm({ ...configForm, telefoneGeral: clinicMask.phone(e.target.value) })} /></ClinicFormField>
+                    <ClinicFormField label="E-mail geral"><input type="email" className={clinicFieldClass} placeholder="contato@operadora.com.br" value={configForm.emailGeral} onChange={(e) => setConfigForm({ ...configForm, emailGeral: e.target.value })} /></ClinicFormField>
+                  </ClinicFormGrid>
+                </ClinicFormSection>
 
-                <div className="rounded-xl border border-blue-100 bg-blue-50/30 p-4">
-                  <p className="text-sm font-bold text-slate-900">Portais da operadora</p>
-                  <div className="mt-3 grid gap-3 md:grid-cols-2">
-                    <input className={clinicFieldClass} placeholder="Portal corporativo" value={configForm.portalCorporativoUrl} onChange={(e) => setConfigForm({ ...configForm, portalCorporativoUrl: e.target.value })} />
-                    <input className={clinicFieldClass} placeholder="Portal TISS" value={configForm.portalTissUrl} onChange={(e) => setConfigForm({ ...configForm, portalTissUrl: e.target.value })} />
-                    <input className={clinicFieldClass} placeholder="Portal de autorizações" value={configForm.portalAutorizacaoUrl} onChange={(e) => setConfigForm({ ...configForm, portalAutorizacaoUrl: e.target.value })} />
-                    <input className={clinicFieldClass} placeholder="Portal de faturamento" value={configForm.portalFaturamentoUrl} onChange={(e) => setConfigForm({ ...configForm, portalFaturamentoUrl: e.target.value })} />
-                    <input className={clinicFieldClass + ' md:col-span-2'} placeholder="Portal de recurso de glosa" value={configForm.portalRecursoGlosaUrl} onChange={(e) => setConfigForm({ ...configForm, portalRecursoGlosaUrl: e.target.value })} />
-                  </div>
-                </div>
+                <ClinicFormSection title="Portais da operadora" description="Links operacionais para reduzir procura manual durante o atendimento e faturamento." icon={Settings}>
+                  <ClinicFormGrid>
+                    <ClinicFormField label="Portal corporativo"><input type="url" className={clinicFieldClass} placeholder="https://..." value={configForm.portalCorporativoUrl} onChange={(e) => setConfigForm({ ...configForm, portalCorporativoUrl: e.target.value })} /></ClinicFormField>
+                    <ClinicFormField label="Portal TISS"><input type="url" className={clinicFieldClass} placeholder="https://..." value={configForm.portalTissUrl} onChange={(e) => setConfigForm({ ...configForm, portalTissUrl: e.target.value })} /></ClinicFormField>
+                    <ClinicFormField label="Portal de autorizações"><input type="url" className={clinicFieldClass} placeholder="https://..." value={configForm.portalAutorizacaoUrl} onChange={(e) => setConfigForm({ ...configForm, portalAutorizacaoUrl: e.target.value })} /></ClinicFormField>
+                    <ClinicFormField label="Portal de faturamento"><input type="url" className={clinicFieldClass} placeholder="https://..." value={configForm.portalFaturamentoUrl} onChange={(e) => setConfigForm({ ...configForm, portalFaturamentoUrl: e.target.value })} /></ClinicFormField>
+                    <ClinicFormField label="Portal de recurso de glosa" className="md:col-span-2"><input type="url" className={clinicFieldClass} placeholder="https://..." value={configForm.portalRecursoGlosaUrl} onChange={(e) => setConfigForm({ ...configForm, portalRecursoGlosaUrl: e.target.value })} /></ClinicFormField>
+                  </ClinicFormGrid>
+                </ClinicFormSection>
 
-                <div className="rounded-xl border border-violet-100 bg-violet-50/30 p-4">
-                  <p className="text-sm font-bold text-slate-900">Coordenação TISS</p>
-                  <div className="mt-3 grid gap-3 md:grid-cols-3">
-                    <input className={clinicFieldClass} placeholder="Coordenador TISS" value={configForm.coordenadorTissNome} onChange={(e) => setConfigForm({ ...configForm, coordenadorTissNome: e.target.value })} />
-                    <input type="email" className={clinicFieldClass} placeholder="E-mail do coordenador" value={configForm.coordenadorTissEmail} onChange={(e) => setConfigForm({ ...configForm, coordenadorTissEmail: e.target.value })} />
-                    <input className={clinicFieldClass} placeholder="Telefone do coordenador" value={configForm.coordenadorTissTelefone} onChange={(e) => setConfigForm({ ...configForm, coordenadorTissTelefone: clinicMask.phone(e.target.value) })} />
-                    <input className={clinicFieldClass} placeholder="Suplente TISS" value={configForm.suplenteTissNome} onChange={(e) => setConfigForm({ ...configForm, suplenteTissNome: e.target.value })} />
-                    <input type="email" className={clinicFieldClass} placeholder="E-mail do suplente" value={configForm.suplenteTissEmail} onChange={(e) => setConfigForm({ ...configForm, suplenteTissEmail: e.target.value })} />
-                    <input className={clinicFieldClass} placeholder="Telefone do suplente" value={configForm.suplenteTissTelefone} onChange={(e) => setConfigForm({ ...configForm, suplenteTissTelefone: clinicMask.phone(e.target.value) })} />
-                  </div>
-                </div>
+                <ClinicFormSection title="Coordenação TISS" description="Contatos responsáveis por dúvidas, retorno e contingência." icon={UsersRound} tone="violet">
+                  <ClinicFormGrid columns={3}>
+                    <ClinicFormField label="Coordenador TISS"><input className={clinicFieldClass} placeholder="Nome" value={configForm.coordenadorTissNome} onChange={(e) => setConfigForm({ ...configForm, coordenadorTissNome: e.target.value })} /></ClinicFormField>
+                    <ClinicFormField label="E-mail do coordenador"><input type="email" className={clinicFieldClass} placeholder="E-mail" value={configForm.coordenadorTissEmail} onChange={(e) => setConfigForm({ ...configForm, coordenadorTissEmail: e.target.value })} /></ClinicFormField>
+                    <ClinicFormField label="Telefone do coordenador"><input type="tel" className={clinicFieldClass} placeholder="Telefone" value={configForm.coordenadorTissTelefone} onChange={(e) => setConfigForm({ ...configForm, coordenadorTissTelefone: clinicMask.phone(e.target.value) })} /></ClinicFormField>
+                    <ClinicFormField label="Suplente TISS"><input className={clinicFieldClass} placeholder="Nome" value={configForm.suplenteTissNome} onChange={(e) => setConfigForm({ ...configForm, suplenteTissNome: e.target.value })} /></ClinicFormField>
+                    <ClinicFormField label="E-mail do suplente"><input type="email" className={clinicFieldClass} placeholder="E-mail" value={configForm.suplenteTissEmail} onChange={(e) => setConfigForm({ ...configForm, suplenteTissEmail: e.target.value })} /></ClinicFormField>
+                    <ClinicFormField label="Telefone do suplente"><input type="tel" className={clinicFieldClass} placeholder="Telefone" value={configForm.suplenteTissTelefone} onChange={(e) => setConfigForm({ ...configForm, suplenteTissTelefone: clinicMask.phone(e.target.value) })} /></ClinicFormField>
+                  </ClinicFormGrid>
+                </ClinicFormSection>
 
-                <button disabled={salvando} className={clinicPrimaryButtonClass} type="submit">
-                  {salvando && <Loader2 className="h-4 w-4 animate-spin" />}Salvar cadastro completo
-                </button>
+                <button disabled={salvando} className={clinicPrimaryButtonClass} type="submit">{salvando && <Loader2 className="h-4 w-4 animate-spin" />}Salvar cadastro completo</button>
               </form>
             )}
 
             {drawerTab === 'operacao' && (
               <form onSubmit={salvarConfig} className="space-y-4">
-                <div className="grid gap-3 md:grid-cols-2">
-                  {[
-                    ['exigeElegibilidadePrevia','Exigir elegibilidade antes do atendimento'],
-                    ['exigeAutorizacaoConsulta','Consulta exige autorização'],
-                    ['exigeAutorizacaoSadt','SADT / exames exigem autorização'],
-                    ['exigeAutorizacaoTerapias','Terapias exigem autorização'],
-                    ['exigeAutorizacaoMateriaisOpme','Materiais / OPME exigem autorização'],
-                    ['permiteAutorizacaoManual','Permitir lançamento manual de autorização'],
-                    ['exigeSenhaAutorizacao','Exigir senha da autorização'],
-                    ['exigeGuiaAssinada','Exigir guia assinada'],
-                    ['aceitaAssinaturaDigital','Aceitar assinatura digital'],
-                    ['exigeAnexos','Exigir anexos no faturamento'],
-                    ['exigeLaudoSadt','Exigir laudo para SADT'],
-                  ].map(([key,label]) => (
-                    <label key={key} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-xs font-semibold text-slate-700">
-                      {label}
-                      <input type="checkbox" checked={Boolean(configForm[key])} onChange={(e) => setConfigForm({ ...configForm, [key]: e.target.checked })} />
-                    </label>
-                  ))}
-                </div>
+                <ClinicFormSection title="Regras de autorização e faturamento" description="Ative somente exigências previstas no contrato ou manual vigente." icon={ShieldCheck} tone="blue">
+                  <div className="grid gap-2 md:grid-cols-2">
+                    {[
+                      ['exigeElegibilidadePrevia','Exigir elegibilidade antes do atendimento'],
+                      ['exigeAutorizacaoConsulta','Consulta exige autorização'],
+                      ['exigeAutorizacaoSadt','SADT / exames exigem autorização'],
+                      ['exigeAutorizacaoTerapias','Terapias exigem autorização'],
+                      ['exigeAutorizacaoMateriaisOpme','Materiais / OPME exigem autorização'],
+                      ['permiteAutorizacaoManual','Permitir lançamento manual de autorização'],
+                      ['exigeSenhaAutorizacao','Exigir senha da autorização'],
+                      ['exigeGuiaAssinada','Exigir guia assinada'],
+                      ['aceitaAssinaturaDigital','Aceitar assinatura digital'],
+                      ['exigeAnexos','Exigir anexos no faturamento'],
+                      ['exigeLaudoSadt','Exigir laudo para SADT'],
+                    ].map(([key,label]) => (
+                      <label key={key} className="flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 transition hover:border-blue-200 hover:bg-blue-50/50">
+                        {label}
+                        <input type="checkbox" checked={Boolean(configForm[key])} onChange={(e) => setConfigForm({ ...configForm, [key]: e.target.checked })} />
+                      </label>
+                    ))}
+                  </div>
+                </ClinicFormSection>
 
-                <div className="grid gap-3 md:grid-cols-3">
-                  <input type="number" min="0" className={clinicFieldClass} placeholder="Validade padrão autorização (dias)" value={configForm.prazoValidadeAutorizacaoDias} onChange={(e) => setConfigForm({ ...configForm, prazoValidadeAutorizacaoDias: e.target.value })} />
-                  <input type="number" min="0" className={clinicFieldClass} placeholder="Prazo faturamento (dias)" value={configForm.prazoFaturamentoDias} onChange={(e) => setConfigForm({ ...configForm, prazoFaturamentoDias: e.target.value })} />
-                  <input type="number" min="0" className={clinicFieldClass} placeholder="Prazo recurso glosa (dias)" value={configForm.prazoRecursoGlosaDias} onChange={(e) => setConfigForm({ ...configForm, prazoRecursoGlosaDias: e.target.value })} />
-                  <input type="number" min="0" className={clinicFieldClass} placeholder="Prazo pagamento (dias)" value={configForm.prazoPagamentoDias} onChange={(e) => setConfigForm({ ...configForm, prazoPagamentoDias: e.target.value })} />
-                  <input type="number" min="1" max="31" className={clinicFieldClass} placeholder="Dia de fechamento" value={configForm.diaFechamento} onChange={(e) => setConfigForm({ ...configForm, diaFechamento: e.target.value })} />
-                  <input type="number" min="1" className={clinicFieldClass} placeholder="Máximo de guias por lote" value={configForm.loteMaxGuias} onChange={(e) => setConfigForm({ ...configForm, loteMaxGuias: e.target.value })} />
-                  <input type="number" min="1" className={clinicFieldClass} placeholder="Máximo de itens por lote" value={configForm.loteMaxItens} onChange={(e) => setConfigForm({ ...configForm, loteMaxItens: e.target.value })} />
-                </div>
-
-                <textarea rows={4} className={clinicFieldClass} placeholder="Observações operacionais, regras especiais, canais de contingência..." value={configForm.observacoesOperacionais} onChange={(e) => setConfigForm({ ...configForm, observacoesOperacionais: e.target.value })} />
-
-                <button disabled={salvando} className={clinicPrimaryButtonClass} type="submit">
-                  {salvando && <Loader2 className="h-4 w-4 animate-spin" />}Salvar regras operacionais
-                </button>
+                <ClinicFormSection title="Prazos e limites" description="Parâmetros operacionais usados nos fluxos de autorização, lote e cobrança.">
+                  <ClinicFormGrid columns={3}>
+                    <ClinicFormField label="Validade padrão da autorização" hint="dias"><input type="number" min="0" className={clinicFieldClass} placeholder="0" value={configForm.prazoValidadeAutorizacaoDias} onChange={(e) => setConfigForm({ ...configForm, prazoValidadeAutorizacaoDias: e.target.value })} /></ClinicFormField>
+                    <ClinicFormField label="Prazo de faturamento" hint="dias"><input type="number" min="0" className={clinicFieldClass} placeholder="0" value={configForm.prazoFaturamentoDias} onChange={(e) => setConfigForm({ ...configForm, prazoFaturamentoDias: e.target.value })} /></ClinicFormField>
+                    <ClinicFormField label="Prazo de recurso de glosa" hint="dias"><input type="number" min="0" className={clinicFieldClass} placeholder="0" value={configForm.prazoRecursoGlosaDias} onChange={(e) => setConfigForm({ ...configForm, prazoRecursoGlosaDias: e.target.value })} /></ClinicFormField>
+                    <ClinicFormField label="Prazo de pagamento" hint="dias"><input type="number" min="0" className={clinicFieldClass} placeholder="0" value={configForm.prazoPagamentoDias} onChange={(e) => setConfigForm({ ...configForm, prazoPagamentoDias: e.target.value })} /></ClinicFormField>
+                    <ClinicFormField label="Dia de fechamento"><input type="number" min="1" max="31" className={clinicFieldClass} placeholder="1 a 31" value={configForm.diaFechamento} onChange={(e) => setConfigForm({ ...configForm, diaFechamento: e.target.value })} /></ClinicFormField>
+                    <ClinicFormField label="Máximo de guias por lote"><input type="number" min="1" className={clinicFieldClass} placeholder="Quantidade" value={configForm.loteMaxGuias} onChange={(e) => setConfigForm({ ...configForm, loteMaxGuias: e.target.value })} /></ClinicFormField>
+                    <ClinicFormField label="Máximo de itens por lote"><input type="number" min="1" className={clinicFieldClass} placeholder="Quantidade" value={configForm.loteMaxItens} onChange={(e) => setConfigForm({ ...configForm, loteMaxItens: e.target.value })} /></ClinicFormField>
+                    <ClinicFormField label="Observações operacionais" className="xl:col-span-3"><textarea rows={4} className={clinicFieldClass + ' min-h-28'} placeholder="Regras especiais, canais de contingência..." value={configForm.observacoesOperacionais} onChange={(e) => setConfigForm({ ...configForm, observacoesOperacionais: e.target.value })} /></ClinicFormField>
+                  </ClinicFormGrid>
+                </ClinicFormSection>
+                <button disabled={salvando} className={clinicPrimaryButtonClass} type="submit">{salvando && <Loader2 className="h-4 w-4 animate-spin" />}Salvar regras operacionais</button>
               </form>
             )}
 
             {drawerTab === 'contatos' && (
               <div className="space-y-4">
-                <form onSubmit={salvarContato} className="rounded-xl border border-slate-200 p-4">
-                  <p className="text-sm font-bold text-slate-900">Adicionar contato</p>
-                  <div className="mt-3 grid gap-3 md:grid-cols-3">
-                    <select className={clinicFieldClass} value={contatoForm.setor} onChange={(e) => setContatoForm({ ...contatoForm, setor: e.target.value })}>
-                      {SETORES.map(([value,label]) => <option key={value} value={value}>{label}</option>)}
-                    </select>
-                    <input className={clinicFieldClass} placeholder="Nome" value={contatoForm.nome} onChange={(e) => setContatoForm({ ...contatoForm, nome: e.target.value })} />
-                    <input className={clinicFieldClass} placeholder="Cargo" value={contatoForm.cargo} onChange={(e) => setContatoForm({ ...contatoForm, cargo: e.target.value })} />
-                    <input className={clinicFieldClass} placeholder="Telefone" value={contatoForm.telefone} onChange={(e) => setContatoForm({ ...contatoForm, telefone: clinicMask.phone(e.target.value) })} />
-                    <input className={clinicFieldClass} placeholder="WhatsApp" value={contatoForm.whatsapp} onChange={(e) => setContatoForm({ ...contatoForm, whatsapp: e.target.value })} />
-                    <input type="email" className={clinicFieldClass} placeholder="E-mail" value={contatoForm.email} onChange={(e) => setContatoForm({ ...contatoForm, email: e.target.value })} />
-                    <input className={clinicFieldClass + ' md:col-span-2'} placeholder="Horário de atendimento" value={contatoForm.horarioAtendimento} onChange={(e) => setContatoForm({ ...contatoForm, horarioAtendimento: e.target.value })} />
-                    <label className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-600">
-                      <input type="checkbox" checked={contatoForm.principal} onChange={(e) => setContatoForm({ ...contatoForm, principal: e.target.checked })} />Contato principal do setor
-                    </label>
-                    <textarea rows={2} className={clinicFieldClass + ' md:col-span-3'} placeholder="Observações" value={contatoForm.observacoes} onChange={(e) => setContatoForm({ ...contatoForm, observacoes: e.target.value })} />
-                  </div>
-                  <button disabled={salvando} className={clinicPrimaryButtonClass + ' mt-3'} type="submit"><Plus className="h-4 w-4" />Salvar contato</button>
+                <form onSubmit={salvarContato} className="space-y-4 rounded-2xl border border-slate-200 p-4">
+                  <ClinicFormSection title="Adicionar contato" description="Cadastre o contato certo para cada setor da operadora.">
+                    <ClinicFormGrid columns={3}>
+                      <ClinicFormField label="Setor"><select className={clinicFieldClass} value={contatoForm.setor} onChange={(e) => setContatoForm({ ...contatoForm, setor: e.target.value })}>{SETORES.map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></ClinicFormField>
+                      <ClinicFormField label="Nome"><input className={clinicFieldClass} placeholder="Nome" value={contatoForm.nome} onChange={(e) => setContatoForm({ ...contatoForm, nome: e.target.value })} /></ClinicFormField>
+                      <ClinicFormField label="Cargo"><input className={clinicFieldClass} placeholder="Cargo / função" value={contatoForm.cargo} onChange={(e) => setContatoForm({ ...contatoForm, cargo: e.target.value })} /></ClinicFormField>
+                      <ClinicFormField label="Telefone"><input type="tel" className={clinicFieldClass} placeholder="Telefone" value={contatoForm.telefone} onChange={(e) => setContatoForm({ ...contatoForm, telefone: clinicMask.phone(e.target.value) })} /></ClinicFormField>
+                      <ClinicFormField label="WhatsApp"><input type="tel" className={clinicFieldClass} placeholder="WhatsApp" value={contatoForm.whatsapp} onChange={(e) => setContatoForm({ ...contatoForm, whatsapp: e.target.value })} /></ClinicFormField>
+                      <ClinicFormField label="E-mail"><input type="email" className={clinicFieldClass} placeholder="E-mail" value={contatoForm.email} onChange={(e) => setContatoForm({ ...contatoForm, email: e.target.value })} /></ClinicFormField>
+                      <ClinicFormField label="Horário de atendimento" className="xl:col-span-2"><input className={clinicFieldClass} placeholder="Ex.: seg–sex, 8h às 18h" value={contatoForm.horarioAtendimento} onChange={(e) => setContatoForm({ ...contatoForm, horarioAtendimento: e.target.value })} /></ClinicFormField>
+                      <label className="flex min-h-12 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600"><input type="checkbox" checked={contatoForm.principal} onChange={(e) => setContatoForm({ ...contatoForm, principal: e.target.checked })} />Contato principal do setor</label>
+                      <ClinicFormField label="Observações" className="xl:col-span-3"><textarea rows={3} className={clinicFieldClass + ' min-h-24'} placeholder="Observações" value={contatoForm.observacoes} onChange={(e) => setContatoForm({ ...contatoForm, observacoes: e.target.value })} /></ClinicFormField>
+                    </ClinicFormGrid>
+                  </ClinicFormSection>
+                  <button disabled={salvando} className={clinicPrimaryButtonClass} type="submit"><Plus className="h-4 w-4" />Salvar contato</button>
                 </form>
 
                 <div className="grid gap-3 md:grid-cols-2">
@@ -602,24 +582,23 @@ export default function ConveniosClinica() {
 
             {drawerTab === 'planos' && (
               <div className="space-y-4">
-                <form onSubmit={salvarPlano} className="rounded-xl border border-slate-200 p-4">
-                  <p className="text-sm font-bold text-slate-900">Adicionar plano/produto</p>
-                  <div className="mt-3 grid gap-3 md:grid-cols-3">
-                    <input className={clinicFieldClass} placeholder="Código do plano" value={planoForm.codigo} onChange={(e) => setPlanoForm({ ...planoForm, codigo: e.target.value })} />
-                    <input required className={clinicFieldClass + ' md:col-span-2'} placeholder="Nome do plano *" value={planoForm.nome} onChange={(e) => setPlanoForm({ ...planoForm, nome: e.target.value })} />
-                    <input className={clinicFieldClass} placeholder="Registro ANS do produto" value={planoForm.registroAnsProduto} onChange={(e) => setPlanoForm({ ...planoForm, registroAnsProduto: clinicMask.ans(e.target.value) })} />
-                    <input className={clinicFieldClass} placeholder="Rede" value={planoForm.rede} onChange={(e) => setPlanoForm({ ...planoForm, rede: e.target.value })} />
-                    <input className={clinicFieldClass} placeholder="Abrangência" value={planoForm.abrangencia} onChange={(e) => setPlanoForm({ ...planoForm, abrangencia: e.target.value })} />
-                    <input className={clinicFieldClass + ' md:col-span-2'} placeholder="Segmentação assistencial" value={planoForm.segmentacaoAssistencial} onChange={(e) => setPlanoForm({ ...planoForm, segmentacaoAssistencial: e.target.value })} />
-                    <label className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-600">
-                      <input type="checkbox" checked={planoForm.coparticipacao} onChange={(e) => setPlanoForm({ ...planoForm, coparticipacao: e.target.checked })} />Tem coparticipação
-                    </label>
-                    <input type="number" min="0" max="100" step="0.01" className={clinicFieldClass} placeholder="Coparticipação %" value={planoForm.coparticipacaoPercentual} onChange={(e) => setPlanoForm({ ...planoForm, coparticipacaoPercentual: e.target.value })} />
-                    <input type="date" className={clinicFieldClass} value={planoForm.vigenciaInicio} onChange={(e) => setPlanoForm({ ...planoForm, vigenciaInicio: e.target.value })} />
-                    <input type="date" className={clinicFieldClass} value={planoForm.vigenciaFim} onChange={(e) => setPlanoForm({ ...planoForm, vigenciaFim: e.target.value })} />
-                    <textarea rows={2} className={clinicFieldClass + ' md:col-span-3'} placeholder="Observações do plano" value={planoForm.observacoes} onChange={(e) => setPlanoForm({ ...planoForm, observacoes: e.target.value })} />
-                  </div>
-                  <button disabled={salvando} className={clinicPrimaryButtonClass + ' mt-3'} type="submit"><Plus className="h-4 w-4" />Salvar plano</button>
+                <form onSubmit={salvarPlano} className="space-y-4 rounded-2xl border border-slate-200 p-4">
+                  <ClinicFormSection title="Adicionar plano / produto" description="Dados comerciais do produto vinculados à operadora.">
+                    <ClinicFormGrid columns={3}>
+                      <ClinicFormField label="Código do plano"><input className={clinicFieldClass} placeholder="Código" value={planoForm.codigo} onChange={(e) => setPlanoForm({ ...planoForm, codigo: e.target.value })} /></ClinicFormField>
+                      <ClinicFormField label="Nome do plano" required className="xl:col-span-2"><input required className={clinicFieldClass} placeholder="Nome do plano" value={planoForm.nome} onChange={(e) => setPlanoForm({ ...planoForm, nome: e.target.value })} /></ClinicFormField>
+                      <ClinicFormField label="Registro ANS do produto"><input className={clinicFieldClass} placeholder="Registro ANS" value={planoForm.registroAnsProduto} onChange={(e) => setPlanoForm({ ...planoForm, registroAnsProduto: clinicMask.ans(e.target.value) })} /></ClinicFormField>
+                      <ClinicFormField label="Rede"><input className={clinicFieldClass} placeholder="Rede" value={planoForm.rede} onChange={(e) => setPlanoForm({ ...planoForm, rede: e.target.value })} /></ClinicFormField>
+                      <ClinicFormField label="Abrangência"><input className={clinicFieldClass} placeholder="Municipal, estadual, nacional..." value={planoForm.abrangencia} onChange={(e) => setPlanoForm({ ...planoForm, abrangencia: e.target.value })} /></ClinicFormField>
+                      <ClinicFormField label="Segmentação assistencial" className="xl:col-span-2"><input className={clinicFieldClass} placeholder="Ambulatorial, referência..." value={planoForm.segmentacaoAssistencial} onChange={(e) => setPlanoForm({ ...planoForm, segmentacaoAssistencial: e.target.value })} /></ClinicFormField>
+                      <label className="flex min-h-12 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600"><input type="checkbox" checked={planoForm.coparticipacao} onChange={(e) => setPlanoForm({ ...planoForm, coparticipacao: e.target.checked })} />Tem coparticipação</label>
+                      <ClinicFormField label="Coparticipação" hint="%"><input type="number" min="0" max="100" step="0.01" className={clinicFieldClass} placeholder="0" value={planoForm.coparticipacaoPercentual} onChange={(e) => setPlanoForm({ ...planoForm, coparticipacaoPercentual: e.target.value })} /></ClinicFormField>
+                      <ClinicFormField label="Vigência inicial"><input type="date" className={clinicFieldClass} value={planoForm.vigenciaInicio} onChange={(e) => setPlanoForm({ ...planoForm, vigenciaInicio: e.target.value })} /></ClinicFormField>
+                      <ClinicFormField label="Vigência final"><input type="date" className={clinicFieldClass} value={planoForm.vigenciaFim} onChange={(e) => setPlanoForm({ ...planoForm, vigenciaFim: e.target.value })} /></ClinicFormField>
+                      <ClinicFormField label="Observações" className="xl:col-span-3"><textarea rows={3} className={clinicFieldClass + ' min-h-24'} placeholder="Observações do plano" value={planoForm.observacoes} onChange={(e) => setPlanoForm({ ...planoForm, observacoes: e.target.value })} /></ClinicFormField>
+                    </ClinicFormGrid>
+                  </ClinicFormSection>
+                  <button disabled={salvando} className={clinicPrimaryButtonClass} type="submit"><Plus className="h-4 w-4" />Salvar plano</button>
                 </form>
 
                 <div className="space-y-2">
