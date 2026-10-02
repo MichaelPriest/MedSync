@@ -10,6 +10,8 @@ import {
 } from '../src/lib/clinica/agendaSlots.js'
 
 const agendaPage = fs.readFileSync('src/pages/app/clinica/AgendaClinica.jsx', 'utf8')
+const agendaBoard = fs.readFileSync('src/components/clinica/ClinicAgendaBoard.jsx', 'utf8')
+const appHeader = fs.readFileSync('src/components/layout/AppHeader.jsx', 'utf8')
 const configPage = fs.readFileSync('src/pages/app/clinica/ConfiguracoesClinica.jsx', 'utf8')
 const cadastroService = fs.readFileSync('src/services/clinicaCadastrosService.js', 'utf8')
 const runtimeService = fs.readFileSync('src/services/clinicaTissRuntimeService.js', 'utf8')
@@ -19,6 +21,7 @@ test('grade de agenda respeita faixa e intervalo configurados', () => {
   assert.deepEqual(buildAgendaSlots('07:00', '09:00', 30, 30), ['07:00', '07:30', '08:00', '08:30'])
   assert.equal(addMinutesToLocalInput('2026-10-01T08:15', 45), '2026-10-01T09:00')
   assert.equal(visibleAgendaDays('2026-10-01', 'week').length, 7)
+  assert.equal(visibleAgendaDays('2026-10-01', 'month').length, 42)
 })
 
 test('duracao efetiva prioriza configuracao da unidade e varia por tipo', () => {
@@ -31,15 +34,30 @@ test('duracao efetiva prioriza configuracao da unidade e varia por tipo', () => 
   assert.equal(durationForType(config, 'terapia'), 60)
 })
 
-test('agenda visual usa unidade corporativa, visao dia semana e slots clicaveis', () => {
-  assert.match(agendaPage, /Todas as unidades/)
-  assert.match(agendaPage, /Agenda semanal/)
-  assert.match(agendaPage, /Clique em um horário livre/)
+test('agenda visual usa unidade corporativa, visoes operacionais e slots clicaveis', () => {
+  assert.match(agendaPage, /ClinicAgendaBoard/)
   assert.match(agendaPage, /Horários disponíveis/)
   assert.match(agendaPage, /unidadeId/)
+  assert.match(agendaBoard, /Lista/)
+  assert.match(agendaBoard, /Dia/)
+  assert.match(agendaBoard, /Semana/)
+  assert.match(agendaBoard, /Mês/)
+  assert.match(agendaBoard, /Pacientes \(todos\)/)
+  assert.match(agendaBoard, /Serviços \/ tipos \(todos\)/)
+  assert.match(agendaBoard, /Profissional \(todos\)/)
+  assert.match(agendaBoard, /Operadoras \/ convênios \(todos\)/)
+  assert.match(agendaBoard, /Status \(todos\)/)
+  assert.match(agendaBoard, /Clique para agendar neste horário/)
   assert.match(runtimeService, /unidades\(nome\)/)
   assert.match(runtimeService, /\.gte\('inicio', inicio\)/)
   assert.match(runtimeService, /\.lt\('inicio', fim\)/)
+})
+
+test('topbar da clinica exibe e troca unidade sem recarregar a rota clinica', () => {
+  assert.match(appHeader, /\{unidades\.length > 0 && \(/)
+  assert.match(appHeader, />Unidade<\/span>/)
+  assert.match(appHeader, /if \(!isClinicRoute\) window\.location\.reload\(\)/)
+  assert.match(appHeader, /unidadeAtual\?\.nome \|\| 'Todas as Unidades'/)
 })
 
 test('configuracao persiste faixa da agenda e duracoes por atendimento', () => {
