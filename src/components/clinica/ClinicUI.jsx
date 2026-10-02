@@ -49,8 +49,8 @@ const toneMap = {
   },
 }
 
-export const clinicFieldClass = 'min-h-11 w-full touch-manipulation rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-400 focus:ring-3 focus:ring-blue-50 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400 md:min-h-12'
-export const clinicCompactFieldClass = 'min-h-11 w-full touch-manipulation rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-400 focus:ring-3 focus:ring-blue-50 md:min-h-12'
+export const clinicFieldClass = 'min-h-11 w-full touch-manipulation rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-base text-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)] outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-50 disabled:cursor-not-allowed disabled:border-slate-100 disabled:bg-slate-50 disabled:text-slate-400 data-[clinic-invalid=true]:border-rose-400 data-[clinic-invalid=true]:bg-rose-50/30 data-[clinic-invalid=true]:ring-4 data-[clinic-invalid=true]:ring-rose-50 sm:text-sm md:min-h-12'
+export const clinicCompactFieldClass = 'min-h-11 w-full touch-manipulation rounded-xl border border-slate-200 bg-white px-3 py-2 text-base text-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)] outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-400 focus:ring-4 focus:ring-blue-50 data-[clinic-invalid=true]:border-rose-400 data-[clinic-invalid=true]:ring-4 data-[clinic-invalid=true]:ring-rose-50 sm:text-sm md:min-h-12'
 export const clinicPrimaryButtonClass = 'inline-flex min-h-11 touch-manipulation items-center justify-center gap-2 rounded-lg bg-[#0757f2] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#0649cd] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 md:min-h-12'
 export const clinicSecondaryButtonClass = 'inline-flex min-h-11 touch-manipulation items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 md:min-h-12'
 export const clinicSuccessButtonClass = 'inline-flex min-h-11 touch-manipulation items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition duration-200 hover:-translate-y-0.5 hover:bg-emerald-700 hover:shadow-md active:translate-y-0 active:scale-[0.98] disabled:cursor-not-allowed disabled:translate-y-0 disabled:opacity-50 md:min-h-12'
@@ -392,6 +392,91 @@ export function ClinicLoading({ label = 'Carregando...' }) {
         <Loader2 className="h-6 w-6 animate-spin" />
       </div>
       <span className="text-xs font-medium">{label}</span>
+    </div>
+  )
+}
+
+export function ClinicFormField({
+  label,
+  required = false,
+  hint,
+  error,
+  children,
+  className = '',
+}) {
+  return (
+    <label className={`block min-w-0 ${className}`}>
+      {label && (
+        <span className="mb-1.5 flex items-center gap-1 text-[11px] font-bold text-slate-700">
+          {label}
+          {required && <span className="text-rose-500" aria-hidden="true">*</span>}
+        </span>
+      )}
+      {children}
+      {(error || hint) && (
+        <span className={`mt-1.5 block text-[10px] leading-4 ${error ? 'font-semibold text-rose-600' : 'text-slate-400'}`}>
+          {error || hint}
+        </span>
+      )}
+    </label>
+  )
+}
+
+export function ClinicFormSection({
+  title,
+  description,
+  icon: Icon,
+  children,
+  className = '',
+  tone = 'slate',
+}) {
+  const toneClass = tone === 'blue'
+    ? 'border-blue-100 bg-blue-50/25'
+    : tone === 'emerald'
+      ? 'border-emerald-100 bg-emerald-50/25'
+      : tone === 'violet'
+        ? 'border-violet-100 bg-violet-50/25'
+        : 'border-slate-200 bg-white'
+  return (
+    <section className={`rounded-2xl border p-4 sm:p-5 ${toneClass} ${className}`}>
+      {(title || description) && (
+        <div className="mb-4 flex items-start gap-3">
+          {Icon && (
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-[#0757f2] shadow-sm ring-1 ring-slate-100">
+              <Icon className="h-4 w-4" />
+            </span>
+          )}
+          <div className="min-w-0">
+            {title && <h3 className="text-sm font-extrabold text-slate-900">{title}</h3>}
+            {description && <p className="mt-0.5 text-[11px] leading-5 text-slate-500">{description}</p>}
+          </div>
+        </div>
+      )}
+      {children}
+    </section>
+  )
+}
+
+export function ClinicFormGrid({ children, columns = 2, className = '' }) {
+  const cols = columns === 1
+    ? ''
+    : columns === 3
+      ? 'md:grid-cols-2 xl:grid-cols-3'
+      : columns === 4
+        ? 'md:grid-cols-2 xl:grid-cols-4'
+        : 'md:grid-cols-2'
+  return <div className={`grid gap-3 ${cols} ${className}`}>{children}</div>
+}
+
+export function ClinicFormHint({ children, tone = 'info', className = '' }) {
+  const toneClass = tone === 'warning'
+    ? 'border-amber-200 bg-amber-50 text-amber-800'
+    : tone === 'success'
+      ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+      : 'border-blue-100 bg-blue-50 text-blue-800'
+  return (
+    <div className={`rounded-xl border px-3 py-2.5 text-[11px] leading-5 ${toneClass} ${className}`}>
+      {children}
     </div>
   )
 }
