@@ -963,14 +963,16 @@ export async function salvarDocumentoProfissionalClinica({ tenantId, profissiona
   return data
 }
 
-export async function listarAgendaClinica({ tenantId, unidadeId = null }) {
+export async function listarAgendaClinica({ tenantId, unidadeId = null, inicio = null, fim = null }) {
   if (!tenantId) return []
   let query = supabase
     .from('clinica_agenda')
-    .select('*,clinica_pacientes(nome,cpf),clinica_profissionais(nome),convenios(nome)')
+    .select('*,clinica_pacientes(nome,cpf),clinica_profissionais(nome),convenios(nome),unidades(nome)')
     .eq('tenant_id', tenantId)
     .order('inicio', { ascending: true })
   if (unidadeId) query = query.eq('unidade_id', unidadeId)
+  if (inicio) query = query.gte('inicio', inicio)
+  if (fim) query = query.lt('inicio', fim)
   const { data, error } = await query
   if (error) throw clinicRuntimeError(error)
   return data || []
@@ -979,6 +981,9 @@ export async function listarAgendaClinica({ tenantId, unidadeId = null }) {
 export async function criarAgendamentoClinica({ tenantId, unidadeId = null, payload }) {
   if (!tenantId || !payload?.pacienteId || !payload?.inicio) {
     throw new Error('Paciente e data/hora são obrigatórios.')
+  }
+  if (!unidadeId) {
+    throw new Error('Selecione a unidade do atendimento antes de agendar.')
   }
 
   const repeticoes = Math.max(1, Math.min(52, Number(payload.repeticoes || 1)))

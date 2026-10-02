@@ -363,9 +363,42 @@ export async function obterConfiguracaoClinica({ tenantId, unidadeId = null }) {
   return data
 }
 
+export async function listarConfiguracoesClinica({ tenantId }) {
+  if (!tenantId) return []
+  const { data, error } = await supabase
+    .from('clinica_configuracoes')
+    .select('*')
+    .eq('tenant_id', tenantId)
+  if (error) throw error
+  return data || []
+}
+
 export async function salvarConfiguracaoClinica({ tenantId, unidadeId = null, configuracao }) {
   if (!tenantId) throw new Error('Organização não selecionada.')
   const atual = await obterConfiguracaoClinica({ tenantId, unidadeId })
+
+  const agendaHoraInicio = clean(configuracao.agendaHoraInicio) || '07:00'
+  const agendaHoraFim = clean(configuracao.agendaHoraFim) || '20:00'
+  const agendaIntervaloMinutos = Number(configuracao.agendaIntervaloMinutos || 30)
+  const duracoes = {
+    consulta: Number(configuracao.duracaoConsultaMinutos || 30),
+    retorno: Number(configuracao.duracaoRetornoMinutos || 20),
+    terapia: Number(configuracao.duracaoTerapiaMinutos || 50),
+    exame: Number(configuracao.duracaoExameMinutos || 30),
+    procedimento: Number(configuracao.duracaoProcedimentoMinutos || 30),
+  }
+
+  if (!/^\d{2}:\d{2}$/.test(agendaHoraInicio) || !/^\d{2}:\d{2}$/.test(agendaHoraFim) || agendaHoraFim <= agendaHoraInicio) {
+    throw new Error('Informe um período válido para a agenda.')
+  }
+  if (!Number.isInteger(agendaIntervaloMinutos) || agendaIntervaloMinutos < 5 || agendaIntervaloMinutos > 120) {
+    throw new Error('O intervalo da grade deve ficar entre 5 e 120 minutos.')
+  }
+  for (const duracao of Object.values(duracoes)) {
+    if (!Number.isInteger(duracao) || duracao < 5 || duracao > 480) {
+      throw new Error('As durações dos atendimentos devem ficar entre 5 e 480 minutos.')
+    }
+  }
 
   const payload = {
     tenant_id: tenantId,
@@ -377,6 +410,14 @@ export async function salvarConfiguracaoClinica({ tenantId, unidadeId = null, co
     gerar_guia_ao_encerrar: configuracao.gerarGuiaAoEncerrar === true,
     bloquear_envio_com_pendencias: configuracao.bloquearEnvioComPendencias !== false,
     timezone: clean(configuracao.timezone) || 'America/Sao_Paulo',
+    agenda_hora_inicio: agendaHoraInicio,
+    agenda_hora_fim: agendaHoraFim,
+    agenda_intervalo_minutos: agendaIntervaloMinutos,
+    duracao_consulta_minutos: duracoes.consulta,
+    duracao_retorno_minutos: duracoes.retorno,
+    duracao_terapia_minutos: duracoes.terapia,
+    duracao_exame_minutos: duracoes.exame,
+    duracao_procedimento_minutos: duracoes.procedimento,
     updated_at: new Date().toISOString(),
   }
 
