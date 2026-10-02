@@ -1177,7 +1177,7 @@ export default function ProntuarioComplementarClinica({
                 <input type="number" min="0.0001" step="0.0001" inputMode="decimal" required className={clinicFieldClass} value={procedimentoForm.quantidade} onChange={(e) => setProcedimentoForm({ ...procedimentoForm, quantidade: e.target.value })} />
               </ClinicFormField>
               <ClinicFormField label="Fator TISS" hint="1,00 = normal">
-                <input type="number" min="0.0001" step="0.01" inputMode="decimal" className={clinicFieldClass} value={procedimentoForm.reducaoAcrescimo} onChange={(e) => setProcedimentoForm({ ...procedimentoForm, reducaoAcrescimo: e.target.value })} />
+                <input type="number" min="0.01" step="0.01" inputMode="decimal" className={clinicFieldClass} value={procedimentoForm.reducaoAcrescimo} onChange={(e) => setProcedimentoForm({ ...procedimentoForm, reducaoAcrescimo: e.target.value })} />
               </ClinicFormField>
             </ClinicFormGrid>
           </ClinicFormSection>

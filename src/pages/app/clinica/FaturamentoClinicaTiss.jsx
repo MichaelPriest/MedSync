@@ -1075,7 +1075,7 @@ export default function FaturamentoClinicaTiss() {
                 <input type="time" className={clinicFieldClass} value={item.horaFinal} onChange={(e) => setItem({ ...item, horaFinal: e.target.value })} />
               </ClinicFormField>
               <ClinicFormField label="Fator redução/acréscimo TISS" hint="1,00 = normal · 0,50 = redução de 50% · 1,30 = acréscimo de 30%.">
-                <input type="number" min="0.0001" step="0.01" inputMode="decimal" className={clinicFieldClass} value={item.reducaoAcrescimo} onChange={(e) => setItem({ ...item, reducaoAcrescimo: e.target.value })} />
+                <input type="number" min="0.01" step="0.01" inputMode="decimal" className={clinicFieldClass} value={item.reducaoAcrescimo} onChange={(e) => setItem({ ...item, reducaoAcrescimo: e.target.value })} />
               </ClinicFormField>
 
               <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
