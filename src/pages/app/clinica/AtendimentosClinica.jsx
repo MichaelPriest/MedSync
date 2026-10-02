@@ -944,7 +944,7 @@ export default function AtendimentosClinica() {
         open={novoOpen}
         onOpenChange={setNovoOpen}
         title="Novo atendimento"
-        description="Abra um atendimento vinculado ao paciente, beneficiário e profissional."
+        description={isEspecialistaRestrito ? 'Abra um novo episódio para um paciente da sua fila. O profissional é definido automaticamente pelo seu login.' : 'Abra um atendimento vinculado ao paciente, beneficiário e profissional.'}
         size="xl"
         footer={
           <div className="flex justify-end gap-2">
@@ -984,18 +984,28 @@ export default function AtendimentosClinica() {
 
           <div>
             <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Profissional *</label>
-            <ClinicCombobox
-              required
-              value={form.profissionalId}
-              onChange={(value) => setForm({ ...form, profissionalId: value })}
-              options={profissionais.map((p) => ({
-                value: p.id,
-                label: p.nome,
-                description: `CBO ${p.cbo || 'pendente'}`,
-              }))}
-              placeholder="Selecione o profissional"
-              searchPlaceholder="Digite nome, especialidade ou CBO..."
-            />
+            {isEspecialistaRestrito ? (
+              <div className="flex min-h-[42px] items-center gap-3 rounded-lg border border-indigo-200 bg-indigo-50/60 px-3">
+                <ShieldCheck className="h-4 w-4 shrink-0 text-indigo-600" />
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-bold text-slate-800">{profissionalLogado?.nome}</p>
+                  <p className="truncate text-[9px] text-slate-500">{profissionalLogado?.especialidade || 'Especialista'} · profissional definido pelo login</p>
+                </div>
+              </div>
+            ) : (
+              <ClinicCombobox
+                required
+                value={form.profissionalId}
+                onChange={(value) => setForm({ ...form, profissionalId: value })}
+                options={profissionais.map((p) => ({
+                  value: p.id,
+                  label: p.nome,
+                  description: `CBO ${p.cbo || 'pendente'}`,
+                }))}
+                placeholder="Selecione o profissional"
+                searchPlaceholder="Digite nome, especialidade ou CBO..."
+              />
+            )}
           </div>
 
           <div>
