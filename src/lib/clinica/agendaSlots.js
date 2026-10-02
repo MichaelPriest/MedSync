@@ -130,6 +130,19 @@ export function visibleAgendaDays(anchorKey, mode = 'week') {
   if (Number.isNaN(anchor.getTime())) return []
   if (mode === 'day') return [anchorKey]
 
+  if (mode === 'month') {
+    const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1, 12, 0, 0, 0)
+    const jsDay = first.getDay()
+    const offset = jsDay === 0 ? -6 : 1 - jsDay
+    const monday = new Date(first)
+    monday.setDate(first.getDate() + offset)
+    return Array.from({ length: 42 }, (_, index) => {
+      const date = new Date(monday)
+      date.setDate(monday.getDate() + index)
+      return formatDateKey(date)
+    })
+  }
+
   const jsDay = anchor.getDay()
   const offset = jsDay === 0 ? -6 : 1 - jsDay
   const monday = new Date(anchor)
