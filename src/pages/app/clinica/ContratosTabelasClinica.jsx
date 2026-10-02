@@ -4,8 +4,9 @@ import {
   ShieldCheck, Stethoscope, Table2
 } from 'lucide-react'
 import {
-  ClinicCombobox, ClinicEmptyState, ClinicLoading, ClinicMetricCard, ClinicPage,
-  ClinicPageHeader, ClinicPanel, ClinicStatusBadge, clinicFieldClass,
+  ClinicCombobox, ClinicEmptyState, ClinicFormField, ClinicFormGrid, ClinicFormHint,
+  ClinicFormSection, ClinicLoading, ClinicMetricCard, ClinicPage, ClinicPageHeader,
+  ClinicPanel, ClinicStatusBadge, clinicFieldClass,
   clinicPrimaryButtonClass, clinicSecondaryButtonClass
 } from '../../../components/clinica/ClinicUI'
 import { ClinicModal, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
@@ -660,21 +661,44 @@ export default function ContratosTabelasClinica() {
       )}
 
       <ClinicModal open={modalTabela} onOpenChange={setModalTabela} title="Nova tabela comercial" description="Cadastre a edição e a vigência da tabela." size="lg">
-        <form onSubmit={salvarTabela} className="grid gap-3 md:grid-cols-2">
-          <input required className={clinicFieldClass + ' md:col-span-2'} value={tabelaForm.nome} onChange={(e) => setTabelaForm({ ...tabelaForm, nome: e.target.value })} placeholder="Nome da tabela *" />
-          <select className={clinicFieldClass} value={tabelaForm.tipo} onChange={(e) => {
-            const tipo = e.target.value
-            setTabelaForm({ ...tabelaForm, tipo, metodoCalculo: METODO_POR_TIPO_TABELA[tipo] })
-          }}>{TIPOS_TABELA.map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select>
-          <input className={clinicFieldClass} value={tabelaForm.edicao} onChange={(e) => setTabelaForm({ ...tabelaForm, edicao: e.target.value })} placeholder="Edição / ano" />
-          <input type="date" required className={clinicFieldClass} value={tabelaForm.vigenciaInicio} onChange={(e) => setTabelaForm({ ...tabelaForm, vigenciaInicio: e.target.value })} />
-          <input type="date" className={clinicFieldClass} value={tabelaForm.vigenciaFim} onChange={(e) => setTabelaForm({ ...tabelaForm, vigenciaFim: e.target.value })} />
-          <select className={clinicFieldClass} value={tabelaForm.fonte} onChange={(e) => setTabelaForm({ ...tabelaForm, fonte: e.target.value })}>
-            <option value="documento_tabela">Documento da tabela</option><option value="licenciada">Base licenciada</option><option value="manual">Manual</option><option value="importacao">Importação</option>
-          </select>
-          <input className={clinicFieldClass} value={tabelaForm.documentoReferencia} onChange={(e) => setTabelaForm({ ...tabelaForm, documentoReferencia: e.target.value })} placeholder="Documento / referência da edição" />
-          <input className={clinicFieldClass + ' md:col-span-2'} value={tabelaForm.licencaReferencia} onChange={(e) => setTabelaForm({ ...tabelaForm, licencaReferencia: e.target.value })} placeholder="Referência de licença (SIMPRO/BRASÍNDICE quando aplicável)" />
-          <button disabled={salvando} className={clinicPrimaryButtonClass + ' md:col-span-2'} type="submit">{salvando && <Loader2 className="h-4 w-4 animate-spin" />}Salvar tabela</button>
+        <form onSubmit={salvarTabela} className="space-y-4">
+          <ClinicFormHint>
+            Cadastre a edição e vigência exatamente como consta na fonte contratual ou licenciada. Isso evita usar valores fora do período correto.
+          </ClinicFormHint>
+          <ClinicFormSection title="Tabela de referência" description="Identificação, edição, vigência e origem da tabela." icon={Table2} tone="blue">
+            <ClinicFormGrid>
+              <ClinicFormField label="Nome da tabela" required className="md:col-span-2">
+                <input required autoFocus className={clinicFieldClass} value={tabelaForm.nome} onChange={(e) => setTabelaForm({ ...tabelaForm, nome: e.target.value })} placeholder="Ex.: AMB 92 - edição 2026" />
+              </ClinicFormField>
+              <ClinicFormField label="Tipo">
+                <select className={clinicFieldClass} value={tabelaForm.tipo} onChange={(e) => {
+                  const tipo = e.target.value
+                  setTabelaForm({ ...tabelaForm, tipo, metodoCalculo: METODO_POR_TIPO_TABELA[tipo] })
+                }}>{TIPOS_TABELA.map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select>
+              </ClinicFormField>
+              <ClinicFormField label="Edição / ano">
+                <input className={clinicFieldClass} value={tabelaForm.edicao} onChange={(e) => setTabelaForm({ ...tabelaForm, edicao: e.target.value })} placeholder="Ex.: 2026" />
+              </ClinicFormField>
+              <ClinicFormField label="Vigência inicial" required>
+                <input type="date" required className={clinicFieldClass} value={tabelaForm.vigenciaInicio} onChange={(e) => setTabelaForm({ ...tabelaForm, vigenciaInicio: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Vigência final">
+                <input type="date" className={clinicFieldClass} value={tabelaForm.vigenciaFim} onChange={(e) => setTabelaForm({ ...tabelaForm, vigenciaFim: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Fonte">
+                <select className={clinicFieldClass} value={tabelaForm.fonte} onChange={(e) => setTabelaForm({ ...tabelaForm, fonte: e.target.value })}>
+                  <option value="documento_tabela">Documento da tabela</option><option value="licenciada">Base licenciada</option><option value="manual">Manual</option><option value="importacao">Importação</option>
+                </select>
+              </ClinicFormField>
+              <ClinicFormField label="Documento / referência">
+                <input className={clinicFieldClass} value={tabelaForm.documentoReferencia} onChange={(e) => setTabelaForm({ ...tabelaForm, documentoReferencia: e.target.value })} placeholder="Documento, edição ou contrato de origem" />
+              </ClinicFormField>
+              <ClinicFormField label="Referência de licença" hint="Preencha para bases licenciadas, como SIMPRO ou BRASÍNDICE." className="md:col-span-2">
+                <input className={clinicFieldClass} value={tabelaForm.licencaReferencia} onChange={(e) => setTabelaForm({ ...tabelaForm, licencaReferencia: e.target.value })} placeholder="Licença, fornecedor ou referência" />
+              </ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
+          <button disabled={salvando} className={clinicPrimaryButtonClass + ' w-full'} type="submit">{salvando && <Loader2 className="h-4 w-4 animate-spin" />}Salvar tabela</button>
         </form>
       </ClinicModal>
 
@@ -754,49 +778,99 @@ export default function ContratosTabelasClinica() {
       </ClinicModal>
 
       <ClinicModal open={modalContrato} onOpenChange={setModalContrato} title="Novo contrato" description="Cadastre vigência e convênio; depois vincule tabelas e referências." size="lg">
-        <form onSubmit={salvarContrato} className="grid gap-3 md:grid-cols-2">
-          <ClinicCombobox value={contratoForm.convenioId} onChange={(value) => setContratoForm({ ...contratoForm, convenioId: value })} options={convenios.map((c) => ({ value:c.id,label:c.nome,description:c.registro_ans }))} placeholder="Convênio *" required />
-          <ClinicCombobox value={contratoForm.unidadeId} onChange={(value) => setContratoForm({ ...contratoForm, unidadeId: value })} options={[{ value:'',label:'Todas as unidades' },...unidades.map((u) => ({ value:u.id,label:u.nome }))]} placeholder="Unidade" />
-          <input required className={clinicFieldClass + ' md:col-span-2'} value={contratoForm.nome} onChange={(e) => setContratoForm({ ...contratoForm, nome: e.target.value })} placeholder="Nome do contrato *" />
-          <input className={clinicFieldClass} value={contratoForm.numeroContrato} onChange={(e) => setContratoForm({ ...contratoForm, numeroContrato: e.target.value })} placeholder="Número do contrato" />
-          <select className={clinicFieldClass} value={contratoForm.status} onChange={(e) => setContratoForm({ ...contratoForm, status: e.target.value })}><option value="rascunho">Rascunho</option><option value="ativo">Ativo</option><option value="suspenso">Suspenso</option><option value="encerrado">Encerrado</option></select>
-          <input type="date" required className={clinicFieldClass} value={contratoForm.vigenciaInicio} onChange={(e) => setContratoForm({ ...contratoForm, vigenciaInicio: e.target.value })} />
-          <input type="date" className={clinicFieldClass} value={contratoForm.vigenciaFim} onChange={(e) => setContratoForm({ ...contratoForm, vigenciaFim: e.target.value })} />
-          <textarea rows={3} className={clinicFieldClass + ' md:col-span-2'} value={contratoForm.observacoes} onChange={(e) => setContratoForm({ ...contratoForm, observacoes: e.target.value })} placeholder="Observações / condições comerciais" />
-          <button disabled={salvando} className={clinicPrimaryButtonClass + ' md:col-span-2'} type="submit">{salvando && <Loader2 className="h-4 w-4 animate-spin" />}Salvar contrato</button>
+        <form onSubmit={salvarContrato} className="space-y-4">
+          <ClinicFormSection title="Contrato com o convênio" description="Defina escopo, vigência e situação contratual." icon={FileText} tone="blue">
+            <ClinicFormGrid>
+              <ClinicFormField label="Convênio" required>
+                <ClinicCombobox value={contratoForm.convenioId} onChange={(value) => setContratoForm({ ...contratoForm, convenioId: value })} options={convenios.map((item) => ({ value:item.id,label:item.nome,description:item.registro_ans }))} placeholder="Selecione o convênio" required />
+              </ClinicFormField>
+              <ClinicFormField label="Unidade">
+                <ClinicCombobox value={contratoForm.unidadeId} onChange={(value) => setContratoForm({ ...contratoForm, unidadeId: value })} options={[{ value:'',label:'Todas as unidades' },...unidades.map((item) => ({ value:item.id,label:item.nome }))]} placeholder="Todas as unidades" />
+              </ClinicFormField>
+              <ClinicFormField label="Nome do contrato" required className="md:col-span-2">
+                <input required autoFocus className={clinicFieldClass} value={contratoForm.nome} onChange={(e) => setContratoForm({ ...contratoForm, nome: e.target.value })} placeholder="Nome ou identificação do contrato" />
+              </ClinicFormField>
+              <ClinicFormField label="Número do contrato">
+                <input className={clinicFieldClass} value={contratoForm.numeroContrato} onChange={(e) => setContratoForm({ ...contratoForm, numeroContrato: e.target.value })} placeholder="Número / referência" />
+              </ClinicFormField>
+              <ClinicFormField label="Status">
+                <select className={clinicFieldClass} value={contratoForm.status} onChange={(e) => setContratoForm({ ...contratoForm, status: e.target.value })}><option value="rascunho">Rascunho</option><option value="ativo">Ativo</option><option value="suspenso">Suspenso</option><option value="encerrado">Encerrado</option></select>
+              </ClinicFormField>
+              <ClinicFormField label="Vigência inicial" required>
+                <input type="date" required className={clinicFieldClass} value={contratoForm.vigenciaInicio} onChange={(e) => setContratoForm({ ...contratoForm, vigenciaInicio: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Vigência final">
+                <input type="date" className={clinicFieldClass} value={contratoForm.vigenciaFim} onChange={(e) => setContratoForm({ ...contratoForm, vigenciaFim: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Observações / condições comerciais" className="md:col-span-2">
+                <textarea rows={4} className={clinicFieldClass + ' min-h-28'} value={contratoForm.observacoes} onChange={(e) => setContratoForm({ ...contratoForm, observacoes: e.target.value })} placeholder="Regras contratuais, particularidades e observações" />
+              </ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
+          <button disabled={salvando} className={clinicPrimaryButtonClass + ' w-full'} type="submit">{salvando && <Loader2 className="h-4 w-4 animate-spin" />}Salvar contrato</button>
         </form>
       </ClinicModal>
 
       <ClinicModal open={modalVinculo} onOpenChange={setModalVinculo} title="Vincular tabela ao contrato" description="Escolha a tabela, o escopo e a prioridade." size="lg">
-        <form onSubmit={salvarVinculo} className="grid gap-3 md:grid-cols-2">
-          <ClinicCombobox value={vinculoForm.tabelaId} onChange={(value) => setVinculoForm({ ...vinculoForm, tabelaId: value })} options={tabelas.map((t) => ({ value:t.id,label:t.nome,description:`${t.tipo} · ${t.edicao || ''}` }))} placeholder="Tabela *" required className="md:col-span-2" />
-          <select className={clinicFieldClass} value={vinculoForm.escopoCategoria} onChange={(e) => setVinculoForm({ ...vinculoForm, escopoCategoria: e.target.value })}><option value="todos">Todos os itens</option>{CATEGORIAS.map((c) => <option key={c} value={c}>{c}</option>)}</select>
-          <input type="number" min="0" className={clinicFieldClass} value={vinculoForm.prioridade} onChange={(e) => setVinculoForm({ ...vinculoForm, prioridade: e.target.value })} placeholder="Prioridade" />
-          <input type="number" step="0.0001" className={clinicFieldClass} value={vinculoForm.ajustePercentual} onChange={(e) => setVinculoForm({ ...vinculoForm, ajustePercentual: e.target.value })} placeholder="Ajuste % negociado" />
-          <input type="date" required className={clinicFieldClass} value={vinculoForm.vigenciaInicio} onChange={(e) => setVinculoForm({ ...vinculoForm, vigenciaInicio: e.target.value })} />
-          <input type="date" className={clinicFieldClass} value={vinculoForm.vigenciaFim} onChange={(e) => setVinculoForm({ ...vinculoForm, vigenciaFim: e.target.value })} />
-          <button disabled={salvando} className={clinicPrimaryButtonClass + ' md:col-span-2'} type="submit">{salvando && <Loader2 className="h-4 w-4 animate-spin" />}Vincular tabela</button>
+        <form onSubmit={salvarVinculo} className="space-y-4">
+          <ClinicFormSection title="Vincular tabela ao contrato" description="Defina qual tabela vale para o contrato e em qual período." icon={Link2} tone="blue">
+            <ClinicFormGrid>
+              <ClinicFormField label="Tabela" required className="md:col-span-2">
+                <ClinicCombobox value={vinculoForm.tabelaId} onChange={(value) => setVinculoForm({ ...vinculoForm, tabelaId: value })} options={tabelas.map((item) => ({ value:item.id,label:item.nome,description:`${item.tipo} · ${item.edicao || ''}` }))} placeholder="Selecione a tabela" required />
+              </ClinicFormField>
+              <ClinicFormField label="Escopo">
+                <select className={clinicFieldClass} value={vinculoForm.escopoCategoria} onChange={(e) => setVinculoForm({ ...vinculoForm, escopoCategoria: e.target.value })}><option value="todos">Todos os itens</option>{CATEGORIAS.map((item) => <option key={item} value={item}>{item}</option>)}</select>
+              </ClinicFormField>
+              <ClinicFormField label="Prioridade" hint="Maior prioridade prevalece quando houver mais de um vínculo aplicável.">
+                <input type="number" min="0" className={clinicFieldClass} value={vinculoForm.prioridade} onChange={(e) => setVinculoForm({ ...vinculoForm, prioridade: e.target.value })} placeholder="0" />
+              </ClinicFormField>
+              <ClinicFormField label="Ajuste negociado" hint="Percentual aplicado sobre a tabela base.">
+                <input type="number" step="0.0001" inputMode="decimal" className={clinicFieldClass} value={vinculoForm.ajustePercentual} onChange={(e) => setVinculoForm({ ...vinculoForm, ajustePercentual: e.target.value })} placeholder="%" />
+              </ClinicFormField>
+              <ClinicFormField label="Vigência inicial" required>
+                <input type="date" required className={clinicFieldClass} value={vinculoForm.vigenciaInicio} onChange={(e) => setVinculoForm({ ...vinculoForm, vigenciaInicio: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Vigência final">
+                <input type="date" className={clinicFieldClass} value={vinculoForm.vigenciaFim} onChange={(e) => setVinculoForm({ ...vinculoForm, vigenciaFim: e.target.value })} />
+              </ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
+          <button disabled={salvando} className={clinicPrimaryButtonClass + ' w-full'} type="submit">{salvando && <Loader2 className="h-4 w-4 animate-spin" />}Vincular tabela</button>
         </form>
       </ClinicModal>
 
       <ClinicModal open={modalReferencia} onOpenChange={setModalReferencia} title="Valor de referência" description="Valores negociados usados pelos cálculos AMB e CBHPM." size="lg">
-        <form onSubmit={salvarReferencia} className="grid gap-3 md:grid-cols-2">
-          <select className={clinicFieldClass} value={referenciaForm.componente} onChange={(e) => setReferenciaForm({ ...referenciaForm, componente: e.target.value })}>{[
-            ['HM','HM — honorário médico'],
-            ['SADT','SADT — coeficiente de exames/terapias'],
-            ['FILME_M2','Filme radiológico — R$/m²'],
-            ['UCO','UCO'],
-            ['PORTE','Porte CBHPM'],
-            ['PORTE_ANESTESICO','Porte anestésico'],
-            ['CH','CH legado'],
-            ['FILME','Filme legado'],
-            ['OUTRO','Outro'],
-          ].map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select>
-          <input className={clinicFieldClass} value={referenciaForm.codigo} onChange={(e) => setReferenciaForm({ ...referenciaForm, codigo: e.target.value })} placeholder="Código do porte (quando aplicável)" />
-          <input required type="number" min="0" step="0.0001" className={clinicFieldClass} value={referenciaForm.valor} onChange={(e) => setReferenciaForm({ ...referenciaForm, valor: e.target.value })} placeholder="Valor em R$ *" />
-          <input type="date" required className={clinicFieldClass} value={referenciaForm.vigenciaInicio} onChange={(e) => setReferenciaForm({ ...referenciaForm, vigenciaInicio: e.target.value })} />
-          <input type="date" className={clinicFieldClass} value={referenciaForm.vigenciaFim} onChange={(e) => setReferenciaForm({ ...referenciaForm, vigenciaFim: e.target.value })} />
-          <button disabled={salvando} className={clinicPrimaryButtonClass + ' md:col-span-2'} type="submit">{salvando && <Loader2 className="h-4 w-4 animate-spin" />}Salvar referência</button>
+        <form onSubmit={salvarReferencia} className="space-y-4">
+          <ClinicFormSection title="Referência de cálculo" description="Valor de componente usado pelas fórmulas da tabela/contrato." icon={Calculator} tone="blue">
+            <ClinicFormGrid>
+              <ClinicFormField label="Componente">
+                <select className={clinicFieldClass} value={referenciaForm.componente} onChange={(e) => setReferenciaForm({ ...referenciaForm, componente: e.target.value })}>{[
+                  ['HM','HM — honorário médico'],
+                  ['SADT','SADT — coeficiente de exames/terapias'],
+                  ['FILME_M2','Filme radiológico — R$/m²'],
+                  ['UCO','UCO'],
+                  ['PORTE','Porte CBHPM'],
+                  ['PORTE_ANESTESICO','Porte anestésico'],
+                  ['CH','CH legado'],
+                  ['FILME','Filme legado'],
+                  ['OUTRO','Outro'],
+                ].map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select>
+              </ClinicFormField>
+              <ClinicFormField label="Código" hint="Usado principalmente para portes quando aplicável.">
+                <input className={clinicFieldClass} value={referenciaForm.codigo} onChange={(e) => setReferenciaForm({ ...referenciaForm, codigo: e.target.value })} placeholder="Código / porte" />
+              </ClinicFormField>
+              <ClinicFormField label="Valor" required>
+                <input required type="number" min="0" step="0.0001" inputMode="decimal" className={clinicFieldClass} value={referenciaForm.valor} onChange={(e) => setReferenciaForm({ ...referenciaForm, valor: e.target.value })} placeholder="R$" />
+              </ClinicFormField>
+              <ClinicFormField label="Vigência inicial" required>
+                <input type="date" required className={clinicFieldClass} value={referenciaForm.vigenciaInicio} onChange={(e) => setReferenciaForm({ ...referenciaForm, vigenciaInicio: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Vigência final">
+                <input type="date" className={clinicFieldClass} value={referenciaForm.vigenciaFim} onChange={(e) => setReferenciaForm({ ...referenciaForm, vigenciaFim: e.target.value })} />
+              </ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
+          <button disabled={salvando} className={clinicPrimaryButtonClass + ' w-full'} type="submit">{salvando && <Loader2 className="h-4 w-4 animate-spin" />}Salvar referência</button>
         </form>
       </ClinicModal>
     </ClinicPage>
