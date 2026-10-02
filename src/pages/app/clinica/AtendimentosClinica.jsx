@@ -50,7 +50,10 @@ import {
   uploadAnexoClinica,
   criarUrlAssinadaAnexoClinica
 } from '../../../services/clinicaTissRuntimeService'
-import { encerrarAtendimentoAmbulatorialClinica } from '../../../services/clinicaProntuarioService'
+import {
+  encerrarAtendimentoAmbulatorialClinica,
+  obterProntidaoEncerramentoClinica,
+} from '../../../services/clinicaProntuarioService'
 import {
   TISS_ATENDIMENTO_RN,
   TISS_CARATER_ATENDIMENTO,
@@ -138,9 +141,23 @@ export default function AtendimentosClinica() {
   const [encerrarOpen, setEncerrarOpen] = useState(false)
   const [acoesOpen, setAcoesOpen] = useState(false)
   const [encerrando, setEncerrando] = useState(false)
+  const [prontidaoEncerramento, setProntidaoEncerramento] = useState({
+    temRegistroAssinado: false,
+    evolucaoAssinada: false,
+    anamneseAssinada: false,
+    prescricoesRascunho: 0,
+    documentosRascunho: 0,
+    bloqueios: ['registro_assinado'],
+    podeEncerrar: false,
+  })
   const [encerramentoForm, setEncerramentoForm] = useState({
     desfecho: 'conclusao',
     tissMotivoEncerramento: '',
+    tissTipoAtendimento: '',
+    tissIndicadorAcidente: '',
+    tissTipoConsulta: '',
+    tissRegimeAtendimento: '',
+    atendimentoRn: 'N',
     orientacoes: '',
     retornoEm: '',
     destinoEncaminhamento: '',
@@ -219,21 +236,32 @@ export default function AtendimentosClinica() {
       setPrescricoes([])
       setExames([])
       setAnexos([])
+      setProntidaoEncerramento({
+        temRegistroAssinado: false,
+        evolucaoAssinada: false,
+        anamneseAssinada: false,
+        prescricoesRascunho: 0,
+        documentosRascunho: 0,
+        bloqueios: ['registro_assinado'],
+        podeEncerrar: false,
+      })
       return
     }
     try {
-      const [ev, sv, pr, ex, an] = await Promise.all([
+      const [ev, sv, pr, ex, an, prontidao] = await Promise.all([
         listarEvolucoesClinica({ tenantId: tenantAtual.id, atendimentoId: selecionadoId }),
         listarSinaisVitaisClinica({ tenantId: tenantAtual.id, atendimentoId: selecionadoId }),
         listarPrescricoesClinica({ tenantId: tenantAtual.id, atendimentoId: selecionadoId }),
         listarExamesClinica({ tenantId: tenantAtual.id, atendimentoId: selecionadoId }),
         listarAnexosClinica({ tenantId: tenantAtual.id, atendimentoId: selecionadoId }),
+        obterProntidaoEncerramentoClinica({ tenantId: tenantAtual.id, atendimentoId: selecionadoId }),
       ])
       setEvolucoes(ev)
       setSinais(sv)
       setPrescricoes(pr)
       setExames(ex)
       setAnexos(an)
+      setProntidaoEncerramento(prontidao)
     } catch (error) {
       notify.error(error.message || 'Falha ao carregar dados assistenciais.')
     }
@@ -322,9 +350,44 @@ export default function AtendimentosClinica() {
     }
   }
 
+
+  const abrirEncerramento = () => {
+    if (!selecionado) return
+    setAcoesOpen(false)
+    setEncerramentoForm({
+      desfecho: 'conclusao',
+      tissMotivoEncerramento: selecionado.tiss_motivo_encerramento || '',
+      tissTipoAtendimento: selecionado.tiss_tipo_atendimento || '',
+      tissIndicadorAcidente: selecionado.tiss_indicador_acidente || '',
+      tissTipoConsulta: selecionado.tiss_tipo_consulta || '',
+      tissRegimeAtendimento: selecionado.tiss_regime_atendimento || '',
+      atendimentoRn: selecionado.atendimento_rn ? 'S' : 'N',
+      orientacoes: '',
+      retornoEm: '',
+      destinoEncaminhamento: '',
+    })
+    setEncerrarOpen(true)
+  }
+
   const encerrar = async (event) => {
     event.preventDefault()
     if (!selecionado) return
+
+    if (!prontidaoEncerramento.podeEncerrar) {
+      notify.error('Resolva as pendências clínicas exibidas antes de encerrar o atendimento.')
+      return
+    }
+
+    const faltantesTiss = []
+    if (['CONSULTA', 'SP_SADT'].includes(selecionado.tipo_guia_tiss) && !encerramentoForm.tissIndicadorAcidente) faltantesTiss.push('Indicação de acidente')
+    if (selecionado.tipo_guia_tiss === 'CONSULTA' && !encerramentoForm.tissTipoConsulta) faltantesTiss.push('Tipo de consulta')
+    if (selecionado.tipo_guia_tiss === 'SP_SADT' && !encerramentoForm.tissTipoAtendimento) faltantesTiss.push('Tipo de atendimento')
+    if (!encerramentoForm.tissRegimeAtendimento) faltantesTiss.push('Regime de atendimento')
+    if (!encerramentoForm.atendimentoRn) faltantesTiss.push('Atendimento a RN')
+    if (faltantesTiss.length) {
+      notify.error(`Complete os dados TISS antes de encerrar: ${faltantesTiss.join(' · ')}.`)
+      return
+    }
 
     setEncerrando(true)
     try {
@@ -332,18 +395,21 @@ export default function AtendimentosClinica() {
         tenantId: tenantAtual.id,
         atendimentoId: selecionado.id,
         dados: {
-          tissTipoAtendimento: selecionado.tiss_tipo_atendimento,
-          tissIndicadorAcidente: selecionado.tiss_indicador_acidente,
-          tissTipoConsulta: selecionado.tiss_tipo_consulta,
+          tissTipoAtendimento: encerramentoForm.tissTipoAtendimento || selecionado.tiss_tipo_atendimento || null,
+          tissIndicadorAcidente: encerramentoForm.tissIndicadorAcidente || selecionado.tiss_indicador_acidente || null,
+          tissTipoConsulta: encerramentoForm.tissTipoConsulta || selecionado.tiss_tipo_consulta || null,
           tissMotivoEncerramento: encerramentoForm.tissMotivoEncerramento || selecionado.tiss_motivo_encerramento || null,
           tissCoberturaEspecial: selecionado.tiss_cobertura_especial,
-          tissRegimeAtendimento: selecionado.tiss_regime_atendimento,
+          tissRegimeAtendimento: encerramentoForm.tissRegimeAtendimento || selecionado.tiss_regime_atendimento || null,
           tissSaudeOcupacional: selecionado.tiss_saude_ocupacional,
-          atendimentoRn: selecionado.atendimento_rn ? 'S' : 'N',
+          atendimentoRn: encerramentoForm.atendimentoRn || (selecionado.atendimento_rn ? 'S' : 'N'),
         },
       })
 
-      await encerrarAtendimentoAmbulatorialClinica({
+      // Sincroniza uma guia já existente com os dados TISS preenchidos no fechamento.
+      await gerarGuiaRascunhoClinica({ tenantId: tenantAtual.id, atendimentoId: selecionado.id })
+
+      const resultadoEncerramento = await encerrarAtendimentoAmbulatorialClinica({
         tenantId: tenantAtual.id,
         atendimentoId: selecionado.id,
         desfecho: encerramentoForm.desfecho,
@@ -355,13 +421,26 @@ export default function AtendimentosClinica() {
       setEncerramentoForm({
         desfecho: 'conclusao',
         tissMotivoEncerramento: '',
+        tissTipoAtendimento: '',
+        tissIndicadorAcidente: '',
+        tissTipoConsulta: '',
+        tissRegimeAtendimento: '',
+        atendimentoRn: 'N',
         orientacoes: '',
         retornoEm: '',
         destinoEncaminhamento: '',
       })
       await carregar()
       await carregarAssistencial()
-      await clinicSuccess('Atendimento encerrado!', 'O episódio ambulatorial foi enviado para a fila de faturamento.')
+      const pendenciasFaturamento = Array.isArray(resultadoEncerramento?.pendencias_faturamento)
+        ? resultadoEncerramento.pendencias_faturamento
+        : []
+      await clinicSuccess(
+        'Atendimento encerrado!',
+        pendenciasFaturamento.length
+          ? `O episódio foi concluído e a guia foi criada com ${pendenciasFaturamento.length} pendência(s) para revisão no faturamento.`
+          : 'O episódio ambulatorial foi concluído e a guia está pronta para o fluxo de faturamento.'
+      )
     } catch (error) {
       notify.error(error.message || 'Falha ao encerrar atendimento.')
     } finally {
@@ -493,7 +572,21 @@ export default function AtendimentosClinica() {
   }
 
   const ultimoSinal = sinais[0] || null
-  const temRegistroAssinado = evolucoes.some((item) => Boolean(item.assinado_em))
+  const temRegistroAssinado = prontidaoEncerramento.temRegistroAssinado
+  const podeEncerrar = prontidaoEncerramento.podeEncerrar
+  const bloqueiosEncerramento = useMemo(() => {
+    const itens = []
+    if (!prontidaoEncerramento.temRegistroAssinado) {
+      itens.push({ id: 'registro', label: 'Assine uma anamnese ou evolução clínica', tab: 'anamnese' })
+    }
+    if (prontidaoEncerramento.prescricoesRascunho > 0) {
+      itens.push({ id: 'prescricoes', label: `${prontidaoEncerramento.prescricoesRascunho} prescrição(ões) em rascunho`, tab: 'prescricoes' })
+    }
+    if (prontidaoEncerramento.documentosRascunho > 0) {
+      itens.push({ id: 'documentos', label: `${prontidaoEncerramento.documentosRascunho} documento(s) clínico(s) em rascunho`, tab: 'documentos' })
+    }
+    return itens
+  }, [prontidaoEncerramento])
 
   const latestByType = useMemo(() => {
     const map = new Map()
@@ -674,14 +767,7 @@ export default function AtendimentosClinica() {
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  setAcoesOpen(false)
-                  setEncerramentoForm((current) => ({
-                    ...current,
-                    tissMotivoEncerramento: selecionado?.tiss_motivo_encerramento || current.tissMotivoEncerramento || '',
-                  }))
-                  setEncerrarOpen(true)
-                }}
+                onClick={abrirEncerramento}
                 disabled={!selecionado || ['pronto_faturar', 'encerrado', 'cancelado'].includes(selecionado.status)}
                 className={clinicPrimaryButtonClass}
               >
@@ -860,7 +946,7 @@ export default function AtendimentosClinica() {
                         alertas={[]}
                         encerramento={null}
                         onChanged={() => { void carregarAssistencial(); void carregar() }}
-                        onEncerrar={() => setEncerrarOpen(true)}
+                        onEncerrar={abrirEncerramento}
                       />
                     )}
 
@@ -1234,7 +1320,7 @@ export default function AtendimentosClinica() {
             <button
               type="submit"
               form="clinic-close-attendance"
-              disabled={encerrando || !temRegistroAssinado}
+              disabled={encerrando || !podeEncerrar}
               className={clinicPrimaryButtonClass}
             >
               {encerrando && <Loader2 className="h-4 w-4 animate-spin" />}
@@ -1244,6 +1330,68 @@ export default function AtendimentosClinica() {
         }
       >
         <form id="clinic-close-attendance" onSubmit={encerrar} className="space-y-4">
+
+          <ClinicFormSection title="Dados TISS do fechamento" description="Complete eventuais campos legados antes de materializar a guia de faturamento." icon={ShieldCheck} tone="violet">
+            <ClinicFormGrid columns={3}>
+              {selecionado?.tipo_guia_tiss === 'SP_SADT' && (
+                <ClinicFormField label="Tipo de atendimento TISS" required>
+                  <ClinicCombobox
+                    required
+                    value={encerramentoForm.tissTipoAtendimento}
+                    onChange={(value) => setEncerramentoForm({ ...encerramentoForm, tissTipoAtendimento: value })}
+                    options={TISS_TIPO_ATENDIMENTO}
+                    placeholder="Selecione"
+                    searchPlaceholder="Digite tipo ou código..."
+                  />
+                </ClinicFormField>
+              )}
+              {['CONSULTA', 'SP_SADT'].includes(selecionado?.tipo_guia_tiss) && (
+                <ClinicFormField label="Indicação de acidente" required>
+                  <ClinicCombobox
+                    required
+                    value={encerramentoForm.tissIndicadorAcidente}
+                    onChange={(value) => setEncerramentoForm({ ...encerramentoForm, tissIndicadorAcidente: value })}
+                    options={TISS_INDICADOR_ACIDENTE}
+                    placeholder="Selecione"
+                    searchPlaceholder="Digite para buscar..."
+                  />
+                </ClinicFormField>
+              )}
+              {selecionado?.tipo_guia_tiss === 'CONSULTA' && (
+                <ClinicFormField label="Tipo de consulta" required>
+                  <ClinicCombobox
+                    required
+                    value={encerramentoForm.tissTipoConsulta}
+                    onChange={(value) => setEncerramentoForm({ ...encerramentoForm, tissTipoConsulta: value })}
+                    options={TISS_TIPO_CONSULTA}
+                    placeholder="Selecione"
+                    searchPlaceholder="Digite tipo ou código..."
+                  />
+                </ClinicFormField>
+              )}
+              <ClinicFormField label="Regime de atendimento" required>
+                <ClinicCombobox
+                  required
+                  value={encerramentoForm.tissRegimeAtendimento}
+                  onChange={(value) => setEncerramentoForm({ ...encerramentoForm, tissRegimeAtendimento: value })}
+                  options={TISS_REGIME_ATENDIMENTO}
+                  placeholder="Selecione"
+                  searchPlaceholder="Digite regime ou código..."
+                />
+              </ClinicFormField>
+              <ClinicFormField label="Atendimento a RN" required>
+                <ClinicCombobox
+                  required
+                  value={encerramentoForm.atendimentoRn}
+                  onChange={(value) => setEncerramentoForm({ ...encerramentoForm, atendimentoRn: value })}
+                  options={TISS_ATENDIMENTO_RN}
+                  placeholder="Selecione"
+                  searchPlaceholder="Digite Sim ou Não..."
+                />
+              </ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
+
           <ClinicFormSection title="Encerramento ambulatorial" description="Defina o desfecho assistencial e os dados necessários para concluir o episódio." icon={CheckCircle2} tone="emerald">
             <ClinicFormGrid>
               <ClinicFormField label="Desfecho" required className="md:col-span-2">
@@ -1280,9 +1428,28 @@ export default function AtendimentosClinica() {
               </ClinicFormField>
             </ClinicFormGrid>
           </ClinicFormSection>
-          {!temRegistroAssinado && (
+          {!podeEncerrar && (
             <ClinicFormHint tone="warning">
-              É necessário assinar ao menos um registro clínico antes do encerramento. <a href="/clinica/prontuario" className="font-bold underline">Abrir prontuário</a>
+              <div className="space-y-2">
+                <p className="font-bold">Resolva estas pendências clínicas antes de encerrar:</p>
+                <div className="flex flex-wrap gap-2">
+                  {bloqueiosEncerramento.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => { setEncerrarOpen(false); setTab(item.tab) }}
+                      className="rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 text-[10px] font-bold text-amber-800"
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </ClinicFormHint>
+          )}
+          {temRegistroAssinado && (
+            <ClinicFormHint tone="success">
+              Registro clínico assinado: {prontidaoEncerramento.anamneseAssinada ? 'anamnese' : 'evolução clínica'}. O encerramento seguirá as mesmas validações da RPC.
             </ClinicFormHint>
           )}
         </form>

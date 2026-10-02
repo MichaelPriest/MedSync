@@ -16,6 +16,29 @@ const clinicError = (error) => {
   ) {
     return new Error('A estrutura do prontuário ambulatorial ainda não está disponível nesta conexão. Atualize a página após a migration da Clínica ser aplicada.')
   }
+
+  const rawMessage = String(error.message || '')
+  if (rawMessage.includes('ATENDIMENTO_SEM_REGISTRO_CLINICO_ASSINADO')) {
+    return new Error('Assine ao menos uma anamnese ou evolução clínica antes de encerrar o atendimento.')
+  }
+  if (rawMessage.includes('PRESCRICOES_EM_RASCUNHO')) {
+    return new Error('Existem prescrições em rascunho. Finalize ou remova os rascunhos antes de encerrar o atendimento.')
+  }
+  if (rawMessage.includes('DOCUMENTOS_CLINICOS_EM_RASCUNHO')) {
+    return new Error('Existem documentos clínicos em rascunho. Finalize ou remova os rascunhos antes de encerrar o atendimento.')
+  }
+  if (rawMessage.includes('CONVENIO_SEM_VERSAO_TISS_VIGENTE')) {
+    return new Error('O convênio não possui uma versão TISS vigente para a data deste atendimento.')
+  }
+  if (rawMessage.includes('ATENDIMENTO_SEM_CONVENIO')) {
+    return new Error('Vincule um convênio ao atendimento antes de encaminhá-lo ao faturamento.')
+  }
+  if (rawMessage.includes('ATENDIMENTO_NAO_PODE_SER_ENCERRADO')) {
+    return new Error('Este atendimento já foi encerrado, cancelado ou não pode mais ser finalizado.')
+  }
+  if (rawMessage.includes('ORIENTACOES_OBRIGATORIAS')) {
+    return new Error('Informe as orientações ao paciente antes de encerrar o atendimento.')
+  }
   return error
 }
 
@@ -820,6 +843,73 @@ export async function criarDiagnosticoClinica({
 
   if (error) throw clinicError(error)
   return data
+}
+
+
+export async function obterProntidaoEncerramentoClinica({ tenantId, atendimentoId }) {
+  const vazio = {
+    temRegistroAssinado: false,
+    evolucaoAssinada: false,
+    anamneseAssinada: false,
+    prescricoesRascunho: 0,
+    documentosRascunho: 0,
+    bloqueios: ['registro_assinado'],
+    podeEncerrar: false,
+  }
+  if (!tenantId || !atendimentoId) return vazio
+
+  const [evolucao, anamnese, prescricoes, documentos] = await Promise.all([
+    supabase
+      .from('clinica_prontuario_evolucoes')
+      .select('id')
+      .eq('tenant_id', tenantId)
+      .eq('atendimento_id', atendimentoId)
+      .not('assinado_em', 'is', null)
+      .limit(1),
+    supabase
+      .from('clinica_anamneses')
+      .select('id')
+      .eq('tenant_id', tenantId)
+      .eq('atendimento_id', atendimentoId)
+      .not('assinado_em', 'is', null)
+      .limit(1),
+    supabase
+      .from('clinica_prescricoes')
+      .select('id')
+      .eq('tenant_id', tenantId)
+      .eq('atendimento_id', atendimentoId)
+      .eq('status', 'rascunho'),
+    supabase
+      .from('clinica_documentos_clinicos')
+      .select('id')
+      .eq('tenant_id', tenantId)
+      .eq('atendimento_id', atendimentoId)
+      .eq('status', 'rascunho'),
+  ])
+
+  const firstError = [evolucao, anamnese, prescricoes, documentos].find((result) => result?.error)?.error
+  if (firstError) throw clinicError(firstError)
+
+  const evolucaoAssinada = Boolean(evolucao.data?.length)
+  const anamneseAssinada = Boolean(anamnese.data?.length)
+  const prescricoesRascunho = prescricoes.data?.length || 0
+  const documentosRascunho = documentos.data?.length || 0
+  const temRegistroAssinado = evolucaoAssinada || anamneseAssinada
+  const bloqueios = [
+    !temRegistroAssinado ? 'registro_assinado' : null,
+    prescricoesRascunho > 0 ? 'prescricoes_rascunho' : null,
+    documentosRascunho > 0 ? 'documentos_rascunho' : null,
+  ].filter(Boolean)
+
+  return {
+    temRegistroAssinado,
+    evolucaoAssinada,
+    anamneseAssinada,
+    prescricoesRascunho,
+    documentosRascunho,
+    bloqueios,
+    podeEncerrar: bloqueios.length === 0,
+  }
 }
 
 export async function encerrarAtendimentoAmbulatorialClinica({
