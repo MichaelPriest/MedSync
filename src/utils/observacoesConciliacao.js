@@ -72,9 +72,12 @@ export const extrairEventosObservacoes = (observacoes) => {
     const guias = corpo.match(/total_guias_processadas\s*:\s*(\d+)/i)?.[1] || ''
     // A linha detalhada do demonstrativo representa o movimento deste evento.
     // Os campos valor_pago/valor_glosa acima dela são snapshots acumulados da conciliação.
-    const pagamento = extrairMoeda(corpo, 'Pagamento') || extrairMoeda(corpo, 'valor_pago')
-    const glosa = extrairMoeda(corpo, 'Glosa') || extrairMoeda(corpo, 'valor_glosa')
-    const tributos = extrairMoeda(corpo, 'Tributos(?: XML)?') || extrairMoeda(corpo, 'valor_tributos')
+    const pagamentoDetalhe = extrairMoeda(corpo, 'Pagamento')
+    const glosaDetalhe = extrairMoeda(corpo, 'Glosa')
+    const tributosDetalhe = extrairMoeda(corpo, 'Tributos(?: XML)?')
+    const snapshotPagamento = extrairMoeda(corpo, 'valor_pago')
+    const snapshotGlosa = extrairMoeda(corpo, 'valor_glosa')
+    const snapshotTributos = extrairMoeda(corpo, 'valor_tributos')
 
     return {
       id: `${data}|${titulo}|${index}`,
@@ -85,16 +88,43 @@ export const extrairEventosObservacoes = (observacoes) => {
       status,
       dataPagamento,
       guias,
-      pagamento,
-      glosa,
-      tributos,
+      pagamento: pagamentoDetalhe || snapshotPagamento,
+      glosa: glosaDetalhe || snapshotGlosa,
+      tributos: tributosDetalhe || snapshotTributos,
+      _pagamentoDetalhe: pagamentoDetalhe,
+      _glosaDetalhe: glosaDetalhe,
+      _snapshotPagamento: snapshotPagamento,
       corpo,
       bruto: bloco,
       ordem: index,
     }
   })
 
-  return { resumo, eventos }
+  const eventosNormalizados = eventos.map((evento, index) => {
+    if (evento._pagamentoDetalhe || index === 0) {
+      const { _pagamentoDetalhe, _glosaDetalhe, _snapshotPagamento, ...publico } = evento
+      return publico
+    }
+
+    const anterior = eventos[index - 1]
+    const atualPago = normalizarNumeroMoedaLog(evento._snapshotPagamento)
+    const anteriorPago = normalizarNumeroMoedaLog(anterior?._snapshotPagamento)
+    const movimentoPagamento = atualPago !== null && anteriorPago !== null
+      ? Math.max(0, atualPago - anteriorPago)
+      : 0
+
+    const normalizado = {
+      ...evento,
+      pagamento: movimentoPagamento > 0 ? movimentoPagamento.toFixed(2) : evento.pagamento,
+      // Quando o pagamento é inferido pela variação do acumulado, a redução da
+      // glosa acumulada representa recuperação/recurso e não uma nova glosa.
+      glosa: movimentoPagamento > 0 && !evento._glosaDetalhe ? '0.00' : evento.glosa,
+    }
+    const { _pagamentoDetalhe, _glosaDetalhe, _snapshotPagamento, ...publico } = normalizado
+    return publico
+  })
+
+  return { resumo, eventos: eventosNormalizados }
 }
 
 export const filtrarEventosObservacoes = (eventos = [], { busca = '', tipo = 'todos' } = {}) => {
