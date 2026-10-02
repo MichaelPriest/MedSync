@@ -15,6 +15,7 @@ import {
   ClinicMetricCard,
   ClinicPage,
   ClinicPageHeader,
+  ClinicSearch,
   ClinicStatusBadge,
   clinicFieldClass,
   clinicPrimaryButtonClass,
@@ -624,39 +625,41 @@ export default function FaturamentoClinicaTiss() {
 
   return (
     <ClinicPage className="md:p-4">
-      <div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
-        <ClinicPageHeader
-          title="Faturamento TISS"
-          description="Organize, revise e envie suas guias para as operadoras de forma simples e segura."
-          icon={SlidersHorizontal}
-          eyebrow="Faturamento TISS"
-        />
-        <div className="grid min-w-[520px] grid-cols-[120px_repeat(4,minmax(120px,1fr))] gap-2">
-          <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5">
-            <p className="text-[10px] text-slate-400">Competência</p>
-            <p className="mt-1 truncate text-xs font-bold capitalize text-slate-800">{competencia}</p>
-          </div>
-          <ClinicMetricCard label="Guias no período" value={stats.total} icon={FileText} tone="sky" />
-          <ClinicMetricCard label="Liberadas para lote" value={stats.prontas} icon={CheckCircle2} tone="emerald" />
-          <ClinicMetricCard label="Com pendências" value={stats.pendentes} icon={AlertTriangle} tone="amber" />
-          <ClinicMetricCard label="Não liberadas" value={stats.naoLiberadas} icon={Layers3} tone="violet" />
-        </div>
-      </div>
+      <ClinicPageHeader
+        title="Faturamento TISS"
+        description="Revise guias, resolva pendências e prepare lotes com o contexto da competência e da unidade sempre visível."
+        icon={SlidersHorizontal}
+        eyebrow="Clínica › Faturamento"
+        meta={<ClinicStatusBadge tone="sky">{unidadeAtual?.nome || 'Todas as unidades'}</ClinicStatusBadge>}
+        actions={<Link to="/clinica/lotes-tiss" className={clinicPrimaryButtonClass}><Plus className="h-4 w-4" />Novo lote TISS</Link>}
+      />
 
-      <div className="flex items-center justify-between border-b border-slate-200 bg-transparent">
-        <div className="flex overflow-x-auto">
-          {[
-            ['guias','Guias para faturamento',FileText],
-            ['lotes','Lotes TISS',Layers3],
-            ['historico','Histórico de envios',History],
-            ['rejeicoes','Rejeições e glosas',XCircle],
-            ['config','Configurações',Settings2],
-          ].map(([value,label,Icon]) => (
-            <button key={value} type="button" onClick={() => setTab(value)} className={`group inline-flex shrink-0 items-center gap-1.5 border-b-2 px-4 py-3 text-xs font-semibold transition ${tab === value ? 'border-[#0757f2] text-[#0757f2]' : 'border-transparent text-slate-500 hover:text-slate-800'}`}><Icon className="h-3.5 w-3.5 transition-transform group-hover:scale-110" />{label}</button>
-          ))}
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        <div className="rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-50 to-indigo-50 p-4 shadow-[0_7px_24px_rgba(15,23,42,0.04)]">
+          <div className="flex items-center gap-2 text-blue-700">
+            <CalendarDays className="h-4 w-4" />
+            <p className="text-[10px] font-extrabold uppercase tracking-[0.12em]">Competência</p>
+          </div>
+          <p className="mt-3 truncate text-xl font-extrabold capitalize tracking-[-0.02em] text-slate-950">{competencia}</p>
+          <p className="mt-1 text-[10px] text-slate-500">contexto atual de faturamento</p>
         </div>
-        <Link to="/clinica/lotes-tiss" className={clinicPrimaryButtonClass}><Plus className="h-4 w-4" />Novo lote TISS</Link>
-      </div>
+        <ClinicMetricCard label="Guias no período" value={stats.total} icon={FileText} tone="sky" />
+        <ClinicMetricCard label="Liberadas para lote" value={stats.prontas} icon={CheckCircle2} tone="emerald" />
+        <ClinicMetricCard label="Com pendências" value={stats.pendentes} icon={AlertTriangle} tone="amber" />
+        <ClinicMetricCard label="Não liberadas" value={stats.naoLiberadas} icon={Layers3} tone="violet" />
+      </section>
+
+      <ClinicTabs
+        value={tab}
+        onChange={setTab}
+        items={[
+          { value:'guias', label:'Guias para faturamento', icon:FileText, count:stats.total },
+          { value:'lotes', label:'Lotes TISS', icon:Layers3, count:lotes.length },
+          { value:'historico', label:'Histórico de envios', icon:History },
+          { value:'rejeicoes', label:'Rejeições e glosas', icon:XCircle },
+          { value:'config', label:'Configurações', icon:Settings2 },
+        ]}
+      />
 
       {tab !== 'guias' ? (
         <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_3px_16px_rgba(15,23,42,0.035)]">
@@ -690,11 +693,10 @@ export default function FaturamentoClinicaTiss() {
         </section>
       ) : (
         <>
-          <section className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-[0_3px_16px_rgba(15,23,42,0.035)] xl:flex-row xl:items-center">
-            <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-lg border border-slate-200 px-3">
-              <Search className="h-4 w-4 text-slate-400" />
-              <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por paciente, nº da guia, operadora ou procedimento..." className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-slate-400" />
-            </label>
+          <section className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-[0_8px_28px_rgba(15,23,42,0.045)] xl:flex-row xl:items-center">
+            <div className="min-w-0 flex-1">
+              <ClinicSearch value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por paciente, nº da guia, operadora ou procedimento..." />
+            </div>
             <select value={operadora} onChange={(e) => setOperadora(e.target.value)} className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-700">
               <option value="">Todas as operadoras</option>
               {operadoras.map((nome) => <option key={nome} value={nome}>{nome}</option>)}
