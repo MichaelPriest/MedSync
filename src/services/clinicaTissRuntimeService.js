@@ -1128,6 +1128,29 @@ export async function listarAtendimentosClinica({ tenantId, unidadeId = null, pr
   return data || []
 }
 
+export async function atualizarStatusAtendimentoClinica({ tenantId, atendimentoId, status }) {
+  if (!tenantId || !atendimentoId) throw new Error('Atendimento inválido.')
+  if (!['aberto', 'em_atendimento', 'aguardando_autorizacao'].includes(status)) {
+    throw new Error('Transição de atendimento inválida.')
+  }
+
+  const { data, error } = await supabase
+    .from('clinica_atendimentos')
+    .update({ status, updated_at: new Date().toISOString() })
+    .eq('tenant_id', tenantId)
+    .eq('id', atendimentoId)
+    .select('*')
+    .single()
+
+  if (error) {
+    if (String(error.code || '') === '42501' || String(error.message || '').toLowerCase().includes('row-level security')) {
+      throw new Error('Este atendimento não pertence ao especialista logado.')
+    }
+    throw clinicRuntimeError(error)
+  }
+  return data
+}
+
 export async function abrirAtendimentoClinica({ tenantId, unidadeId = null, payload }) {
   if (!payload?.pacienteId) throw new Error('Selecione o paciente.')
   if (!payload?.beneficiarioId) throw new Error('Selecione o convênio/carteirinha do beneficiário.')
