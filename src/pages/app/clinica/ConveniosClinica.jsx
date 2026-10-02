@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  Building2, CreditCard, FileText, Loader2, Plus, Search, Settings,
+  Building2, CreditCard, FileText, Loader2, Plus, Settings,
   ShieldCheck, UsersRound
 } from 'lucide-react'
 import {
   ClinicEmptyState, ClinicFormField, ClinicFormGrid, ClinicFormHint, ClinicFormSection,
-  ClinicLoading, ClinicMetricCard, ClinicPage, ClinicPageHeader, ClinicStatusBadge,
+  ClinicLoading, ClinicMetricCard, ClinicPage, ClinicPageHeader, ClinicSearch, ClinicStatusBadge,
   clinicFieldClass, clinicPrimaryButtonClass, clinicSecondaryButtonClass
 } from '../../../components/clinica/ClinicUI'
 import { ClinicDrawer, ClinicModal, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
@@ -375,17 +375,13 @@ export default function ConveniosClinica() {
         <ClinicMetricCard label="Contatos operacionais" value={totalContatos} hint="autorização, faturamento e outros" icon={UsersRound} tone="amber" />
       </section>
 
-      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_3px_16px_rgba(15,23,42,0.035)]">
+      <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_10px_30px_rgba(15,23,42,0.05)]">
         <div className="border-b border-slate-100 p-4">
-          <label className="flex h-10 items-center gap-2 rounded-lg border border-slate-200 px-3">
-            <Search className="h-4 w-4 text-slate-400" />
-            <input
-              value={busca}
-              onChange={(e) => setBusca(e.target.value)}
-              placeholder="Buscar operadora, razão social, ANS ou CNPJ..."
-              className="min-w-0 flex-1 bg-transparent text-xs outline-none"
-            />
-          </label>
+          <ClinicSearch
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+            placeholder="Buscar operadora, razão social, ANS ou CNPJ..."
+          />
         </div>
 
         <ClinicDataTable
