@@ -7,6 +7,10 @@ import {
 } from 'lucide-react'
 import {
   ClinicEmptyState,
+  ClinicFormField,
+  ClinicFormGrid,
+  ClinicFormHint,
+  ClinicFormSection,
   ClinicLoading,
   ClinicMetricCard,
   ClinicPage,
@@ -944,213 +948,191 @@ export default function FaturamentoClinicaTiss() {
         size="lg"
         footer={<div className="flex justify-end gap-2"><button type="button" onClick={() => setItemModal(false)} className={clinicSecondaryButtonClass}>Cancelar</button><button type="submit" form="clinic-add-tuss-item" disabled={precificacaoLoading || !precificacao || Boolean(precificacaoErro) || (lancamentoTipo === 'outra_despesa' && !item.unidadeMedida)} className={clinicPrimaryButtonClass}>{precificacaoLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}{lancamentoTipo === 'outra_despesa' ? 'Adicionar despesa' : 'Adicionar procedimento'}</button></div>}
       >
-        <form id="clinic-add-tuss-item" onSubmit={adicionarItem} className="grid gap-3 md:grid-cols-2">
-          {lancamentoTipo === 'outra_despesa' && (
-            <label className="space-y-1.5 md:col-span-2">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Categoria da outra despesa</span>
-              <select
-                className={clinicFieldClass}
-                value={despesaCategoria}
-                onChange={(event) => {
-                  const value = event.target.value
-                  const categoria = TISS_OUTRAS_DESPESAS_CATEGORIAS.find((entry) => entry.value === value)
-                  setDespesaCategoria(value)
-                  setTussSelecionado(null)
-                  setTussBusca('')
-                  setTussResultados([])
-                  setPrecificacao(null)
-                  setPrecificacaoErro('')
-                  setItem((current) => ({
-                    ...current,
-                    codigoTabela: String(categoria?.tabelaTuss || 18),
-                    codigoDespesa: categoria?.codigoDespesa || '',
-                    codigoProcedimento: '',
-                    descricao: '',
-                  }))
-                }}
-              >
-                {TISS_OUTRAS_DESPESAS_CATEGORIAS.map((categoria) => (
-                  <option key={categoria.value} value={categoria.value}>
-                    {categoria.label} · TUSS {categoria.tabelaTuss}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <div className="relative md:col-span-2">
-            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">
-              {lancamentoTipo === 'outra_despesa'
-                ? `Buscar ${TISS_OUTRAS_DESPESAS_CATEGORIAS.find((entry) => entry.value === despesaCategoria)?.label || 'outra despesa'} na TUSS ${item.codigoTabela}`
-                : 'Buscar procedimento na TUSS 22'}
-            </label>
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                className={`${clinicFieldClass} pl-9 pr-10`}
-                placeholder={lancamentoTipo === 'outra_despesa' ? 'Digite código ou descrição da despesa...' : 'Digite código ou nome do procedimento...'}
-                value={tussBusca}
-                onChange={(event) => {
-                  setTussSelecionado(null)
-                  setTussBusca(event.target.value)
-                }}
-                autoComplete="off"
-              />
-              {tussLoading && (
-                <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-[#0757f2]" />
-              )}
-            </div>
+        <form id="clinic-add-tuss-item" onSubmit={adicionarItem} className="space-y-4">
+          <ClinicFormHint>
+            O valor é calculado pela tabela vigente do contrato. Selecione o código oficial antes de informar quantidade e execução.
+          </ClinicFormHint>
 
-            {tussResultados.length > 0 && (
-              <div className="absolute z-30 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
-                {tussResultados.map((procedimento) => (
-                  <button
-                    key={`${procedimento.codigo}-${procedimento.descricao}`}
-                    type="button"
-                    onClick={() => selecionarProcedimentoTuss(procedimento)}
-                    className="flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left transition hover:bg-blue-50"
+          <ClinicFormSection title="Item TISS" description={lancamentoTipo === 'outra_despesa' ? 'Selecione a categoria e o item de outra despesa.' : 'Selecione o procedimento na TUSS 22.'} icon={FileCheck2} tone="blue">
+            <div className="space-y-4">
+              {lancamentoTipo === 'outra_despesa' && (
+                <ClinicFormField label="Categoria da outra despesa">
+                  <select
+                    className={clinicFieldClass}
+                    value={despesaCategoria}
+                    onChange={(event) => {
+                      const value = event.target.value
+                      const categoria = TISS_OUTRAS_DESPESAS_CATEGORIAS.find((entry) => entry.value === value)
+                      setDespesaCategoria(value)
+                      setTussSelecionado(null)
+                      setTussBusca('')
+                      setTussResultados([])
+                      setPrecificacao(null)
+                      setPrecificacaoErro('')
+                      setItem((current) => ({
+                        ...current,
+                        codigoTabela: String(categoria?.tabelaTuss || 18),
+                        codigoDespesa: categoria?.codigoDespesa || '',
+                        codigoProcedimento: '',
+                        descricao: '',
+                      }))
+                    }}
                   >
-                    <span className="mt-0.5 shrink-0 rounded-md bg-blue-50 px-2 py-1 text-[10px] font-extrabold text-[#0757f2]">
-                      {procedimento.codigo}
-                    </span>
-                    <span className="min-w-0 text-xs leading-5 text-slate-700">{procedimento.descricao}</span>
-                  </button>
-                ))}
-              </div>
-            )}
+                    {TISS_OUTRAS_DESPESAS_CATEGORIAS.map((categoria) => (
+                      <option key={categoria.value} value={categoria.value}>
+                        {categoria.label} · TUSS {categoria.tabelaTuss}
+                      </option>
+                    ))}
+                  </select>
+                </ClinicFormField>
+              )}
 
-            {tussErro ? (
-              <p className="mt-1.5 text-[10px] font-medium text-rose-600">{tussErro}</p>
-            ) : (
-              <div className="mt-1.5 space-y-1">
-                <p className="text-[10px] text-slate-400">
-                  {lancamentoTipo === 'outra_despesa'
-                    ? `${tussFonte.fonte || `TUSS ${item.codigoTabela}`}`
-                    : tussFonte.origemLocal
-                      ? `Resultado da tabela contratada/de-para TUSS 22 · ${tussFonte.fonte}`
-                      : 'Fonte oficial ANS/OCL · Tabela 22 — Procedimentos em saúde'}
-                </p>
-                {tussFonte.aviso && <p className="text-[10px] font-medium text-amber-600">{tussFonte.aviso}</p>}
-              </div>
-            )}
+              <ClinicFormField
+                label={lancamentoTipo === 'outra_despesa'
+                  ? `Buscar ${TISS_OUTRAS_DESPESAS_CATEGORIAS.find((entry) => entry.value === despesaCategoria)?.label || 'outra despesa'} na TUSS ${item.codigoTabela}`
+                  : 'Buscar procedimento na TUSS 22'}
+                hint={tussErro || (lancamentoTipo === 'outra_despesa'
+                  ? `${tussFonte.fonte || `TUSS ${item.codigoTabela}`}`
+                  : tussFonte.origemLocal
+                    ? `Resultado da tabela contratada/de-para TUSS 22 · ${tussFonte.fonte}`
+                    : 'Fonte oficial ANS/OCL · Tabela 22 — Procedimentos em saúde')}
+                error={tussErro || undefined}
+              >
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    className={`${clinicFieldClass} pl-9 pr-10`}
+                    placeholder={lancamentoTipo === 'outra_despesa' ? 'Digite código ou descrição da despesa...' : 'Digite código ou nome do procedimento...'}
+                    value={tussBusca}
+                    onChange={(event) => {
+                      setTussSelecionado(null)
+                      setTussBusca(event.target.value)
+                    }}
+                    autoComplete="off"
+                  />
+                  {tussLoading && <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-[#0757f2]" />}
 
-            {tussSelecionado && (
-              <div className="mt-2 flex items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2">
-                <div className="min-w-0">
-                  <p className="text-[9px] font-bold uppercase tracking-wider text-emerald-700">{lancamentoTipo === 'outra_despesa' ? 'Despesa TUSS selecionada' : 'Procedimento TUSS selecionado'}</p>
-                  <p className="mt-0.5 truncate text-xs font-semibold text-emerald-900">
-                    {tussSelecionado.codigo} · {tussSelecionado.descricao}
-                  </p>
+                  {tussResultados.length > 0 && (
+                    <div className="absolute z-30 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
+                      {tussResultados.map((procedimento) => (
+                        <button
+                          key={`${procedimento.codigo}-${procedimento.descricao}`}
+                          type="button"
+                          onClick={() => selecionarProcedimentoTuss(procedimento)}
+                          className="flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left transition hover:bg-blue-50"
+                        >
+                          <span className="mt-0.5 shrink-0 rounded-md bg-blue-50 px-2 py-1 text-[10px] font-extrabold text-[#0757f2]">{procedimento.codigo}</span>
+                          <span className="min-w-0 text-xs leading-5 text-slate-700">{procedimento.descricao}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
-                <button type="button" onClick={limparSelecaoTuss} className="shrink-0 text-[10px] font-bold text-emerald-700">
-                  Trocar
-                </button>
-              </div>
-            )}
-          </div>
+              </ClinicFormField>
 
-          <input
-            required
-            readOnly
-            className={`${clinicFieldClass} bg-slate-50 text-slate-700`}
-            placeholder="Código TUSS selecionado"
-            value={item.codigoProcedimento}
-          />
-          <input
-            readOnly
-            className={`${clinicFieldClass} bg-slate-50 text-slate-700`}
-            placeholder={lancamentoTipo === 'outra_despesa' ? 'Descrição oficial da despesa' : 'Descrição oficial do procedimento'}
-            value={item.descricao}
-          />
-          <label className="space-y-1.5">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Quantidade *</span>
-            <input type="number" min="0.0001" step="0.0001" required className={clinicFieldClass} value={item.quantidade} onChange={(e) => setItem({ ...item, quantidade: e.target.value })} />
-          </label>
-          {lancamentoTipo === 'outra_despesa' && (
-            <label className="space-y-1.5">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Unidade de medida TISS 60 *</span>
-              <select required className={clinicFieldClass} value={item.unidadeMedida} onChange={(e) => setItem({ ...item, unidadeMedida: e.target.value })}>
-                <option value="">Selecione</option>
-                {TISS_UNIDADES_MEDIDA.map((unidade) => <option key={unidade.value} value={unidade.value}>{unidade.label}</option>)}
-              </select>
-            </label>
-          )}
+              {tussFonte.aviso && <ClinicFormHint tone="warning">{tussFonte.aviso}</ClinicFormHint>}
 
-          <label className="space-y-1.5">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Data e hora inicial *</span>
-            <input type="datetime-local" required className={clinicFieldClass} value={item.dataExecucao} onChange={(e) => setItem({ ...item, dataExecucao: e.target.value })} />
-          </label>
-          <label className="space-y-1.5">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Hora final</span>
-            <input type="time" className={clinicFieldClass} value={item.horaFinal} onChange={(e) => setItem({ ...item, horaFinal: e.target.value })} />
-          </label>
-
-          <label className="space-y-1.5">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Fator redução/acréscimo TISS</span>
-            <input type="number" min="0.0001" step="0.01" className={clinicFieldClass} value={item.reducaoAcrescimo} onChange={(e) => setItem({ ...item, reducaoAcrescimo: e.target.value })} />
-            <span className="block text-[9px] text-slate-400">1,00 = normal · 0,50 = redução de 50% · 1,30 = acréscimo de 30%.</span>
-          </label>
-
-          <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
-            <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Valor pela tabela vigente</p>
-            {precificacaoLoading ? (
-              <p className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-blue-600"><Loader2 className="h-3.5 w-3.5 animate-spin" />Calculando...</p>
-            ) : precificacaoErro ? (
-              <p className="mt-1 text-[10px] font-semibold leading-4 text-rose-600">{precificacaoErro}</p>
-            ) : precificacao ? (
-              <div className="mt-1 flex items-end justify-between gap-2">
-                <div><p className="text-sm font-extrabold text-slate-900">{money(precificacao.valor_unitario)} <span className="text-[10px] font-medium text-slate-400">unitário</span></p><p className="text-[9px] text-slate-400">{precificacao.tabela?.nome || 'Tabela contratada'}</p></div>
-                <div className="text-right">
-                  <strong className="text-sm text-emerald-700">{money(Number(precificacao.valor_total || 0) * Number(item.reducaoAcrescimo || 1))}</strong>
-                  {Number(item.reducaoAcrescimo || 1) !== 1 && <p className="text-[9px] text-slate-400">com fator {Number(item.reducaoAcrescimo || 1).toFixed(2)}</p>}
+              {tussSelecionado && (
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5">
+                  <div className="min-w-0">
+                    <p className="text-[9px] font-bold uppercase tracking-wider text-emerald-700">{lancamentoTipo === 'outra_despesa' ? 'Despesa TUSS selecionada' : 'Procedimento TUSS selecionado'}</p>
+                    <p className="mt-0.5 truncate text-xs font-semibold text-emerald-900">{tussSelecionado.codigo} · {tussSelecionado.descricao}</p>
+                  </div>
+                  <button type="button" onClick={limparSelecaoTuss} className="shrink-0 text-[10px] font-bold text-emerald-700">Trocar</button>
                 </div>
+              )}
+
+              <ClinicFormGrid>
+                <ClinicFormField label="Código TUSS" required>
+                  <input required readOnly className={`${clinicFieldClass} bg-slate-50 text-slate-700`} placeholder="Código TUSS selecionado" value={item.codigoProcedimento} />
+                </ClinicFormField>
+                <ClinicFormField label="Descrição oficial">
+                  <input readOnly className={`${clinicFieldClass} bg-slate-50 text-slate-700`} placeholder={lancamentoTipo === 'outra_despesa' ? 'Descrição oficial da despesa' : 'Descrição oficial do procedimento'} value={item.descricao} />
+                </ClinicFormField>
+              </ClinicFormGrid>
+            </div>
+          </ClinicFormSection>
+
+          <ClinicFormSection title="Execução e quantidade" description="Dados de quantidade, data/hora e fator de redução ou acréscimo." icon={CalendarDays}>
+            <ClinicFormGrid>
+              <ClinicFormField label="Quantidade" required>
+                <input type="number" min="0.0001" step="0.0001" inputMode="decimal" required className={clinicFieldClass} value={item.quantidade} onChange={(e) => setItem({ ...item, quantidade: e.target.value })} />
+              </ClinicFormField>
+              {lancamentoTipo === 'outra_despesa' && (
+                <ClinicFormField label="Unidade de medida TISS 60" required>
+                  <select required className={clinicFieldClass} value={item.unidadeMedida} onChange={(e) => setItem({ ...item, unidadeMedida: e.target.value })}>
+                    <option value="">Selecione</option>
+                    {TISS_UNIDADES_MEDIDA.map((unidade) => <option key={unidade.value} value={unidade.value}>{unidade.label}</option>)}
+                  </select>
+                </ClinicFormField>
+              )}
+              <ClinicFormField label="Data e hora inicial" required>
+                <input type="datetime-local" required className={clinicFieldClass} value={item.dataExecucao} onChange={(e) => setItem({ ...item, dataExecucao: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Hora final">
+                <input type="time" className={clinicFieldClass} value={item.horaFinal} onChange={(e) => setItem({ ...item, horaFinal: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Fator redução/acréscimo TISS" hint="1,00 = normal · 0,50 = redução de 50% · 1,30 = acréscimo de 30%.">
+                <input type="number" min="0.0001" step="0.01" inputMode="decimal" className={clinicFieldClass} value={item.reducaoAcrescimo} onChange={(e) => setItem({ ...item, reducaoAcrescimo: e.target.value })} />
+              </ClinicFormField>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
+                <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Valor pela tabela vigente</p>
+                {precificacaoLoading ? (
+                  <p className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-blue-600"><Loader2 className="h-3.5 w-3.5 animate-spin" />Calculando...</p>
+                ) : precificacaoErro ? (
+                  <p className="mt-1 text-[10px] font-semibold leading-4 text-rose-600">{precificacaoErro}</p>
+                ) : precificacao ? (
+                  <div className="mt-1 flex items-end justify-between gap-2">
+                    <div><p className="text-sm font-extrabold text-slate-900">{money(precificacao.valor_unitario)} <span className="text-[10px] font-medium text-slate-400">unitário</span></p><p className="text-[9px] text-slate-400">{precificacao.tabela?.nome || 'Tabela contratada'}</p></div>
+                    <div className="text-right">
+                      <strong className="text-sm text-emerald-700">{money(Number(precificacao.valor_total || 0) * Number(item.reducaoAcrescimo || 1))}</strong>
+                      {Number(item.reducaoAcrescimo || 1) !== 1 && <p className="text-[9px] text-slate-400">com fator {Number(item.reducaoAcrescimo || 1).toFixed(2)}</p>}
+                    </div>
+                  </div>
+                ) : (
+                  <p className="mt-1 text-[10px] text-slate-400">Selecione um código para calcular.</p>
+                )}
               </div>
-            ) : (
-              <p className="mt-1 text-[10px] text-slate-400">Selecione um código para calcular.</p>
-            )}
-          </div>
+            </ClinicFormGrid>
+          </ClinicFormSection>
+
           {lancamentoTipo === 'procedimento' && (
-            <>
-              <label className="space-y-1.5 md:col-span-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Profissional executante</span>
-                <select className={clinicFieldClass} value={item.profissionalId} onChange={(e) => setItem({ ...item, profissionalId: e.target.value })}>
-                  <option value="">Executante principal da guia</option>
-                  {profissionais.map((p) => <option key={p.id} value={p.id}>{p.nome} · CBO {p.cbo || 'pendente'}</option>)}
-                </select>
-              </label>
-              <label className="space-y-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Via de acesso</span>
-                <input className={clinicFieldClass} placeholder="Código TISS, quando aplicável" value={item.viaAcesso} onChange={(e) => setItem({ ...item, viaAcesso: e.target.value })} />
-              </label>
-              <label className="space-y-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Técnica utilizada</span>
-                <input className={clinicFieldClass} placeholder="Código TISS, quando aplicável" value={item.tecnicaUtilizada} onChange={(e) => setItem({ ...item, tecnicaUtilizada: e.target.value })} />
-              </label>
-              <label className="space-y-1.5 md:col-span-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Grau de participação</span>
-                <input className={clinicFieldClass} placeholder="Código TISS, quando aplicável" value={item.grauParticipacao} onChange={(e) => setItem({ ...item, grauParticipacao: e.target.value })} />
-              </label>
-            </>
+            <ClinicFormSection title="Execução profissional" description="Identificação do executante e informações técnicas complementares." icon={Settings2}>
+              <ClinicFormGrid>
+                <ClinicFormField label="Profissional executante" className="md:col-span-2">
+                  <select className={clinicFieldClass} value={item.profissionalId} onChange={(e) => setItem({ ...item, profissionalId: e.target.value })}>
+                    <option value="">Executante principal da guia</option>
+                    {profissionais.map((p) => <option key={p.id} value={p.id}>{p.nome} · CBO {p.cbo || 'pendente'}</option>)}
+                  </select>
+                </ClinicFormField>
+                <ClinicFormField label="Via de acesso">
+                  <input className={clinicFieldClass} placeholder="Código TISS, quando aplicável" value={item.viaAcesso} onChange={(e) => setItem({ ...item, viaAcesso: e.target.value })} />
+                </ClinicFormField>
+                <ClinicFormField label="Técnica utilizada">
+                  <input className={clinicFieldClass} placeholder="Código TISS, quando aplicável" value={item.tecnicaUtilizada} onChange={(e) => setItem({ ...item, tecnicaUtilizada: e.target.value })} />
+                </ClinicFormField>
+                <ClinicFormField label="Grau de participação" className="md:col-span-2">
+                  <input className={clinicFieldClass} placeholder="Código TISS, quando aplicável" value={item.grauParticipacao} onChange={(e) => setItem({ ...item, grauParticipacao: e.target.value })} />
+                </ClinicFormField>
+              </ClinicFormGrid>
+            </ClinicFormSection>
           )}
 
           {lancamentoTipo === 'outra_despesa' && ['medicamento','material','opme'].includes(despesaCategoria) && (
-            <div className="grid gap-3 rounded-xl border border-violet-100 bg-violet-50/50 p-3 md:col-span-2 md:grid-cols-3">
-              <div className="md:col-span-3">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-violet-700">Identificação regulatória do item</p>
-                <p className="mt-1 text-[10px] text-violet-600">Preencha somente quando aplicável ao material, medicamento ou OPME faturado.</p>
-              </div>
-              <label className="space-y-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Registro ANVISA</span>
-                <input className={clinicFieldClass} value={item.registroAnvisa} onChange={(e) => setItem({ ...item, registroAnvisa: e.target.value })} />
-              </label>
-              <label className="space-y-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Referência no fabricante</span>
-                <input className={clinicFieldClass} value={item.referenciaFabricante} onChange={(e) => setItem({ ...item, referenciaFabricante: e.target.value })} />
-              </label>
-              <label className="space-y-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Autorização de funcionamento</span>
-                <input className={clinicFieldClass} value={item.autorizacaoFuncionamento} onChange={(e) => setItem({ ...item, autorizacaoFuncionamento: e.target.value })} />
-              </label>
-            </div>
+            <ClinicFormSection title="Identificação regulatória" description="Preencha somente quando aplicável ao material, medicamento ou OPME." icon={FileText} tone="violet">
+              <ClinicFormGrid columns={3}>
+                <ClinicFormField label="Registro ANVISA">
+                  <input className={clinicFieldClass} value={item.registroAnvisa} onChange={(e) => setItem({ ...item, registroAnvisa: e.target.value })} />
+                </ClinicFormField>
+                <ClinicFormField label="Referência no fabricante">
+                  <input className={clinicFieldClass} value={item.referenciaFabricante} onChange={(e) => setItem({ ...item, referenciaFabricante: e.target.value })} />
+                </ClinicFormField>
+                <ClinicFormField label="Autorização de funcionamento">
+                  <input className={clinicFieldClass} value={item.autorizacaoFuncionamento} onChange={(e) => setItem({ ...item, autorizacaoFuncionamento: e.target.value })} />
+                </ClinicFormField>
+              </ClinicFormGrid>
+            </ClinicFormSection>
           )}
         </form>
       </ClinicModal>
