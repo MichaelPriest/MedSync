@@ -17,6 +17,8 @@ const clinicPages = [
   'FaturamentoClinicaTiss.jsx',
 ].map((file) => 'src/pages/app/clinica/' + file)
 
+clinicPages.push('src/components/clinica/ProntuarioComplementarClinica.jsx')
+
 const ui = fs.readFileSync('src/components/clinica/ClinicUI.jsx', 'utf8')
 const overlay = fs.readFileSync('src/components/clinica/ClinicOverlay.jsx', 'utf8')
 const unidades = fs.readFileSync('src/pages/app/clinica/UnidadesClinica.jsx', 'utf8')
