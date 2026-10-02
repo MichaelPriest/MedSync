@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Rows3 } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, List } from 'lucide-react'
 import { ClinicEmptyState, ClinicLoading } from './ClinicUI'
 
 const defaultRowId = (row, index) => row?.id || row?.uuid || row?.codigo || index
@@ -100,7 +100,7 @@ export default function ClinicDataTable({
   return (
     <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-white">
       <div className="flex items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/60 px-4 py-2 text-[10px] text-slate-500 sm:hidden">
-        <span className="inline-flex items-center gap-1.5 font-semibold"><Rows3 className="h-3.5 w-3.5" />{total} registro(s)</span>
+        <span className="inline-flex items-center gap-1.5 font-semibold"><List className="h-3.5 w-3.5" />{total} registro(s)</span>
         <span>Deslize para ver mais →</span>
       </div>
       <div className="overflow-auto scrollbar-thin scrollbar-thumb-slate-200 scrollbar-track-transparent" style={maxHeight ? { maxHeight } : undefined}>
