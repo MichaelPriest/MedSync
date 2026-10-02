@@ -116,7 +116,7 @@ export default function GlosasRecursosClinica() {
     <ClinicPage>
       <ClinicPageHeader
         title="Glosas e Recursos"
-        description="Glosas vinculadas às guias originadas na Clínica. O motor financeiro e de recurso é o mesmo da Conciliação, sem duplicar valores ou retornos TISS."
+        description="Glosas e recursos das tabelas oficiais do MedSync, filtrados pelas conciliações originadas na Clínica. Não existem cópias paralelas para este módulo."
         icon={FileWarning}
         eyebrow="Clínica › Pós-faturamento"
         actions={
