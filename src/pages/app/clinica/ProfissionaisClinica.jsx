@@ -900,7 +900,7 @@ export default function ProfissionaisClinica() {
           </label>
           <label className="space-y-1 md:col-span-2">
             <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Motivo / observação</span>
-            <textarea rows={3} className="min-h-24 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none" value={excecaoForm.motivo} onChange={(e) => setExcecaoForm({ ...excecaoForm, motivo: e.target.value })} placeholder="Ex.: férias, congresso, reunião interna..." />
+            <textarea rows={3} className={clinicFieldClass + ' min-h-24'} value={excecaoForm.motivo} onChange={(e) => setExcecaoForm({ ...excecaoForm, motivo: e.target.value })} placeholder="Ex.: férias, congresso, reunião interna..." />
           </label>
         </form>
       </ClinicModal>
@@ -932,7 +932,7 @@ export default function ProfissionaisClinica() {
           <input type="number" min="0" step="0.01" className={clinicFieldClass} placeholder="Valor/procedimento R$" value={contratoForm.valorFixoProcedimento} onChange={(e) => setContratoForm({ ...contratoForm, valorFixoProcedimento: e.target.value })} />
           <input type="number" min="0" step="0.01" className={clinicFieldClass} placeholder="Carga horária mensal" value={contratoForm.cargaHorariaMensal} onChange={(e) => setContratoForm({ ...contratoForm, cargaHorariaMensal: e.target.value })} />
           <input type="number" min="1" max="31" className={clinicFieldClass} placeholder="Dia de pagamento" value={contratoForm.diaPagamento} onChange={(e) => setContratoForm({ ...contratoForm, diaPagamento: e.target.value })} />
-          <textarea rows={3} className="md:col-span-3 min-h-24 w-full touch-manipulation rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none" placeholder="Observações do contrato" value={contratoForm.observacoes} onChange={(e) => setContratoForm({ ...contratoForm, observacoes: e.target.value })} />
+          <textarea rows={3} className={clinicFieldClass + ' md:col-span-3 min-h-24'} placeholder="Observações do contrato" value={contratoForm.observacoes} onChange={(e) => setContratoForm({ ...contratoForm, observacoes: e.target.value })} />
         </form>
       </ClinicModal>
 
@@ -953,7 +953,7 @@ export default function ProfissionaisClinica() {
           </select>
           <label className="space-y-1"><span className="text-[10px] font-semibold text-slate-500">Emissão</span><input type="date" className={clinicFieldClass} value={documentoForm.emitidoEm} onChange={(e) => setDocumentoForm({ ...documentoForm, emitidoEm: e.target.value })} /></label>
           <label className="space-y-1"><span className="text-[10px] font-semibold text-slate-500">Validade</span><input type="date" className={clinicFieldClass} value={documentoForm.validadeAte} onChange={(e) => setDocumentoForm({ ...documentoForm, validadeAte: e.target.value })} /></label>
-          <textarea rows={3} className="md:col-span-2 min-h-24 w-full touch-manipulation rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none" placeholder="Observações" value={documentoForm.observacoes} onChange={(e) => setDocumentoForm({ ...documentoForm, observacoes: e.target.value })} />
+          <textarea rows={3} className={clinicFieldClass + ' md:col-span-2 min-h-24'} placeholder="Observações" value={documentoForm.observacoes} onChange={(e) => setDocumentoForm({ ...documentoForm, observacoes: e.target.value })} />
         </form>
       </ClinicModal>
     </ClinicPage>
