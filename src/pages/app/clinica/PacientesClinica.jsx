@@ -20,7 +20,7 @@ import {
   clinicPrimaryButtonClass,
   clinicSecondaryButtonClass,
 } from '../../../components/clinica/ClinicUI'
-import { ClinicDrawer, ClinicModal } from '../../../components/clinica/ClinicOverlay'
+import { ClinicDrawer, ClinicModal, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
 import { Link } from 'react-router-dom'
 import ClinicCepInput from '../../../components/clinica/ClinicCepInput'
 import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
@@ -764,25 +764,25 @@ export default function PacientesClinica() {
 
       <div className="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_340px]">
         <ClinicPanel contentClassName="p-0">
-          <div className="flex flex-wrap items-center gap-1 border-b border-slate-100 px-4 pt-3">
-            {[
-              ['todos', `Todos (${pacientes.length})`],
-              ['ativos', `Ativos (${ativos})`],
-              ['inativos', `Inativos (${pacientes.length - ativos})`],
-              ['sem-atendimento', `Sem atendimento (${pacientes.filter((p) => !agendaByPaciente.has(p.id)).length})`],
-            ].map(([value, label]) => (
-              <button key={value} type="button" onClick={() => setTab(value)} className={`border-b-2 px-4 py-3 text-xs font-semibold transition ${tab === value ? 'border-[#0757f2] text-[#0757f2]' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
-                {label}
-              </button>
-            ))}
+          <div className="border-b border-slate-100 p-3">
+            <ClinicTabs
+              value={tab}
+              onChange={setTab}
+              items={[
+                { value:'todos', label:'Todos', count:pacientes.length },
+                { value:'ativos', label:'Ativos', count:ativos },
+                { value:'inativos', label:'Inativos', count:pacientes.length - ativos },
+                { value:'sem-atendimento', label:'Sem atendimento', count:pacientes.filter((p) => !agendaByPaciente.has(p.id)).length },
+              ]}
+            />
           </div>
 
           <div className="flex flex-col gap-2 border-b border-slate-100 p-4 lg:flex-row lg:items-center">
             <ClinicSearch value={busca} onChange={(event) => setBusca(event.target.value)} placeholder="Buscar por prontuário, nome, CPF, telefone, e-mail..." />
-            <button type="button" onClick={() => setFilterOpen((v) => !v)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-[#0757f2]">
+            <button type="button" onClick={() => setFilterOpen((v) => !v)} className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border bg-white text-[#0757f2] shadow-sm transition hover:bg-blue-50 ${filterOpen ? 'border-blue-300 ring-4 ring-blue-50' : 'border-slate-200'}`}>
               <Filter className="h-4 w-4" />
             </button>
-            <select className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-700 outline-none" value={convenioFiltro} onChange={(e) => setConvenioFiltro(e.target.value)}>
+            <select className="min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 outline-none transition focus:border-blue-300 focus:ring-4 focus:ring-blue-50" value={convenioFiltro} onChange={(e) => setConvenioFiltro(e.target.value)}>
               <option value="">Convênio: Todos</option>
               {convenios.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
             </select>
