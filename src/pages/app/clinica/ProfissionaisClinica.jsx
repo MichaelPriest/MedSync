@@ -941,30 +941,33 @@ export default function ProfissionaisClinica() {
         size="md"
         footer={<div className="flex justify-end gap-2"><button type="button" onClick={() => setExcecaoModalOpen(false)} className={clinicSecondaryButtonClass}>Cancelar</button><button type="submit" form="clinic-professional-exception-form" disabled={salvandoDetalhe} className={clinicPrimaryButtonClass}>{salvandoDetalhe ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarDays className="h-4 w-4" />}Salvar exceção</button></div>}
       >
-        <form id="clinic-professional-exception-form" onSubmit={salvarExcecaoProfissional} className="grid gap-3 md:grid-cols-2">
-          <label className="space-y-1 md:col-span-2">
-            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Tipo</span>
-            <select className={clinicFieldClass} value={excecaoForm.tipo} onChange={(e) => setExcecaoForm({ ...excecaoForm, tipo: e.target.value })}>
-              <option value="bloqueio">Bloqueio</option>
-              <option value="ferias">Férias</option>
-              <option value="folga">Folga</option>
-              <option value="reuniao">Reunião</option>
-              <option value="disponivel">Disponibilidade extraordinária</option>
-              <option value="outro">Outro</option>
-            </select>
-          </label>
-          <label className="space-y-1">
-            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Início</span>
-            <input required type="datetime-local" className={clinicFieldClass} value={excecaoForm.inicio} onChange={(e) => setExcecaoForm({ ...excecaoForm, inicio: e.target.value })} />
-          </label>
-          <label className="space-y-1">
-            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Fim</span>
-            <input required type="datetime-local" className={clinicFieldClass} value={excecaoForm.fim} onChange={(e) => setExcecaoForm({ ...excecaoForm, fim: e.target.value })} />
-          </label>
-          <label className="space-y-1 md:col-span-2">
-            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Motivo / observação</span>
-            <textarea rows={3} className={clinicFieldClass + ' min-h-24'} value={excecaoForm.motivo} onChange={(e) => setExcecaoForm({ ...excecaoForm, motivo: e.target.value })} placeholder="Ex.: férias, congresso, reunião interna..." />
-          </label>
+        <form id="clinic-professional-exception-form" onSubmit={salvarExcecaoProfissional} className="space-y-4">
+          <ClinicFormHint>
+            Exceções substituem a escala normal apenas no período informado. Use “Disponibilidade extraordinária” para abrir um horário fora da rotina.
+          </ClinicFormHint>
+          <ClinicFormSection title="Exceção de agenda" description="Bloqueio, férias, folga, reunião ou disponibilidade excepcional." icon={CalendarDays} tone="blue">
+            <ClinicFormGrid>
+              <ClinicFormField label="Tipo" className="md:col-span-2">
+                <select className={clinicFieldClass} value={excecaoForm.tipo} onChange={(e) => setExcecaoForm({ ...excecaoForm, tipo: e.target.value })}>
+                  <option value="bloqueio">Bloqueio</option>
+                  <option value="ferias">Férias</option>
+                  <option value="folga">Folga</option>
+                  <option value="reuniao">Reunião</option>
+                  <option value="disponivel">Disponibilidade extraordinária</option>
+                  <option value="outro">Outro</option>
+                </select>
+              </ClinicFormField>
+              <ClinicFormField label="Início" required>
+                <input required type="datetime-local" className={clinicFieldClass} value={excecaoForm.inicio} onChange={(e) => setExcecaoForm({ ...excecaoForm, inicio: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Fim" required>
+                <input required type="datetime-local" className={clinicFieldClass} value={excecaoForm.fim} onChange={(e) => setExcecaoForm({ ...excecaoForm, fim: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Motivo / observação" className="md:col-span-2">
+                <textarea rows={3} className={clinicFieldClass + ' min-h-24'} value={excecaoForm.motivo} onChange={(e) => setExcecaoForm({ ...excecaoForm, motivo: e.target.value })} placeholder="Ex.: férias, congresso, reunião interna..." />
+              </ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
         </form>
       </ClinicModal>
 
@@ -976,26 +979,36 @@ export default function ProfissionaisClinica() {
         size="lg"
         footer={<div className="flex justify-end gap-2"><button type="button" onClick={() => setContratoModalOpen(false)} className={clinicSecondaryButtonClass}>Cancelar</button><button type="submit" form="clinic-professional-contract-form" disabled={salvandoDetalhe} className={clinicPrimaryButtonClass}>{salvandoDetalhe ? <Loader2 className="h-4 w-4 animate-spin" /> : <Briefcase className="h-4 w-4" />}Salvar contrato</button></div>}
       >
-        <form id="clinic-professional-contract-form" onSubmit={salvarContratoDetalhe} className="grid gap-3 md:grid-cols-3">
-          <input className={clinicFieldClass} placeholder="Número do contrato" value={contratoForm.numeroContrato} onChange={(e) => setContratoForm({ ...contratoForm, numeroContrato: e.target.value })} />
-          <select className={clinicFieldClass} value={contratoForm.tipoVinculo} onChange={(e) => setContratoForm({ ...contratoForm, tipoVinculo: e.target.value })}>
-            <option value="clt">CLT</option><option value="pj">PJ</option><option value="autonomo">Autônomo</option><option value="prestacao_servico">Prestação de serviço</option><option value="cooperado">Cooperado</option><option value="outro">Outro</option>
-          </select>
-          <select className={clinicFieldClass} value={contratoForm.formaRemuneracao} onChange={(e) => setContratoForm({ ...contratoForm, formaRemuneracao: e.target.value })}>
-            <option value="salario">Salário</option><option value="repasse_percentual">Repasse percentual</option><option value="valor_procedimento">Valor por procedimento</option><option value="hora">Valor/hora</option><option value="misto">Misto</option>
-          </select>
-          <label className="space-y-1"><span className="text-[10px] font-semibold text-slate-500">Início da vigência *</span><input required type="date" className={clinicFieldClass} value={contratoForm.vigenciaInicio} onChange={(e) => setContratoForm({ ...contratoForm, vigenciaInicio: e.target.value })} /></label>
-          <label className="space-y-1"><span className="text-[10px] font-semibold text-slate-500">Fim da vigência</span><input type="date" className={clinicFieldClass} value={contratoForm.vigenciaFim} onChange={(e) => setContratoForm({ ...contratoForm, vigenciaFim: e.target.value })} /></label>
-          <select className={clinicFieldClass} value={contratoForm.status} onChange={(e) => setContratoForm({ ...contratoForm, status: e.target.value })}>
-            <option value="rascunho">Rascunho</option><option value="ativo">Ativo</option><option value="suspenso">Suspenso</option><option value="encerrado">Encerrado</option>
-          </select>
-          <input type="number" min="0" step="0.01" className={clinicFieldClass} placeholder="Salário R$" value={contratoForm.valorSalario} onChange={(e) => setContratoForm({ ...contratoForm, valorSalario: e.target.value })} />
-          <input type="number" min="0" max="100" step="0.01" className={clinicFieldClass} placeholder="Repasse %" value={contratoForm.percentualRepasse} onChange={(e) => setContratoForm({ ...contratoForm, percentualRepasse: e.target.value })} />
-          <input type="number" min="0" step="0.01" className={clinicFieldClass} placeholder="Valor/hora R$" value={contratoForm.valorHora} onChange={(e) => setContratoForm({ ...contratoForm, valorHora: e.target.value })} />
-          <input type="number" min="0" step="0.01" className={clinicFieldClass} placeholder="Valor/procedimento R$" value={contratoForm.valorFixoProcedimento} onChange={(e) => setContratoForm({ ...contratoForm, valorFixoProcedimento: e.target.value })} />
-          <input type="number" min="0" step="0.01" className={clinicFieldClass} placeholder="Carga horária mensal" value={contratoForm.cargaHorariaMensal} onChange={(e) => setContratoForm({ ...contratoForm, cargaHorariaMensal: e.target.value })} />
-          <input type="number" min="1" max="31" className={clinicFieldClass} placeholder="Dia de pagamento" value={contratoForm.diaPagamento} onChange={(e) => setContratoForm({ ...contratoForm, diaPagamento: e.target.value })} />
-          <textarea rows={3} className={clinicFieldClass + ' md:col-span-3 min-h-24'} placeholder="Observações do contrato" value={contratoForm.observacoes} onChange={(e) => setContratoForm({ ...contratoForm, observacoes: e.target.value })} />
+        <form id="clinic-professional-contract-form" onSubmit={salvarContratoDetalhe} className="space-y-4">
+          <ClinicFormSection title="Contrato e remuneração" description="Vínculo, vigência, status e valores acordados com o profissional." icon={Briefcase} tone="blue">
+            <ClinicFormGrid columns={3}>
+              <ClinicFormField label="Número do contrato"><input className={clinicFieldClass} placeholder="Número / referência" value={contratoForm.numeroContrato} onChange={(e) => setContratoForm({ ...contratoForm, numeroContrato: e.target.value })} /></ClinicFormField>
+              <ClinicFormField label="Tipo de vínculo">
+                <select className={clinicFieldClass} value={contratoForm.tipoVinculo} onChange={(e) => setContratoForm({ ...contratoForm, tipoVinculo: e.target.value })}>
+                  <option value="clt">CLT</option><option value="pj">PJ</option><option value="autonomo">Autônomo</option><option value="prestacao_servico">Prestação de serviço</option><option value="cooperado">Cooperado</option><option value="outro">Outro</option>
+                </select>
+              </ClinicFormField>
+              <ClinicFormField label="Forma de remuneração">
+                <select className={clinicFieldClass} value={contratoForm.formaRemuneracao} onChange={(e) => setContratoForm({ ...contratoForm, formaRemuneracao: e.target.value })}>
+                  <option value="salario">Salário</option><option value="repasse_percentual">Repasse percentual</option><option value="valor_procedimento">Valor por procedimento</option><option value="hora">Valor/hora</option><option value="misto">Misto</option>
+                </select>
+              </ClinicFormField>
+              <ClinicFormField label="Início da vigência" required><input required type="date" className={clinicFieldClass} value={contratoForm.vigenciaInicio} onChange={(e) => setContratoForm({ ...contratoForm, vigenciaInicio: e.target.value })} /></ClinicFormField>
+              <ClinicFormField label="Fim da vigência"><input type="date" className={clinicFieldClass} value={contratoForm.vigenciaFim} onChange={(e) => setContratoForm({ ...contratoForm, vigenciaFim: e.target.value })} /></ClinicFormField>
+              <ClinicFormField label="Status">
+                <select className={clinicFieldClass} value={contratoForm.status} onChange={(e) => setContratoForm({ ...contratoForm, status: e.target.value })}>
+                  <option value="rascunho">Rascunho</option><option value="ativo">Ativo</option><option value="suspenso">Suspenso</option><option value="encerrado">Encerrado</option>
+                </select>
+              </ClinicFormField>
+              <ClinicFormField label="Salário"><input type="number" min="0" step="0.01" inputMode="decimal" className={clinicFieldClass} placeholder="R$" value={contratoForm.valorSalario} onChange={(e) => setContratoForm({ ...contratoForm, valorSalario: e.target.value })} /></ClinicFormField>
+              <ClinicFormField label="Repasse" hint="%"><input type="number" min="0" max="100" step="0.01" inputMode="decimal" className={clinicFieldClass} placeholder="%" value={contratoForm.percentualRepasse} onChange={(e) => setContratoForm({ ...contratoForm, percentualRepasse: e.target.value })} /></ClinicFormField>
+              <ClinicFormField label="Valor por hora"><input type="number" min="0" step="0.01" inputMode="decimal" className={clinicFieldClass} placeholder="R$" value={contratoForm.valorHora} onChange={(e) => setContratoForm({ ...contratoForm, valorHora: e.target.value })} /></ClinicFormField>
+              <ClinicFormField label="Valor por procedimento"><input type="number" min="0" step="0.01" inputMode="decimal" className={clinicFieldClass} placeholder="R$" value={contratoForm.valorFixoProcedimento} onChange={(e) => setContratoForm({ ...contratoForm, valorFixoProcedimento: e.target.value })} /></ClinicFormField>
+              <ClinicFormField label="Carga horária mensal"><input type="number" min="0" step="0.01" inputMode="decimal" className={clinicFieldClass} placeholder="Horas" value={contratoForm.cargaHorariaMensal} onChange={(e) => setContratoForm({ ...contratoForm, cargaHorariaMensal: e.target.value })} /></ClinicFormField>
+              <ClinicFormField label="Dia de pagamento"><input type="number" min="1" max="31" inputMode="numeric" className={clinicFieldClass} placeholder="1 a 31" value={contratoForm.diaPagamento} onChange={(e) => setContratoForm({ ...contratoForm, diaPagamento: e.target.value })} /></ClinicFormField>
+              <ClinicFormField label="Observações do contrato" className="xl:col-span-3"><textarea rows={3} className={clinicFieldClass + ' min-h-24'} placeholder="Condições e observações" value={contratoForm.observacoes} onChange={(e) => setContratoForm({ ...contratoForm, observacoes: e.target.value })} /></ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
         </form>
       </ClinicModal>
 
@@ -1007,16 +1020,22 @@ export default function ProfissionaisClinica() {
         size="md"
         footer={<div className="flex justify-end gap-2"><button type="button" onClick={() => setDocumentoModalOpen(false)} className={clinicSecondaryButtonClass}>Cancelar</button><button type="submit" form="clinic-professional-document-form" disabled={salvandoDetalhe} className={clinicPrimaryButtonClass}>{salvandoDetalhe ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}Salvar documento</button></div>}
       >
-        <form id="clinic-professional-document-form" onSubmit={salvarDocumentoDetalhe} className="grid gap-3 md:grid-cols-2">
-          <input required className={clinicFieldClass} placeholder="Tipo do documento *" value={documentoForm.tipo} onChange={(e) => setDocumentoForm({ ...documentoForm, tipo: e.target.value })} />
-          <input className={clinicFieldClass} placeholder="Número" value={documentoForm.numero} onChange={(e) => setDocumentoForm({ ...documentoForm, numero: e.target.value })} />
-          <input className={clinicFieldClass} placeholder="Órgão emissor" value={documentoForm.orgaoEmissor} onChange={(e) => setDocumentoForm({ ...documentoForm, orgaoEmissor: e.target.value })} />
-          <select className={clinicFieldClass} value={documentoForm.status} onChange={(e) => setDocumentoForm({ ...documentoForm, status: e.target.value })}>
-            <option value="valido">Válido</option><option value="pendente">Pendente</option><option value="vencido">Vencido</option><option value="substituido">Substituído</option>
-          </select>
-          <label className="space-y-1"><span className="text-[10px] font-semibold text-slate-500">Emissão</span><input type="date" className={clinicFieldClass} value={documentoForm.emitidoEm} onChange={(e) => setDocumentoForm({ ...documentoForm, emitidoEm: e.target.value })} /></label>
-          <label className="space-y-1"><span className="text-[10px] font-semibold text-slate-500">Validade</span><input type="date" className={clinicFieldClass} value={documentoForm.validadeAte} onChange={(e) => setDocumentoForm({ ...documentoForm, validadeAte: e.target.value })} /></label>
-          <textarea rows={3} className={clinicFieldClass + ' md:col-span-2 min-h-24'} placeholder="Observações" value={documentoForm.observacoes} onChange={(e) => setDocumentoForm({ ...documentoForm, observacoes: e.target.value })} />
+        <form id="clinic-professional-document-form" onSubmit={salvarDocumentoDetalhe} className="space-y-4">
+          <ClinicFormSection title="Documento profissional" description="Documento versionado com emissão, validade e status." icon={FileText} tone="blue">
+            <ClinicFormGrid>
+              <ClinicFormField label="Tipo do documento" required><input required className={clinicFieldClass} placeholder="CRM, diploma, certidão..." value={documentoForm.tipo} onChange={(e) => setDocumentoForm({ ...documentoForm, tipo: e.target.value })} /></ClinicFormField>
+              <ClinicFormField label="Número"><input className={clinicFieldClass} placeholder="Número do documento" value={documentoForm.numero} onChange={(e) => setDocumentoForm({ ...documentoForm, numero: e.target.value })} /></ClinicFormField>
+              <ClinicFormField label="Órgão emissor"><input className={clinicFieldClass} placeholder="Órgão emissor" value={documentoForm.orgaoEmissor} onChange={(e) => setDocumentoForm({ ...documentoForm, orgaoEmissor: e.target.value })} /></ClinicFormField>
+              <ClinicFormField label="Status">
+                <select className={clinicFieldClass} value={documentoForm.status} onChange={(e) => setDocumentoForm({ ...documentoForm, status: e.target.value })}>
+                  <option value="valido">Válido</option><option value="pendente">Pendente</option><option value="vencido">Vencido</option><option value="substituido">Substituído</option>
+                </select>
+              </ClinicFormField>
+              <ClinicFormField label="Emissão"><input type="date" className={clinicFieldClass} value={documentoForm.emitidoEm} onChange={(e) => setDocumentoForm({ ...documentoForm, emitidoEm: e.target.value })} /></ClinicFormField>
+              <ClinicFormField label="Validade"><input type="date" className={clinicFieldClass} value={documentoForm.validadeAte} onChange={(e) => setDocumentoForm({ ...documentoForm, validadeAte: e.target.value })} /></ClinicFormField>
+              <ClinicFormField label="Observações" className="md:col-span-2"><textarea rows={3} className={clinicFieldClass + ' min-h-24'} placeholder="Observações" value={documentoForm.observacoes} onChange={(e) => setDocumentoForm({ ...documentoForm, observacoes: e.target.value })} /></ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
         </form>
       </ClinicModal>
     </ClinicPage>
