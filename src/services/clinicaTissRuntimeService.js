@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase/client'
 import { integracaoTissService } from './integracaoTissService'
 import { normalizarVersaoTiss } from '../utils/tissVersionRegistry'
+import { resolverCodigoCobrancaConvenioClinica } from './clinicaCadastrosService'
 
 const clean = (value) => {
   const text = String(value ?? '').trim()
@@ -1158,6 +1159,7 @@ export async function abrirAtendimentoClinica({ tenantId, unidadeId = null, payl
 
   const tipoAtendimento = clean(payload?.tipoAtendimento) || 'ambulatorial'
   const tipoGuiaTiss = clean(payload?.tipoGuiaTiss) || 'SP_SADT'
+  const tipoCobranca = clean(payload?.tipoCobranca) || (tipoGuiaTiss === 'CONSULTA' ? 'consulta' : 'procedimento')
   const tissTipoAtendimento = clean(payload?.tissTipoAtendimento)
   const tissIndicadorAcidente = clean(payload?.tissIndicadorAcidente)
   const tissTipoConsulta = clean(payload?.tissTipoConsulta)
@@ -1172,6 +1174,9 @@ export async function abrirAtendimentoClinica({ tenantId, unidadeId = null, payl
   }
   if (!['CONSULTA', 'SP_SADT', 'HONORARIO_INDIVIDUAL'].includes(tipoGuiaTiss)) {
     throw new Error('Tipo de guia não permitido no produto Clínica.')
+  }
+  if (!['consulta','retorno','terapia','exame','procedimento'].includes(tipoCobranca)) {
+    throw new Error('Tipo operacional/cobrança inválido.')
   }
   if (tissTipoAtendimento && !['01','02','03','04','08','09','10','13','23'].includes(tissTipoAtendimento)) {
     throw new Error('Tipo de Atendimento TISS inválido.')
@@ -1223,6 +1228,7 @@ export async function abrirAtendimentoClinica({ tenantId, unidadeId = null, payl
       convenio_id: beneficio.convenio_id,
       profissional_id: payload.profissionalId,
       tipo_atendimento: tipoAtendimento,
+      tipo_cobranca: tipoCobranca,
       tipo_guia_tiss: tipoGuiaTiss,
       carater_atendimento: payload.caraterAtendimento || 'ELETIVO',
       indicacao_clinica: clean(payload.indicacaoClinica),
@@ -1341,6 +1347,21 @@ export async function gerarGuiaRascunhoClinica({ tenantId, atendimentoId }) {
     convenioId: atendimento.convenio_id,
     dataReferencia: String(atendimento.data_entrada || '').slice(0, 10) || null,
   })
+  const codigoCobranca = await resolverCodigoCobrancaConvenioClinica({
+    tenantId,
+    convenioId: atendimento.convenio_id,
+    unidadeId: atendimento.unidade_id || null,
+    tipoCobranca: atendimento.tipo_cobranca || (atendimento.tipo_guia_tiss === 'CONSULTA' ? 'consulta' : 'procedimento'),
+  })
+  const camposCobranca = codigoCobranca ? {
+    tipoCobranca: codigoCobranca.tipo_cobranca,
+    codigoCobrancaOperadora: codigoCobranca.codigo_cobranca,
+    codigoTabelaCobranca: codigoCobranca.codigo_tabela_tuss || '22',
+    codigoTussCobranca: codigoCobranca.codigo_tuss || null,
+    descricaoCobranca: codigoCobranca.descricao || null,
+  } : {
+    tipoCobranca: atendimento.tipo_cobranca || null,
+  }
 
   let data
   let error
@@ -1366,6 +1387,7 @@ export async function gerarGuiaRascunhoClinica({ tenantId, atendimentoId }) {
           regimeAtendimento: atendimento.tiss_regime_atendimento || null,
           saudeOcupacional: atendimento.tiss_saude_ocupacional || null,
           atendimentoRN: atendimento.atendimento_rn ? 'S' : 'N',
+          ...camposCobranca,
         },
         updated_at: new Date().toISOString(),
       })
@@ -1400,6 +1422,7 @@ export async function gerarGuiaRascunhoClinica({ tenantId, atendimentoId }) {
           regimeAtendimento: atendimento.tiss_regime_atendimento || null,
           saudeOcupacional: atendimento.tiss_saude_ocupacional || null,
           atendimentoRN: atendimento.atendimento_rn ? 'S' : 'N',
+          ...camposCobranca,
         },
       })
       .select('*')

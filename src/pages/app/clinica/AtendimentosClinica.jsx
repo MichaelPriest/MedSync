@@ -24,6 +24,7 @@ import {
 import { ClinicModal, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
 import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
 import ClinicTussProcedureAutocomplete from '../../../components/clinica/ClinicTussProcedureAutocomplete'
+import ProntuarioComplementarClinica from '../../../components/clinica/ProntuarioComplementarClinica'
 import { useTenant } from '../../../contexts/TenantContext'
 import { useAuth } from '../../../contexts/AuthContext'
 import { notify } from '../../../lib/notify'
@@ -92,6 +93,7 @@ const emptyForm = {
   beneficiarioId: '',
   profissionalId: '',
   tipoAtendimento: 'ambulatorial',
+  tipoCobranca: 'consulta',
   tipoGuiaTiss: 'SP_SADT',
   caraterAtendimento: 'ELETIVO',
   indicacaoClinica: '',
@@ -127,7 +129,7 @@ export default function AtendimentosClinica() {
   const [form, setForm] = useState(emptyForm)
   const [novoOpen, setNovoOpen] = useState(false)
   const [selecionadoId, setSelecionadoId] = useState(null)
-  const [tab, setTab] = useState('prontuario')
+  const [tab, setTab] = useState('episodio')
   const [filtro, setFiltro] = useState('andamento')
   const [busca, setBusca] = useState('')
   const [vitalOpen, setVitalOpen] = useState(false)
@@ -705,7 +707,10 @@ export default function AtendimentosClinica() {
                         <ClinicStatusBadge tone="emerald">Paciente ativo</ClinicStatusBadge>
                       </div>
                       <p className="mt-1 text-xs text-slate-500">CPF não exibido · Convênio: {selecionado.convenios?.nome || '—'}</p>
-                      <a href="/clinica/pacientes" className="mt-2 inline-block text-xs font-semibold text-[#0757f2]">Ver dados completos →</a>
+                      <div className="mt-2 flex flex-wrap gap-3">
+                        <a href="/clinica/pacientes" className="text-xs font-semibold text-[#0757f2]">Ver dados completos →</a>
+                        <a href={'/clinica/prontuario?paciente=' + selecionado.paciente_id} className="text-xs font-semibold text-indigo-600">Prontuário longitudinal →</a>
+                      </div>
                     </div>
                   </div>
 
@@ -757,7 +762,8 @@ export default function AtendimentosClinica() {
                     <ClinicStatusBadge tone="violet">TISS</ClinicStatusBadge>
                   </div>
                   <div className="grid gap-x-4 gap-y-2 text-[10px] sm:grid-cols-2 lg:grid-cols-4">
-                    <div><p className="text-slate-400">Tipo de atendimento</p><p className="mt-0.5 font-semibold text-slate-700">{tissLabel(TISS_TIPO_ATENDIMENTO, selecionado.tiss_tipo_atendimento)}</p></div>
+                    <div><p className="text-slate-400">Tipo operacional / cobrança</p><p className="mt-0.5 font-semibold capitalize text-slate-700">{selecionado.tipo_cobranca?.replaceAll('_',' ') || '—'}</p></div>
+                    <div><p className="text-slate-400">Tipo de atendimento TISS</p><p className="mt-0.5 font-semibold text-slate-700">{tissLabel(TISS_TIPO_ATENDIMENTO, selecionado.tiss_tipo_atendimento)}</p></div>
                     <div><p className="text-slate-400">Indicação de acidente</p><p className="mt-0.5 font-semibold text-slate-700">{tissLabel(TISS_INDICADOR_ACIDENTE, selecionado.tiss_indicador_acidente)}</p></div>
                     <div><p className="text-slate-400">Tipo de consulta</p><p className="mt-0.5 font-semibold text-slate-700">{tissLabel(TISS_TIPO_CONSULTA, selecionado.tiss_tipo_consulta)}</p></div>
                     <div><p className="text-slate-400">Regime</p><p className="mt-0.5 font-semibold text-slate-700">{tissLabel(TISS_REGIME_ATENDIMENTO, selecionado.tiss_regime_atendimento)}</p></div>
@@ -773,9 +779,15 @@ export default function AtendimentosClinica() {
                     value={tab}
                     onChange={setTab}
                     items={[
-                      { value:'prontuario', label:'Prontuário' },
+                      { value:'episodio', label:'Resumo do episódio' },
+                      { value:'triagem', label:'Triagem' },
+                      { value:'anamnese', label:'Anamnese' },
+                      { value:'procedimentos', label:'Procedimentos' },
+                      { value:'avaliacoes', label:'Avaliações' },
                       { value:'sinais', label:'Sinais vitais' },
                       { value:'prescricoes', label:'Prescrições e exames' },
+                      { value:'laudos', label:'Laudos' },
+                      { value:'documentos', label:'Documentos' },
                       { value:'anexos', label:'Anexos' },
                       { value:'guias', label:'Guias TISS' },
                       { value:'historico', label:'Histórico' },
@@ -786,10 +798,16 @@ export default function AtendimentosClinica() {
                 <div className="grid gap-3 p-3 xl:grid-cols-[170px_minmax(0,1fr)_270px]">
                   <aside className="space-y-1 rounded-xl border border-slate-100 bg-slate-50/50 p-2">
                     {[
-                      ['Prontuário', FileText, 'prontuario'],
+                      ['Resumo do episódio', FileText, 'episodio'],
+                      ['Triagem', ClipboardCheck, 'triagem'],
+                      ['Anamnese', FileText, 'anamnese'],
+                      ['Procedimentos', Stethoscope, 'procedimentos'],
+                      ['Avaliações', UserRound, 'avaliacoes'],
                       ['Sinais vitais', HeartPulse, 'sinais'],
                       ['Prescrições e exames', FileText, 'prescricoes'],
                       ['Anexos', Paperclip, 'anexos'],
+                      ['Laudos', FileText, 'laudos'],
+                      ['Documentos', Paperclip, 'documentos'],
                       ['Guias TISS', FilePlus2, 'guias'],
                       ['Histórico completo', Activity, 'historico'],
                     ].map(([label,Icon,target]) => (
@@ -800,7 +818,7 @@ export default function AtendimentosClinica() {
                   </aside>
 
                   <section className="min-w-0">
-                    {['prontuario','historico'].includes(tab) && (
+                    {['episodio','historico'].includes(tab) && (
                       <>
                         <div className="mb-3 flex items-center justify-between">
                           <div>
@@ -827,6 +845,23 @@ export default function AtendimentosClinica() {
                           {!evolucoes.length && <div className="relative rounded-xl border border-dashed border-slate-200 bg-white p-4 text-center text-[11px] text-slate-500">Nenhuma evolução registrada neste atendimento.</div>}
                         </div>
                       </>
+                    )}
+
+
+                    {['triagem','anamnese','procedimentos','avaliacoes','laudos','documentos'].includes(tab) && (
+                      <ProntuarioComplementarClinica
+                        tab={tab}
+                        tenantId={tenantAtual.id}
+                        atendimento={selecionado}
+                        fechado={['pronto_faturar','encerrado','cancelado'].includes(selecionado.status)}
+                        sinaisVitais={sinais}
+                        exames={exames}
+                        prescricoes={prescricoes}
+                        alertas={[]}
+                        encerramento={null}
+                        onChanged={() => { void carregarAssistencial(); void carregar() }}
+                        onEncerrar={() => setEncerrarOpen(true)}
+                      />
                     )}
 
                     {tab === 'sinais' && (
@@ -1042,6 +1077,16 @@ export default function AtendimentosClinica() {
                     searchPlaceholder="Digite nome, especialidade ou CBO..."
                   />
                 )}
+              </ClinicFormField>
+
+              <ClinicFormField label="Tipo operacional / cobrança" required>
+                <select required className={clinicFieldClass} value={form.tipoCobranca} onChange={(e) => setForm({ ...form, tipoCobranca: e.target.value })}>
+                  <option value="consulta">Consulta</option>
+                  <option value="retorno">Retorno</option>
+                  <option value="terapia">Terapia</option>
+                  <option value="exame">Exame</option>
+                  <option value="procedimento">Procedimento</option>
+                </select>
               </ClinicFormField>
 
               <ClinicFormField label="Tipo de guia TISS" required>

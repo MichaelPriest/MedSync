@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Building2, CreditCard, FileText, Loader2, Plus, Settings,
-  ShieldCheck, UsersRound
+  ShieldCheck, Trash2, UsersRound
 } from 'lucide-react'
 import {
   ClinicEmptyState, ClinicFormField, ClinicFormGrid, ClinicFormHint, ClinicFormSection,
@@ -12,11 +12,13 @@ import {
 import { ClinicDrawer, ClinicModal, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
 import ClinicCepInput from '../../../components/clinica/ClinicCepInput'
 import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
+import ClinicTussProcedureAutocomplete from '../../../components/clinica/ClinicTussProcedureAutocomplete'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
 import { clinicSuccess } from '../../../lib/clinicFeedback'
 import {
-  listarConveniosClinica, listarUnidadesClinica, salvarConfiguracaoOperacionalConvenioClinica,
+  desativarCodigoCobrancaConvenioClinica, listarConveniosClinica, listarUnidadesClinica,
+  salvarCodigoCobrancaConvenioClinica, salvarConfiguracaoOperacionalConvenioClinica,
   salvarContatoConvenioClinica, salvarConvenioClinica, salvarPlanoConvenioClinica,
   salvarVigenciaTissConvenioClinica, vincularConvenioUnidadeClinica
 } from '../../../services/clinicaCadastrosService'
@@ -56,6 +58,26 @@ const emptyPlan = {
   codigo: '', nome: '', registroAnsProduto: '', rede: '', abrangencia: '',
   segmentacaoAssistencial: '', coparticipacao: false, coparticipacaoPercentual: '',
   vigenciaInicio: '', vigenciaFim: '', observacoes: '', ativo: true,
+}
+
+
+const TIPOS_COBRANCA = [
+  ['consulta', 'Consulta'],
+  ['retorno', 'Retorno'],
+  ['terapia', 'Terapia'],
+  ['exame', 'Exame'],
+  ['procedimento', 'Procedimento'],
+]
+
+const emptyBillingCode = {
+  tipoCobranca: 'consulta',
+  unidadeId: '',
+  codigoCobranca: '',
+  codigoTabelaTuss: '22',
+  codigoTuss: '',
+  descricao: '',
+  prioridade: 100,
+  observacoes: '',
 }
 
 const UFS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO']
@@ -130,6 +152,7 @@ export default function ConveniosClinica() {
   const [configForm, setConfigForm] = useState(emptyConfig)
   const [contatoForm, setContatoForm] = useState(emptyContact)
   const [planoForm, setPlanoForm] = useState(emptyPlan)
+  const [codigoCobrancaForm, setCodigoCobrancaForm] = useState(emptyBillingCode)
   const [parametros, setParametros] = useState(null)
   const [paramLoading, setParamLoading] = useState(false)
   const [vinculo, setVinculo] = useState({ unidadeId: '', codigoPrestador: '' })
@@ -174,6 +197,7 @@ export default function ConveniosClinica() {
     setConfigForm(fromConfig(convenio.clinica_configuracao))
     setContatoForm(emptyContact)
     setPlanoForm(emptyPlan)
+    setCodigoCobrancaForm(emptyBillingCode)
     const hoje = new Date().toISOString().slice(0, 10)
     const vigencias = convenio.clinica_tiss_vigencias || []
     const vigente = vigencias.find((item) =>
@@ -333,6 +357,37 @@ export default function ConveniosClinica() {
     }
   }
 
+
+  const salvarCodigoCobranca = async (event) => {
+    event.preventDefault()
+    if (!selecionado) return
+    setSalvando(true)
+    try {
+      await salvarCodigoCobrancaConvenioClinica({
+        tenantId: tenantAtual.id,
+        convenioId: selecionado.id,
+        codigo: codigoCobrancaForm,
+      })
+      setCodigoCobrancaForm(emptyBillingCode)
+      await refreshSelected()
+      await clinicSuccess('Código de cobrança salvo!', 'O tipo operacional do atendimento passa a carregar a regra deste convênio.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao salvar código de cobrança.')
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  const desativarCodigoCobranca = async (codigoId) => {
+    try {
+      await desativarCodigoCobrancaConvenioClinica({ tenantId: tenantAtual.id, codigoId })
+      await refreshSelected()
+      notify.success('Código de cobrança desativado.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao desativar código de cobrança.')
+    }
+  }
+
   const salvarVinculo = async () => {
     if (!selecionado || !vinculo.unidadeId) return
     try {
@@ -435,6 +490,7 @@ export default function ConveniosClinica() {
                 { value: 'contatos', label: 'Contatos' },
                 { value: 'planos', label: 'Planos' },
                 { value: 'unidades', label: 'Unidades' },
+                { value: 'cobranca', label: 'Códigos de cobrança' },
                 { value: 'integracao', label: 'TISS / Integração' },
               ]}
             />
@@ -637,6 +693,78 @@ export default function ConveniosClinica() {
                     </div>
                   ))}
                 </div>
+              </div>
+            )}
+
+
+            {drawerTab === 'cobranca' && (
+              <div className="space-y-4">
+                <form onSubmit={salvarCodigoCobranca} className="space-y-4 rounded-2xl border border-slate-200 p-4">
+                  <ClinicFormHint>
+                    Associe o código usado pela operadora a cada tipo operacional do atendimento. O código da operadora é independente do Tipo de Atendimento TISS; o TUSS 22 pode ser vinculado quando existir correspondência contratual.
+                  </ClinicFormHint>
+                  <ClinicFormSection title="Código por tipo de atendimento" description="Ex.: consulta 56509, terapia 975249. Você pode criar uma regra geral ou específica por unidade." icon={CreditCard} tone="violet">
+                    <ClinicFormGrid columns={3}>
+                      <ClinicFormField label="Tipo operacional / cobrança" required>
+                        <select required className={clinicFieldClass} value={codigoCobrancaForm.tipoCobranca} onChange={(e) => setCodigoCobrancaForm({ ...codigoCobrancaForm, tipoCobranca: e.target.value })}>
+                          {TIPOS_COBRANCA.map(([value,label]) => <option key={value} value={value}>{label}</option>)}
+                        </select>
+                      </ClinicFormField>
+                      <ClinicFormField label="Unidade">
+                        <select className={clinicFieldClass} value={codigoCobrancaForm.unidadeId} onChange={(e) => setCodigoCobrancaForm({ ...codigoCobrancaForm, unidadeId: e.target.value })}>
+                          <option value="">Todas as unidades</option>
+                          {unidades.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}
+                        </select>
+                      </ClinicFormField>
+                      <ClinicFormField label="Código de cobrança da operadora" required>
+                        <input required className={clinicFieldClass} placeholder="Ex.: 56509" value={codigoCobrancaForm.codigoCobranca} onChange={(e) => setCodigoCobrancaForm({ ...codigoCobrancaForm, codigoCobranca: e.target.value })} />
+                      </ClinicFormField>
+                    </ClinicFormGrid>
+                    <div className="mt-4">
+                      <ClinicTussProcedureAutocomplete
+                        codigo={codigoCobrancaForm.codigoTuss}
+                        descricao={codigoCobrancaForm.descricao}
+                        label="TUSS 22 correspondente (opcional)"
+                        onSelect={(item) => setCodigoCobrancaForm((current) => ({ ...current, codigoTuss: item.codigo, descricao: item.descricao, codigoTabelaTuss: '22' }))}
+                      />
+                    </div>
+                    <ClinicFormGrid columns={3} className="mt-4">
+                      <ClinicFormField label="Prioridade" hint="menor = mais específica">
+                        <input type="number" min="0" className={clinicFieldClass} value={codigoCobrancaForm.prioridade} onChange={(e) => setCodigoCobrancaForm({ ...codigoCobrancaForm, prioridade: e.target.value })} />
+                      </ClinicFormField>
+                      <ClinicFormField label="Observações" className="xl:col-span-2">
+                        <input className={clinicFieldClass} placeholder="Regra contratual, exceção ou observação..." value={codigoCobrancaForm.observacoes} onChange={(e) => setCodigoCobrancaForm({ ...codigoCobrancaForm, observacoes: e.target.value })} />
+                      </ClinicFormField>
+                    </ClinicFormGrid>
+                  </ClinicFormSection>
+                  <button disabled={salvando} className={clinicPrimaryButtonClass} type="submit">
+                    {salvando && <Loader2 className="h-4 w-4 animate-spin" />}Salvar código de cobrança
+                  </button>
+                </form>
+
+                <div className="space-y-2">
+                  {(selecionado.clinica_codigos_cobranca || []).map((codigo) => {
+                    const tipoLabel = TIPOS_COBRANCA.find(([value]) => value === codigo.tipo_cobranca)?.[1] || codigo.tipo_cobranca
+                    const unidadeNome = unidades.find((u) => u.id === codigo.unidade_id)?.nome || 'Todas as unidades'
+                    return (
+                      <div key={codigo.id} className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-start sm:justify-between">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <ClinicStatusBadge tone="violet">{tipoLabel}</ClinicStatusBadge>
+                            <ClinicStatusBadge tone={codigo.unidade_id ? 'sky' : 'slate'}>{unidadeNome}</ClinicStatusBadge>
+                          </div>
+                          <p className="mt-2 text-sm font-extrabold text-slate-900">Código operadora: {codigo.codigo_cobranca}</p>
+                          <p className="mt-1 text-xs text-slate-500">{codigo.codigo_tuss ? `TUSS ${codigo.codigo_tuss} · ${codigo.descricao || 'sem descrição'}` : 'Sem TUSS vinculado — código operacional somente'}</p>
+                          {codigo.observacoes && <p className="mt-1 text-[10px] text-slate-400">{codigo.observacoes}</p>}
+                        </div>
+                        <button type="button" onClick={() => void desativarCodigoCobranca(codigo.id)} className="inline-flex h-9 items-center gap-2 rounded-lg border border-rose-200 px-3 text-xs font-semibold text-rose-700 transition hover:bg-rose-50">
+                          <Trash2 className="h-3.5 w-3.5" />Desativar
+                        </button>
+                      </div>
+                    )
+                  })}
+                </div>
+                {!selecionado.clinica_codigos_cobranca?.length && <ClinicEmptyState title="Sem códigos de cobrança" description="Cadastre a regra de consulta, retorno, terapia, exame ou procedimento deste convênio." icon={CreditCard} />}
               </div>
             )}
 

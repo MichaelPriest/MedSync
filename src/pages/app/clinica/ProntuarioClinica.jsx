@@ -344,7 +344,8 @@ export default function ProntuarioClinica() {
 
   const profissionalId = atendimentoSelecionado?.profissional_id || null
   const pacienteId = atendimentoSelecionado?.paciente_id || null
-  const fechado = Boolean(workspace.encerramento)
+  const somenteLeitura = true
+  const fechado = somenteLeitura || Boolean(workspace.encerramento)
     || ['pronto_faturar', 'encerrado', 'cancelado'].includes(atendimentoSelecionado?.status)
 
   const latestVital = workspace.sinaisVitais[0]
@@ -1056,14 +1057,9 @@ export default function ProntuarioClinica() {
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    {!fechado && (
-                      <>
-                        <button type="button" onClick={() => setModal('vital')} className={clinicSecondaryButtonClass}><HeartPulse className="h-4 w-4" />Sinais vitais</button>
-                        <button type="button" onClick={() => setModal('prescricao')} className={clinicSecondaryButtonClass}><Pill className="h-4 w-4" />Prescrever</button>
-                        <button type="button" onClick={() => setModal('exame')} className={clinicSecondaryButtonClass}><FlaskConical className="h-4 w-4" />Solicitar exame</button>
-                        <button type="button" onClick={() => setModal('encerrar')} className={clinicPrimaryButtonClass}><CheckCircle2 className="h-4 w-4" />Encerrar</button>
-                      </>
-                    )}
+                    <a href={'/clinica/atendimentos?paciente=' + atendimentoSelecionado.paciente_id} className={clinicPrimaryButtonClass}>
+                      <Stethoscope className="h-4 w-4" />Registrar no Atendimento
+                    </a>
                   </div>
                 </div>
 
@@ -1104,21 +1100,15 @@ export default function ProntuarioClinica() {
                 items={[
                   { value: 'resumo', label: 'Resumo' },
                   { value: 'alertas', label: 'Alertas', count: workspace.alertas.length },
-                  { value: 'triagem', label: 'Triagem' },
-                  { value: 'anamnese', label: 'Anamnese' },
-                  { value: 'procedimentos', label: 'Procedimentos' },
+
                   { value: 'evolucoes', label: 'Evoluções', count: workspace.evolucoes.length },
                   { value: 'vitais', label: 'Sinais vitais', count: workspace.sinaisVitais.length },
-                  { value: 'avaliacoes', label: 'Avaliações' },
                   { value: 'prescricoes', label: 'Prescrições', count: workspace.prescricoes.length },
                   { value: 'exames', label: 'Exames', count: workspace.exames.length },
-                  { value: 'laudos', label: 'Laudos' },
                   { value: 'diagnosticos', label: 'Diagnósticos', count: workspace.diagnosticos.length },
-                  { value: 'documentos', label: 'Documentos' },
                   { value: 'anexos', label: 'Anexos', count: workspace.anexos.length },
                   { value: 'timeline', label: 'Linha do tempo', count: longitudinal.timeline.length },
                   { value: 'historico', label: 'Histórico do episódio' },
-                  { value: 'encerramento', label: 'Encerramento' },
                 ]}
               />
 
