@@ -851,6 +851,37 @@ export default function AtendimentosClinica() {
                   </section>
 
                   <aside className="space-y-3">
+                    <div className="rounded-xl border border-indigo-200 bg-gradient-to-br from-indigo-50 via-white to-sky-50 p-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-100 text-indigo-700">
+                            <Sparkles className="h-4 w-4" />
+                          </span>
+                          <div>
+                            <p className="text-sm font-bold text-slate-900">Assistente do atendimento</p>
+                            <p className="text-[9px] text-slate-400">Resumo local · sem envio externo</p>
+                          </div>
+                        </div>
+                        <span className="rounded-full bg-white px-2 py-1 text-[10px] font-extrabold text-indigo-700 shadow-sm">{progressoAtendimento}%</span>
+                      </div>
+                      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-indigo-100">
+                        <div className="h-full rounded-full bg-indigo-500 transition-all" style={{ width: progressoAtendimento + '%' }} />
+                      </div>
+                      <div className="mt-3 space-y-1.5">
+                        {pendenciasAtendimento.map((item) => (
+                          <div key={item.id} className="flex items-center gap-2 text-[10px]">
+                            {item.ok
+                              ? <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                              : <ListChecks className="h-3.5 w-3.5 shrink-0 text-amber-500" />}
+                            <span className={item.ok ? 'text-slate-500' : 'font-semibold text-slate-700'}>{item.label}</span>
+                          </div>
+                        ))}
+                      </div>
+                      <button type="button" onClick={copiarResumoAssistido} className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-indigo-200 bg-white px-3 py-2 text-[10px] font-bold text-indigo-700 transition hover:bg-indigo-50">
+                        <ClipboardCheck className="h-3.5 w-3.5" />Copiar resumo do episódio
+                      </button>
+                    </div>
+
                     <div className="rounded-xl border border-slate-200 p-3">
                       <div className="mb-3 flex items-center justify-between">
                         <div>
@@ -907,76 +938,6 @@ export default function AtendimentosClinica() {
           )}
         </main>
 
-        <aside className="rounded-xl border border-slate-200 bg-white shadow-[0_3px_16px_rgba(15,23,42,0.035)]">
-          <div className="border-b border-slate-100 p-4">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-lg font-extrabold text-slate-950">Prescrições e exames</h2>
-              <button
-                type="button"
-                disabled={!selecionado}
-                onClick={() => sideTab === 'prescricoes' ? setPrescricaoOpen(true) : setExameOpen(true)}
-                className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#0757f2] px-2.5 text-[10px] font-semibold text-white disabled:opacity-50"
-              >
-                <Plus className="h-3 w-3" />Novo
-              </button>
-            </div>
-            <div className="mt-3 grid grid-cols-2 gap-1 rounded-lg bg-slate-50 p-1">
-              <button type="button" onClick={() => setSideTab('prescricoes')} className={`rounded-md px-3 py-2 text-xs font-semibold ${sideTab==='prescricoes' ? 'bg-white text-[#0757f2] shadow-sm' : 'text-slate-500'}`}>Prescrições</button>
-              <button type="button" onClick={() => setSideTab('exames')} className={`rounded-md px-3 py-2 text-xs font-semibold ${sideTab==='exames' ? 'bg-white text-[#0757f2] shadow-sm' : 'text-slate-500'}`}>Exames</button>
-            </div>
-          </div>
-
-          {sideTab === 'prescricoes' ? (
-            prescricoes.length ? (
-              <div className="max-h-[620px] space-y-2 overflow-y-auto p-3">
-                {prescricoes.map((prescricao) => (
-                  <div key={prescricao.id} className="rounded-lg border border-slate-200 p-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-bold text-slate-900">{prescricao.titulo || prescricao.tipo}</p>
-                        <p className="mt-0.5 text-[10px] text-slate-400">{new Date(prescricao.prescrita_em).toLocaleString('pt-BR')}</p>
-                      </div>
-                      <ClinicStatusBadge tone={prescricao.status === 'ativa' ? 'emerald' : 'slate'}>{prescricao.status}</ClinicStatusBadge>
-                    </div>
-                    <div className="mt-2 space-y-1">
-                      {(prescricao.clinica_prescricao_itens || []).map((item) => (
-                        <p key={item.id} className="text-[11px] leading-5 text-slate-600"><strong>{item.descricao}</strong>{item.dose ? ` · ${item.dose}${item.unidade ? ' '+item.unidade : ''}` : ''}{item.frequencia ? ` · ${item.frequencia}` : ''}</p>
-                      ))}
-                      {prescricao.observacoes && <p className="text-[10px] text-slate-500">{prescricao.observacoes}</p>}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="flex min-h-[520px] flex-col items-center justify-center px-6 text-center">
-                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-[#0757f2]"><FileText className="h-5 w-5" /></div>
-                <p className="mt-3 text-sm font-semibold text-slate-700">Nenhuma prescrição</p>
-                <button type="button" onClick={() => selecionado && setPrescricaoOpen(true)} className="mt-3 text-xs font-semibold text-[#0757f2]">Criar prescrição</button>
-              </div>
-            )
-          ) : exames.length ? (
-            <div className="max-h-[620px] space-y-2 overflow-y-auto p-3">
-              {exames.map((exame) => (
-                <div key={exame.id} className="rounded-lg border border-slate-200 p-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-slate-900">{exame.descricao}</p>
-                      <p className="mt-0.5 text-[10px] text-slate-400">{exame.codigo_tuss ? `TUSS ${exame.codigo_tuss} · ` : ''}{new Date(exame.solicitado_em).toLocaleDateString('pt-BR')}</p>
-                    </div>
-                    <ClinicStatusBadge tone={exame.status === 'laudado' || exame.status === 'realizado' ? 'emerald' : 'sky'}>{exame.status}</ClinicStatusBadge>
-                  </div>
-                  {exame.justificativa && <p className="mt-2 text-[10px] leading-4 text-slate-500">{exame.justificativa}</p>}
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="flex min-h-[520px] flex-col items-center justify-center px-6 text-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-[#0757f2]"><FileText className="h-5 w-5" /></div>
-              <p className="mt-3 text-sm font-semibold text-slate-700">Nenhum exame solicitado</p>
-              <button type="button" onClick={() => selecionado && setExameOpen(true)} className="mt-3 text-xs font-semibold text-[#0757f2]">Solicitar exame</button>
-            </div>
-          )}
-        </aside>
       </div>
 
       <ClinicModal
