@@ -1,5 +1,76 @@
+import { useEffect, useRef, useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
-import { Check, ChevronRight, X } from 'lucide-react'
+import { Check, ChevronRight, CircleAlert, X } from 'lucide-react'
+
+function useClinicFormCompletion(open) {
+  const contentRef = useRef(null)
+  const [state, setState] = useState({ required: 0, valid: 0, invalid: 0 })
+
+  useEffect(() => {
+    if (!open || !contentRef.current) {
+      setState({ required: 0, valid: 0, invalid: 0 })
+      return undefined
+    }
+
+    const root = contentRef.current
+    const update = () => {
+      const controls = Array.from(root.querySelectorAll('input,select,textarea'))
+        .filter((element) => !element.disabled)
+      const requiredControls = controls.filter((element) => element.required)
+      const valid = requiredControls.filter((element) => element.checkValidity()).length
+      const invalid = controls.filter((element) => !element.checkValidity()).length
+      setState({ required: requiredControls.length, valid, invalid })
+    }
+
+    const onInvalid = (event) => {
+      const target = event.target
+      if (target?.setAttribute) target.setAttribute('data-clinic-invalid', 'true')
+      window.requestAnimationFrame(() => target?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }))
+      update()
+    }
+
+    const onChange = (event) => {
+      const target = event.target
+      if (target?.checkValidity?.()) target.removeAttribute?.('data-clinic-invalid')
+      update()
+    }
+
+    update()
+    root.addEventListener('input', onChange, true)
+    root.addEventListener('change', onChange, true)
+    root.addEventListener('invalid', onInvalid, true)
+    const observer = new MutationObserver(update)
+    observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['required', 'disabled'] })
+
+    return () => {
+      root.removeEventListener('input', onChange, true)
+      root.removeEventListener('change', onChange, true)
+      root.removeEventListener('invalid', onInvalid, true)
+      observer.disconnect()
+    }
+  }, [open])
+
+  return { contentRef, ...state }
+}
+
+function ClinicFormCompletion({ required, valid, invalid }) {
+  if (!required) return null
+  const percentage = Math.round((valid / required) * 100)
+  return (
+    <div className="border-b border-slate-100 bg-slate-50/70 px-5 py-2.5 sm:px-6">
+      <div className="flex items-center justify-between gap-3 text-[10px]">
+        <div className="flex items-center gap-2 text-slate-500">
+          {invalid > 0 && <CircleAlert className="h-3.5 w-3.5 text-rose-500" />}
+          <span><strong className="text-slate-700">{valid}/{required}</strong> campos obrigatórios preenchidos</span>
+        </div>
+        <span className="font-bold text-[#0757f2]">{percentage}%</span>
+      </div>
+      <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-slate-200">
+        <div className="h-full rounded-full bg-[#0757f2] transition-all duration-300" style={{ width: percentage + '%' }} />
+      </div>
+    </div>
+  )
+}
 
 export function ClinicModal({
   open,
@@ -11,6 +82,7 @@ export function ClinicModal({
   size = 'lg',
   fullscreen = false,
 }) {
+  const { contentRef, required, valid, invalid } = useClinicFormCompletion(open)
   const sizeClass = fullscreen
     ? 'h-[94vh] w-[96vw] max-w-none'
     : size === 'sm'
@@ -35,8 +107,9 @@ export function ClinicModal({
               <X className="h-5 w-5" />
             </Dialog.Close>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">{children}</div>
-          {footer && <div className="border-t border-slate-100 bg-slate-50/70 px-5 py-4 sm:px-6">{footer}</div>}
+          <ClinicFormCompletion required={required} valid={valid} invalid={invalid} />
+          <div ref={contentRef} className="min-h-0 flex-1 scroll-smooth overflow-y-auto p-4 sm:p-6">{children}</div>
+          {footer && <div className="shrink-0 border-t border-slate-100 bg-white/95 px-4 py-3 shadow-[0_-10px_30px_rgba(15,23,42,0.04)] backdrop-blur sm:px-6 sm:py-4">{footer}</div>}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
@@ -52,6 +125,7 @@ export function ClinicDrawer({
   width = 'max-w-xl',
   footer,
 }) {
+  const { contentRef, required, valid, invalid } = useClinicFormCompletion(open)
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
@@ -68,8 +142,9 @@ export function ClinicDrawer({
               <X className="h-5 w-5" />
             </Dialog.Close>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">{children}</div>
-          {footer && <div className="border-t border-slate-100 bg-slate-50 px-5 py-4 sm:px-6">{footer}</div>}
+          <ClinicFormCompletion required={required} valid={valid} invalid={invalid} />
+          <div ref={contentRef} className="min-h-0 flex-1 scroll-smooth overflow-y-auto p-4 sm:p-6">{children}</div>
+          {footer && <div className="shrink-0 border-t border-slate-100 bg-white/95 px-4 py-3 shadow-[0_-10px_30px_rgba(15,23,42,0.04)] backdrop-blur sm:px-6 sm:py-4">{footer}</div>}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
