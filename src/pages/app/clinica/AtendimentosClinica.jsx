@@ -623,7 +623,12 @@ export default function AtendimentosClinica() {
         <main className="min-w-0 space-y-3">
           <div className="flex items-center justify-between gap-3 px-1">
             <div className="text-xs text-slate-500">Atendimentos <span className="px-2 text-slate-300">›</span> <strong className="text-slate-700">{selecionado ? `#${selecionado.numero_atendimento || selecionado.codigo_atendimento}` : 'Selecione um atendimento'}</strong></div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {selecionado?.status === 'aberto' && (
+                <button type="button" onClick={() => void mudarStatusAtendimento('em_atendimento')} className="inline-flex h-10 items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100">
+                  <PlayCircle className="h-4 w-4" />Iniciar atendimento
+                </button>
+              )}
               <div className="relative">
                 <button type="button" disabled={!selecionado} onClick={() => setAcoesOpen((value) => !value)} className={clinicSecondaryButtonClass}>Mais ações <ChevronDown className="h-4 w-4" /></button>
                 {acoesOpen && selecionado && (
@@ -682,6 +687,31 @@ export default function AtendimentosClinica() {
                       <div><p className="text-slate-400">Convênio</p><p className="mt-1 truncate font-semibold text-slate-800">{selecionado.convenios?.nome || '—'}</p></div>
                       <div><p className="text-slate-400">Início</p><p className="mt-1 font-semibold text-slate-800">{new Date(selecionado.data_entrada).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</p></div>
                     </div>
+                  </div>
+                </div>
+
+                <div className="border-b border-slate-100 bg-white px-4 py-3">
+                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                    <button type="button" onClick={() => setVitalOpen(true)} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-left transition hover:border-rose-200 hover:bg-rose-50">
+                      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-rose-100 text-rose-600"><HeartPulse className="h-4 w-4" /></span>
+                      <span><span className="block text-[11px] font-bold text-slate-800">Sinais vitais</span><span className="text-[9px] text-slate-400">Registrar aferição</span></span>
+                    </button>
+                    <a href={'/clinica/prontuario?paciente=' + selecionado.paciente_id} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-left transition hover:border-blue-200 hover:bg-blue-50">
+                      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-100 text-blue-600"><FileText className="h-4 w-4" /></span>
+                      <span><span className="block text-[11px] font-bold text-slate-800">Prontuário</span><span className="text-[9px] text-slate-400">Evolução e anamnese</span></span>
+                    </a>
+                    <button type="button" onClick={() => setPrescricaoOpen(true)} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-left transition hover:border-violet-200 hover:bg-violet-50">
+                      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-violet-100 text-violet-600"><ClipboardCheck className="h-4 w-4" /></span>
+                      <span><span className="block text-[11px] font-bold text-slate-800">Prescrever</span><span className="text-[9px] text-slate-400">Medicamentos e condutas</span></span>
+                    </button>
+                    <button type="button" onClick={() => setExameOpen(true)} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-left transition hover:border-cyan-200 hover:bg-cyan-50">
+                      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-cyan-100 text-cyan-700"><Stethoscope className="h-4 w-4" /></span>
+                      <span><span className="block text-[11px] font-bold text-slate-800">Solicitar exame</span><span className="text-[9px] text-slate-400">Catálogo TUSS 22</span></span>
+                    </button>
+                    <button type="button" disabled={anexoLoading} onClick={() => anexoInputRef.current?.click()} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-left transition hover:border-amber-200 hover:bg-amber-50 disabled:opacity-50">
+                      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-100 text-amber-700"><Paperclip className="h-4 w-4" /></span>
+                      <span><span className="block text-[11px] font-bold text-slate-800">Anexar</span><span className="text-[9px] text-slate-400">Documentos e imagens</span></span>
+                    </button>
                   </div>
                 </div>
 
