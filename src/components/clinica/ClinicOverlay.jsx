@@ -16,6 +16,18 @@ function useClinicFormCompletion(open) {
     const update = () => {
       const controls = Array.from(root.querySelectorAll('input,select,textarea'))
         .filter((element) => !element.disabled)
+
+      controls.forEach((element) => {
+        if (element.getAttribute('aria-label') || element.getAttribute('aria-labelledby')) return
+        const id = element.getAttribute('id')
+        if (id && root.querySelector(`label[for="${id}"]`)) return
+        if (element.closest('label')) return
+        const fallback = element.getAttribute('placeholder')
+          || (element.tagName === 'SELECT' ? element.options?.[0]?.textContent : '')
+          || element.getAttribute('name')
+        if (fallback) element.setAttribute('aria-label', String(fallback).replace(/\s*\*\s*$/, '').trim())
+      })
+
       const requiredControls = controls.filter((element) => element.required)
       const valid = requiredControls.filter((element) => element.checkValidity()).length
       const invalid = controls.filter((element) => !element.checkValidity()).length
@@ -36,9 +48,18 @@ function useClinicFormCompletion(open) {
     }
 
     update()
+    const onKeyDown = (event) => {
+      if (!(event.ctrlKey || event.metaKey) || event.key !== 'Enter') return
+      const form = event.target?.closest?.('form') || root.querySelector('form')
+      if (!form || typeof form.requestSubmit !== 'function') return
+      event.preventDefault()
+      form.requestSubmit()
+    }
+
     root.addEventListener('input', onChange, true)
     root.addEventListener('change', onChange, true)
     root.addEventListener('invalid', onInvalid, true)
+    root.addEventListener('keydown', onKeyDown, true)
     const observer = new MutationObserver(update)
     observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['required', 'disabled'] })
 
@@ -46,6 +67,7 @@ function useClinicFormCompletion(open) {
       root.removeEventListener('input', onChange, true)
       root.removeEventListener('change', onChange, true)
       root.removeEventListener('invalid', onInvalid, true)
+      root.removeEventListener('keydown', onKeyDown, true)
       observer.disconnect()
     }
   }, [open])
@@ -109,7 +131,7 @@ export function ClinicModal({
           </div>
           <ClinicFormCompletion required={required} valid={valid} invalid={invalid} />
           <div ref={contentRef} className="min-h-0 flex-1 scroll-smooth overflow-y-auto p-4 sm:p-6">{children}</div>
-          {footer && <div className="shrink-0 border-t border-slate-100 bg-white/95 px-4 py-3 shadow-[0_-10px_30px_rgba(15,23,42,0.04)] backdrop-blur sm:px-6 sm:py-4">{footer}</div>}
+          {footer && <div className="shrink-0 border-t border-slate-100 bg-white/95 px-4 py-3 shadow-[0_-10px_30px_rgba(15,23,42,0.04)] backdrop-blur sm:px-6 sm:py-4 [&>div]:flex-wrap [&_button]:max-sm:flex-1">{footer}</div>}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
@@ -144,7 +166,7 @@ export function ClinicDrawer({
           </div>
           <ClinicFormCompletion required={required} valid={valid} invalid={invalid} />
           <div ref={contentRef} className="min-h-0 flex-1 scroll-smooth overflow-y-auto p-4 sm:p-6">{children}</div>
-          {footer && <div className="shrink-0 border-t border-slate-100 bg-white/95 px-4 py-3 shadow-[0_-10px_30px_rgba(15,23,42,0.04)] backdrop-blur sm:px-6 sm:py-4">{footer}</div>}
+          {footer && <div className="shrink-0 border-t border-slate-100 bg-white/95 px-4 py-3 shadow-[0_-10px_30px_rgba(15,23,42,0.04)] backdrop-blur sm:px-6 sm:py-4 [&>div]:flex-wrap [&_button]:max-sm:flex-1">{footer}</div>}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
