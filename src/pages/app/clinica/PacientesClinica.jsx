@@ -1299,8 +1299,8 @@ export default function PacientesClinica() {
             </select>
           </label>
           <input className={clinicFieldClass} placeholder="Referência/arquivo/protocolo da evidência" value={consentimentoForm.evidenciaReferencia} onChange={(e) => setConsentimentoForm({ ...consentimentoForm, evidenciaReferencia: e.target.value })} />
-          <input className="md:col-span-2 min-h-11 rounded-lg border border-slate-200 px-3 text-sm outline-none" placeholder="Hash SHA-256 da evidência (opcional)" value={consentimentoForm.evidenciaHashSha256} onChange={(e) => setConsentimentoForm({ ...consentimentoForm, evidenciaHashSha256: e.target.value })} />
-          <textarea rows={3} className="md:col-span-2 min-h-24 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none" placeholder="Observações" value={consentimentoForm.observacoes} onChange={(e) => setConsentimentoForm({ ...consentimentoForm, observacoes: e.target.value })} />
+          <input className={clinicFieldClass + ' md:col-span-2'} placeholder="Hash SHA-256 da evidência (opcional)" value={consentimentoForm.evidenciaHashSha256} onChange={(e) => setConsentimentoForm({ ...consentimentoForm, evidenciaHashSha256: e.target.value })} />
+          <textarea rows={3} className={clinicFieldClass + ' md:col-span-2 min-h-24'} placeholder="Observações" value={consentimentoForm.observacoes} onChange={(e) => setConsentimentoForm({ ...consentimentoForm, observacoes: e.target.value })} />
         </form>
       </ClinicModal>
 
@@ -1314,7 +1314,7 @@ export default function PacientesClinica() {
       >
         <form id="clinic-revoke-consent-form" onSubmit={revogarConsentimento} className="space-y-3">
           <p className="text-xs leading-5 text-slate-500">A concessão original continuará no histórico; será criado um evento de revogação.</p>
-          <textarea rows={4} className="min-h-28 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none" placeholder="Motivo da revogação (opcional)" value={revogacaoMotivo} onChange={(e) => setRevogacaoMotivo(e.target.value)} />
+          <textarea rows={4} className={clinicFieldClass + ' min-h-28'} placeholder="Motivo da revogação (opcional)" value={revogacaoMotivo} onChange={(e) => setRevogacaoMotivo(e.target.value)} />
         </form>
       </ClinicModal>
 
@@ -1334,7 +1334,7 @@ export default function PacientesClinica() {
           <input required className={clinicFieldClass} placeholder="Número da carteirinha *" value={beneficiarioForm.numeroCarteira} onChange={(e) => setBeneficiarioForm({ ...beneficiarioForm, numeroCarteira: e.target.value })} />
           <input className={clinicFieldClass} placeholder="Plano / produto" value={beneficiarioForm.plano} onChange={(e) => setBeneficiarioForm({ ...beneficiarioForm, plano: e.target.value })} />
           <input type="date" className={clinicFieldClass} value={beneficiarioForm.validadeCarteira} onChange={(e) => setBeneficiarioForm({ ...beneficiarioForm, validadeCarteira: e.target.value })} />
-          <select className="md:col-span-2 min-h-11 w-full touch-manipulation rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none md:min-h-12" value={beneficiarioForm.ativo ? 'ativo' : 'inativo'} onChange={(e) => setBeneficiarioForm({ ...beneficiarioForm, ativo: e.target.value === 'ativo' })}>
+          <select className={clinicFieldClass + ' md:col-span-2'} value={beneficiarioForm.ativo ? 'ativo' : 'inativo'} onChange={(e) => setBeneficiarioForm({ ...beneficiarioForm, ativo: e.target.value === 'ativo' })}>
             <option value="ativo">Vínculo ativo</option>
             <option value="inativo">Vínculo inativo</option>
           </select>
@@ -1361,7 +1361,7 @@ export default function PacientesClinica() {
           </select>
           <label className="space-y-1"><span className="text-[10px] font-semibold text-slate-500">Emissão</span><input type="date" className={clinicFieldClass} value={documentoForm.emitidoEm} onChange={(e) => setDocumentoForm({ ...documentoForm, emitidoEm: e.target.value })} /></label>
           <label className="space-y-1"><span className="text-[10px] font-semibold text-slate-500">Validade</span><input type="date" className={clinicFieldClass} value={documentoForm.validadeAte} onChange={(e) => setDocumentoForm({ ...documentoForm, validadeAte: e.target.value })} /></label>
-          <textarea rows={3} className="md:col-span-2 min-h-24 w-full touch-manipulation rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none" placeholder="Observações" value={documentoForm.observacoes} onChange={(e) => setDocumentoForm({ ...documentoForm, observacoes: e.target.value })} />
+          <textarea rows={3} className={clinicFieldClass + ' md:col-span-2 min-h-24'} placeholder="Observações" value={documentoForm.observacoes} onChange={(e) => setDocumentoForm({ ...documentoForm, observacoes: e.target.value })} />
         </form>
       </ClinicModal>
     </ClinicPage>
