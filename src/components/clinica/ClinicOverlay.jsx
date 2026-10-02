@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
-import { Check, ChevronRight, CircleAlert, X } from 'lucide-react'
+import { AlertTriangle, Check, ChevronRight, X } from 'lucide-react'
 
 function useClinicFormCompletion(open) {
   const contentRef = useRef(null)
@@ -82,7 +82,7 @@ function ClinicFormCompletion({ required, valid, invalid }) {
     <div className="border-b border-slate-100 bg-slate-50/70 px-5 py-2.5 sm:px-6">
       <div className="flex items-center justify-between gap-3 text-[10px]">
         <div className="flex items-center gap-2 text-slate-500">
-          {invalid > 0 && <CircleAlert className="h-3.5 w-3.5 text-rose-500" />}
+          {invalid > 0 && <AlertTriangle className="h-3.5 w-3.5 text-rose-500" />}
           <span><strong className="text-slate-700">{valid}/{required}</strong> campos obrigatórios preenchidos</span>
         </div>
         <span className="font-bold text-[#0757f2]">{percentage}%</span>
