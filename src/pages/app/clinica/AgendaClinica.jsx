@@ -100,6 +100,7 @@ const isoWeekday = (dateKey) => {
 
 const hhmm = (dateLike) => new Date(dateLike).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 
+const sameLocalDate = (dateLike, dateKey) => formatDateKey(new Date(dateLike)) === dateKey
 
 export default function AgendaClinica() {
   const { tenantAtual, unidadeAtual, unidades } = useTenant()
@@ -213,6 +214,7 @@ export default function AgendaClinica() {
     setForm({
       ...emptyForm,
       unidadeId,
+      profissionalId: prefill.profissionalId || '',
       tipo,
       inicio,
       fim: inicio ? aplicarDuracao(inicio, tipo, unidadeId) : '',
@@ -299,8 +301,10 @@ export default function AgendaClinica() {
 
     const duration = durationForType(configForm, form.tipo)
     const weekday = isoWeekday(dayKey)
-    const periods = (profissional.clinica_profissional_horarios || [])
-      .filter((item) => item.ativo !== false && Number(item.dia_semana) === weekday)
+    const allActivePeriods = (profissional.clinica_profissional_horarios || [])
+      .filter((item) => item.ativo !== false)
+    const periods = allActivePeriods
+      .filter((item) => Number(item.dia_semana) === weekday)
       .filter((item) => !item.unidade_id || String(item.unidade_id) === String(form.unidadeId))
       .map((item) => ({
         start: String(item.hora_inicio || '').slice(0, 5),
@@ -308,19 +312,33 @@ export default function AgendaClinica() {
         step: Number(item.intervalo_minutos || configForm.agendaIntervaloMinutos),
       }))
 
-    const effectivePeriods = periods.length ? periods : [{
-      start: configForm.agendaHoraInicio,
-      end: configForm.agendaHoraFim,
-      step: configForm.agendaIntervaloMinutos,
-    }]
+    const activeExceptions = (profissional.clinica_profissional_excecoes_agenda || [])
+      .filter((item) => item.ativo !== false)
+      .filter((item) => !item.unidade_id || String(item.unidade_id) === String(form.unidadeId))
+
+    const availableExceptionPeriods = activeExceptions
+      .filter((item) => item.tipo === 'disponivel')
+      .filter((item) => sameLocalDate(item.inicio, dayKey) && sameLocalDate(item.fim, dayKey))
+      .map((item) => ({
+        start: hhmm(item.inicio),
+        end: hhmm(item.fim),
+        step: configForm.agendaIntervaloMinutos,
+      }))
+
+    const effectivePeriods = [
+      ...(allActivePeriods.length ? periods : [{
+        start: configForm.agendaHoraInicio,
+        end: configForm.agendaHoraFim,
+        step: configForm.agendaIntervaloMinutos,
+      }]),
+      ...availableExceptionPeriods,
+    ]
 
     const candidates = [...new Set(effectivePeriods.flatMap((period) => (
       buildAgendaSlots(period.start, period.end, period.step, duration)
     )))].sort()
 
-    const blockedExceptions = (profissional.clinica_profissional_excecoes_agenda || [])
-      .filter((item) => item.ativo !== false && item.tipo !== 'disponivel')
-      .filter((item) => !item.unidade_id || String(item.unidade_id) === String(form.unidadeId))
+    const blockedExceptions = activeExceptions.filter((item) => item.tipo !== 'disponivel')
 
     return candidates.filter((slot) => {
       const startValue = dayKey + 'T' + slot
@@ -355,7 +373,10 @@ export default function AgendaClinica() {
   }
 
   const selectSlot = (dayKey, slot) => {
-    abrirNovo({ inicio: dayKey + 'T' + slot })
+    abrirNovo({
+      inicio: dayKey + 'T' + slot,
+      profissionalId: profissionalFiltro === 'todos' ? '' : profissionalFiltro,
+    })
   }
 
   const onStartChange = (value) => {
