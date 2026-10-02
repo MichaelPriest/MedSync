@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Building2, Loader2, MapPin, Pencil, Plus, Search } from 'lucide-react'
+import { Building2, Loader2, MapPin, Pencil, Plus } from 'lucide-react'
 import {
-  ClinicFormField, ClinicFormGrid, ClinicFormHint, ClinicFormSection, ClinicMetricCard, ClinicPage, ClinicPageHeader, ClinicStatusBadge, clinicFieldClass, clinicPrimaryButtonClass, clinicSecondaryButtonClass
+  ClinicFormField, ClinicFormGrid, ClinicFormHint, ClinicFormSection, ClinicMetricCard, ClinicPage, ClinicPageHeader, ClinicSearch, ClinicStatusBadge, clinicFieldClass, clinicPrimaryButtonClass, clinicSecondaryButtonClass
 } from '../../../components/clinica/ClinicUI'
 import { ClinicModal } from '../../../components/clinica/ClinicOverlay'
 import ClinicCepInput from '../../../components/clinica/ClinicCepInput'
@@ -91,9 +91,9 @@ export default function UnidadesClinica() {
         <ClinicMetricCard label="Prontas para TISS" value={rows.filter((r)=>/^\d{7}$/.test(r.cnes||'')).length} hint="CNES válido com 7 dígitos" icon={Building2} tone="violet"/>
       </section>
 
-      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_3px_16px_rgba(15,23,42,0.035)]">
+      <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_10px_30px_rgba(15,23,42,0.05)]">
         <div className="border-b border-slate-100 p-4">
-          <label className="flex h-10 items-center gap-2 rounded-lg border border-slate-200 px-3"><Search className="h-4 w-4 text-slate-400"/><input value={busca} onChange={(e)=>setBusca(e.target.value)} placeholder="Buscar unidade, CNPJ ou cidade..." className="min-w-0 flex-1 bg-transparent text-xs outline-none"/></label>
+          <ClinicSearch value={busca} onChange={(e)=>setBusca(e.target.value)} placeholder="Buscar unidade, CNPJ ou cidade..." />
         </div>
         <ClinicDataTable
           data={filtradas}
