@@ -4,11 +4,16 @@ import { swalConfirmText } from '../../lib/swal'
 // =============================================
 
 import { useState, useEffect, useRef, useMemo } from 'react'
-import { useParams, useNavigate, Link } from 'react-router-dom'
+import { useParams, useNavigate, Link, useLocation } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
 import BatchRecursoModule from '../../components/recursos/BatchRecursoModule'
 import { recalcularRecursosConciliacao } from '../../services/conciliacaoFinanceiroService'
+import {
+  ClinicLoading, ClinicMetricCard, ClinicPage, ClinicPageHeader, ClinicStatusBadge,
+  clinicSecondaryButtonClass,
+} from '../../components/clinica/ClinicUI'
+import { ClinicTabs } from '../../components/clinica/ClinicOverlay'
 
 // ÍCONES DO LUCIDE-REACT - COMPLETO
 import {
@@ -2003,6 +2008,9 @@ const RelatorioRecursosRecursados = ({ recursos, conciliacao, glosas, onRefresh 
 export default function Recursos() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
+  const isClinicRoute = location.pathname.startsWith('/clinica/')
+  const backHref = isClinicRoute ? '/clinica/glosas-recursos' : '/conciliacao'
   const [loading, setLoading] = useState(true)
   const [loadingProgress, setLoadingProgress] = useState({ etapa: 'Carregando...', progresso: 0 })
   const [saving, setSaving] = useState(false)
@@ -2440,6 +2448,13 @@ export default function Recursos() {
   // =============================================
 
   if (loading) {
+    if (isClinicRoute) {
+      return (
+        <ClinicPage>
+          <ClinicLoading label={loadingProgress.etapa || 'Carregando recursos...'} />
+        </ClinicPage>
+      )
+    }
     return (
       <div className="flex items-center justify-center h-screen bg-gray-50">
         <div className="text-center max-w-md">
@@ -2462,72 +2477,74 @@ export default function Recursos() {
   const totalItens = itensDisponiveis.length
   const recursosComProtocolo = recursosExistentes.filter(r => r.numero_protocolo).length
 
-  return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <div className="sticky top-0 z-10 flex flex-wrap items-start gap-3 border-b bg-white px-3 py-3 shadow-sm sm:px-4">
-        <Link to="/conciliacao" className="p-1.5 hover:bg-gray-100 rounded-lg">
-          <ArrowLeft className="w-5 h-5 text-gray-600" />
-        </Link>
-        <div className="min-w-0 flex-1">
-          <h1 className="flex items-center gap-2 text-lg font-bold">
-            <Scale className="w-5 h-5 text-purple-600" />
-            Recursos de Glosa
-          </h1>
-          <p className="break-all text-sm text-gray-600">Lote: {conciliacao?.numero_lote}</p>
-        </div>
-        <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto sm:justify-end sm:gap-3">
-          <span className="text-xs text-gray-500 bg-gray-100 px-2 py-1 rounded">
-            {itensDisponiveis.length} itens disponíveis
-          </span>
-          {recursosComProtocolo > 0 && (
-            <span className="text-xs text-green-600 bg-green-50 px-2 py-1 rounded-full flex items-center gap-1">
-              <Check className="w-3 h-3" />
-              {recursosComProtocolo} com protocolo
-            </span>
-          )}
-          {recursosExistentes.filter(r => r.status === 'aberto').length > 0 && (
-            <button
-              onClick={gerarXMLRecurso}
-              className="flex w-full items-center justify-center gap-1 rounded-lg bg-green-600 px-3 py-2 text-xs text-white hover:bg-green-700 sm:w-auto sm:py-1.5"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Gerar XML ({recursosExistentes.filter(r => r.status === 'aberto').length})
-            </button>
-          )}
-        </div>
-      </div>
+  const Shell = isClinicRoute ? ClinicPage : 'div'
 
-      {/* Abas */}
-      <div className="border-b bg-white px-3 sm:px-4">
-        <div className="flex gap-1 overflow-x-auto">
-          <button
-            onClick={() => setAbaAtiva('recursos')}
-            className={`px-4 py-2.5 text-sm font-medium border-b-2 transition ${
-              abaAtiva === 'recursos'
-                ? 'border-purple-600 text-purple-600'
-                : 'border-transparent text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            <ClipboardList className="w-4 h-4 inline mr-2" />
-            Gerenciar Recursos
-          </button>
-          <button
-            onClick={() => setAbaAtiva('relatorio')}
-            className={`px-4 py-2.5 text-sm font-medium border-b-2 transition ${
-              abaAtiva === 'relatorio'
-                ? 'border-purple-600 text-purple-600'
-                : 'border-transparent text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            <BarChart3 className="w-4 h-4 inline mr-2" />
-            Relatório de Recursos
-          </button>
-        </div>
-      </div>
+  return (
+    <Shell className={isClinicRoute ? '' : 'min-h-screen bg-gray-50'}>
+      {isClinicRoute ? (
+        <>
+          <ClinicPageHeader
+            title="Recursos de glosa"
+            description="Prepare, protocole e acompanhe os recursos vinculados às glosas originadas no ciclo TISS da Clínica."
+            icon={Scale}
+            eyebrow="Clínica › Glosas e recursos"
+            meta={<ClinicStatusBadge tone="violet">Lote {conciliacao?.numero_lote || '—'}</ClinicStatusBadge>}
+            actions={<Link to={backHref} className={clinicSecondaryButtonClass}><ArrowLeft className="h-4 w-4" />Voltar à central</Link>}
+          />
+          <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <ClinicMetricCard label="Glosas disponíveis" value={`R$ ${Number(totalGlosas || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`} icon={FileWarning} tone="rose" />
+            <ClinicMetricCard label="Valor recursado" value={`R$ ${Number(totalRecursos || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`} icon={Scale} tone="violet" />
+            <ClinicMetricCard label="Itens disponíveis" value={totalItens} icon={ClipboardList} tone="sky" />
+            <ClinicMetricCard label="Com protocolo" value={recursosComProtocolo} icon={FileCheck} tone="emerald" />
+          </section>
+          <ClinicTabs
+            value={abaAtiva}
+            onChange={setAbaAtiva}
+            items={[
+              { value:'recursos', label:'Gerenciar recursos', icon:ClipboardList, count:totalItens },
+              { value:'relatorio', label:'Relatório de recursos', icon:BarChart3, count:recursosExistentes.length },
+            ]}
+          />
+        </>
+      ) : (
+        <>
+          {/* Header */}
+          <div className="sticky top-0 z-10 flex flex-wrap items-start gap-3 border-b bg-white px-3 py-3 shadow-sm sm:px-4">
+            <Link to={backHref} className="p-1.5 hover:bg-gray-100 rounded-lg">
+              <ArrowLeft className="w-5 h-5 text-gray-600" />
+            </Link>
+            <div className="min-w-0 flex-1">
+              <h1 className="flex items-center gap-2 text-lg font-bold">
+                <Scale className="w-5 h-5 text-purple-600" />
+                Recursos de Glosa
+              </h1>
+              <p className="break-all text-sm text-gray-600">Lote: {conciliacao?.numero_lote}</p>
+            </div>
+            <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto sm:justify-end sm:gap-3">
+              <span className="text-xs text-gray-500 bg-gray-100 px-2 py-1 rounded">{itensDisponiveis.length} itens disponíveis</span>
+              {recursosComProtocolo > 0 && (
+                <span className="text-xs text-green-600 bg-green-50 px-2 py-1 rounded-full flex items-center gap-1"><Check className="w-3 h-3" />{recursosComProtocolo} com protocolo</span>
+              )}
+              {recursosExistentes.filter(r => r.status === 'aberto').length > 0 && (
+                <button onClick={gerarXMLRecurso} className="flex w-full items-center justify-center gap-1 rounded-lg bg-green-600 px-3 py-2 text-xs text-white hover:bg-green-700 sm:w-auto sm:py-1.5">
+                  <Download className="w-3.5 h-3.5" />Gerar XML ({recursosExistentes.filter(r => r.status === 'aberto').length})
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Abas */}
+          <div className="border-b bg-white px-3 sm:px-4">
+            <div className="flex gap-1 overflow-x-auto">
+              <button onClick={() => setAbaAtiva('recursos')} className={`px-4 py-2.5 text-sm font-medium border-b-2 transition ${abaAtiva === 'recursos' ? 'border-purple-600 text-purple-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}><ClipboardList className="w-4 h-4 inline mr-2" />Gerenciar Recursos</button>
+              <button onClick={() => setAbaAtiva('relatorio')} className={`px-4 py-2.5 text-sm font-medium border-b-2 transition ${abaAtiva === 'relatorio' ? 'border-purple-600 text-purple-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}><BarChart3 className="w-4 h-4 inline mr-2" />Relatório de Recursos</button>
+            </div>
+          </div>
+        </>
+      )}
 
       {/* Conteúdo */}
-      <div className="p-3 sm:p-4">
+      <div className={isClinicRoute ? 'rounded-2xl border border-slate-200/80 bg-white p-3 shadow-[0_10px_30px_rgba(15,23,42,0.05)] sm:p-4' : 'p-3 sm:p-4'}>
         {abaAtiva === 'recursos' ? (
           <div className="grid grid-cols-1 gap-0 lg:grid-cols-3">
             <div className={`${sidebarCollapsed ? 'lg:col-span-3' : 'lg:col-span-2'} transition-all duration-300 lg:border-r`}>
@@ -2788,7 +2805,7 @@ export default function Recursos() {
 
               <div className="mt-4 flex flex-col gap-2">
                 <Link
-                  to="/conciliacao"
+                  to={backHref}
                   className="px-4 py-2 border rounded-lg hover:bg-gray-50 text-sm text-center flex items-center justify-center gap-2"
                 >
                   <ArrowLeft className="w-4 h-4" />
@@ -2825,6 +2842,6 @@ export default function Recursos() {
         recurso={recursoProtocolo}
         onSave={handleSalvarProtocolo}
       />
-    </div>
+    </Shell>
   )
 }
