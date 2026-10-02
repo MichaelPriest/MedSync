@@ -2,6 +2,7 @@ import { supabase } from '../lib/supabase/client'
 import { integracaoTissService } from './integracaoTissService'
 import { normalizarVersaoTiss } from '../utils/tissVersionRegistry'
 import { resolverCodigoCobrancaConvenioClinica } from './clinicaCadastrosService'
+import { planejarLotesTiss } from '../lib/clinica/tissLotePlanner'
 
 const clean = (value) => {
   const text = String(value ?? '').trim()
@@ -1654,6 +1655,47 @@ export async function criarLoteClinica({ guiaIds, competencia, descricao = null 
   })
   if (error) throw clinicRuntimeError(error)
   return data
+}
+
+
+export async function criarLotesClinica({ guias, guiaIds = null, competencia, descricao = null }) {
+  const idsSolicitados = [...new Set((guiaIds || (guias || []).map((guia) => guia?.id)).filter(Boolean))]
+  const rows = (guias || []).filter((guia) => idsSolicitados.includes(guia?.id))
+
+  if (!idsSolicitados.length) throw new Error('Selecione ao menos uma guia.')
+  if (rows.length !== idsSolicitados.length) {
+    throw new Error('Algumas guias selecionadas não estão mais disponíveis. Atualize a lista antes de montar os lotes.')
+  }
+
+  const plano = planejarLotesTiss(rows)
+  if (!plano.length) throw new Error('Nenhum lote TISS pôde ser planejado.')
+
+  const criados = []
+  for (let index = 0; index < plano.length; index += 1) {
+    const parte = plano[index]
+    const descricaoParte = plano.length > 1
+      ? [String(descricao || '').trim(), `Parte ${index + 1}/${plano.length}`].filter(Boolean).join(' · ')
+      : descricao
+
+    try {
+      const lote = await criarLoteClinica({
+        guiaIds: parte.guiaIds,
+        competencia,
+        descricao: descricaoParte,
+      })
+      criados.push(lote)
+    } catch (error) {
+      const wrapped = new Error(
+        criados.length
+          ? `${error.message || 'Falha ao criar lote.'} ${criados.length} lote(s) anterior(es) já foram criados; atualize a tela antes de tentar novamente.`
+          : (error.message || 'Falha ao criar os lotes TISS.')
+      )
+      wrapped.lotesCriados = criados
+      throw wrapped
+    }
+  }
+
+  return criados
 }
 
 export async function registrarEnvioPortalLoteClinica({
