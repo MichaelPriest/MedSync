@@ -222,6 +222,7 @@ export default function FinanceiroClinica() {
         description="Contas a receber e pagar, baixas, tributos, repasses e recebimentos de convênio integrados à evidência financeira da Conciliação."
         icon={WalletCards}
         eyebrow="Clínica › Financeiro"
+        meta={<ClinicStatusBadge tone="sky">{unidadeAtual?.nome || 'Todas as unidades'}</ClinicStatusBadge>}
         actions={
           <>
             <button type="button" onClick={() => void carregar()} className={clinicSecondaryButtonClass}>
@@ -255,7 +256,7 @@ export default function FinanceiroClinica() {
             <ClinicMetricCard label="Repasses abertos" value={dinheiro(repasseAberto)} hint="profissionais" icon={BadgeDollarSign} tone="violet" />
           </section>
 
-          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <section className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_10px_30px_rgba(15,23,42,0.05)]">
             <div className="mb-4">
               <p className="text-sm font-bold text-slate-900">Recebimentos de convênios</p>
               <p className="mt-1 text-xs leading-5 text-slate-500">
