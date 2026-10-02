@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  Building2, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Plus, UserRound, XCircle
+  Building2, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Plus, XCircle
 } from 'lucide-react'
 import {
   ClinicMetricCard,
@@ -100,7 +100,6 @@ const isoWeekday = (dateKey) => {
 
 const hhmm = (dateLike) => new Date(dateLike).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 
-const sameDay = (dateLike, dateKey) => formatDateKey(new Date(dateLike)) === dateKey
 
 export default function AgendaClinica() {
   const { tenantAtual, unidadeAtual, unidades } = useTenant()
@@ -489,8 +488,8 @@ export default function AgendaClinica() {
               })}
 
               {slots.map((slot) => (
-                <>
-                  <div key={'time-' + slot} className="sticky left-0 z-10 min-h-[72px] border-r border-t border-slate-100 bg-white px-2 py-2 text-right text-[10px] font-bold text-slate-400">
+                <div key={slot} className="contents">
+                  <div className="sticky left-0 z-10 min-h-[72px] border-r border-t border-slate-100 bg-white px-2 py-2 text-right text-[10px] font-bold text-slate-400">
                     {slot}
                   </div>
                   {visibleDays.map((dayKey) => {
@@ -530,7 +529,7 @@ export default function AgendaClinica() {
                       </div>
                     )
                   })}
-                </>
+                </div>
               ))}
             </div>
           </div>
