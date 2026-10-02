@@ -497,7 +497,7 @@ export default function ProfissionaisClinica() {
         <ClinicMetricCard label="Pendentes para TISS" value={pendentesTiss} hint="não impede uso administrativo" icon={AlertTriangle} tone="amber" />
       </section>
 
-      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_3px_16px_rgba(15,23,42,0.035)]">
+      <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_10px_30px_rgba(15,23,42,0.05)]">
         <div className="border-b border-slate-100 p-4">
           <ClinicSearch value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar profissional, CBO, especialidade ou conselho..." />
         </div>
