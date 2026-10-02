@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import test from 'node:test'
+import {
+  adicionarDiasDataIso,
+  calcularPrevisaoPagamentoConvenio,
+  snapshotRegrasConvenio,
+} from '../src/lib/operacao/prazosConvenio.js'
+
+const convenios = fs.readFileSync(new URL('../src/pages/app/Convenios.jsx', import.meta.url), 'utf8')
+const nova = fs.readFileSync(new URL('../src/pages/app/NovaConciliacao.jsx', import.meta.url), 'utf8')
+const migration = fs.readFileSync(new URL('../supabase/migrations/20261002203000_convenios_prazos_limites_previsao_pagamento.sql', import.meta.url), 'utf8')
+
+test('calcula previsão somando o prazo do convênio à apresentação', () => {
+  assert.equal(adicionarDiasDataIso('2026-10-02', 45), '2026-11-16')
+  assert.equal(calcularPrevisaoPagamentoConvenio({ prazo_pagamento_dias: 30 }, '2026-10-02'), '2026-11-01')
+  assert.equal(calcularPrevisaoPagamentoConvenio({ prazo_pagamento_dias: null }, '2026-10-02'), '')
+})
+
+test('snapshot preserva prazos e limites usados pela conciliação', () => {
+  const snapshot = snapshotRegrasConvenio({
+    id: 'conv-1',
+    prazo_pagamento_dias: 45,
+    prazo_faturamento_dias: 60,
+    prazo_recurso_glosa_dias: 30,
+    tolerancia_atraso_dias: 2,
+    limite_glosa_percentual: 5,
+    limite_diferenca_pagamento_percentual: 2,
+  })
+  assert.equal(snapshot.prazo_pagamento_dias, 45)
+  assert.equal(snapshot.limite_glosa_percentual, 5)
+})
+
+test('cadastro geral do convênio permite editar prazos e limites', () => {
+  assert.match(convenios, /Prazo de pagamento \(dias\)/)
+  assert.match(convenios, /Prazo para recurso de glosa \(dias\)/)
+  assert.match(convenios, /Limite de glosa \(%\)/)
+  assert.match(convenios, /Limite diferença de pagamento \(%\)/)
+})
+
+test('nova conciliação carrega configuração e preenche previsão automaticamente', () => {
+  assert.match(nova, /calcularPrevisaoPagamentoConvenio/)
+  assert.match(nova, /prazo_pagamento_dias/)
+  assert.match(nova, /Calculada automaticamente pelo prazo do convênio/)
+  assert.match(nova, /regras_convenio_snapshot/)
+})
+
+test('banco também garante previsão automática e snapshot das regras', () => {
+  assert.match(migration, /create or replace function public\.conciliacao_aplicar_regras_convenio/)
+  assert.match(migration, /new\.data_pagamento := v_base \+ v_convenio\.prazo_pagamento_dias/)
+  assert.match(migration, /regras_convenio_snapshot/)
+  assert.match(migration, /security invoker/i)
+  assert.match(migration, /revoke all on function public\.conciliacao_aplicar_regras_convenio/)
+})

@@ -263,6 +263,27 @@ const ModalVisualizarConvenio = ({ isOpen, onClose, convenio, associacaoInfo }) 
               </div>
             )}
 
+            {(convenio?.prazo_pagamento_dias != null
+              || convenio?.prazo_faturamento_dias != null
+              || convenio?.prazo_recurso_glosa_dias != null
+              || convenio?.limite_glosa_percentual != null
+              || convenio?.limite_diferenca_pagamento_percentual != null) && (
+              <div>
+                <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-violet-600" />
+                  Prazos e limites da Conciliação
+                </h4>
+                <div className="grid grid-cols-2 gap-3 rounded-xl bg-violet-50/60 p-4 md:grid-cols-3">
+                  <div><p className="text-xs text-gray-500">Pagamento</p><p className="font-semibold text-gray-900">{convenio.prazo_pagamento_dias ?? '—'} dias</p></div>
+                  <div><p className="text-xs text-gray-500">Faturamento</p><p className="font-semibold text-gray-900">{convenio.prazo_faturamento_dias ?? '—'} dias</p></div>
+                  <div><p className="text-xs text-gray-500">Recurso de glosa</p><p className="font-semibold text-gray-900">{convenio.prazo_recurso_glosa_dias ?? '—'} dias</p></div>
+                  <div><p className="text-xs text-gray-500">Tolerância atraso</p><p className="font-semibold text-gray-900">{convenio.tolerancia_atraso_dias ?? 0} dias</p></div>
+                  <div><p className="text-xs text-gray-500">Limite glosa</p><p className="font-semibold text-gray-900">{convenio.limite_glosa_percentual != null ? `${Number(convenio.limite_glosa_percentual).toFixed(2)}%` : '—'}</p></div>
+                  <div><p className="text-xs text-gray-500">Diferença pagamento</p><p className="font-semibold text-gray-900">{convenio.limite_diferenca_pagamento_percentual != null ? `${Number(convenio.limite_diferenca_pagamento_percentual).toFixed(2)}%` : '—'}</p></div>
+                </div>
+              </div>
+            )}
+
             {/* Código Prestador (se houver associação) */}
             {associacaoInfo?.codigo_prestador && (
               <div>
@@ -705,7 +726,13 @@ const ModalConvenio = ({ isOpen, onClose, convenio, onSave }) => {
     email: '',
     site: '',
     status: 'ativo',
-    logo_url: ''
+    logo_url: '',
+    prazo_pagamento_dias: '',
+    prazo_faturamento_dias: '',
+    prazo_recurso_glosa_dias: '',
+    tolerancia_atraso_dias: '0',
+    limite_glosa_percentual: '',
+    limite_diferenca_pagamento_percentual: ''
   })
 
   const tipos = [
@@ -728,14 +755,22 @@ const ModalConvenio = ({ isOpen, onClose, convenio, onSave }) => {
         email: convenio.email || '',
         site: convenio.site || '',
         status: convenio.status || 'ativo',
-        logo_url: convenio.logo_url || ''
+        logo_url: convenio.logo_url || '',
+        prazo_pagamento_dias: convenio.prazo_pagamento_dias ?? '',
+        prazo_faturamento_dias: convenio.prazo_faturamento_dias ?? '',
+        prazo_recurso_glosa_dias: convenio.prazo_recurso_glosa_dias ?? '',
+        tolerancia_atraso_dias: convenio.tolerancia_atraso_dias ?? '0',
+        limite_glosa_percentual: convenio.limite_glosa_percentual ?? '',
+        limite_diferenca_pagamento_percentual: convenio.limite_diferenca_pagamento_percentual ?? ''
       })
       setLogoPreview(convenio.logo_url || null)
       setLogoError(false)
     } else {
       setFormData({
         nome: '', cnpj: '', codigo_ans: '', registro_ans: '',
-        tipo: 'operadora', telefone: '', email: '', site: '', status: 'ativo', logo_url: ''
+        tipo: 'operadora', telefone: '', email: '', site: '', status: 'ativo', logo_url: '',
+        prazo_pagamento_dias: '', prazo_faturamento_dias: '', prazo_recurso_glosa_dias: '',
+        tolerancia_atraso_dias: '0', limite_glosa_percentual: '', limite_diferenca_pagamento_percentual: ''
       })
       setLogoPreview(null)
       setLogoError(false)
@@ -815,6 +850,12 @@ const ModalConvenio = ({ isOpen, onClose, convenio, onSave }) => {
         registro_ans: formData.registro_ans || null,
         tipo: formData.tipo,
         status: formData.status,
+        prazo_pagamento_dias: formData.prazo_pagamento_dias === '' ? null : Number(formData.prazo_pagamento_dias),
+        prazo_faturamento_dias: formData.prazo_faturamento_dias === '' ? null : Number(formData.prazo_faturamento_dias),
+        prazo_recurso_glosa_dias: formData.prazo_recurso_glosa_dias === '' ? null : Number(formData.prazo_recurso_glosa_dias),
+        tolerancia_atraso_dias: Number(formData.tolerancia_atraso_dias || 0),
+        limite_glosa_percentual: formData.limite_glosa_percentual === '' ? null : Number(formData.limite_glosa_percentual),
+        limite_diferenca_pagamento_percentual: formData.limite_diferenca_pagamento_percentual === '' ? null : Number(formData.limite_diferenca_pagamento_percentual),
         tenant_id: tenantAtual.id,
         updated_at: new Date().toISOString()
       }
@@ -1073,6 +1114,44 @@ const ModalConvenio = ({ isOpen, onClose, convenio, onSave }) => {
                       placeholder="https://www.convenio.com.br"
                     />
                   </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Prazos e limites da Conciliação */}
+            <div className="rounded-xl border border-violet-100 bg-violet-50/40 p-4">
+              <h3 className="font-medium text-gray-900 mb-1 flex items-center gap-2">
+                <Clock className="w-4 h-4 text-violet-600" />
+                Prazos e limites da Conciliação
+              </h3>
+              <p className="mb-4 text-xs text-gray-500">
+                Regras contratuais usadas para previsão automática de pagamento e alertas operacionais deste convênio.
+              </p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Prazo de pagamento (dias)</label>
+                  <input type="number" min="0" max="3650" value={formData.prazo_pagamento_dias} onChange={(e) => setFormData({...formData, prazo_pagamento_dias: e.target.value})} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm" placeholder="Ex.: 30 ou 45" />
+                  <p className="mt-1 text-[10px] text-gray-400">A previsão usa a data de apresentação + este prazo.</p>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Prazo de faturamento (dias)</label>
+                  <input type="number" min="0" max="3650" value={formData.prazo_faturamento_dias} onChange={(e) => setFormData({...formData, prazo_faturamento_dias: e.target.value})} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm" placeholder="Ex.: 60" />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Prazo para recurso de glosa (dias)</label>
+                  <input type="number" min="0" max="3650" value={formData.prazo_recurso_glosa_dias} onChange={(e) => setFormData({...formData, prazo_recurso_glosa_dias: e.target.value})} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm" placeholder="Ex.: 30" />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Tolerância de atraso (dias)</label>
+                  <input type="number" min="0" max="3650" value={formData.tolerancia_atraso_dias} onChange={(e) => setFormData({...formData, tolerancia_atraso_dias: e.target.value})} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm" placeholder="0" />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Limite de glosa (%)</label>
+                  <input type="number" min="0" max="100" step="0.01" value={formData.limite_glosa_percentual} onChange={(e) => setFormData({...formData, limite_glosa_percentual: e.target.value})} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm" placeholder="Ex.: 5,00" />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Limite diferença de pagamento (%)</label>
+                  <input type="number" min="0" max="100" step="0.01" value={formData.limite_diferenca_pagamento_percentual} onChange={(e) => setFormData({...formData, limite_diferenca_pagamento_percentual: e.target.value})} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm" placeholder="Ex.: 2,00" />
                 </div>
               </div>
             </div>
