@@ -421,7 +421,7 @@ export default function AppSidebar() {
               )}
 
               {isExpanded && (
-                <div id={`sidebar-group-${group.id}`} className={`${collapsed ? 'mt-1 space-y-1' : `ml-2 mt-1 space-y-1 border-l pl-2 ${isClinicRoute ? 'border-white/10' : 'border-gray-100'}`}`}>
+                <div id={`sidebar-group-${group.id}`} className={`${collapsed ? 'mt-1 space-y-1' : (isClinicRoute ? 'ml-2 mt-1 space-y-1 border-l border-white/10 pl-2' : 'ml-2 mt-1 space-y-1 border-l border-gray-100 pl-2')}`}>
                   {visibleItems.map((item) => {
                     const Icon = item.icon
                     const active = isActive(item.href)
