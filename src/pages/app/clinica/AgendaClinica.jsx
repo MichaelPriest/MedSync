@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { CalendarDays, CheckCircle2, Clock3, UserRound } from 'lucide-react'
 import {
   ClinicFormField,
   ClinicFormGrid,
   ClinicFormHint,
   ClinicFormSection,
+  ClinicMetricCard,
   ClinicPage,
+  ClinicPageHeader,
   ClinicStatusBadge,
   clinicFieldClass,
   clinicPrimaryButtonClass,
@@ -320,6 +323,45 @@ export default function AgendaClinica() {
 
   return (
     <ClinicPage>
+      <ClinicPageHeader
+        title="Agenda clínica"
+        description="Organize consultas, retornos, terapias, exames e procedimentos com duração configurável e disponibilidade real do profissional."
+        icon={CalendarDays}
+        eyebrow="Clínica › Agenda"
+        meta={<ClinicStatusBadge tone="emerald">{unidadeAtual?.nome || 'Todas as unidades'}</ClinicStatusBadge>}
+      />
+
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <ClinicMetricCard
+          label="Agendamentos no período"
+          value={agenda.length}
+          hint="considerando os filtros da unidade"
+          icon={CalendarDays}
+          tone="sky"
+        />
+        <ClinicMetricCard
+          label="Confirmados"
+          value={agenda.filter((item) => item.status === 'confirmado').length}
+          hint="aguardando chegada/check-in"
+          icon={CheckCircle2}
+          tone="emerald"
+        />
+        <ClinicMetricCard
+          label="Em fluxo hoje"
+          value={agenda.filter((item) => ['presente','atendido'].includes(item.status)).length}
+          hint="check-in ou atendimento concluído"
+          icon={Clock3}
+          tone="violet"
+        />
+        <ClinicMetricCard
+          label="Profissionais visíveis"
+          value={profissionais.length}
+          hint="compatíveis com a unidade atual"
+          icon={UserRound}
+          tone="amber"
+        />
+      </section>
+
       <ClinicAgendaBoard
         agenda={agenda}
         pacientes={pacientes}
