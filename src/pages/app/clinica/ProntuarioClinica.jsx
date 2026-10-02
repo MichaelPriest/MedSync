@@ -169,7 +169,7 @@ const formatDate = (value, withTime = true) => {
 }
 
 export default function ProntuarioClinica() {
-  const { tenantAtual } = useTenant()
+  const { tenantAtual, unidadeAtual } = useTenant()
   const [searchParams] = useSearchParams()
   const pacienteQuery = searchParams.get('paciente')
   const [atendimentos, setAtendimentos] = useState([])
