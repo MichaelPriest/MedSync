@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
+  ClinicFormField,
+  ClinicFormGrid,
+  ClinicFormHint,
+  ClinicFormSection,
   ClinicPage,
   ClinicStatusBadge,
   clinicFieldClass,
@@ -357,74 +361,73 @@ export default function AgendaClinica() {
           <ClinicStepper steps={steps} current={step} onChange={(index) => index < step && setStep(index)} />
           <form id="clinic-new-appointment" onSubmit={criar}>
             {step === 0 && (
-              <div className="grid gap-3 md:grid-cols-2">
-                <label className="space-y-1">
-                  <span className="text-[10px] font-semibold text-slate-500">Unidade *</span>
-                  <select
-                    required
-                    disabled={Boolean(unidadeAtual?.id)}
-                    className={clinicFieldClass}
-                    value={form.unidadeId}
-                    onChange={(event) => onUnitChange(event.target.value)}
-                  >
-                    <option value="">Selecione a unidade</option>
-                    {unidades.filter((item) => item.status !== 'inativo').map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}
-                  </select>
-                </label>
-                <label className="space-y-1">
-                  <span className="text-[10px] font-semibold text-slate-500">Paciente *</span>
-                  <select required className={clinicFieldClass} value={form.pacienteId} onChange={(event) => setForm({ ...form, pacienteId: event.target.value, beneficiarioId: '' })}>
-                    <option value="">Selecione o paciente</option>
-                    {pacientes.map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}
-                  </select>
-                </label>
-                <label className="space-y-1 md:col-span-2">
-                  <span className="text-[10px] font-semibold text-slate-500">Convênio / carteira</span>
-                  <select className={clinicFieldClass} value={form.beneficiarioId} onChange={(event) => setForm({ ...form, beneficiarioId: event.target.value })}>
-                    <option value="">Particular / sem carteira selecionada</option>
-                    {beneficiosPaciente.map((item) => <option key={item.id} value={item.id}>{item.convenios?.nome} · {item.numero_carteira}</option>)}
-                  </select>
-                </label>
+              <div className="space-y-4">
+                <ClinicFormHint>
+                  Escolha a unidade e o paciente. O convênio é opcional e pode ser deixado como particular.
+                </ClinicFormHint>
+                <ClinicFormSection title="Paciente e unidade" description="Identificação de onde e para quem o atendimento será agendado." tone="blue">
+                  <ClinicFormGrid>
+                    <ClinicFormField label="Unidade" required>
+                      <select
+                        required
+                        disabled={Boolean(unidadeAtual?.id)}
+                        className={clinicFieldClass}
+                        value={form.unidadeId}
+                        onChange={(event) => onUnitChange(event.target.value)}
+                      >
+                        <option value="">Selecione a unidade</option>
+                        {unidades.filter((item) => item.status !== 'inativo').map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}
+                      </select>
+                    </ClinicFormField>
+                    <ClinicFormField label="Paciente" required>
+                      <select required className={clinicFieldClass} value={form.pacienteId} onChange={(event) => setForm({ ...form, pacienteId: event.target.value, beneficiarioId: '' })}>
+                        <option value="">Selecione o paciente</option>
+                        {pacientes.map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}
+                      </select>
+                    </ClinicFormField>
+                    <ClinicFormField label="Convênio / carteira" className="md:col-span-2">
+                      <select className={clinicFieldClass} value={form.beneficiarioId} onChange={(event) => setForm({ ...form, beneficiarioId: event.target.value })}>
+                        <option value="">Particular / sem carteira selecionada</option>
+                        {beneficiosPaciente.map((item) => <option key={item.id} value={item.id}>{item.convenios?.nome} · {item.numero_carteira}</option>)}
+                      </select>
+                    </ClinicFormField>
+                  </ClinicFormGrid>
+                </ClinicFormSection>
               </div>
             )}
 
             {step === 1 && (
               <div className="space-y-4">
-                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                  <label className="space-y-1">
-                    <span className="text-[10px] font-semibold text-slate-500">Profissional *</span>
+                <ClinicFormSection title="Profissional e horário" description="A duração e os horários livres respeitam a configuração da unidade e a escala do profissional." tone="blue">
+                <ClinicFormGrid columns={3}>
+                  <ClinicFormField label="Profissional" required>
                     <select required className={clinicFieldClass} value={form.profissionalId} onChange={(event) => setForm({ ...form, profissionalId: event.target.value })}>
                       <option value="">Selecione o profissional</option>
                       {profissionaisDisponiveis.map((item) => <option key={item.id} value={item.id}>{item.nome} · CBO {item.cbo || 'pendente'}</option>)}
                     </select>
-                  </label>
+                  </ClinicFormField>
 
-                  <label className="space-y-1">
-                    <span className="text-[10px] font-semibold text-slate-500">Tipo de atendimento</span>
+                  <ClinicFormField label="Tipo de atendimento">
                     <select className={clinicFieldClass} value={form.tipo} onChange={(event) => onTypeChange(event.target.value)}>
                       {Object.entries(appointmentTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                     </select>
-                  </label>
+                  </ClinicFormField>
 
-                  <label className="space-y-1">
-                    <span className="text-[10px] font-semibold text-slate-500">Duração configurada</span>
+                  <ClinicFormField label="Duração configurada">
                     <div className="flex h-[42px] items-center rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-700">
                       {durationForType(configForm, form.tipo)} minutos
                     </div>
-                  </label>
+                  </ClinicFormField>
 
-                  <label className="space-y-1 md:col-span-2">
-                    <span className="text-[10px] font-semibold text-slate-500">Início *</span>
+                  <ClinicFormField label="Início" required className="md:col-span-2">
                     <input required type="datetime-local" className={clinicFieldClass} value={form.inicio} onChange={(event) => onStartChange(event.target.value)} />
-                  </label>
+                  </ClinicFormField>
 
-                  <label className="space-y-1">
-                    <span className="text-[10px] font-semibold text-slate-500">Término automático</span>
+                  <ClinicFormField label="Término automático">
                     <input readOnly type="datetime-local" className={clinicFieldClass + ' bg-slate-50'} value={form.fim} />
-                  </label>
+                  </ClinicFormField>
 
-                  <label className="space-y-1">
-                    <span className="text-[10px] font-semibold text-slate-500">Recorrência</span>
+                  <ClinicFormField label="Recorrência">
                     <select
                       className={clinicFieldClass}
                       value={form.recorrencia}
@@ -438,10 +441,9 @@ export default function AgendaClinica() {
                       <option value="semanal">Semanal</option>
                       <option value="quinzenal">Quinzenal</option>
                     </select>
-                  </label>
+                  </ClinicFormField>
 
-                  <label className="space-y-1">
-                    <span className="text-[10px] font-semibold text-slate-500">Ocorrências</span>
+                  <ClinicFormField label="Ocorrências">
                     <input
                       type="number"
                       min="1"
@@ -451,13 +453,13 @@ export default function AgendaClinica() {
                       value={form.repeticoes}
                       onChange={(event) => setForm({ ...form, repeticoes: event.target.value })}
                     />
-                  </label>
+                  </ClinicFormField>
 
-                  <label className="space-y-1 md:col-span-2 xl:col-span-3">
-                    <span className="text-[10px] font-semibold text-slate-500">Observação</span>
+                  <ClinicFormField label="Observação" className="md:col-span-2 xl:col-span-3">
                     <input className={clinicFieldClass} placeholder="Observação do agendamento" value={form.observacao} onChange={(event) => setForm({ ...form, observacao: event.target.value })} />
-                  </label>
-                </div>
+                  </ClinicFormField>
+                </ClinicFormGrid>
+                </ClinicFormSection>
 
                 {form.profissionalId && form.inicio && (
                   <div className="rounded-xl border border-sky-100 bg-sky-50/50 p-4">
