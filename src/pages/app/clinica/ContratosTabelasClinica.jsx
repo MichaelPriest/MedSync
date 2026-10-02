@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  Calculator, FileSpreadsheet, Link2, Loader2, Plus, FileText, Search, Settings2,
+  Calculator, FileSpreadsheet, Link2, Loader2, Plus, FileText, Settings2,
   ShieldCheck, Stethoscope, Table2
 } from 'lucide-react'
 import {
   ClinicCombobox, ClinicEmptyState, ClinicFormField, ClinicFormGrid, ClinicFormHint,
   ClinicFormSection, ClinicLoading, ClinicMetricCard, ClinicPage, ClinicPageHeader,
-  ClinicPanel, ClinicStatusBadge, clinicFieldClass,
+  ClinicPanel, ClinicSearch, ClinicStatusBadge, clinicFieldClass,
   clinicPrimaryButtonClass, clinicSecondaryButtonClass
 } from '../../../components/clinica/ClinicUI'
 import { ClinicModal, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
@@ -363,17 +363,17 @@ export default function ContratosTabelasClinica() {
       </section>
 
       {tab === 'tabelas' && (
-        <div className="grid gap-4 xl:grid-cols-[390px_minmax(0,1fr)]">
+        <div className="grid gap-4 xl:grid-cols-[400px_minmax(0,1fr)]">
           <ClinicPanel
+            className="xl:sticky xl:top-[88px] xl:self-start"
             title="Tabelas comerciais"
             description="Cada edição mantém sua própria vigência e regras documentais."
             icon={Table2}
             action={<button type="button" className={clinicPrimaryButtonClass} onClick={() => { setTabelaForm(tabelaVazia); setModalTabela(true) }}><Plus className="h-4 w-4" />Nova tabela</button>}
           >
-            <label className="mb-3 flex h-10 items-center gap-2 rounded-lg border border-slate-200 px-3">
-              <Search className="h-4 w-4 text-slate-400" />
-              <input value={buscaTabela} onChange={(e) => setBuscaTabela(e.target.value)} placeholder="Buscar tabela ou edição..." className="min-w-0 flex-1 bg-transparent text-xs outline-none" />
-            </label>
+            <div className="mb-3">
+              <ClinicSearch value={buscaTabela} onChange={(e) => setBuscaTabela(e.target.value)} placeholder="Buscar tabela ou edição..." />
+            </div>
             <div className="space-y-2">
               {tabelasFiltradas.map((row) => (
                 <button
@@ -491,7 +491,7 @@ export default function ContratosTabelasClinica() {
       )}
 
       {tab === 'contratos' && (
-        <div className="grid gap-4 xl:grid-cols-[390px_minmax(0,1fr)]">
+        <div className="grid gap-4 xl:grid-cols-[400px_minmax(0,1fr)]">
           <ClinicPanel
             title="Contratos por convênio"
             description="Vigência, unidade e tabelas utilizadas para cada operadora."
