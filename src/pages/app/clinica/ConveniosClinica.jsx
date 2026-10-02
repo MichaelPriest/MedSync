@@ -5,8 +5,9 @@ import {
   ShieldCheck, UsersRound
 } from 'lucide-react'
 import {
-  ClinicEmptyState, ClinicLoading, ClinicMetricCard, ClinicPage, ClinicPageHeader,
-  ClinicStatusBadge, clinicFieldClass, clinicPrimaryButtonClass, clinicSecondaryButtonClass
+  ClinicEmptyState, ClinicFormField, ClinicFormGrid, ClinicFormHint, ClinicFormSection,
+  ClinicLoading, ClinicMetricCard, ClinicPage, ClinicPageHeader, ClinicStatusBadge,
+  clinicFieldClass, clinicPrimaryButtonClass, clinicSecondaryButtonClass
 } from '../../../components/clinica/ClinicUI'
 import { ClinicDrawer, ClinicModal, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
 import ClinicCepInput from '../../../components/clinica/ClinicCepInput'
@@ -801,26 +802,57 @@ export default function ConveniosClinica() {
           </div>
         }
       >
-        <form id="clinic-convenio-form" onSubmit={salvar} className="grid gap-3 md:grid-cols-2">
-          <input required className={clinicFieldClass + ' md:col-span-2'} placeholder="Nome da operadora *" value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} />
-          <input inputMode="numeric" maxLength={6} className={clinicFieldClass} placeholder="Registro ANS (6 dígitos)" value={form.registroAns} onChange={(e) => setForm({ ...form, registroAns: clinicMask.ans(e.target.value) })} />
-          <input className={clinicFieldClass} placeholder="Código interno/ANS legado" value={form.codigoAns} onChange={(e) => setForm({ ...form, codigoAns: e.target.value })} />
-          <input className={clinicFieldClass} placeholder="CNPJ" value={form.cnpj} onChange={(e) => setForm({ ...form, cnpj: clinicMask.cnpj(e.target.value) })} />
-          <select className={clinicFieldClass} value={form.tipo} onChange={(e) => setForm({ ...form, tipo: e.target.value })}>
-            <option value="operadora">Operadora</option>
-            <option value="seguradora">Seguradora</option>
-            <option value="autogestao">Autogestão</option>
-            <option value="cooperativa">Cooperativa</option>
-            <option value="administradora">Administradora</option>
-            <option value="outro">Outro</option>
-          </select>
-          <select className={clinicFieldClass} value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
-            <option value="ativo">Ativo</option><option value="inativo">Inativo</option>
-          </select>
-          <input className={clinicFieldClass} placeholder="Telefone principal" value={form.telefone} onChange={(e) => setForm({ ...form, telefone: clinicMask.phone(e.target.value) })} />
-          <input type="email" className={clinicFieldClass} placeholder="E-mail principal" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-          <input className={clinicFieldClass} placeholder="Site" value={form.site} onChange={(e) => setForm({ ...form, site: e.target.value })} />
-          <input className={clinicFieldClass} placeholder="URL do logotipo" value={form.logoUrl} onChange={(e) => setForm({ ...form, logoUrl: e.target.value })} />
+        <form id="clinic-convenio-form" onSubmit={salvar} className="space-y-4">
+          <ClinicFormHint>
+            Cadastre a identificação da operadora primeiro. Configuração TISS, contatos, planos, unidades e integração ficam disponíveis no detalhe do convênio.
+          </ClinicFormHint>
+          <ClinicFormSection title="Identificação da operadora" description="Dados regulatórios e cadastrais usados em elegibilidade, autorização e faturamento." icon={ShieldCheck} tone="blue">
+            <ClinicFormGrid>
+              <ClinicFormField label="Nome da operadora" required className="md:col-span-2">
+                <input required autoFocus className={clinicFieldClass} placeholder="Nome da operadora" value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Registro ANS" hint={form.registroAns && form.registroAns.length !== 6 ? 'O registro ANS deve conter 6 dígitos.' : 'Registro oficial da operadora na ANS.'}>
+                <input inputMode="numeric" maxLength={6} pattern="[0-9]{6}" className={clinicFieldClass} placeholder="6 dígitos" value={form.registroAns} onChange={(e) => setForm({ ...form, registroAns: clinicMask.ans(e.target.value) })} />
+              </ClinicFormField>
+              <ClinicFormField label="Código interno / legado">
+                <input className={clinicFieldClass} placeholder="Código interno, quando houver" value={form.codigoAns} onChange={(e) => setForm({ ...form, codigoAns: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="CNPJ">
+                <input inputMode="numeric" className={clinicFieldClass} placeholder="00.000.000/0000-00" value={form.cnpj} onChange={(e) => setForm({ ...form, cnpj: clinicMask.cnpj(e.target.value) })} />
+              </ClinicFormField>
+              <ClinicFormField label="Tipo">
+                <select className={clinicFieldClass} value={form.tipo} onChange={(e) => setForm({ ...form, tipo: e.target.value })}>
+                  <option value="operadora">Operadora</option>
+                  <option value="seguradora">Seguradora</option>
+                  <option value="autogestao">Autogestão</option>
+                  <option value="cooperativa">Cooperativa</option>
+                  <option value="administradora">Administradora</option>
+                  <option value="outro">Outro</option>
+                </select>
+              </ClinicFormField>
+              <ClinicFormField label="Status">
+                <select className={clinicFieldClass} value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
+                  <option value="ativo">Ativo</option><option value="inativo">Inativo</option>
+                </select>
+              </ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
+          <ClinicFormSection title="Contato e identidade visual" description="Canais gerais usados pela equipe administrativa." icon={Building2}>
+            <ClinicFormGrid>
+              <ClinicFormField label="Telefone principal">
+                <input type="tel" autoComplete="tel" className={clinicFieldClass} placeholder="(11) 0000-0000" value={form.telefone} onChange={(e) => setForm({ ...form, telefone: clinicMask.phone(e.target.value) })} />
+              </ClinicFormField>
+              <ClinicFormField label="E-mail principal">
+                <input type="email" autoComplete="email" className={clinicFieldClass} placeholder="contato@operadora.com.br" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Site">
+                <input type="url" className={clinicFieldClass} placeholder="https://..." value={form.site} onChange={(e) => setForm({ ...form, site: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="URL do logotipo">
+                <input type="url" className={clinicFieldClass} placeholder="https://.../logo.png" value={form.logoUrl} onChange={(e) => setForm({ ...form, logoUrl: e.target.value })} />
+              </ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
         </form>
       </ClinicModal>
     </ClinicPage>
