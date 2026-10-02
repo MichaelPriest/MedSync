@@ -59,13 +59,21 @@ export default function AppHeader() {
   const clinicQuickLinks = [
     { label: 'Dashboard da Clínica', description: 'Visão geral operacional', to: '/clinica' },
     { label: 'Pacientes e beneficiários', description: 'CPF, CNS, carteirinhas e elegibilidade', to: '/clinica/pacientes' },
-    { label: 'Profissionais', description: 'CBO, conselho e especialidades', to: '/clinica/profissionais' },
+    { label: 'Profissionais', description: 'CBO, conselho, agenda e vínculos', to: '/clinica/profissionais' },
     { label: 'Agenda', description: 'Consultas, exames e procedimentos', to: '/clinica/agenda' },
-    { label: 'Atendimentos', description: 'Fluxo clínico e abertura de guia', to: '/clinica/atendimentos' },
-    { label: 'Prontuário', description: 'Evoluções e linha do tempo', to: '/clinica/prontuario' },
+    { label: 'Recepção tablet', description: 'Check-in, assinatura e atendimento presencial', to: '/clinica/recepcao-tablet' },
+    { label: 'Atendimentos', description: 'Fila assistencial e workspace clínico', to: '/clinica/atendimentos' },
+    { label: 'Prontuário', description: 'Anamnese, evolução, prescrição e documentos', to: '/clinica/prontuario' },
     { label: 'Autorizações TISS', description: 'Consulta e retorno da operadora', to: '/clinica/autorizacoes' },
     { label: 'Faturamento TISS', description: 'Guias, TUSS, CBO e valores', to: '/clinica/faturamento-tiss' },
-    { label: 'Lotes TISS', description: 'Agrupamento e envio das guias', to: '/clinica/lotes-tiss' },
+    { label: 'Lotes TISS', description: 'Agrupamento, XML e envio das guias', to: '/clinica/lotes-tiss' },
+    { label: 'Glosas e recursos', description: 'Glosas, recursos e acompanhamento', to: '/clinica/glosas-recursos' },
+    { label: 'Financeiro', description: 'Contas, baixas e posição financeira', to: '/clinica/financeiro' },
+    { label: 'Unidades', description: 'Cadastro e dados operacionais das unidades', to: '/clinica/unidades' },
+    { label: 'Convênios', description: 'Operadoras, TISS, contatos e integrações', to: '/clinica/convenios' },
+    { label: 'Tabelas TISS', description: 'Versões, XSDs, diárias e glosas ANS', to: '/clinica/tabelas' },
+    { label: 'Contratos e tabelas', description: 'Precificação, vigências e regras', to: '/clinica/contratos' },
+    { label: 'Configurações da Clínica', description: 'Agenda, numeração e regras assistenciais', to: '/clinica/configuracoes' },
   ]
   const clinicSearchResults = clinicQuickLinks.filter((item) => {
     const term = clinicSearch.trim().toLowerCase()
@@ -166,7 +174,7 @@ export default function AppHeader() {
                 value={clinicSearch}
                 onChange={(event) => { setClinicSearch(event.target.value); setClinicSearchOpen(true) }}
                 onFocus={() => setClinicSearchOpen(true)}
-                placeholder="Buscar pacientes, atendimentos, guias, autorizações..."
+                placeholder="Buscar módulos e atalhos da Clínica..."
                 className="min-w-0 flex-1 bg-transparent py-2 text-[13px] text-slate-800 outline-none placeholder:text-slate-400"
               />
               <span className="hidden rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold text-slate-400 sm:inline">⌘ K</span>
@@ -175,7 +183,10 @@ export default function AppHeader() {
               <>
                 <button type="button" aria-label="Fechar busca" className="fixed inset-0 z-40 cursor-default" onClick={() => setClinicSearchOpen(false)} />
                 <div className="absolute left-0 right-0 top-[calc(100%+8px)] z-50 overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-2xl shadow-slate-950/10">
-                  <p className="px-3 py-2 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Acesso rápido</p>
+                  <div className="flex items-center justify-between gap-3 px-3 py-2">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Acesso rápido da Clínica</p>
+                    <span className="text-[9px] font-semibold text-slate-400">{clinicSearchResults.length} resultado(s)</span>
+                  </div>
                   {clinicSearchResults.map((item) => (
                     <button
                       key={item.to}
