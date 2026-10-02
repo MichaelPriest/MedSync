@@ -6,6 +6,10 @@ import {
 } from 'lucide-react'
 import {
   ClinicEmptyState,
+  ClinicFormField,
+  ClinicFormGrid,
+  ClinicFormHint,
+  ClinicFormSection,
   ClinicLoading,
   ClinicMetricCard,
   ClinicPage,
@@ -636,15 +640,20 @@ export default function LotesClinicaTiss() {
           </div>
         }
       >
-        <form id="portal-tiss-form" onSubmit={registrarPortal} className="space-y-3">
-          <label className="space-y-1.5">
-            <span className="text-xs font-semibold text-slate-600">Protocolo da operadora *</span>
-            <input required className={clinicFieldClass} value={portalForm.protocolo} onChange={(e) => setPortalForm({ ...portalForm, protocolo: e.target.value })} placeholder="Número/protocolo retornado pelo portal" />
-          </label>
-          <label className="space-y-1.5">
-            <span className="text-xs font-semibold text-slate-600">Data/hora do envio</span>
-            <input type="datetime-local" className={clinicFieldClass} value={portalForm.dataEnvio} onChange={(e) => setPortalForm({ ...portalForm, dataEnvio: e.target.value })} />
-          </label>
+        <form id="portal-tiss-form" onSubmit={registrarPortal} className="space-y-4">
+          <ClinicFormHint>
+            Use os dados devolvidos pelo portal da operadora para manter rastreabilidade entre o XML exportado e o protocolo de envio.
+          </ClinicFormHint>
+          <ClinicFormSection title="Envio pelo portal" description="Protocolo e data/hora informados pela operadora." icon={Send} tone="blue">
+            <ClinicFormGrid>
+              <ClinicFormField label="Protocolo da operadora" required className="md:col-span-2">
+                <input required autoFocus className={clinicFieldClass} value={portalForm.protocolo} onChange={(e) => setPortalForm({ ...portalForm, protocolo: e.target.value })} placeholder="Número/protocolo retornado pelo portal" />
+              </ClinicFormField>
+              <ClinicFormField label="Data e hora do envio" className="md:col-span-2">
+                <input type="datetime-local" className={clinicFieldClass} value={portalForm.dataEnvio} onChange={(e) => setPortalForm({ ...portalForm, dataEnvio: e.target.value })} />
+              </ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
         </form>
       </ClinicModal>
 
