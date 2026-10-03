@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { BookOpen, FileCode2, Search, ShieldCheck, Table2 } from 'lucide-react'
+import { BookOpen, FileCode2, ShieldCheck, Table2 } from 'lucide-react'
 import {
-  ClinicMetricCard, ClinicPage, ClinicPageHeader, ClinicStatusBadge
+  ClinicMetricCard, ClinicPage, ClinicPageHeader, ClinicSearch, ClinicStatusBadge
 } from '../../../components/clinica/ClinicUI'
 import { ClinicTabs } from '../../../components/clinica/ClinicOverlay'
 import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
@@ -50,7 +50,7 @@ export default function TabelasClinica() {
       <ClinicMetricCard label="Versão preferencial" value={TISS_VERSAO_PREFERENCIAL_ATUAL} hint="Comunicação prestador-operadora" icon={BookOpen} tone="violet"/>
     </section>
 
-    <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_3px_16px_rgba(15,23,42,0.035)]">
+    <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_10px_30px_rgba(15,23,42,0.05)]">
       <div className="border-b border-slate-100 p-4">
         <ClinicTabs value={tab} onChange={setTab} items={[
           {value:'versoes',label:'Versões e XSD'},
@@ -87,7 +87,7 @@ export default function TabelasClinica() {
             <div className="mb-3 rounded-xl border border-amber-100 bg-amber-50/60 p-3 text-[11px] leading-5 text-slate-600">
               Catálogo TUSS de referência para diárias e taxas. A presença de códigos hospitalares na terminologia não habilita internação, leitos, UTI ou centro cirúrgico no MedSync Clínica.
             </div>
-            <label className="flex h-10 items-center gap-2 rounded-lg border border-slate-200 px-3"><Search className="h-4 w-4 text-slate-400"/><input value={busca} onChange={(e)=>setBusca(e.target.value)} placeholder="Buscar código ou descrição TUSS..." className="min-w-0 flex-1 bg-transparent text-xs outline-none"/></label>
+            <ClinicSearch value={busca} onChange={(e)=>setBusca(e.target.value)} placeholder="Buscar código ou descrição TUSS..." />
           </div>
           <ClinicDataTable
             data={diariasTaxas}
@@ -112,7 +112,7 @@ export default function TabelasClinica() {
         </div>
       ):(
         <div>
-          <div className="border-b border-slate-100 p-4"><label className="flex h-10 items-center gap-2 rounded-lg border border-slate-200 px-3"><Search className="h-4 w-4 text-slate-400"/><input value={busca} onChange={(e)=>setBusca(e.target.value)} placeholder="Buscar código ou descrição de glosa..." className="min-w-0 flex-1 bg-transparent text-xs outline-none"/></label></div>
+          <div className="border-b border-slate-100 p-4"><ClinicSearch value={busca} onChange={(e)=>setBusca(e.target.value)} placeholder="Buscar código ou descrição de glosa..." /></div>
           <ClinicDataTable
             data={glosas}
             loading={loading}

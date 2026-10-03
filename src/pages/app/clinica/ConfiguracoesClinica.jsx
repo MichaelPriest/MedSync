@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { AlertTriangle, BellOff, BellRing, CheckCircle2, Loader2, Save, Settings, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, BellOff, BellRing, CheckCircle2, Clock3, Loader2, Save, Settings, ShieldCheck } from 'lucide-react'
 import {
   ClinicLoading,
   ClinicPage,
@@ -34,6 +34,14 @@ const defaults = {
   gerarGuiaAoEncerrar: false,
   bloquearEnvioComPendencias: true,
   timezone: 'America/Sao_Paulo',
+  agendaHoraInicio: '07:00',
+  agendaHoraFim: '20:00',
+  agendaIntervaloMinutos: 30,
+  duracaoConsultaMinutos: 30,
+  duracaoRetornoMinutos: 20,
+  duracaoTerapiaMinutos: 50,
+  duracaoExameMinutos: 30,
+  duracaoProcedimentoMinutos: 30,
 }
 
 export default function ConfiguracoesClinica() {
@@ -80,6 +88,14 @@ export default function ConfiguracoesClinica() {
           gerarGuiaAoEncerrar: data.gerar_guia_ao_encerrar === true,
           bloquearEnvioComPendencias: data.bloquear_envio_com_pendencias !== false,
           timezone: data.timezone || 'America/Sao_Paulo',
+          agendaHoraInicio: String(data.agenda_hora_inicio || '07:00').slice(0, 5),
+          agendaHoraFim: String(data.agenda_hora_fim || '20:00').slice(0, 5),
+          agendaIntervaloMinutos: Number(data.agenda_intervalo_minutos || 30),
+          duracaoConsultaMinutos: Number(data.duracao_consulta_minutos || 30),
+          duracaoRetornoMinutos: Number(data.duracao_retorno_minutos || 20),
+          duracaoTerapiaMinutos: Number(data.duracao_terapia_minutos || 50),
+          duracaoExameMinutos: Number(data.duracao_exame_minutos || 30),
+          duracaoProcedimentoMinutos: Number(data.duracao_procedimento_minutos || 30),
         })
       } else {
         setForm(defaults)
@@ -181,12 +197,13 @@ export default function ConfiguracoesClinica() {
         description="Preferências assistenciais, faturamento e validação TISS próprias do produto Clínica."
         icon={Settings}
         eyebrow="Clínica › Configurações"
+        meta={<ClinicStatusBadge tone={unidadeAtual?.nome ? 'emerald' : 'sky'}>{unidadeAtual?.nome || 'Padrão da organização'}</ClinicStatusBadge>}
         actions={<button type="button" onClick={salvar} disabled={salvando} className={clinicPrimaryButtonClass}>{salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}Salvar alterações</button>}
       />
 
       {loading ? <ClinicLoading label="Carregando configurações..." /> : (
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
-          <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-[0_3px_16px_rgba(15,23,42,0.035)]">
+          <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_10px_30px_rgba(15,23,42,0.05)]">
             <div className="mb-5">
               <h2 className="text-base font-extrabold text-slate-950">Padrão TISS</h2>
               <p className="mt-1 text-xs text-slate-500">A versão da operadora/unidade continua prevalecendo quando houver configuração específica.</p>
@@ -205,7 +222,73 @@ export default function ConfiguracoesClinica() {
               </label>
             </div>
 
-            <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50/40 p-4">
+            <div className="mt-5 rounded-2xl border border-sky-200 bg-sky-50/40 p-4">
+              <div className="flex items-start gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-sky-600 ring-1 ring-sky-100">
+                  <Clock3 className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-950">Agenda e duração dos atendimentos</h3>
+                  <p className="mt-1 text-xs leading-5 text-slate-500">
+                    Define a grade visual e o tempo reservado automaticamente para cada tipo de atendimento
+                    {unidadeAtual?.nome ? ' nesta unidade.' : ' no padrão geral da organização.'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-4 grid gap-3 md:grid-cols-3">
+                <label className="space-y-1.5">
+                  <span className="text-xs font-semibold text-slate-700">Início da agenda</span>
+                  <input type="time" className={clinicFieldClass} value={form.agendaHoraInicio} onChange={(e) => setForm({ ...form, agendaHoraInicio: e.target.value })} />
+                </label>
+                <label className="space-y-1.5">
+                  <span className="text-xs font-semibold text-slate-700">Fim da agenda</span>
+                  <input type="time" className={clinicFieldClass} value={form.agendaHoraFim} onChange={(e) => setForm({ ...form, agendaHoraFim: e.target.value })} />
+                </label>
+                <label className="space-y-1.5">
+                  <span className="text-xs font-semibold text-slate-700">Intervalo da grade</span>
+                  <select className={clinicFieldClass} value={form.agendaIntervaloMinutos} onChange={(e) => setForm({ ...form, agendaIntervaloMinutos: Number(e.target.value) })}>
+                    <option value={10}>10 minutos</option>
+                    <option value={15}>15 minutos</option>
+                    <option value={20}>20 minutos</option>
+                    <option value={30}>30 minutos</option>
+                    <option value={60}>60 minutos</option>
+                  </select>
+                </label>
+              </div>
+
+              <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+                {[
+                  ['Consulta', 'duracaoConsultaMinutos'],
+                  ['Retorno', 'duracaoRetornoMinutos'],
+                  ['Terapia', 'duracaoTerapiaMinutos'],
+                  ['Exame', 'duracaoExameMinutos'],
+                  ['Procedimento', 'duracaoProcedimentoMinutos'],
+                ].map(([label, key]) => (
+                  <label key={key} className="space-y-1.5">
+                    <span className="text-xs font-semibold text-slate-700">{label}</span>
+                    <div className="relative">
+                      <input
+                        type="number"
+                        min="5"
+                        max="480"
+                        step="5"
+                        className={clinicFieldClass + ' pr-12'}
+                        value={form[key]}
+                        onChange={(e) => setForm({ ...form, [key]: Number(e.target.value) })}
+                      />
+                      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-semibold text-slate-400">min</span>
+                    </div>
+                  </label>
+                ))}
+              </div>
+
+              <p className="mt-3 text-[11px] leading-5 text-slate-500">
+                Ao escolher um horário na agenda, o término é calculado automaticamente. O banco também aplica essa duração quando o horário final não é enviado.
+              </p>
+            </div>
+
+            <div className="mt-5 rounded-2xl border border-amber-200 bg-amber-50/40 p-4">
               <div>
                 <h3 className="text-sm font-extrabold text-slate-950">Numeração sequencial</h3>
                 <p className="mt-1 text-xs leading-5 text-slate-500">
@@ -256,7 +339,7 @@ export default function ConfiguracoesClinica() {
               </button>
             </div>
 
-            <div className="mt-5 rounded-xl border border-sky-200 bg-sky-50/50 p-4">
+            <div className="mt-5 rounded-2xl border border-sky-200 bg-sky-50/50 p-4">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-start gap-3">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-sky-600 ring-1 ring-sky-100">

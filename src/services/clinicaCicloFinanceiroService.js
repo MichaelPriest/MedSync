@@ -63,7 +63,7 @@ export async function carregarCicloFinanceiroClinica({ tenantId }) {
 
   const conciliacoes = await queryByIds({
     table: 'conciliacoes',
-    select: 'id,convenio_id,unidade_id,numero_lote,protocolo,competencia,status,valor_cobrado,valor_glosa,valor_pago,data_pagamento,data_pagamento_realizada,metadata,convenios(nome),unidades(nome),recursos(id,status,valor_deferido)',
+    select: 'id,convenio_id,unidade_id,numero_lote,protocolo,data_competencia,status,valor_cobrado,valor_glosa,valor_pago,valor_tributos,valor_recurso,valor_recurso_deferido,valor_recurso_indeferido,valor_recurso_em_aberto,data_pagamento,data_pagamento_realizada,metadata,convenios(nome),unidades(nome),recursos(id,status,valor_solicitado,valor_deferido,valor_indeferido)',
     tenantId,
     column: 'id',
     ids: conciliacaoIds,

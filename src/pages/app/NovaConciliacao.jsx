@@ -6,6 +6,7 @@ import { supabase } from '../../lib/supabase/client'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import { atendimentoFromPreNotaType, buildConciliationLot, canonicalConciliationLot, inferPreNotaTypeFromXml, parseConciliationReference } from '../../utils/conciliacaoIdentity'
+import { calcularPrevisaoPagamentoConvenio, snapshotRegrasConvenio } from '../../lib/operacao/prazosConvenio'
 import ConciliacaoWebserviceAssist from '../../components/tiss/ConciliacaoWebserviceAssist'
 import { 
   Save, 
@@ -812,11 +813,20 @@ export default function NovaConciliacao() {
     setFormData(prev => ({ ...prev, tipo_atendimento: atendimentoFromPreNotaType(formData.pre_nota_tipo) }))
   }, [formData.pre_nota_tipo])
 
+  useEffect(() => {
+    const convenio = convenios.find((item) => item.id === formData.convenio_id)
+    const prevista = calcularPrevisaoPagamentoConvenio(convenio, formData.data_apresentacao)
+    if (!prevista) return
+    setFormData((prev) => prev.data_previsao_pagamento === prevista
+      ? prev
+      : { ...prev, data_previsao_pagamento: prevista })
+  }, [convenios, formData.convenio_id, formData.data_apresentacao])
+
   const carregarConvenios = async () => {
     try {
       const { data, error } = await supabase
         .from('convenios')
-        .select('id, nome, codigo_ans, registro_ans, cnpj')
+        .select('id, nome, codigo_ans, registro_ans, cnpj, prazo_pagamento_dias, prazo_faturamento_dias, prazo_recurso_glosa_dias, tolerancia_atraso_dias, limite_glosa_percentual, limite_diferenca_pagamento_percentual')
         .eq('tenant_id', tenantAtual.id)
         .eq('status', 'ativo')
         .order('nome')
@@ -832,7 +842,7 @@ export default function NovaConciliacao() {
     try {
       const { data, error } = await supabase
         .from('convenios')
-        .select('id, nome, codigo_ans, registro_ans, cnpj')
+        .select('id, nome, codigo_ans, registro_ans, cnpj, prazo_pagamento_dias, prazo_faturamento_dias, prazo_recurso_glosa_dias, tolerancia_atraso_dias, limite_glosa_percentual, limite_diferenca_pagamento_percentual')
         .eq('tenant_id', tenantAtual.id)
         .eq('registro_ans', String(registroANS))
         .eq('status', 'ativo')
@@ -1319,6 +1329,9 @@ export default function NovaConciliacao() {
         return
       }
 
+      const convenioSelecionado = convenios.find((item) => item.id === formData.convenio_id) || null
+      const regrasConvenio = snapshotRegrasConvenio(convenioSelecionado)
+
       const conciliacaoData = {
         tenant_id: tenantAtual.id,
         unidade_id: formData.unidade_id,
@@ -1343,6 +1356,8 @@ export default function NovaConciliacao() {
           protocolo: formData.protocolo,
           nota_fiscal: formData.nota_fiscal,
           ano: formData.ano,
+          previsao_pagamento_origem: regrasConvenio?.prazo_pagamento_dias > 0 ? 'convenio_automatico' : (formData.data_previsao_pagamento ? 'manual' : null),
+          regras_convenio_snapshot: regrasConvenio,
           pre_cadastro_webservice: webserviceAplicado ? {
             origem: webserviceAplicado.origem,
             consultado_em: webserviceAplicado.consultado_em,
@@ -1715,6 +1730,11 @@ export default function NovaConciliacao() {
                     onChange={(e) => handleInputChange('data_previsao_pagamento', e.target.value)} 
                     className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition" 
                   />
+                  {Number(convenios.find((item) => item.id === formData.convenio_id)?.prazo_pagamento_dias || 0) > 0 && (
+                    <p className="mt-1 text-xs text-violet-600">
+                      Calculada automaticamente pelo prazo do convênio: {convenios.find((item) => item.id === formData.convenio_id)?.prazo_pagamento_dias} dias após a apresentação.
+                    </p>
+                  )}
                 </div>
               </div>
 

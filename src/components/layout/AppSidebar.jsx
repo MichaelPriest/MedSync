@@ -16,6 +16,7 @@ import {
   Layers3,
   FileSpreadsheet,
   FileText,
+  FileWarning,
   Heart,
   Inbox,
   LayoutDashboard,
@@ -29,9 +30,11 @@ import {
   Sparkles,
   Stethoscope,
   Sun,
+  Tablet,
   User,
   UserCog,
   UsersRound,
+  WalletCards,
   X,
   Zap
 } from 'lucide-react'
@@ -245,22 +248,28 @@ export default function AppSidebar() {
   }, [isClinicRoute, menuGroups])
 
   const clinicMenuItems = useMemo(() => [
-    { href: '/clinica', label: 'Dashboard', icon: LayoutDashboard, feature: 'clinica_dashboard' },
-    { href: '/clinica/pacientes', label: 'Pacientes', icon: UsersRound, feature: 'clinica_pacientes' },
-    { href: '/clinica/profissionais', label: 'Profissionais', icon: Stethoscope, feature: 'clinica_profissionais' },
-    { href: '/clinica/agenda', label: 'Agenda', icon: CalendarDays, feature: 'clinica_agenda' },
-    { href: '/clinica/atendimentos', label: 'Atendimentos', icon: FileText, feature: 'clinica_atendimentos' },
-    { href: '/clinica/prontuario', label: 'Prontuário', icon: BookOpen, feature: 'clinica_prontuario' },
-    { href: '/clinica/autorizacoes', label: 'Autorizações', icon: Shield, feature: 'clinica_autorizacoes' },
-    { href: '/clinica/faturamento-tiss', label: 'Faturamento TISS', icon: FileText, feature: 'clinica_faturamento_tiss' },
-    { href: '/clinica/lotes-tiss', label: 'Lotes TISS', icon: Layers3, feature: 'clinica_lotes_tiss' },
-    { href: '/clinica/unidades', label: 'Unidades', icon: Building2, feature: 'clinica_unidades' },
-    { href: '/clinica/convenios', label: 'Convênios', icon: Shield, feature: 'clinica_convenios' },
-    { href: '/clinica/tabelas', label: 'Tabelas TISS', icon: FileSpreadsheet, feature: 'clinica_tabelas' },
-    { href: '/clinica/contratos', label: 'Contratos e Tabelas', icon: FileText, feature: 'clinica_tabelas' },
-    { href: '/clinica/configuracoes', label: 'Configurações', icon: Settings, feature: 'clinica_configuracoes' },
-    { href: '/dashboard', label: 'Conciliação', icon: CircleDollarSign, feature: 'dashboard' },
-    { href: '/relatorios', label: 'Relatórios', icon: BarChart3, feature: 'relatorios' },
+    { group: 'Operação clínica', href: '/clinica', label: 'Dashboard', icon: LayoutDashboard, feature: 'clinica_dashboard' },
+    { group: 'Operação clínica', href: '/clinica/pacientes', label: 'Pacientes', icon: UsersRound, feature: 'clinica_pacientes' },
+    { group: 'Operação clínica', href: '/clinica/profissionais', label: 'Profissionais', icon: Stethoscope, feature: 'clinica_profissionais' },
+    { group: 'Operação clínica', href: '/clinica/agenda', label: 'Agenda', icon: CalendarDays, feature: 'clinica_agenda' },
+    { group: 'Operação clínica', href: '/clinica/recepcao-tablet', label: 'Recepção tablet', icon: Tablet, feature: 'clinica_agenda' },
+    { group: 'Operação clínica', href: '/clinica/atendimentos', label: 'Atendimentos', icon: FileText, feature: 'clinica_atendimentos' },
+    { group: 'Operação clínica', href: '/clinica/prontuario', label: 'Prontuário', icon: BookOpen, feature: 'clinica_prontuario' },
+
+    { group: 'TISS e financeiro', href: '/clinica/autorizacoes', label: 'Autorizações', icon: Shield, feature: 'clinica_autorizacoes' },
+    { group: 'TISS e financeiro', href: '/clinica/faturamento-tiss', label: 'Faturamento TISS', icon: FileText, feature: 'clinica_faturamento_tiss' },
+    { group: 'TISS e financeiro', href: '/clinica/lotes-tiss', label: 'Lotes TISS', icon: Layers3, feature: 'clinica_lotes_tiss' },
+    { group: 'TISS e financeiro', href: '/clinica/glosas-recursos', label: 'Glosas e recursos', icon: FileWarning, feature: 'clinica_faturamento_tiss' },
+    { group: 'TISS e financeiro', href: '/clinica/financeiro', label: 'Financeiro', icon: WalletCards, feature: 'clinica_faturamento_tiss' },
+
+    { group: 'Cadastros e regras', href: '/clinica/unidades', label: 'Unidades', icon: Building2, feature: 'clinica_unidades' },
+    { group: 'Cadastros e regras', href: '/clinica/convenios', label: 'Convênios', icon: Shield, feature: 'clinica_convenios' },
+    { group: 'Cadastros e regras', href: '/clinica/tabelas', label: 'Tabelas TISS', icon: FileSpreadsheet, feature: 'clinica_tabelas' },
+    { group: 'Cadastros e regras', href: '/clinica/contratos', label: 'Contratos e tabelas', icon: FileText, feature: 'clinica_tabelas' },
+    { group: 'Cadastros e regras', href: '/clinica/configuracoes', label: 'Configurações', icon: Settings, feature: 'clinica_configuracoes' },
+
+    { group: 'Insights e integração', href: '/relatorios', label: 'Relatórios', icon: BarChart3, feature: 'relatorios' },
+    { group: 'Insights e integração', href: '/dashboard', label: 'Conciliação', icon: CircleDollarSign, feature: 'dashboard' },
   ], [])
 
   const userMenuItems = useMemo(() => [
@@ -309,22 +318,30 @@ export default function AppSidebar() {
 
       <nav className="scrollbar-thin scrollbar-thumb-slate-200 scrollbar-track-transparent flex-1 overflow-y-auto px-3 py-4">
         <div className="space-y-1">
-          {clinicMenuItems.filter((item) => !item.feature || hasFeature(item.feature)).map((item) => {
+          {clinicMenuItems.filter((item) => !item.feature || hasFeature(item.feature)).map((item, index, visibleItems) => {
             const Icon = item.icon
             const active = isActive(item.href)
+            const showGroup = !collapsed && (index === 0 || visibleItems[index - 1]?.group !== item.group)
             return (
-              <NavLink
-                key={item.href}
-                to={item.href}
-                title={collapsed ? item.label : ''}
-                onClick={() => isMobile && setMobileOpen(false)}
-                className={`group flex min-h-11 items-center rounded-xl px-3 transition-all duration-150 ${collapsed ? 'justify-center' : 'gap-3'} ${active
-                  ? 'bg-[#eaf2ff] text-[#0b56e8] shadow-[inset_0_0_0_1px_rgba(59,130,246,0.04)]'
-                  : 'text-slate-700 hover:bg-slate-50 hover:text-[#0b56e8]'}`}
-              >
-                <Icon className={`h-[19px] w-[19px] shrink-0 ${active ? 'text-[#0b56e8]' : 'text-slate-600 group-hover:text-[#0b56e8]'}`} strokeWidth={1.85} />
-                {!collapsed && <span className="text-[13px] font-semibold">{item.label}</span>}
-              </NavLink>
+              <div key={item.href}>
+                {showGroup && (
+                  <div className={`${index ? 'mt-5' : 'mt-1'} mb-1.5 px-3 text-[9px] font-extrabold uppercase tracking-[0.16em] text-slate-400`}>
+                    {item.group}
+                  </div>
+                )}
+                <NavLink
+                  to={item.href}
+                  title={collapsed ? item.label : ''}
+                  onClick={() => isMobile && setMobileOpen(false)}
+                  className={`group relative flex min-h-11 items-center rounded-xl px-3 transition-all duration-150 ${collapsed ? 'justify-center' : 'gap-3'} ${active
+                    ? 'bg-gradient-to-r from-blue-50 to-indigo-50 text-[#0b56e8] shadow-[inset_0_0_0_1px_rgba(59,130,246,0.08)]'
+                    : 'text-slate-700 hover:bg-slate-50 hover:text-[#0b56e8]'}`}
+                >
+                  {active && <span className="absolute left-0 top-1/2 h-6 w-1 -translate-y-1/2 rounded-r-full bg-gradient-to-b from-blue-500 to-indigo-500" />}
+                  <Icon className={`h-[19px] w-[19px] shrink-0 transition-transform duration-150 group-hover:scale-105 ${active ? 'text-[#0b56e8]' : 'text-slate-500 group-hover:text-[#0b56e8]'}`} strokeWidth={1.85} />
+                  {!collapsed && <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">{item.label}</span>}
+                </NavLink>
+              </div>
             )
           })}
         </div>
@@ -404,7 +421,7 @@ export default function AppSidebar() {
               )}
 
               {isExpanded && (
-                <div id={`sidebar-group-${group.id}`} className={`${collapsed ? 'mt-1 space-y-1' : `ml-2 mt-1 space-y-1 border-l pl-2 ${isClinicRoute ? 'border-white/10' : 'border-gray-100'}`}`}>
+                <div id={`sidebar-group-${group.id}`} className={`${collapsed ? 'mt-1 space-y-1' : (isClinicRoute ? 'ml-2 mt-1 space-y-1 border-l border-white/10 pl-2' : 'ml-2 mt-1 space-y-1 border-l border-gray-100 pl-2')}`}>
                   {visibleItems.map((item) => {
                     const Icon = item.icon
                     const active = isActive(item.href)

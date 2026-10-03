@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  AlertCircle, CheckCircle2, KeyRound, Loader2, Search, ShieldCheck, XCircle
+  AlertCircle, CheckCircle2, KeyRound, Loader2, ShieldCheck, XCircle
 } from 'lucide-react'
 import {
   ClinicEmptyState,
@@ -8,6 +8,7 @@ import {
   ClinicMetricCard,
   ClinicPage,
   ClinicPageHeader,
+  ClinicSearch,
   ClinicStatusBadge,
   clinicFieldClass,
   clinicPrimaryButtonClass,
@@ -288,12 +289,11 @@ export default function AutorizacoesClinica() {
         <ClinicMetricCard label="Negadas" value={stats.negadas} hint="retorno negativo" icon={XCircle} tone="rose" />
       </section>
 
-      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_3px_16px_rgba(15,23,42,0.035)]">
+      <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_10px_30px_rgba(15,23,42,0.05)]">
         <div className="flex flex-col gap-3 border-b border-slate-100 p-4 lg:flex-row lg:items-center">
-          <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-lg border border-slate-200 px-3">
-            <Search className="h-4 w-4 text-slate-400" />
-            <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar paciente, guia, operadora ou carteirinha..." className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-slate-400" />
-          </label>
+          <div className="min-w-0 flex-1">
+            <ClinicSearch value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar paciente, guia, operadora ou carteirinha..." />
+          </div>
           <ClinicTabs
             value={tab}
             onChange={setTab}

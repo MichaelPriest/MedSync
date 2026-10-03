@@ -1,100 +1,178 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { CalendarDays, CheckCircle2, Clock3, UserRound } from 'lucide-react'
 import {
-  CalendarDays, CheckCircle2, Clock3, Plus, UserRound, XCircle
-} from 'lucide-react'
-import {
+  ClinicFormField,
+  ClinicFormGrid,
+  ClinicFormHint,
+  ClinicFormSection,
   ClinicMetricCard,
   ClinicPage,
   ClinicPageHeader,
-  ClinicPanel,
   ClinicStatusBadge,
   clinicFieldClass,
   clinicPrimaryButtonClass,
   clinicSecondaryButtonClass,
 } from '../../../components/clinica/ClinicUI'
+import ClinicAgendaBoard from '../../../components/clinica/ClinicAgendaBoard'
 import { ClinicModal, ClinicStepper } from '../../../components/clinica/ClinicOverlay'
-import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
 import { clinicSuccess } from '../../../lib/clinicFeedback'
 import {
-  atualizarStatusAgendaClinica, checkinAgendaClinica, criarAgendamentoClinica, listarAgendaClinica,
-  listarBeneficiariosClinica, listarPacientesClinica, listarProfissionaisClinica
+  addMinutesToLocalInput,
+  agendaRangeIso,
+  buildAgendaSlots,
+  durationForType,
+  formatDateKey,
+  parseDateKey,
+  resolveAgendaConfigRows,
+} from '../../../lib/clinica/agendaSlots'
+import { listarConfiguracoesClinica } from '../../../services/clinicaCadastrosService'
+import {
+  atualizarStatusAgendaClinica,
+  checkinAgendaClinica,
+  criarAgendamentoClinica,
+  listarAgendaClinica,
+  listarBeneficiariosClinica,
+  listarPacientesClinica,
+  listarProfissionaisClinica,
 } from '../../../services/clinicaTissRuntimeService'
 
-const statusTone = {
-  agendado: 'sky',
-  confirmado: 'emerald',
-  presente: 'violet',
-  atendido: 'emerald',
-  cancelado: 'rose',
-  faltou: 'amber',
-}
-
-const statusLabel = {
-  agendado: 'Agendado',
-  confirmado: 'Confirmado',
-  presente: 'Check-in',
-  atendido: 'Atendido',
-  cancelado: 'Cancelado',
-  faltou: 'Faltou',
-}
-
 const steps = [
-  { id: 'paciente', label: 'Paciente', description: 'Identificação' },
-  { id: 'agenda', label: 'Agenda', description: 'Data, hora e profissional' },
+  { id: 'paciente', label: 'Paciente', description: 'Identificação e unidade' },
+  { id: 'agenda', label: 'Agenda', description: 'Profissional e horário' },
   { id: 'confirmar', label: 'Confirmação', description: 'Revisar agendamento' },
 ]
 
-const emptyForm = { pacienteId: '', beneficiarioId: '', profissionalId: '', inicio: '', fim: '', tipo: 'consulta', observacao: '', recorrencia: 'nenhuma', repeticoes: '1' }
+const emptyForm = {
+  pacienteId: '',
+  beneficiarioId: '',
+  profissionalId: '',
+  unidadeId: '',
+  inicio: '',
+  fim: '',
+  tipo: 'consulta',
+  observacao: '',
+  recorrencia: 'nenhuma',
+  repeticoes: '1',
+}
+
+const appointmentTypes = {
+  consulta: 'Consulta',
+  retorno: 'Retorno',
+  terapia: 'Terapia',
+  exame: 'Exame',
+  procedimento: 'Procedimento',
+}
+
+const isoWeekday = (dateKey) => {
+  const day = parseDateKey(dateKey).getDay()
+  return day === 0 ? 7 : day
+}
+
+const hhmm = (dateLike) => new Date(dateLike).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+
+const sameLocalDate = (dateLike, dateKey) => formatDateKey(new Date(dateLike)) === dateKey
 
 export default function AgendaClinica() {
-  const { tenantAtual, unidadeAtual } = useTenant()
+  const { tenantAtual, unidadeAtual, unidades } = useTenant()
   const [pacientes, setPacientes] = useState([])
   const [beneficiarios, setBeneficiarios] = useState([])
   const [profissionais, setProfissionais] = useState([])
   const [agenda, setAgenda] = useState([])
+  const [configRows, setConfigRows] = useState([])
   const [loading, setLoading] = useState(true)
   const [form, setForm] = useState(emptyForm)
   const [novoOpen, setNovoOpen] = useState(false)
   const [step, setStep] = useState(0)
+  const [viewMode, setViewMode] = useState('week')
+  const [anchorDate, setAnchorDate] = useState(() => formatDateKey(new Date()))
+  const agendaConfig = useMemo(
+    () => resolveAgendaConfigRows(configRows, unidadeAtual?.id || null),
+    [configRows, unidadeAtual?.id],
+  )
+  const slots = useMemo(
+    () => buildAgendaSlots(
+      agendaConfig.agendaHoraInicio,
+      agendaConfig.agendaHoraFim,
+      agendaConfig.agendaIntervaloMinutos,
+      agendaConfig.agendaIntervaloMinutos,
+    ),
+    [agendaConfig],
+  )
 
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
     setLoading(true)
     try {
-      const [p, b, pr, a] = await Promise.all([
+      const range = agendaRangeIso(anchorDate, viewMode)
+      const [p, b, pr, a, configs] = await Promise.all([
         listarPacientesClinica({ tenantId: tenantAtual.id }),
         listarBeneficiariosClinica({ tenantId: tenantAtual.id }),
         listarProfissionaisClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null }),
-        listarAgendaClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null }),
+        listarAgendaClinica({
+          tenantId: tenantAtual.id,
+          unidadeId: unidadeAtual?.id || null,
+          inicio: range.inicio,
+          fim: range.fim,
+        }),
+        listarConfiguracoesClinica({ tenantId: tenantAtual.id }),
       ])
-      setPacientes(p); setBeneficiarios(b); setProfissionais(pr); setAgenda(a)
+      setPacientes(p)
+      setBeneficiarios(b)
+      setProfissionais(pr)
+      setAgenda(a)
+      setConfigRows(configs)
     } catch (error) {
       notify.error(error.message || 'Falha ao carregar agenda.')
-    } finally { setLoading(false) }
-  }, [tenantAtual?.id, unidadeAtual?.id])
+    } finally {
+      setLoading(false)
+    }
+  }, [tenantAtual?.id, unidadeAtual?.id, anchorDate, viewMode])
 
   useEffect(() => { void carregar() }, [carregar])
 
   const beneficiosPaciente = useMemo(
-    () => beneficiarios.filter((b) => b.paciente_id === form.pacienteId),
-    [beneficiarios, form.pacienteId]
+    () => beneficiarios.filter((item) => item.paciente_id === form.pacienteId),
+    [beneficiarios, form.pacienteId],
   )
 
-  const stats = useMemo(() => ({
-    total: agenda.length,
-    confirmados: agenda.filter((a) => ['confirmado', 'presente', 'atendido'].includes(a.status)).length,
-    emFluxo: agenda.filter((a) => ['agendado', 'confirmado', 'presente'].includes(a.status)).length,
-    concluidos: agenda.filter((a) => a.status === 'atendido').length,
-    cancelados: agenda.filter((a) => ['cancelado', 'faltou'].includes(a.status)).length,
-  }), [agenda])
+  const profissionaisDisponiveis = useMemo(() => {
+    if (!form.unidadeId) return profissionais
+    return profissionais.filter((profissional) => {
+      if (!profissional.unidade_id || String(profissional.unidade_id) === String(form.unidadeId)) return true
+      return (profissional.clinica_profissional_horarios || []).some((horario) => (
+        !horario.unidade_id || String(horario.unidade_id) === String(form.unidadeId)
+      ))
+    })
+  }, [profissionais, form.unidadeId])
 
-  const abrirNovo = () => {
-    setForm(emptyForm)
+  const configForm = useMemo(
+    () => resolveAgendaConfigRows(configRows, form.unidadeId || unidadeAtual?.id || null),
+    [configRows, form.unidadeId, unidadeAtual?.id],
+  )
+
+  const aplicarDuracao = useCallback((inicio, tipo, unidadeId) => {
+    if (!inicio) return ''
+    const config = resolveAgendaConfigRows(configRows, unidadeId || unidadeAtual?.id || null)
+    return addMinutesToLocalInput(inicio, durationForType(config, tipo))
+  }, [configRows, unidadeAtual?.id])
+
+  const abrirNovo = useCallback((prefill = {}) => {
+    const unidadeId = unidadeAtual?.id || (unidades.length === 1 ? unidades[0].id : '')
+    const tipo = prefill.tipo || 'consulta'
+    const inicio = prefill.inicio || ''
+    setForm({
+      ...emptyForm,
+      unidadeId,
+      profissionalId: prefill.profissionalId || '',
+      tipo,
+      inicio,
+      fim: inicio ? aplicarDuracao(inicio, tipo, unidadeId) : '',
+    })
     setStep(0)
     setNovoOpen(true)
-  }
+  }, [unidadeAtual?.id, unidades, aplicarDuracao])
 
   const criar = async (event) => {
     event?.preventDefault()
@@ -102,11 +180,15 @@ export default function AgendaClinica() {
       setStep((current) => Math.min(2, current + 1))
       return
     }
+    if (!form.unidadeId) {
+      notify.error('Selecione a unidade do atendimento.')
+      return
+    }
     try {
-      const beneficio = beneficiarios.find((b) => b.id === form.beneficiarioId)
+      const beneficio = beneficiarios.find((item) => item.id === form.beneficiarioId)
       const resultado = await criarAgendamentoClinica({
         tenantId: tenantAtual.id,
-        unidadeId: unidadeAtual?.id || null,
+        unidadeId: form.unidadeId,
         payload: { ...form, convenioId: beneficio?.convenio_id || null },
       })
       setNovoOpen(false)
@@ -117,8 +199,8 @@ export default function AgendaClinica() {
       await clinicSuccess(
         quantidade > 1 ? 'Recorrência criada!' : 'Agendamento realizado!',
         quantidade > 1
-          ? `${quantidade} agendamentos foram incluídos sem conflito de horário.`
-          : 'O compromisso foi incluído na agenda clínica com sucesso.'
+          ? String(quantidade) + ' agendamentos foram incluídos sem conflito de horário.'
+          : 'O compromisso foi incluído na agenda clínica com sucesso.',
       )
     } catch (error) {
       notify.error(error.message || 'Falha ao agendar.')
@@ -129,7 +211,9 @@ export default function AgendaClinica() {
     try {
       await atualizarStatusAgendaClinica({ tenantId: tenantAtual.id, id, status })
       await carregar()
-    } catch (error) { notify.error(error.message || 'Falha ao atualizar agenda.') }
+    } catch (error) {
+      notify.error(error.message || 'Falha ao atualizar agenda.')
+    }
   }
 
   const fazerCheckin = async (id) => {
@@ -139,97 +223,170 @@ export default function AgendaClinica() {
       await clinicSuccess(
         resultado?.ja_existente ? 'Atendimento já aberto' : 'Check-in realizado!',
         resultado?.codigo_atendimento
-          ? `Atendimento ${resultado.codigo_atendimento} disponível no workspace clínico.`
-          : 'O paciente foi marcado como presente e o atendimento está disponível.'
+          ? 'Atendimento ' + resultado.codigo_atendimento + ' disponível no workspace clínico.'
+          : 'O paciente foi marcado como presente e o atendimento está disponível.',
       )
     } catch (error) {
       notify.error(error.message || 'Falha ao realizar check-in.')
     }
   }
 
-  const grouped = useMemo(() => {
-    return [...agenda].sort((a, b) => new Date(a.inicio) - new Date(b.inicio))
-  }, [agenda])
+  const availableSlots = useMemo(() => {
+    const dayKey = form.inicio ? form.inicio.slice(0, 10) : ''
+    if (!form.profissionalId || !dayKey || !form.unidadeId) return []
+
+    const profissional = profissionais.find((item) => String(item.id) === String(form.profissionalId))
+    if (!profissional) return []
+
+    const duration = durationForType(configForm, form.tipo)
+    const weekday = isoWeekday(dayKey)
+    const allActivePeriods = (profissional.clinica_profissional_horarios || [])
+      .filter((item) => item.ativo !== false)
+    const periods = allActivePeriods
+      .filter((item) => Number(item.dia_semana) === weekday)
+      .filter((item) => !item.unidade_id || String(item.unidade_id) === String(form.unidadeId))
+      .map((item) => ({
+        start: String(item.hora_inicio || '').slice(0, 5),
+        end: String(item.hora_fim || '').slice(0, 5),
+        step: Number(item.intervalo_minutos || configForm.agendaIntervaloMinutos),
+      }))
+
+    const activeExceptions = (profissional.clinica_profissional_excecoes_agenda || [])
+      .filter((item) => item.ativo !== false)
+      .filter((item) => !item.unidade_id || String(item.unidade_id) === String(form.unidadeId))
+
+    const availableExceptionPeriods = activeExceptions
+      .filter((item) => item.tipo === 'disponivel')
+      .filter((item) => sameLocalDate(item.inicio, dayKey) && sameLocalDate(item.fim, dayKey))
+      .map((item) => ({
+        start: hhmm(item.inicio),
+        end: hhmm(item.fim),
+        step: configForm.agendaIntervaloMinutos,
+      }))
+
+    const effectivePeriods = [
+      ...(allActivePeriods.length ? periods : [{
+        start: configForm.agendaHoraInicio,
+        end: configForm.agendaHoraFim,
+        step: configForm.agendaIntervaloMinutos,
+      }]),
+      ...availableExceptionPeriods,
+    ]
+
+    const candidates = [...new Set(effectivePeriods.flatMap((period) => (
+      buildAgendaSlots(period.start, period.end, period.step, duration)
+    )))].sort()
+
+    const blockedExceptions = activeExceptions.filter((item) => item.tipo !== 'disponivel')
+
+    return candidates.filter((slot) => {
+      const startValue = dayKey + 'T' + slot
+      const endValue = addMinutesToLocalInput(startValue, duration)
+      const start = new Date(startValue)
+      const end = new Date(endValue)
+
+      if (blockedExceptions.some((item) => new Date(item.inicio) < end && new Date(item.fim) > start)) return false
+
+      return !agenda.some((item) => (
+        String(item.profissional_id || '') === String(form.profissionalId)
+        && !['cancelado', 'faltou'].includes(item.status)
+        && new Date(item.inicio) < end
+        && new Date(item.fim || item.inicio) > start
+      ))
+    })
+  }, [form.inicio, form.profissionalId, form.unidadeId, form.tipo, profissionais, configForm, agenda])
+
+  const onStartChange = (value) => {
+    setForm((current) => ({
+      ...current,
+      inicio: value,
+      fim: aplicarDuracao(value, current.tipo, current.unidadeId),
+    }))
+  }
+
+  const onTypeChange = (tipo) => {
+    setForm((current) => ({
+      ...current,
+      tipo,
+      fim: current.inicio ? aplicarDuracao(current.inicio, tipo, current.unidadeId) : '',
+    }))
+  }
+
+  const onUnitChange = (unidadeId) => {
+    setForm((current) => ({
+      ...current,
+      unidadeId,
+      profissionalId: '',
+      fim: current.inicio ? aplicarDuracao(current.inicio, current.tipo, unidadeId) : '',
+    }))
+  }
 
   return (
     <ClinicPage>
       <ClinicPageHeader
         title="Agenda clínica"
-        description="Organize consultas, retornos, exames e procedimentos em um workspace diário com status e ações rápidas."
+        description="Organize consultas, retornos, terapias, exames e procedimentos com duração configurável e disponibilidade real do profissional."
         icon={CalendarDays}
-        meta={<ClinicStatusBadge tone="sky">Operação diária</ClinicStatusBadge>}
-        actions={
-          <button type="button" onClick={abrirNovo} className={clinicPrimaryButtonClass}>
-            <Plus className="h-4 w-4" />Novo agendamento
-          </button>
-        }
+        eyebrow="Clínica › Agenda"
+        meta={<ClinicStatusBadge tone="emerald">{unidadeAtual?.nome || 'Todas as unidades'}</ClinicStatusBadge>}
       />
 
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <ClinicMetricCard label="Agendamentos" value={stats.total} hint="itens carregados" icon={CalendarDays} tone="sky" />
-        <ClinicMetricCard label="Confirmados" value={stats.confirmados} hint="confirmados, presentes ou atendidos" icon={CheckCircle2} tone="emerald" />
-        <ClinicMetricCard label="Em fluxo" value={stats.emFluxo} hint="agendados, confirmados ou presentes" icon={Clock3} tone="amber" />
-        <ClinicMetricCard label="Cancelados / faltas" value={stats.cancelados} hint="cancelados ou não compareceram" icon={XCircle} tone="rose" />
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <ClinicMetricCard
+          label="Agendamentos no período"
+          value={agenda.length}
+          hint="considerando os filtros da unidade"
+          icon={CalendarDays}
+          tone="sky"
+        />
+        <ClinicMetricCard
+          label="Confirmados"
+          value={agenda.filter((item) => item.status === 'confirmado').length}
+          hint="aguardando chegada/check-in"
+          icon={CheckCircle2}
+          tone="emerald"
+        />
+        <ClinicMetricCard
+          label="Em fluxo hoje"
+          value={agenda.filter((item) => ['presente','atendido'].includes(item.status)).length}
+          hint="check-in ou atendimento concluído"
+          icon={Clock3}
+          tone="violet"
+        />
+        <ClinicMetricCard
+          label="Profissionais visíveis"
+          value={profissionais.length}
+          hint="compatíveis com a unidade atual"
+          icon={UserRound}
+          tone="amber"
+        />
       </section>
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.2fr)_360px]">
-        <ClinicPanel
-          title="Agenda operacional"
-          description="Compromissos ordenados por horário, com confirmação, check-in, atendimento, falta e cancelamento."
-          icon={Clock3}
-        >
-          <ClinicDataTable
-            data={grouped}
-            loading={loading}
-            loadingLabel="Carregando agenda..."
-            emptyTitle="Nenhum agendamento"
-            emptyDescription="Use o botão Novo agendamento para criar o primeiro compromisso."
-            emptyIcon={CalendarDays}
-            minWidth="980px"
-            pageSize={15}
-            initialSort={{ key:'inicio', direction:'asc' }}
-            columns={[
-              { key:'inicio', header:'Data / hora', className:'text-xs font-semibold text-slate-800', cell:(a)=><div><p>{new Date(a.inicio).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</p><p className="mt-0.5 text-[10px] text-slate-400">{new Date(a.inicio).toLocaleDateString('pt-BR')}</p></div> },
-              { key:'paciente', header:'Paciente', sortValue:(a)=>a.clinica_pacientes?.nome || '', cell:(a)=><div className="flex min-w-0 items-center gap-2"><div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-50 text-[#0757f2]"><UserRound className="h-4 w-4"/></div><div className="min-w-0"><p className="truncate text-xs font-semibold text-slate-900">{a.clinica_pacientes?.nome || 'Paciente'}</p><p className="mt-0.5 truncate text-[10px] text-slate-400">{a.tipo || 'Atendimento'}</p></div></div> },
-              { key:'profissional', header:'Profissional', sortValue:(a)=>a.clinica_profissionais?.nome || '', className:'text-xs text-slate-600', cell:(a)=>a.clinica_profissionais?.nome || 'Profissional não definido' },
-              { key:'convenio', header:'Convênio', sortValue:(a)=>a.convenios?.nome || '', className:'text-xs text-slate-600', cell:(a)=>a.convenios?.nome || 'Particular/sem convênio' },
-              { key:'status', header:'Status', cell:(a)=><ClinicStatusBadge tone={statusTone[a.status] || 'slate'}>{statusLabel[a.status] || a.status}</ClinicStatusBadge> },
-              { key:'acoes', header:'Ações', sortable:false, className:'min-w-[240px]', cell:(a)=><div className="flex flex-wrap gap-1.5">
-                {a.status === 'agendado' && <button type="button" onClick={()=>mudarStatus(a.id,'confirmado')} className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[10px] font-semibold text-emerald-700">Confirmar</button>}
-                {a.status === 'confirmado' && <button type="button" onClick={()=>fazerCheckin(a.id)} className="rounded-lg border border-violet-200 bg-violet-50 px-2.5 py-1.5 text-[10px] font-semibold text-violet-700">Check-in</button>}
-                {a.status === 'presente' && <button type="button" onClick={()=>mudarStatus(a.id,'atendido')} className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[10px] font-semibold text-emerald-700">Concluir</button>}
-                {['agendado','confirmado'].includes(a.status) && <button type="button" onClick={()=>mudarStatus(a.id,'faltou')} className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[10px] font-semibold text-amber-700">Faltou</button>}
-                {['agendado','confirmado'].includes(a.status) && <button type="button" onClick={()=>mudarStatus(a.id,'cancelado')} className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[10px] font-semibold text-rose-700">Cancelar</button>}
-              </div> },
-            ]}
-          />
-        </ClinicPanel>
-
-        <ClinicPanel title="Resumo do dia" description="Leitura rápida da agenda atual." icon={CalendarDays}>
-          <div className="space-y-3">
-            {[
-              ['Confirmados', stats.confirmados, 'emerald'],
-              ['Em fluxo', stats.emFluxo, 'amber'],
-              ['Atendidos', stats.concluidos, 'emerald'],
-              ['Cancelados / faltas', stats.cancelados, 'rose'],
-            ].map(([label, value, tone]) => (
-              <div key={label} className="flex items-center justify-between rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
-                <span className="text-sm font-semibold text-slate-700">{label}</span>
-                <ClinicStatusBadge tone={tone}>{value}</ClinicStatusBadge>
-              </div>
-            ))}
-            <button type="button" onClick={abrirNovo} className={`${clinicPrimaryButtonClass} w-full`}>
-              <Plus className="h-4 w-4" />Novo agendamento
-            </button>
-          </div>
-        </ClinicPanel>
-      </div>
+      <ClinicAgendaBoard
+        agenda={agenda}
+        pacientes={pacientes}
+        profissionais={profissionais}
+        unidadeAtual={unidadeAtual}
+        agendaConfig={agendaConfig}
+        loading={loading}
+        anchorDate={anchorDate}
+        setAnchorDate={setAnchorDate}
+        viewMode={viewMode}
+        setViewMode={setViewMode}
+        onCreate={() => abrirNovo()}
+        onCreateAt={(dayKey, slot, profissionalId) => abrirNovo({
+          inicio: dayKey + 'T' + slot,
+          profissionalId,
+        })}
+        onStatus={mudarStatus}
+        onCheckin={fazerCheckin}
+      />
 
       <ClinicModal
         open={novoOpen}
         onOpenChange={setNovoOpen}
         title="Novo agendamento"
-        description="Cadastre o compromisso em três etapas."
+        description="Cadastre o compromisso em três etapas usando a duração configurada da unidade."
         size="xl"
         footer={
           <div className="flex items-center justify-between gap-3">
@@ -246,58 +403,146 @@ export default function AgendaClinica() {
           <ClinicStepper steps={steps} current={step} onChange={(index) => index < step && setStep(index)} />
           <form id="clinic-new-appointment" onSubmit={criar}>
             {step === 0 && (
-              <div className="grid gap-3 md:grid-cols-2">
-                <select required className={clinicFieldClass} value={form.pacienteId} onChange={(e) => setForm({ ...form, pacienteId: e.target.value, beneficiarioId: '' })}>
-                  <option value="">Paciente *</option>{pacientes.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
-                </select>
-                <select className={clinicFieldClass} value={form.beneficiarioId} onChange={(e) => setForm({ ...form, beneficiarioId: e.target.value })}>
-                  <option value="">Convênio/carteira</option>{beneficiosPaciente.map((b) => <option key={b.id} value={b.id}>{b.convenios?.nome} · {b.numero_carteira}</option>)}
-                </select>
+              <div className="space-y-4">
+                <ClinicFormHint>
+                  Escolha a unidade e o paciente. O convênio é opcional e pode ser deixado como particular.
+                </ClinicFormHint>
+                <ClinicFormSection title="Paciente e unidade" description="Identificação de onde e para quem o atendimento será agendado." tone="blue">
+                  <ClinicFormGrid>
+                    <ClinicFormField label="Unidade" required>
+                      <select
+                        required
+                        disabled={Boolean(unidadeAtual?.id)}
+                        className={clinicFieldClass}
+                        value={form.unidadeId}
+                        onChange={(event) => onUnitChange(event.target.value)}
+                      >
+                        <option value="">Selecione a unidade</option>
+                        {unidades.filter((item) => item.status !== 'inativo').map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}
+                      </select>
+                    </ClinicFormField>
+                    <ClinicFormField label="Paciente" required>
+                      <select required className={clinicFieldClass} value={form.pacienteId} onChange={(event) => setForm({ ...form, pacienteId: event.target.value, beneficiarioId: '' })}>
+                        <option value="">Selecione o paciente</option>
+                        {pacientes.map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}
+                      </select>
+                    </ClinicFormField>
+                    <ClinicFormField label="Convênio / carteira" className="md:col-span-2">
+                      <select className={clinicFieldClass} value={form.beneficiarioId} onChange={(event) => setForm({ ...form, beneficiarioId: event.target.value })}>
+                        <option value="">Particular / sem carteira selecionada</option>
+                        {beneficiosPaciente.map((item) => <option key={item.id} value={item.id}>{item.convenios?.nome} · {item.numero_carteira}</option>)}
+                      </select>
+                    </ClinicFormField>
+                  </ClinicFormGrid>
+                </ClinicFormSection>
               </div>
             )}
 
             {step === 1 && (
-              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                <select className={clinicFieldClass} value={form.profissionalId} onChange={(e) => setForm({ ...form, profissionalId: e.target.value })}>
-                  <option value="">Profissional</option>{profissionais.map((p) => <option key={p.id} value={p.id}>{p.nome} · CBO {p.cbo || 'pendente'}</option>)}
-                </select>
-                <input required type="datetime-local" className={clinicFieldClass} value={form.inicio} onChange={(e) => setForm({ ...form, inicio: e.target.value })} />
-                <input type="datetime-local" className={clinicFieldClass} value={form.fim} onChange={(e) => setForm({ ...form, fim: e.target.value })} />
-                <select className={clinicFieldClass} value={form.tipo} onChange={(e) => setForm({ ...form, tipo: e.target.value })}>
-                  <option value="consulta">Consulta</option><option value="retorno">Retorno</option><option value="terapia">Terapia</option><option value="exame">Exame</option><option value="procedimento">Procedimento</option>
-                </select>
-                <select className={clinicFieldClass} value={form.recorrencia} onChange={(e) => setForm({ ...form, recorrencia: e.target.value, repeticoes: e.target.value === 'nenhuma' ? '1' : (form.repeticoes === '1' ? '4' : form.repeticoes) })}>
-                  <option value="nenhuma">Sem recorrência</option>
-                  <option value="semanal">Semanal</option>
-                  <option value="quinzenal">Quinzenal</option>
-                </select>
-                <label className="space-y-1">
-                  <span className="text-[10px] font-semibold text-slate-500">Ocorrências</span>
-                  <input
-                    type="number"
-                    min="1"
-                    max="52"
-                    disabled={form.recorrencia === 'nenhuma'}
-                    className={clinicFieldClass}
-                    value={form.repeticoes}
-                    onChange={(e) => setForm({ ...form, repeticoes: e.target.value })}
-                  />
-                </label>
-                <input className={`${clinicFieldClass} md:col-span-2 xl:col-span-3`} placeholder="Observação" value={form.observacao} onChange={(e) => setForm({ ...form, observacao: e.target.value })} />
+              <div className="space-y-4">
+                <ClinicFormSection title="Profissional e horário" description="A duração e os horários livres respeitam a configuração da unidade e a escala do profissional." tone="blue">
+                <ClinicFormGrid columns={3}>
+                  <ClinicFormField label="Profissional" required>
+                    <select required className={clinicFieldClass} value={form.profissionalId} onChange={(event) => setForm({ ...form, profissionalId: event.target.value })}>
+                      <option value="">Selecione o profissional</option>
+                      {profissionaisDisponiveis.map((item) => <option key={item.id} value={item.id}>{item.nome} · CBO {item.cbo || 'pendente'}</option>)}
+                    </select>
+                  </ClinicFormField>
+
+                  <ClinicFormField label="Tipo de atendimento">
+                    <select className={clinicFieldClass} value={form.tipo} onChange={(event) => onTypeChange(event.target.value)}>
+                      {Object.entries(appointmentTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    </select>
+                  </ClinicFormField>
+
+                  <ClinicFormField label="Duração configurada">
+                    <div className="flex h-[42px] items-center rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-700">
+                      {durationForType(configForm, form.tipo)} minutos
+                    </div>
+                  </ClinicFormField>
+
+                  <ClinicFormField label="Início" required className="md:col-span-2">
+                    <input required type="datetime-local" className={clinicFieldClass} value={form.inicio} onChange={(event) => onStartChange(event.target.value)} />
+                  </ClinicFormField>
+
+                  <ClinicFormField label="Término automático">
+                    <input readOnly type="datetime-local" className={clinicFieldClass + ' bg-slate-50'} value={form.fim} />
+                  </ClinicFormField>
+
+                  <ClinicFormField label="Recorrência">
+                    <select
+                      className={clinicFieldClass}
+                      value={form.recorrencia}
+                      onChange={(event) => setForm({
+                        ...form,
+                        recorrencia: event.target.value,
+                        repeticoes: event.target.value === 'nenhuma' ? '1' : (form.repeticoes === '1' ? '4' : form.repeticoes),
+                      })}
+                    >
+                      <option value="nenhuma">Sem recorrência</option>
+                      <option value="semanal">Semanal</option>
+                      <option value="quinzenal">Quinzenal</option>
+                    </select>
+                  </ClinicFormField>
+
+                  <ClinicFormField label="Ocorrências">
+                    <input
+                      type="number"
+                      min="1"
+                      max="52"
+                      disabled={form.recorrencia === 'nenhuma'}
+                      className={clinicFieldClass}
+                      value={form.repeticoes}
+                      onChange={(event) => setForm({ ...form, repeticoes: event.target.value })}
+                    />
+                  </ClinicFormField>
+
+                  <ClinicFormField label="Observação" className="md:col-span-2 xl:col-span-3">
+                    <input className={clinicFieldClass} placeholder="Observação do agendamento" value={form.observacao} onChange={(event) => setForm({ ...form, observacao: event.target.value })} />
+                  </ClinicFormField>
+                </ClinicFormGrid>
+                </ClinicFormSection>
+
+                {form.profissionalId && form.inicio && (
+                  <div className="rounded-xl border border-sky-100 bg-sky-50/50 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-bold text-slate-900">Horários disponíveis</p>
+                        <p className="mt-0.5 text-[10px] text-slate-500">Gerados pela escala do profissional, unidade e duração do atendimento.</p>
+                      </div>
+                      <ClinicStatusBadge tone={availableSlots.length ? 'emerald' : 'amber'}>{availableSlots.length} horários</ClinicStatusBadge>
+                    </div>
+                    <div className="mt-3 flex max-h-36 flex-wrap gap-2 overflow-auto">
+                      {availableSlots.map((slot) => (
+                        <button
+                          key={slot}
+                          type="button"
+                          onClick={() => onStartChange(form.inicio.slice(0, 10) + 'T' + slot)}
+                          className={'rounded-lg border px-3 py-2 text-xs font-bold transition ' + (form.inicio.slice(11, 16) === slot ? 'border-blue-500 bg-[#0757f2] text-white' : 'border-sky-200 bg-white text-sky-700 hover:border-blue-400')}
+                        >
+                          {slot}
+                        </button>
+                      ))}
+                      {!availableSlots.length && <p className="text-xs text-amber-700">Nenhum horário livre encontrado nessa data. A validação final também é feita no banco.</p>}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
             {step === 2 && (
               <div className="grid gap-4 lg:grid-cols-2">
                 <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
-                  <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Paciente</p>
-                  <p className="mt-2 text-lg font-bold text-slate-950">{pacientes.find((p) => p.id === form.pacienteId)?.nome || 'Paciente não selecionado'}</p>
-                  <p className="mt-1 text-sm text-slate-500">{beneficiosPaciente.find((b) => b.id === form.beneficiarioId)?.convenios?.nome || 'Sem convênio selecionado'}</p>
+                  <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Paciente e unidade</p>
+                  <p className="mt-2 text-lg font-bold text-slate-950">{pacientes.find((item) => item.id === form.pacienteId)?.nome || 'Paciente não selecionado'}</p>
+                  <p className="mt-1 text-sm text-slate-500">{unidades.find((item) => String(item.id) === String(form.unidadeId))?.nome || 'Unidade não selecionada'}</p>
+                  <p className="mt-1 text-xs text-slate-400">{beneficiosPaciente.find((item) => item.id === form.beneficiarioId)?.convenios?.nome || 'Particular / sem convênio selecionado'}</p>
                 </div>
                 <div className="rounded-2xl border border-sky-100 bg-gradient-to-br from-sky-50 to-indigo-50 p-4">
                   <p className="text-xs font-bold uppercase tracking-wider text-sky-600">Agendamento</p>
                   <p className="mt-2 text-lg font-bold text-slate-950">{form.inicio ? new Date(form.inicio).toLocaleString('pt-BR') : 'Data não informada'}</p>
-                  <p className="mt-1 text-sm text-slate-500">{profissionais.find((p) => p.id === form.profissionalId)?.nome || 'Profissional não selecionado'} · {form.tipo}</p>
+                  <p className="mt-1 text-sm text-slate-500">{profissionais.find((item) => item.id === form.profissionalId)?.nome || 'Profissional não selecionado'} · {appointmentTypes[form.tipo] || form.tipo}</p>
+                  <p className="mt-2 text-xs font-semibold text-[#0757f2]">{durationForType(configForm, form.tipo)} minutos · término {form.fim ? hhmm(form.fim) : 'automático'}</p>
                   {form.recorrencia !== 'nenhuma' && (
                     <p className="mt-2 text-xs font-semibold text-[#0757f2]">
                       {form.repeticoes} ocorrências · {form.recorrencia === 'quinzenal' ? 'a cada 14 dias' : 'a cada 7 dias'}

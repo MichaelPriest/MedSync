@@ -27,6 +27,10 @@ import {
 } from 'lucide-react'
 import {
   ClinicEmptyState,
+  ClinicFormField,
+  ClinicFormGrid,
+  ClinicFormHint,
+  ClinicFormSection,
   ClinicLoading,
   ClinicMetricCard,
   ClinicPage,
@@ -165,7 +169,7 @@ const formatDate = (value, withTime = true) => {
 }
 
 export default function ProntuarioClinica() {
-  const { tenantAtual } = useTenant()
+  const { tenantAtual, unidadeAtual } = useTenant()
   const [searchParams] = useSearchParams()
   const pacienteQuery = searchParams.get('paciente')
   const [atendimentos, setAtendimentos] = useState([])
@@ -340,7 +344,8 @@ export default function ProntuarioClinica() {
 
   const profissionalId = atendimentoSelecionado?.profissional_id || null
   const pacienteId = atendimentoSelecionado?.paciente_id || null
-  const fechado = Boolean(workspace.encerramento)
+  const somenteLeitura = true
+  const fechado = somenteLeitura || Boolean(workspace.encerramento)
     || ['pronto_faturar', 'encerrado', 'cancelado'].includes(atendimentoSelecionado?.status)
 
   const latestVital = workspace.sinaisVitais[0]
@@ -948,7 +953,8 @@ export default function ProntuarioClinica() {
         title="Prontuário ambulatorial"
         description="Workspace clínico longitudinal com SOAP, sinais vitais, prescrições, exames, diagnósticos, anexos e fechamento do episódio."
         icon={BookOpen}
-        meta={<ClinicStatusBadge tone="violet">Assistencial</ClinicStatusBadge>}
+        eyebrow="Clínica › Prontuário"
+        meta={<div className="flex flex-wrap gap-2"><ClinicStatusBadge tone="violet">Assistencial</ClinicStatusBadge><ClinicStatusBadge tone="sky">{unidadeAtual?.nome || 'Todas as unidades'}</ClinicStatusBadge></div>}
         actions={
           <div className="flex flex-wrap gap-2">
             <button type="button" disabled={!pacienteId} onClick={() => setModal('alerta')} className={clinicSecondaryButtonClass}>
@@ -970,6 +976,7 @@ export default function ProntuarioClinica() {
 
       <div className="grid gap-5 xl:grid-cols-[330px_minmax(0,1fr)]">
         <ClinicPanel
+          className="xl:sticky xl:top-[88px] xl:self-start"
           title="Prontuários"
           description="Um prontuário longitudinal por paciente; os atendimentos aparecem como episódios."
           icon={BookOpen}
@@ -981,10 +988,10 @@ export default function ProntuarioClinica() {
                 const active = pacienteId === prontuario.pacienteId
                 const episodioMaisRecente = prontuario.episodios[0]
                 return (
-                  <div key={prontuario.pacienteId} className={`rounded-2xl border transition-all ${active ? 'border-sky-300 bg-gradient-to-r from-sky-50 to-indigo-50 shadow-sm ring-2 ring-sky-100' : 'border-slate-200 bg-white'}`}>
+                  <div key={prontuario.pacienteId} className={`rounded-2xl border transition-all ${active ? 'border-blue-300 bg-gradient-to-r from-blue-50 to-indigo-50 shadow-sm ring-2 ring-blue-100' : 'border-slate-200 bg-white'}`}>
                     <button type="button" onClick={() => episodioMaisRecente && abrirProntuario(episodioMaisRecente.id)} className="w-full p-3 text-left">
                       <div className="flex items-start gap-3">
-                        <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${active ? 'bg-gradient-to-br from-sky-500 to-indigo-600 text-white' : 'bg-slate-100 text-slate-500'}`}>
+                        <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${active ? 'bg-gradient-to-br from-blue-500 to-indigo-600 text-white' : 'bg-slate-100 text-slate-500'}`}>
                           <UserRound className="h-4 w-4" />
                         </div>
                         <div className="min-w-0 flex-1">
@@ -1032,7 +1039,7 @@ export default function ProntuarioClinica() {
               <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                 <div className="grid gap-4 bg-gradient-to-r from-white via-sky-50/50 to-indigo-50/50 p-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
                   <div className="flex min-w-0 items-center gap-4">
-                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white shadow-sm">
+                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-sm">
                       <UserRound className="h-6 w-6" />
                     </div>
                     <div className="min-w-0">
@@ -1050,14 +1057,9 @@ export default function ProntuarioClinica() {
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    {!fechado && (
-                      <>
-                        <button type="button" onClick={() => setModal('vital')} className={clinicSecondaryButtonClass}><HeartPulse className="h-4 w-4" />Sinais vitais</button>
-                        <button type="button" onClick={() => setModal('prescricao')} className={clinicSecondaryButtonClass}><Pill className="h-4 w-4" />Prescrever</button>
-                        <button type="button" onClick={() => setModal('exame')} className={clinicSecondaryButtonClass}><FlaskConical className="h-4 w-4" />Solicitar exame</button>
-                        <button type="button" onClick={() => setModal('encerrar')} className={clinicPrimaryButtonClass}><CheckCircle2 className="h-4 w-4" />Encerrar</button>
-                      </>
-                    )}
+                    <a href={'/clinica/atendimentos?paciente=' + atendimentoSelecionado.paciente_id} className={clinicPrimaryButtonClass}>
+                      <Stethoscope className="h-4 w-4" />Registrar no Atendimento
+                    </a>
                   </div>
                 </div>
 
@@ -1098,21 +1100,15 @@ export default function ProntuarioClinica() {
                 items={[
                   { value: 'resumo', label: 'Resumo' },
                   { value: 'alertas', label: 'Alertas', count: workspace.alertas.length },
-                  { value: 'triagem', label: 'Triagem' },
-                  { value: 'anamnese', label: 'Anamnese' },
-                  { value: 'procedimentos', label: 'Procedimentos' },
+
                   { value: 'evolucoes', label: 'Evoluções', count: workspace.evolucoes.length },
                   { value: 'vitais', label: 'Sinais vitais', count: workspace.sinaisVitais.length },
-                  { value: 'avaliacoes', label: 'Avaliações' },
                   { value: 'prescricoes', label: 'Prescrições', count: workspace.prescricoes.length },
                   { value: 'exames', label: 'Exames', count: workspace.exames.length },
-                  { value: 'laudos', label: 'Laudos' },
                   { value: 'diagnosticos', label: 'Diagnósticos', count: workspace.diagnosticos.length },
-                  { value: 'documentos', label: 'Documentos' },
                   { value: 'anexos', label: 'Anexos', count: workspace.anexos.length },
                   { value: 'timeline', label: 'Linha do tempo', count: longitudinal.timeline.length },
                   { value: 'historico', label: 'Histórico do episódio' },
-                  { value: 'encerramento', label: 'Encerramento' },
                 ]}
               />
 
@@ -1125,7 +1121,7 @@ export default function ProntuarioClinica() {
                           <div className="relative space-y-3 before:absolute before:left-[19px] before:top-3 before:h-[calc(100%-24px)] before:w-px before:bg-slate-200">
                             {timeline.map((item) => (
                               <article key={item.id} className="relative pl-11">
-                                <span className="absolute left-3 top-4 h-3 w-3 rounded-full border-2 border-white bg-sky-500 shadow ring-2 ring-sky-100" />
+                                <span className="absolute left-3 top-4 h-3 w-3 rounded-full border-2 border-white bg-sky-500 shadow ring-2 ring-blue-100" />
                                 <div className="rounded-2xl border border-slate-200 bg-white p-4">
                                   <div className="flex flex-wrap items-center justify-between gap-2">
                                     <div className="flex items-center gap-2">
@@ -1471,58 +1467,73 @@ export default function ProntuarioClinica() {
         footer={modalFooter('clinic-evolution-form', evolucaoOrigemId ? 'Salvar adendo' : evolucaoEditandoId ? 'Salvar nova versão' : 'Salvar registro')}
       >
         <form id="clinic-evolution-form" onSubmit={salvarEvolucao} className="space-y-4">
-          <div className="grid gap-3 rounded-xl border border-sky-100 bg-sky-50/50 p-3 md:grid-cols-[minmax(0,1fr)_auto]">
-            <select className={clinicFieldClass} defaultValue="" onChange={(e) => { aplicarTemplateEvolucao(e.target.value); e.target.value = '' }}>
-              <option value="">Aplicar modelo...</option>
-              {evolucaoTemplates.map((template) => <option key={template.id} value={template.id}>{template.nome}</option>)}
-            </select>
-            <div className="flex min-w-0 gap-2">
-              <input className={clinicFieldClass} placeholder="Nome para salvar como modelo" value={templateEvolucaoNome} onChange={(e) => setTemplateEvolucaoNome(e.target.value)} />
-              <button type="button" onClick={() => void salvarModeloEvolucao()} className={clinicSecondaryButtonClass}><Save className="h-4 w-4" />Modelo</button>
-            </div>
-          </div>
+          <ClinicFormSection title="Modelo e identificação do registro" description="Use um modelo quando ajudar, sem substituir a revisão clínica." icon={BookOpen} tone="blue">
+            <ClinicFormGrid>
+              <ClinicFormField label="Aplicar modelo">
+                <select className={clinicFieldClass} defaultValue="" onChange={(e) => { aplicarTemplateEvolucao(e.target.value); e.target.value = '' }}>
+                  <option value="">Selecione um modelo...</option>
+                  {evolucaoTemplates.map((template) => <option key={template.id} value={template.id}>{template.nome}</option>)}
+                </select>
+              </ClinicFormField>
+              <ClinicFormField label="Salvar conteúdo atual como modelo" hint="Informe um nome e use o botão ao lado.">
+                <div className="flex min-w-0 gap-2">
+                  <input className={clinicFieldClass} placeholder="Nome do modelo" value={templateEvolucaoNome} onChange={(e) => setTemplateEvolucaoNome(e.target.value)} />
+                  <button type="button" onClick={() => void salvarModeloEvolucao()} className={clinicSecondaryButtonClass}><Save className="h-4 w-4" />Modelo</button>
+                </div>
+              </ClinicFormField>
+              <ClinicFormField label="Tipo do registro">
+                <select disabled={Boolean(evolucaoOrigemId)} className={clinicFieldClass} value={evolucaoForm.tipo} onChange={(e) => setEvolucaoForm({ ...evolucaoForm, tipo: e.target.value })}>
+                  <option value="evolucao">Evolução</option>
+                  <option value="conduta">Conduta</option>
+                  <option value="observacao">Observação</option>
+                  <option value="adendo">Adendo</option>
+                </select>
+              </ClinicFormField>
+              <ClinicFormField label="Título">
+                <input className={clinicFieldClass} placeholder="Título do registro" value={evolucaoForm.titulo} onChange={(e) => setEvolucaoForm({ ...evolucaoForm, titulo: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Formato" className="md:col-span-2">
+                <select disabled={Boolean(evolucaoOrigemId)} className={clinicFieldClass} value={evolucaoForm.formato} onChange={(e) => setEvolucaoForm({ ...evolucaoForm, formato: e.target.value })}>
+                  <option value="soap">SOAP estruturado</option>
+                  <option value="livre">Texto livre</option>
+                </select>
+              </ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
 
-          <div className="grid gap-3 md:grid-cols-3">
-            <select disabled={Boolean(evolucaoOrigemId)} className={clinicFieldClass} value={evolucaoForm.tipo} onChange={(e) => setEvolucaoForm({ ...evolucaoForm, tipo: e.target.value })}>
-              <option value="evolucao">Evolução</option>
-              <option value="conduta">Conduta</option>
-              <option value="observacao">Observação</option>
-              <option value="adendo">Adendo</option>
-            </select>
-            <input className={clinicFieldClass} placeholder="Título do registro" value={evolucaoForm.titulo} onChange={(e) => setEvolucaoForm({ ...evolucaoForm, titulo: e.target.value })} />
-            <select disabled={Boolean(evolucaoOrigemId)} className={clinicFieldClass} value={evolucaoForm.formato} onChange={(e) => setEvolucaoForm({ ...evolucaoForm, formato: e.target.value })}>
-              <option value="soap">SOAP estruturado</option>
-              <option value="livre">Texto livre</option>
-            </select>
-          </div>
+          <ClinicFormSection title={evolucaoForm.formato === 'soap' ? 'Evolução SOAP' : 'Registro clínico'} description={evolucaoForm.formato === 'soap' ? 'Organize subjetivo, objetivo, avaliação e plano.' : 'Redija o registro clínico em texto livre.'} icon={FileText}>
+            {evolucaoForm.formato === 'soap' ? (
+              <ClinicFormGrid>
+                <ClinicFormField label="S · Subjetivo"><textarea rows={7} className={clinicFieldClass + ' min-h-36'} placeholder="Queixa, sintomas e percepção do paciente..." value={evolucaoForm.subjetivo} onChange={(e) => setEvolucaoForm({ ...evolucaoForm, subjetivo: e.target.value })} /></ClinicFormField>
+                <ClinicFormField label="O · Objetivo"><textarea rows={7} className={clinicFieldClass + ' min-h-36'} placeholder="Exame, sinais e achados..." value={evolucaoForm.objetivo} onChange={(e) => setEvolucaoForm({ ...evolucaoForm, objetivo: e.target.value })} /></ClinicFormField>
+                <ClinicFormField label="A · Avaliação"><textarea rows={7} className={clinicFieldClass + ' min-h-36'} placeholder="Hipótese, diagnóstico e interpretação..." value={evolucaoForm.avaliacao} onChange={(e) => setEvolucaoForm({ ...evolucaoForm, avaliacao: e.target.value })} /></ClinicFormField>
+                <ClinicFormField label="P · Plano"><textarea rows={7} className={clinicFieldClass + ' min-h-36'} placeholder="Conduta, orientação, retorno e solicitações..." value={evolucaoForm.plano} onChange={(e) => setEvolucaoForm({ ...evolucaoForm, plano: e.target.value })} /></ClinicFormField>
+              </ClinicFormGrid>
+            ) : (
+              <ClinicFormField label="Conteúdo" required>
+                <textarea required rows={12} className={clinicFieldClass + ' min-h-64'} placeholder="Descreva o registro clínico..." value={evolucaoForm.conteudo} onChange={(e) => setEvolucaoForm({ ...evolucaoForm, conteudo: e.target.value })} />
+              </ClinicFormField>
+            )}
+          </ClinicFormSection>
 
-          {evolucaoForm.formato === 'soap' ? (
-            <div className="grid gap-3 md:grid-cols-2">
-              <textarea rows={6} className={clinicFieldClass} placeholder="S · Subjetivo: queixa, sintomas, percepção do paciente..." value={evolucaoForm.subjetivo} onChange={(e) => setEvolucaoForm({ ...evolucaoForm, subjetivo: e.target.value })} />
-              <textarea rows={6} className={clinicFieldClass} placeholder="O · Objetivo: exame, sinais, achados..." value={evolucaoForm.objetivo} onChange={(e) => setEvolucaoForm({ ...evolucaoForm, objetivo: e.target.value })} />
-              <textarea rows={6} className={clinicFieldClass} placeholder="A · Avaliação: hipótese, diagnóstico, interpretação..." value={evolucaoForm.avaliacao} onChange={(e) => setEvolucaoForm({ ...evolucaoForm, avaliacao: e.target.value })} />
-              <textarea rows={6} className={clinicFieldClass} placeholder="P · Plano: conduta, orientação, retorno, solicitações..." value={evolucaoForm.plano} onChange={(e) => setEvolucaoForm({ ...evolucaoForm, plano: e.target.value })} />
+          <ClinicFormHint tone={evolucaoOrigemId ? 'warning' : 'info'}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span>{evolucaoOrigemId ? 'O adendo preserva o registro assinado original e cria uma nova entrada auditável.' : 'O registro fica editável e versionado até a assinatura. Após assinar, torna-se imutável.'}</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold">
+                  {autosaveEvolucao === 'pending' && 'Salvando rascunho...'}
+                  {autosaveEvolucao === 'saved' && 'Rascunho salvo automaticamente'}
+                  {autosaveEvolucao === 'restored' && 'Rascunho automático recuperado'}
+                  {autosaveEvolucao === 'error' && 'Falha no autosave'}
+                </span>
+                {['saved', 'restored'].includes(autosaveEvolucao) && (
+                  <button type="button" onClick={() => void abrirHistoricoRascunhoEvolucao()} className={clinicSecondaryButtonClass}>
+                    <History className="h-4 w-4" />Versões do rascunho
+                  </button>
+                )}
+              </div>
             </div>
-          ) : (
-            <textarea required rows={12} className={clinicFieldClass} placeholder="Descreva o registro clínico..." value={evolucaoForm.conteudo} onChange={(e) => setEvolucaoForm({ ...evolucaoForm, conteudo: e.target.value })} />
-          )}
-
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-100 bg-amber-50/70 p-4 text-xs leading-5 text-amber-900">
-            <span>{evolucaoOrigemId ? 'O adendo preserva o registro assinado original e cria uma nova entrada auditável.' : 'O registro fica editável e versionado até a assinatura. Após assinar, torna-se imutável.'}</span>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-semibold">
-                {autosaveEvolucao === 'pending' && 'Salvando rascunho...'}
-                {autosaveEvolucao === 'saved' && 'Rascunho salvo automaticamente'}
-                {autosaveEvolucao === 'restored' && 'Rascunho automático recuperado'}
-                {autosaveEvolucao === 'error' && 'Falha no autosave'}
-              </span>
-              {['saved', 'restored'].includes(autosaveEvolucao) && (
-                <button type="button" onClick={() => void abrirHistoricoRascunhoEvolucao()} className={clinicSecondaryButtonClass}>
-                  <History className="h-4 w-4" />Versões do rascunho
-                </button>
-              )}
-            </div>
-          </div>
+          </ClinicFormHint>
         </form>
       </ClinicModal>
 
@@ -1602,18 +1613,47 @@ export default function ProntuarioClinica() {
       </ClinicModal>
 
       <ClinicModal open={modal === 'vital'} onOpenChange={(open) => !open && setModal(null)} title="Registrar sinais vitais" description={atendimentoSelecionado?.clinica_pacientes?.nome || 'Atendimento'} size="lg" footer={modalFooter('clinic-vitals-form', 'Salvar aferição')}>
-        <form id="clinic-vitals-form" onSubmit={salvarVital} className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
-          <input type="number" className={clinicFieldClass} placeholder="PA sistólica" value={vitalForm.pressaoSistolica} onChange={(e) => setVitalForm({ ...vitalForm, pressaoSistolica: e.target.value })} />
-          <input type="number" className={clinicFieldClass} placeholder="PA diastólica" value={vitalForm.pressaoDiastolica} onChange={(e) => setVitalForm({ ...vitalForm, pressaoDiastolica: e.target.value })} />
-          <input type="number" className={clinicFieldClass} placeholder="FC (bpm)" value={vitalForm.frequenciaCardiaca} onChange={(e) => setVitalForm({ ...vitalForm, frequenciaCardiaca: e.target.value })} />
-          <input type="number" className={clinicFieldClass} placeholder="FR (irpm)" value={vitalForm.frequenciaRespiratoria} onChange={(e) => setVitalForm({ ...vitalForm, frequenciaRespiratoria: e.target.value })} />
-          <input type="number" step="0.1" className={clinicFieldClass} placeholder="Temperatura °C" value={vitalForm.temperatura} onChange={(e) => setVitalForm({ ...vitalForm, temperatura: e.target.value })} />
-          <input type="number" step="0.1" className={clinicFieldClass} placeholder="SpO₂ %" value={vitalForm.spo2} onChange={(e) => setVitalForm({ ...vitalForm, spo2: e.target.value })} />
-          <input type="number" step="0.01" className={clinicFieldClass} placeholder="Peso kg" value={vitalForm.pesoKg} onChange={(e) => setVitalForm({ ...vitalForm, pesoKg: e.target.value })} />
-          <input type="number" step="0.1" className={clinicFieldClass} placeholder="Altura cm" value={vitalForm.alturaCm} onChange={(e) => setVitalForm({ ...vitalForm, alturaCm: e.target.value })} />
-          <input type="number" className={clinicFieldClass} placeholder="Glicemia mg/dL" value={vitalForm.glicemiaMgDl} onChange={(e) => setVitalForm({ ...vitalForm, glicemiaMgDl: e.target.value })} />
-          <input type="number" min="0" max="10" className={clinicFieldClass} placeholder="Dor 0–10" value={vitalForm.escalaDor} onChange={(e) => setVitalForm({ ...vitalForm, escalaDor: e.target.value })} />
-          <textarea className={`${clinicFieldClass} sm:col-span-2 md:col-span-3`} rows={3} placeholder="Observação" value={vitalForm.observacao} onChange={(e) => setVitalForm({ ...vitalForm, observacao: e.target.value })} />
+        <form id="clinic-vitals-form" onSubmit={salvarVital} className="space-y-4">
+          <ClinicFormHint>
+            Registre somente valores aferidos. Campos vazios não serão interpretados como valores normais.
+          </ClinicFormHint>
+          <ClinicFormSection title="Sinais vitais" description="Aferição do episódio atual." icon={HeartPulse} tone="blue">
+            <ClinicFormGrid columns={3}>
+              <ClinicFormField label="PA sistólica" hint="mmHg">
+                <input type="number" min="0" inputMode="numeric" className={clinicFieldClass} placeholder="120" value={vitalForm.pressaoSistolica} onChange={(e) => setVitalForm({ ...vitalForm, pressaoSistolica: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="PA diastólica" hint="mmHg">
+                <input type="number" min="0" inputMode="numeric" className={clinicFieldClass} placeholder="80" value={vitalForm.pressaoDiastolica} onChange={(e) => setVitalForm({ ...vitalForm, pressaoDiastolica: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Frequência cardíaca" hint="bpm">
+                <input type="number" min="0" inputMode="numeric" className={clinicFieldClass} placeholder="72" value={vitalForm.frequenciaCardiaca} onChange={(e) => setVitalForm({ ...vitalForm, frequenciaCardiaca: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Frequência respiratória" hint="irpm">
+                <input type="number" min="0" inputMode="numeric" className={clinicFieldClass} placeholder="16" value={vitalForm.frequenciaRespiratoria} onChange={(e) => setVitalForm({ ...vitalForm, frequenciaRespiratoria: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Temperatura" hint="°C">
+                <input type="number" min="25" max="45" step="0.1" inputMode="decimal" className={clinicFieldClass} placeholder="36,5" value={vitalForm.temperatura} onChange={(e) => setVitalForm({ ...vitalForm, temperatura: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="SpO₂" hint="%">
+                <input type="number" min="0" max="100" step="0.1" inputMode="decimal" className={clinicFieldClass} placeholder="98" value={vitalForm.spo2} onChange={(e) => setVitalForm({ ...vitalForm, spo2: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Peso" hint="kg">
+                <input type="number" min="0" step="0.01" inputMode="decimal" className={clinicFieldClass} placeholder="70,00" value={vitalForm.pesoKg} onChange={(e) => setVitalForm({ ...vitalForm, pesoKg: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Altura" hint="cm">
+                <input type="number" min="0" step="0.1" inputMode="decimal" className={clinicFieldClass} placeholder="170" value={vitalForm.alturaCm} onChange={(e) => setVitalForm({ ...vitalForm, alturaCm: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Glicemia" hint="mg/dL">
+                <input type="number" min="0" inputMode="numeric" className={clinicFieldClass} placeholder="90" value={vitalForm.glicemiaMgDl} onChange={(e) => setVitalForm({ ...vitalForm, glicemiaMgDl: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Escala de dor" hint="0 a 10">
+                <input type="number" min="0" max="10" inputMode="numeric" className={clinicFieldClass} placeholder="0" value={vitalForm.escalaDor} onChange={(e) => setVitalForm({ ...vitalForm, escalaDor: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Observação" className="md:col-span-2 xl:col-span-3">
+                <textarea className={clinicFieldClass + ' min-h-24'} rows={3} placeholder="Contexto da aferição, posição do paciente, intercorrências..." value={vitalForm.observacao} onChange={(e) => setVitalForm({ ...vitalForm, observacao: e.target.value })} />
+              </ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
         </form>
       </ClinicModal>
 
@@ -1626,115 +1666,155 @@ export default function ProntuarioClinica() {
         footer={modalFooter('clinic-prescription-form', 'Salvar prescrição')}
       >
         <form id="clinic-prescription-form" onSubmit={salvarPrescricao} className="space-y-4">
-          <div className="grid gap-3 md:grid-cols-3">
-            <label className="space-y-1">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Tipo</span>
-              <select className={clinicFieldClass} value={prescricaoForm.tipo} onChange={(e) => setPrescricaoForm({ ...prescricaoForm, tipo: e.target.value })}>
-                <option value="medicamento">Medicamento</option><option value="orientacao">Orientação</option><option value="terapia">Terapia</option><option value="dieta">Dieta</option><option value="outro">Outro</option>
-              </select>
-            </label>
-            <label className="space-y-1">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Título</span>
-              <input className={clinicFieldClass} placeholder="Ex.: Prescrição de alta" value={prescricaoForm.titulo} onChange={(e) => setPrescricaoForm({ ...prescricaoForm, titulo: e.target.value })} />
-            </label>
-            <label className="space-y-1">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Validade</span>
-              <input type="date" className={clinicFieldClass} value={prescricaoForm.validadeAte} onChange={(e) => setPrescricaoForm({ ...prescricaoForm, validadeAte: e.target.value })} />
-            </label>
-          </div>
+          <ClinicFormSection title="Dados da prescrição" description="Tipo, título e validade do documento." icon={Pill} tone="blue">
+            <ClinicFormGrid columns={3}>
+              <ClinicFormField label="Tipo">
+                <select className={clinicFieldClass} value={prescricaoForm.tipo} onChange={(e) => setPrescricaoForm({ ...prescricaoForm, tipo: e.target.value })}>
+                  <option value="medicamento">Medicamento</option><option value="orientacao">Orientação</option><option value="terapia">Terapia</option><option value="dieta">Dieta</option><option value="outro">Outro</option>
+                </select>
+              </ClinicFormField>
+              <ClinicFormField label="Título">
+                <input className={clinicFieldClass} placeholder="Ex.: Prescrição de alta" value={prescricaoForm.titulo} onChange={(e) => setPrescricaoForm({ ...prescricaoForm, titulo: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Validade">
+                <input type="date" className={clinicFieldClass} value={prescricaoForm.validadeAte} onChange={(e) => setPrescricaoForm({ ...prescricaoForm, validadeAte: e.target.value })} />
+              </ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
 
-          <div className="rounded-2xl border border-slate-200 bg-slate-50/40 p-3">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <p className="text-sm font-bold text-slate-900">Itens prescritos</p>
-                <p className="mt-0.5 text-[10px] text-slate-500">Adicione todos os medicamentos, terapias ou orientações desta prescrição.</p>
-              </div>
+          <ClinicFormSection title="Itens prescritos" description="Adicione todos os medicamentos, terapias ou orientações desta prescrição." icon={ClipboardCheck}>
+            <div className="mb-3 flex items-center justify-end">
               <button type="button" onClick={adicionarItemPrescricao} className={clinicSecondaryButtonClass}><Plus className="h-4 w-4" />Adicionar item</button>
             </div>
-
-            <div className="mt-3 space-y-3">
+            <div className="space-y-3">
               {prescricaoForm.itens.map((item, index) => (
-                <div key={index} className="rounded-xl border border-slate-200 bg-white p-3">
+                <div key={index} className="rounded-xl border border-slate-200 bg-slate-50/40 p-3">
                   <div className="mb-3 flex items-center justify-between gap-2">
                     <p className="text-xs font-bold text-slate-700">Item {index + 1}</p>
                     <button type="button" aria-label="Remover item" onClick={() => removerItemPrescricao(index)} className="flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-600"><Trash2 className="h-3.5 w-3.5" /></button>
                   </div>
-                  <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-                    <input required className={`${clinicFieldClass} md:col-span-2 xl:col-span-4`} placeholder="Medicamento / item prescrito *" value={item.descricao} onChange={(e) => atualizarItemPrescricao(index, { descricao: e.target.value })} />
-                    <input className={clinicFieldClass} placeholder="Dose" value={item.dose} onChange={(e) => atualizarItemPrescricao(index, { dose: e.target.value })} />
-                    <input className={clinicFieldClass} placeholder="Unidade" value={item.unidade} onChange={(e) => atualizarItemPrescricao(index, { unidade: e.target.value })} />
-                    <input className={clinicFieldClass} placeholder="Via" value={item.via} onChange={(e) => atualizarItemPrescricao(index, { via: e.target.value })} />
-                    <input className={clinicFieldClass} placeholder="Frequência" value={item.frequencia} onChange={(e) => atualizarItemPrescricao(index, { frequencia: e.target.value })} />
-                    <input className={clinicFieldClass} placeholder="Duração" value={item.duracao} onChange={(e) => atualizarItemPrescricao(index, { duracao: e.target.value })} />
-                    <input type="number" min="0.001" step="0.001" className={clinicFieldClass} placeholder="Quantidade" value={item.quantidade} onChange={(e) => atualizarItemPrescricao(index, { quantidade: e.target.value })} />
-                    <textarea className={`${clinicFieldClass} md:col-span-2`} rows={2} placeholder="Instruções específicas do item" value={item.instrucoes} onChange={(e) => atualizarItemPrescricao(index, { instrucoes: e.target.value })} />
-                  </div>
+                  <ClinicFormGrid columns={4}>
+                    <ClinicFormField label="Medicamento / item prescrito" required className="xl:col-span-4">
+                      <input required className={clinicFieldClass} placeholder="Nome do item prescrito" value={item.descricao} onChange={(e) => atualizarItemPrescricao(index, { descricao: e.target.value })} />
+                    </ClinicFormField>
+                    <ClinicFormField label="Dose"><input className={clinicFieldClass} placeholder="Dose" value={item.dose} onChange={(e) => atualizarItemPrescricao(index, { dose: e.target.value })} /></ClinicFormField>
+                    <ClinicFormField label="Unidade"><input className={clinicFieldClass} placeholder="mg, mL..." value={item.unidade} onChange={(e) => atualizarItemPrescricao(index, { unidade: e.target.value })} /></ClinicFormField>
+                    <ClinicFormField label="Via"><input className={clinicFieldClass} placeholder="Oral, tópica..." value={item.via} onChange={(e) => atualizarItemPrescricao(index, { via: e.target.value })} /></ClinicFormField>
+                    <ClinicFormField label="Frequência"><input className={clinicFieldClass} placeholder="8/8h, 1x/dia..." value={item.frequencia} onChange={(e) => atualizarItemPrescricao(index, { frequencia: e.target.value })} /></ClinicFormField>
+                    <ClinicFormField label="Duração"><input className={clinicFieldClass} placeholder="7 dias..." value={item.duracao} onChange={(e) => atualizarItemPrescricao(index, { duracao: e.target.value })} /></ClinicFormField>
+                    <ClinicFormField label="Quantidade"><input type="number" min="0.001" step="0.001" inputMode="decimal" className={clinicFieldClass} placeholder="Quantidade" value={item.quantidade} onChange={(e) => atualizarItemPrescricao(index, { quantidade: e.target.value })} /></ClinicFormField>
+                    <ClinicFormField label="Instruções" className="md:col-span-2">
+                      <textarea className={clinicFieldClass + ' min-h-20'} rows={2} placeholder="Instruções específicas do item" value={item.instrucoes} onChange={(e) => atualizarItemPrescricao(index, { instrucoes: e.target.value })} />
+                    </ClinicFormField>
+                  </ClinicFormGrid>
                 </div>
               ))}
             </div>
-          </div>
-
-          <label className="block space-y-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Observações gerais</span>
-            <textarea className={clinicFieldClass} rows={4} placeholder="Orientações gerais ao paciente" value={prescricaoForm.observacoes} onChange={(e) => setPrescricaoForm({ ...prescricaoForm, observacoes: e.target.value })} />
-          </label>
+            <ClinicFormField label="Observações gerais" className="mt-4">
+              <textarea className={clinicFieldClass + ' min-h-24'} rows={4} placeholder="Orientações gerais ao paciente" value={prescricaoForm.observacoes} onChange={(e) => setPrescricaoForm({ ...prescricaoForm, observacoes: e.target.value })} />
+            </ClinicFormField>
+          </ClinicFormSection>
         </form>
       </ClinicModal>
 
       <ClinicModal open={modal === 'exame'} onOpenChange={(open) => !open && setModal(null)} title="Solicitar exame" description={atendimentoSelecionado?.clinica_pacientes?.nome || 'Atendimento'} size="lg" footer={modalFooter('clinic-exam-form', 'Solicitar exame')}>
-        <form id="clinic-exam-form" onSubmit={salvarExame} className="space-y-3">
-          <ClinicTussProcedureAutocomplete
-            codigo={exameForm.codigoTuss}
-            descricao={exameForm.descricao}
-            label="Buscar exame/procedimento na TUSS 22"
-            placeholder="Digite código TUSS ou nome do exame..."
-            onSelect={(item) => setExameForm((current) => ({
-              ...current,
-              codigoTuss: item.codigo,
-              descricao: item.descricao,
-            }))}
-          />
-          {!exameForm.codigoTuss && (
-            <p className="rounded-lg border border-amber-100 bg-amber-50 px-3 py-2 text-[10px] leading-4 text-amber-800">
-              Selecione o exame no catálogo TUSS para preencher código e descrição oficial juntos.
-            </p>
-          )}
-          <textarea className={clinicFieldClass} rows={5} placeholder="Justificativa clínica" value={exameForm.justificativa} onChange={(e) => setExameForm({ ...exameForm, justificativa: e.target.value })} />
+        <form id="clinic-exam-form" onSubmit={salvarExame} className="space-y-4">
+          <ClinicFormSection title="Exame / procedimento" description="Selecione no catálogo oficial para manter código e descrição consistentes." icon={FlaskConical} tone="blue">
+            <ClinicTussProcedureAutocomplete
+              codigo={exameForm.codigoTuss}
+              descricao={exameForm.descricao}
+              label="Buscar exame/procedimento na TUSS 22"
+              placeholder="Digite código TUSS ou nome do exame..."
+              onSelect={(item) => setExameForm((current) => ({
+                ...current,
+                codigoTuss: item.codigo,
+                descricao: item.descricao,
+              }))}
+            />
+            {!exameForm.codigoTuss && (
+              <ClinicFormHint tone="warning" className="mt-3">
+                Selecione o exame no catálogo TUSS para preencher código e descrição oficial juntos.
+              </ClinicFormHint>
+            )}
+            <ClinicFormField label="Justificativa clínica" className="mt-4">
+              <textarea className={clinicFieldClass + ' min-h-28'} rows={5} placeholder="Motivo da solicitação e contexto clínico relevante" value={exameForm.justificativa} onChange={(e) => setExameForm({ ...exameForm, justificativa: e.target.value })} />
+            </ClinicFormField>
+          </ClinicFormSection>
         </form>
       </ClinicModal>
 
       <ClinicModal open={modal === 'diagnostico'} onOpenChange={(open) => !open && setModal(null)} title="Adicionar diagnóstico" description="Registre hipótese ou diagnóstico do episódio ambulatorial." size="lg" footer={modalFooter('clinic-diagnosis-form', 'Salvar diagnóstico')}>
-        <form id="clinic-diagnosis-form" onSubmit={salvarDiagnostico} className="grid gap-3 md:grid-cols-2">
-          <select className={clinicFieldClass} value={diagnosticoForm.sistemaCodigo} onChange={(e) => setDiagnosticoForm({ ...diagnosticoForm, sistemaCodigo: e.target.value })}><option value="CID10">CID-10</option><option value="CID11">CID-11</option><option value="CIAP2">CIAP-2</option></select>
-          <input className={clinicFieldClass} placeholder="Código" value={diagnosticoForm.codigo} onChange={(e) => setDiagnosticoForm({ ...diagnosticoForm, codigo: e.target.value })} />
-          <input required className={`${clinicFieldClass} md:col-span-2`} placeholder="Descrição *" value={diagnosticoForm.descricao} onChange={(e) => setDiagnosticoForm({ ...diagnosticoForm, descricao: e.target.value })} />
-          <select className={clinicFieldClass} value={diagnosticoForm.tipo} onChange={(e) => setDiagnosticoForm({ ...diagnosticoForm, tipo: e.target.value })}><option value="principal">Principal</option><option value="secundario">Secundário</option></select>
-          <select className={clinicFieldClass} value={diagnosticoForm.status} onChange={(e) => setDiagnosticoForm({ ...diagnosticoForm, status: e.target.value })}><option value="suspeito">Suspeito</option><option value="confirmado">Confirmado</option><option value="resolvido">Resolvido</option><option value="descartado">Descartado</option></select>
+        <form id="clinic-diagnosis-form" onSubmit={salvarDiagnostico} className="space-y-4">
+          <ClinicFormSection title="Diagnóstico" description="Registre o sistema de codificação e o status clínico." icon={Stethoscope} tone="blue">
+            <ClinicFormGrid>
+              <ClinicFormField label="Sistema de codificação">
+                <select className={clinicFieldClass} value={diagnosticoForm.sistemaCodigo} onChange={(e) => setDiagnosticoForm({ ...diagnosticoForm, sistemaCodigo: e.target.value })}><option value="CID10">CID-10</option><option value="CID11">CID-11</option><option value="CIAP2">CIAP-2</option></select>
+              </ClinicFormField>
+              <ClinicFormField label="Código">
+                <input className={clinicFieldClass} placeholder="Código do diagnóstico" value={diagnosticoForm.codigo} onChange={(e) => setDiagnosticoForm({ ...diagnosticoForm, codigo: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Descrição" required className="md:col-span-2">
+                <input required className={clinicFieldClass} placeholder="Descrição do diagnóstico" value={diagnosticoForm.descricao} onChange={(e) => setDiagnosticoForm({ ...diagnosticoForm, descricao: e.target.value })} />
+              </ClinicFormField>
+              <ClinicFormField label="Tipo">
+                <select className={clinicFieldClass} value={diagnosticoForm.tipo} onChange={(e) => setDiagnosticoForm({ ...diagnosticoForm, tipo: e.target.value })}><option value="principal">Principal</option><option value="secundario">Secundário</option></select>
+              </ClinicFormField>
+              <ClinicFormField label="Status">
+                <select className={clinicFieldClass} value={diagnosticoForm.status} onChange={(e) => setDiagnosticoForm({ ...diagnosticoForm, status: e.target.value })}><option value="suspeito">Suspeito</option><option value="confirmado">Confirmado</option><option value="resolvido">Resolvido</option><option value="descartado">Descartado</option></select>
+              </ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
         </form>
       </ClinicModal>
 
       <ClinicModal open={modal === 'alerta'} onOpenChange={(open) => !open && setModal(null)} title="Informação longitudinal do paciente" description="Alergias, comorbidades, medicações contínuas, antecedentes e alertas permanecem no prontuário único." size="lg" footer={modalFooter('clinic-alert-form', 'Salvar informação')}>
-        <form id="clinic-alert-form" onSubmit={salvarAlerta} className="grid gap-3 md:grid-cols-2">
-          <select className={clinicFieldClass} value={alertaForm.tipo} onChange={(e) => setAlertaForm({ ...alertaForm, tipo: e.target.value })}><option value="alergia">Alergia</option><option value="comorbidade">Comorbidade</option><option value="medicacao_continua">Medicação contínua</option><option value="antecedente">Antecedente</option><option value="informacao_permanente">Informação permanente</option><option value="gestacao">Gestação</option><option value="assistencial">Assistencial</option><option value="operacional">Operacional</option></select>
-          <select className={clinicFieldClass} value={alertaForm.severidade} onChange={(e) => setAlertaForm({ ...alertaForm, severidade: e.target.value })}><option value="baixa">Baixa</option><option value="media">Média</option><option value="alta">Alta</option><option value="critica">Crítica</option></select>
-          <textarea required className={`${clinicFieldClass} md:col-span-2`} rows={5} placeholder="Descrição do alerta *" value={alertaForm.descricao} onChange={(e) => setAlertaForm({ ...alertaForm, descricao: e.target.value })} />
+        <form id="clinic-alert-form" onSubmit={salvarAlerta} className="space-y-4">
+          <ClinicFormSection title="Alerta longitudinal" description="O alerta seguirá o paciente nos próximos atendimentos." icon={ShieldAlert} tone="violet">
+            <ClinicFormGrid>
+              <ClinicFormField label="Tipo">
+                <select className={clinicFieldClass} value={alertaForm.tipo} onChange={(e) => setAlertaForm({ ...alertaForm, tipo: e.target.value })}><option value="alergia">Alergia</option><option value="comorbidade">Comorbidade</option><option value="medicacao_continua">Medicação contínua</option><option value="antecedente">Antecedente</option><option value="informacao_permanente">Informação permanente</option><option value="gestacao">Gestação</option><option value="assistencial">Assistencial</option><option value="operacional">Operacional</option></select>
+              </ClinicFormField>
+              <ClinicFormField label="Severidade">
+                <select className={clinicFieldClass} value={alertaForm.severidade} onChange={(e) => setAlertaForm({ ...alertaForm, severidade: e.target.value })}><option value="baixa">Baixa</option><option value="media">Média</option><option value="alta">Alta</option><option value="critica">Crítica</option></select>
+              </ClinicFormField>
+              <ClinicFormField label="Descrição" required className="md:col-span-2">
+                <textarea required className={clinicFieldClass + ' min-h-28'} rows={5} placeholder="Descreva o alerta de forma objetiva" value={alertaForm.descricao} onChange={(e) => setAlertaForm({ ...alertaForm, descricao: e.target.value })} />
+              </ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
         </form>
       </ClinicModal>
 
       <ClinicModal open={modal === 'encerrar'} onOpenChange={(open) => !open && setModal(null)} title="Encerrar atendimento ambulatorial" description="Exige ao menos um registro clínico assinado e encaminha o episódio para faturamento." size="lg" footer={modalFooter('clinic-close-form', 'Encerrar e enviar ao faturamento')}>
-        <form id="clinic-close-form" onSubmit={encerrar} className="space-y-3">
-          <select className={clinicFieldClass} value={encerramentoForm.desfecho} onChange={(e) => setEncerramentoForm({ ...encerramentoForm, desfecho: e.target.value })}>
-            <option value="conclusao">Conclusão do atendimento</option>
-            <option value="retorno_programado">Retorno programado</option>
-            <option value="encaminhamento_externo">Encaminhamento externo</option>
-          </select>
-          {encerramentoForm.desfecho === 'retorno_programado' && <input required type="date" className={clinicFieldClass} value={encerramentoForm.retornoEm} onChange={(e) => setEncerramentoForm({ ...encerramentoForm, retornoEm: e.target.value })} />}
-          {encerramentoForm.desfecho === 'encaminhamento_externo' && <input required className={clinicFieldClass} placeholder="Destino do encaminhamento" value={encerramentoForm.destinoEncaminhamento} onChange={(e) => setEncerramentoForm({ ...encerramentoForm, destinoEncaminhamento: e.target.value })} />}
-          <textarea required rows={7} className={clinicFieldClass} placeholder="Orientações ao paciente *" value={encerramentoForm.orientacoes} onChange={(e) => setEncerramentoForm({ ...encerramentoForm, orientacoes: e.target.value })} />
+        <form id="clinic-close-form" onSubmit={encerrar} className="space-y-4">
+          <ClinicFormSection title="Encerramento do episódio" description="Defina o desfecho e registre orientações claras ao paciente." icon={CheckCircle2} tone="emerald">
+            <ClinicFormGrid>
+              <ClinicFormField label="Desfecho" className="md:col-span-2">
+                <select className={clinicFieldClass} value={encerramentoForm.desfecho} onChange={(e) => setEncerramentoForm({ ...encerramentoForm, desfecho: e.target.value })}>
+                  <option value="conclusao">Conclusão do atendimento</option>
+                  <option value="retorno_programado">Retorno programado</option>
+                  <option value="encaminhamento_externo">Encaminhamento externo</option>
+                </select>
+              </ClinicFormField>
+              {encerramentoForm.desfecho === 'retorno_programado' && (
+                <ClinicFormField label="Data do retorno" required className="md:col-span-2">
+                  <input required type="date" className={clinicFieldClass} value={encerramentoForm.retornoEm} onChange={(e) => setEncerramentoForm({ ...encerramentoForm, retornoEm: e.target.value })} />
+                </ClinicFormField>
+              )}
+              {encerramentoForm.desfecho === 'encaminhamento_externo' && (
+                <ClinicFormField label="Destino do encaminhamento" required className="md:col-span-2">
+                  <input required className={clinicFieldClass} placeholder="Serviço, especialidade ou instituição" value={encerramentoForm.destinoEncaminhamento} onChange={(e) => setEncerramentoForm({ ...encerramentoForm, destinoEncaminhamento: e.target.value })} />
+                </ClinicFormField>
+              )}
+              <ClinicFormField label="Orientações ao paciente" required className="md:col-span-2">
+                <textarea required rows={7} className={clinicFieldClass + ' min-h-36'} placeholder="Cuidados, sinais de alerta, retorno e orientações pós-atendimento" value={encerramentoForm.orientacoes} onChange={(e) => setEncerramentoForm({ ...encerramentoForm, orientacoes: e.target.value })} />
+              </ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
           {signedCount === 0 && (
-            <div className="rounded-2xl border border-amber-100 bg-amber-50 p-4 text-xs leading-5 text-amber-900">
+            <ClinicFormHint tone="warning">
               Assine ao menos uma evolução antes de encerrar o atendimento.
-            </div>
+            </ClinicFormHint>
           )}
         </form>
       </ClinicModal>

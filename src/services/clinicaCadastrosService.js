@@ -61,6 +61,7 @@ export async function listarConveniosClinica({ tenantId }) {
     { data: contatos, error: contatosError },
     { data: planos, error: planosError },
     { data: tissVigencias, error: tissVigenciasError },
+    { data: codigosCobranca, error: codigosCobrancaError },
   ] = await Promise.all([
     supabase.from('convenios').select('*').eq('tenant_id', tenantId).order('nome'),
     supabase.from('convenios_unidades').select('id,convenio_id,unidade_id,codigo_prestador').eq('tenant_id', tenantId),
@@ -68,6 +69,7 @@ export async function listarConveniosClinica({ tenantId }) {
     supabase.from('clinica_convenio_contatos').select('*').eq('tenant_id', tenantId).eq('ativo', true).order('setor').order('nome'),
     supabase.from('clinica_convenio_planos').select('*').eq('tenant_id', tenantId).eq('ativo', true).order('nome'),
     supabase.from('clinica_convenio_tiss_vigencias').select('*').eq('tenant_id', tenantId).eq('ativo', true).order('vigencia_inicio', { ascending: false }),
+    supabase.from('clinica_convenio_codigos_cobranca').select('*').eq('tenant_id', tenantId).eq('ativo', true).order('prioridade').order('tipo_cobranca'),
   ])
   if (error) throw error
   if (vinculosError) throw vinculosError
@@ -75,6 +77,7 @@ export async function listarConveniosClinica({ tenantId }) {
   if (contatosError) throw contatosError
   if (planosError) throw planosError
   if (tissVigenciasError) throw tissVigenciasError
+  if (codigosCobrancaError) throw codigosCobrancaError
 
   const group = (rows = []) => {
     const map = new Map()
@@ -89,6 +92,7 @@ export async function listarConveniosClinica({ tenantId }) {
   const contatosByConvenio = group(contatos)
   const planosByConvenio = group(planos)
   const tissByConvenio = group(tissVigencias)
+  const cobrancaByConvenio = group(codigosCobranca)
   const configByConvenio = new Map((configs || []).map((row) => [row.convenio_id, row]))
 
   return (convenios || []).map((convenio) => ({
@@ -98,6 +102,7 @@ export async function listarConveniosClinica({ tenantId }) {
     clinica_contatos: contatosByConvenio.get(convenio.id) || [],
     clinica_planos: planosByConvenio.get(convenio.id) || [],
     clinica_tiss_vigencias: tissByConvenio.get(convenio.id) || [],
+    clinica_codigos_cobranca: cobrancaByConvenio.get(convenio.id) || [],
   }))
 }
 
@@ -314,6 +319,92 @@ export async function salvarPlanoConvenioClinica({ tenantId, convenioId, plano }
   return data
 }
 
+
+export async function salvarCodigoCobrancaConvenioClinica({
+  tenantId,
+  convenioId,
+  codigo = {},
+}) {
+  if (!tenantId || !convenioId) throw new Error('Convênio inválido.')
+  const tipoCobranca = clean(codigo.tipoCobranca)
+  const codigoCobranca = clean(codigo.codigoCobranca)
+  if (!['consulta','retorno','terapia','exame','procedimento'].includes(tipoCobranca)) {
+    throw new Error('Selecione um tipo de atendimento/cobrança válido.')
+  }
+  if (!codigoCobranca) throw new Error('Informe o código de cobrança da operadora.')
+
+  const unidadeId = codigo.unidadeId || null
+  let existenteQuery = supabase
+    .from('clinica_convenio_codigos_cobranca')
+    .select('id')
+    .eq('tenant_id', tenantId)
+    .eq('convenio_id', convenioId)
+    .eq('tipo_cobranca', tipoCobranca)
+    .eq('ativo', true)
+
+  existenteQuery = unidadeId
+    ? existenteQuery.eq('unidade_id', unidadeId)
+    : existenteQuery.is('unidade_id', null)
+
+  const { data: existente, error: readError } = await existenteQuery.maybeSingle()
+  if (readError) throw readError
+
+  const payload = {
+    tenant_id: tenantId,
+    convenio_id: convenioId,
+    unidade_id: unidadeId,
+    tipo_cobranca: tipoCobranca,
+    codigo_cobranca: codigoCobranca,
+    codigo_tabela_tuss: clean(codigo.codigoTabelaTuss) || '22',
+    codigo_tuss: clean(codigo.codigoTuss),
+    descricao: clean(codigo.descricao),
+    prioridade: Number.isFinite(Number(codigo.prioridade)) ? Number(codigo.prioridade) : 100,
+    observacoes: clean(codigo.observacoes),
+    ativo: true,
+    updated_at: new Date().toISOString(),
+  }
+
+  const query = existente?.id
+    ? supabase.from('clinica_convenio_codigos_cobranca').update(payload).eq('tenant_id', tenantId).eq('id', existente.id)
+    : supabase.from('clinica_convenio_codigos_cobranca').insert(payload)
+
+  const { data, error } = await query.select('*').single()
+  if (error) throw error
+  return data
+}
+
+export async function desativarCodigoCobrancaConvenioClinica({ tenantId, codigoId }) {
+  if (!tenantId || !codigoId) throw new Error('Código de cobrança inválido.')
+  const { error } = await supabase
+    .from('clinica_convenio_codigos_cobranca')
+    .update({ ativo: false, updated_at: new Date().toISOString() })
+    .eq('tenant_id', tenantId)
+    .eq('id', codigoId)
+  if (error) throw error
+}
+
+export async function resolverCodigoCobrancaConvenioClinica({
+  tenantId,
+  convenioId,
+  unidadeId = null,
+  tipoCobranca,
+}) {
+  if (!tenantId || !convenioId || !tipoCobranca) return null
+  const { data, error } = await supabase
+    .from('clinica_convenio_codigos_cobranca')
+    .select('*')
+    .eq('tenant_id', tenantId)
+    .eq('convenio_id', convenioId)
+    .eq('tipo_cobranca', tipoCobranca)
+    .eq('ativo', true)
+    .order('prioridade')
+  if (error) throw error
+  const rows = data || []
+  return rows.find((item) => unidadeId && item.unidade_id === unidadeId)
+    || rows.find((item) => !item.unidade_id)
+    || null
+}
+
 export async function vincularConvenioUnidadeClinica({ tenantId, convenioId, unidadeId, codigoPrestador = null }) {
   if (!tenantId || !convenioId || !unidadeId) throw new Error('Convênio e unidade são obrigatórios.')
   const { data: existente, error: readError } = await supabase
@@ -363,9 +454,42 @@ export async function obterConfiguracaoClinica({ tenantId, unidadeId = null }) {
   return data
 }
 
+export async function listarConfiguracoesClinica({ tenantId }) {
+  if (!tenantId) return []
+  const { data, error } = await supabase
+    .from('clinica_configuracoes')
+    .select('*')
+    .eq('tenant_id', tenantId)
+  if (error) throw error
+  return data || []
+}
+
 export async function salvarConfiguracaoClinica({ tenantId, unidadeId = null, configuracao }) {
   if (!tenantId) throw new Error('Organização não selecionada.')
   const atual = await obterConfiguracaoClinica({ tenantId, unidadeId })
+
+  const agendaHoraInicio = clean(configuracao.agendaHoraInicio) || '07:00'
+  const agendaHoraFim = clean(configuracao.agendaHoraFim) || '20:00'
+  const agendaIntervaloMinutos = Number(configuracao.agendaIntervaloMinutos || 30)
+  const duracoes = {
+    consulta: Number(configuracao.duracaoConsultaMinutos || 30),
+    retorno: Number(configuracao.duracaoRetornoMinutos || 20),
+    terapia: Number(configuracao.duracaoTerapiaMinutos || 50),
+    exame: Number(configuracao.duracaoExameMinutos || 30),
+    procedimento: Number(configuracao.duracaoProcedimentoMinutos || 30),
+  }
+
+  if (!/^\d{2}:\d{2}$/.test(agendaHoraInicio) || !/^\d{2}:\d{2}$/.test(agendaHoraFim) || agendaHoraFim <= agendaHoraInicio) {
+    throw new Error('Informe um período válido para a agenda.')
+  }
+  if (!Number.isInteger(agendaIntervaloMinutos) || agendaIntervaloMinutos < 5 || agendaIntervaloMinutos > 120) {
+    throw new Error('O intervalo da grade deve ficar entre 5 e 120 minutos.')
+  }
+  for (const duracao of Object.values(duracoes)) {
+    if (!Number.isInteger(duracao) || duracao < 5 || duracao > 480) {
+      throw new Error('As durações dos atendimentos devem ficar entre 5 e 480 minutos.')
+    }
+  }
 
   const payload = {
     tenant_id: tenantId,
@@ -377,6 +501,14 @@ export async function salvarConfiguracaoClinica({ tenantId, unidadeId = null, co
     gerar_guia_ao_encerrar: configuracao.gerarGuiaAoEncerrar === true,
     bloquear_envio_com_pendencias: configuracao.bloquearEnvioComPendencias !== false,
     timezone: clean(configuracao.timezone) || 'America/Sao_Paulo',
+    agenda_hora_inicio: agendaHoraInicio,
+    agenda_hora_fim: agendaHoraFim,
+    agenda_intervalo_minutos: agendaIntervaloMinutos,
+    duracao_consulta_minutos: duracoes.consulta,
+    duracao_retorno_minutos: duracoes.retorno,
+    duracao_terapia_minutos: duracoes.terapia,
+    duracao_exame_minutos: duracoes.exame,
+    duracao_procedimento_minutos: duracoes.procedimento,
     updated_at: new Date().toISOString(),
   }
 

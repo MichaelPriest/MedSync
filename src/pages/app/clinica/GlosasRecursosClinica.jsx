@@ -6,13 +6,13 @@ import {
   CheckCircle2,
   FileWarning,
   RefreshCw,
-  Search,
   ShieldCheck,
 } from 'lucide-react'
 import {
   ClinicMetricCard,
   ClinicPage,
   ClinicPageHeader,
+  ClinicSearch,
   ClinicStatusBadge,
   clinicFieldClass,
   clinicPrimaryButtonClass,
@@ -116,7 +116,7 @@ export default function GlosasRecursosClinica() {
     <ClinicPage>
       <ClinicPageHeader
         title="Glosas e Recursos"
-        description="Glosas vinculadas às guias originadas na Clínica. O motor financeiro e de recurso é o mesmo da Conciliação, sem duplicar valores ou retornos TISS."
+        description="Glosas e recursos das tabelas oficiais do MedSync, filtrados pelas conciliações originadas na Clínica. Não existem cópias paralelas para este módulo."
         icon={FileWarning}
         eyebrow="Clínica › Pós-faturamento"
         actions={
@@ -135,15 +135,11 @@ export default function GlosasRecursosClinica() {
 
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="grid gap-3 md:grid-cols-[1fr_260px]">
-          <label className="flex min-h-12 items-center gap-2 rounded-xl border border-slate-200 px-3 focus-within:border-blue-300 focus-within:ring-4 focus-within:ring-blue-50">
-            <Search className="h-4 w-4 text-slate-400" />
-            <input
-              value={busca}
-              onChange={(event) => setBusca(event.target.value)}
-              placeholder="Buscar guia, convênio, lote, protocolo ou código de glosa..."
-              className="min-w-0 flex-1 bg-transparent text-base outline-none sm:text-sm"
-            />
-          </label>
+          <ClinicSearch
+            value={busca}
+            onChange={(event) => setBusca(event.target.value)}
+            placeholder="Buscar guia, convênio, lote, protocolo ou código de glosa..."
+          />
           <select value={filtro} onChange={(event) => setFiltro(event.target.value)} className={clinicFieldClass}>
             <option value="todos">Todas as situações</option>
             {Object.entries(ROTULOS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}

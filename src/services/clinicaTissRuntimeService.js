@@ -1,6 +1,8 @@
 import { supabase } from '../lib/supabase/client'
 import { integracaoTissService } from './integracaoTissService'
 import { normalizarVersaoTiss } from '../utils/tissVersionRegistry'
+import { resolverCodigoCobrancaConvenioClinica } from './clinicaCadastrosService'
+import { planejarLotesTiss } from '../lib/clinica/tissLotePlanner'
 
 const clean = (value) => {
   const text = String(value ?? '').trim()
@@ -555,6 +557,31 @@ export async function listarBeneficiariosClinica({ tenantId, pacienteId = null }
   return data || []
 }
 
+export async function listarUsuariosClinica({ tenantId }) {
+  if (!tenantId) return []
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id,nome_completo,email,cargo,role,status,unidade_id,is_tenant_admin')
+    .eq('tenant_id', tenantId)
+    .eq('status', 'ativo')
+    .order('nome_completo')
+  if (error) throw clinicRuntimeError(error)
+  return data || []
+}
+
+export async function obterProfissionalLogadoClinica({ tenantId, userId = null }) {
+  if (!tenantId || !userId) return null
+  const { data, error } = await supabase
+    .from('clinica_profissionais')
+    .select('id,tenant_id,unidade_id,nome,cbo,especialidade,conselho,numero_conselho,uf_conselho,email,auth_user_id,ativo')
+    .eq('tenant_id', tenantId)
+    .eq('auth_user_id', userId)
+    .eq('ativo', true)
+    .maybeSingle()
+  if (error) throw clinicRuntimeError(error)
+  return data || null
+}
+
 export async function listarProfissionaisClinica({ tenantId, unidadeId = null }) {
   if (!tenantId) return []
   let query = supabase
@@ -704,10 +731,17 @@ export async function criarProfissionalClinica({
       especialidade: clean(profissional.especialidade),
       codigo_prestador: clean(profissional.codigoPrestador),
       habilitado_tiss: profissional.habilitadoTiss === true,
+      auth_user_id: clean(profissional.usuarioId) || null,
     })
     .select('*')
     .single()
-  if (error) throw clinicRuntimeError(error)
+  if (error) {
+    const message = String(error.message || '')
+    if (message.includes('clinica_profissionais_tenant_auth_user_uidx')) {
+      throw new Error('Este usuário do MedSync já está vinculado a outro profissional.')
+    }
+    throw clinicRuntimeError(error)
+  }
 
   try {
     if (contrato?.vigenciaInicio) {
@@ -802,6 +836,7 @@ export async function atualizarProfissionalClinica({
       especialidade: clean(profissional.especialidade),
       codigo_prestador: clean(profissional.codigoPrestador),
       habilitado_tiss: profissional.habilitadoTiss === true,
+      auth_user_id: clean(profissional.usuarioId) || null,
       ativo: profissional.ativo !== false,
       updated_at: new Date().toISOString(),
     })
@@ -809,7 +844,13 @@ export async function atualizarProfissionalClinica({
     .eq('id', profissionalId)
     .select('*')
     .single()
-  if (error) throw clinicRuntimeError(error)
+  if (error) {
+    const message = String(error.message || '')
+    if (message.includes('clinica_profissionais_tenant_auth_user_uidx')) {
+      throw new Error('Este usuário do MedSync já está vinculado a outro profissional.')
+    }
+    throw clinicRuntimeError(error)
+  }
 
   if (contrato?.vigenciaInicio) {
     const contractPayload = {
@@ -963,14 +1004,16 @@ export async function salvarDocumentoProfissionalClinica({ tenantId, profissiona
   return data
 }
 
-export async function listarAgendaClinica({ tenantId, unidadeId = null }) {
+export async function listarAgendaClinica({ tenantId, unidadeId = null, inicio = null, fim = null }) {
   if (!tenantId) return []
   let query = supabase
     .from('clinica_agenda')
-    .select('*,clinica_pacientes(nome,cpf),clinica_profissionais(nome),convenios(nome)')
+    .select('*,clinica_pacientes(nome,cpf),clinica_profissionais(nome),convenios(nome),unidades(nome)')
     .eq('tenant_id', tenantId)
     .order('inicio', { ascending: true })
   if (unidadeId) query = query.eq('unidade_id', unidadeId)
+  if (inicio) query = query.gte('inicio', inicio)
+  if (fim) query = query.lt('inicio', fim)
   const { data, error } = await query
   if (error) throw clinicRuntimeError(error)
   return data || []
@@ -979,6 +1022,9 @@ export async function listarAgendaClinica({ tenantId, unidadeId = null }) {
 export async function criarAgendamentoClinica({ tenantId, unidadeId = null, payload }) {
   if (!tenantId || !payload?.pacienteId || !payload?.inicio) {
     throw new Error('Paciente e data/hora são obrigatórios.')
+  }
+  if (!unidadeId) {
+    throw new Error('Selecione a unidade do atendimento antes de agendar.')
   }
 
   const repeticoes = Math.max(1, Math.min(52, Number(payload.repeticoes || 1)))
@@ -1070,7 +1116,7 @@ export async function checkinAgendaClinica({ tenantId, agendaId }) {
   return data
 }
 
-export async function listarAtendimentosClinica({ tenantId, unidadeId = null }) {
+export async function listarAtendimentosClinica({ tenantId, unidadeId = null, profissionalId = null }) {
   if (!tenantId) return []
   let query = supabase
     .from('clinica_atendimentos')
@@ -1078,9 +1124,33 @@ export async function listarAtendimentosClinica({ tenantId, unidadeId = null }) 
     .eq('tenant_id', tenantId)
     .order('data_entrada', { ascending: false })
   if (unidadeId) query = query.eq('unidade_id', unidadeId)
+  if (profissionalId) query = query.eq('profissional_id', profissionalId)
   const { data, error } = await query
   if (error) throw clinicRuntimeError(error)
   return data || []
+}
+
+export async function atualizarStatusAtendimentoClinica({ tenantId, atendimentoId, status }) {
+  if (!tenantId || !atendimentoId) throw new Error('Atendimento inválido.')
+  if (!['aberto', 'em_atendimento', 'aguardando_autorizacao'].includes(status)) {
+    throw new Error('Transição de atendimento inválida.')
+  }
+
+  const { data, error } = await supabase
+    .from('clinica_atendimentos')
+    .update({ status, updated_at: new Date().toISOString() })
+    .eq('tenant_id', tenantId)
+    .eq('id', atendimentoId)
+    .select('*')
+    .single()
+
+  if (error) {
+    if (String(error.code || '') === '42501' || String(error.message || '').toLowerCase().includes('row-level security')) {
+      throw new Error('Este atendimento não pertence ao especialista logado.')
+    }
+    throw clinicRuntimeError(error)
+  }
+  return data
 }
 
 export async function abrirAtendimentoClinica({ tenantId, unidadeId = null, payload }) {
@@ -1090,6 +1160,7 @@ export async function abrirAtendimentoClinica({ tenantId, unidadeId = null, payl
 
   const tipoAtendimento = clean(payload?.tipoAtendimento) || 'ambulatorial'
   const tipoGuiaTiss = clean(payload?.tipoGuiaTiss) || 'SP_SADT'
+  const tipoCobranca = clean(payload?.tipoCobranca) || (tipoGuiaTiss === 'CONSULTA' ? 'consulta' : 'procedimento')
   const tissTipoAtendimento = clean(payload?.tissTipoAtendimento)
   const tissIndicadorAcidente = clean(payload?.tissIndicadorAcidente)
   const tissTipoConsulta = clean(payload?.tissTipoConsulta)
@@ -1104,6 +1175,9 @@ export async function abrirAtendimentoClinica({ tenantId, unidadeId = null, payl
   }
   if (!['CONSULTA', 'SP_SADT', 'HONORARIO_INDIVIDUAL'].includes(tipoGuiaTiss)) {
     throw new Error('Tipo de guia não permitido no produto Clínica.')
+  }
+  if (!['consulta','retorno','terapia','exame','procedimento'].includes(tipoCobranca)) {
+    throw new Error('Tipo operacional/cobrança inválido.')
   }
   if (tissTipoAtendimento && !['01','02','03','04','08','09','10','13','23'].includes(tissTipoAtendimento)) {
     throw new Error('Tipo de Atendimento TISS inválido.')
@@ -1155,6 +1229,7 @@ export async function abrirAtendimentoClinica({ tenantId, unidadeId = null, payl
       convenio_id: beneficio.convenio_id,
       profissional_id: payload.profissionalId,
       tipo_atendimento: tipoAtendimento,
+      tipo_cobranca: tipoCobranca,
       tipo_guia_tiss: tipoGuiaTiss,
       carater_atendimento: payload.caraterAtendimento || 'ELETIVO',
       indicacao_clinica: clean(payload.indicacaoClinica),
@@ -1170,7 +1245,12 @@ export async function abrirAtendimentoClinica({ tenantId, unidadeId = null, payl
     })
     .select('*')
     .single()
-  if (error) throw clinicRuntimeError(error)
+  if (error) {
+    if (String(error.code || '') === '42501' || String(error.message || '').toLowerCase().includes('row-level security')) {
+      throw new Error('O especialista logado só pode abrir ou alterar atendimentos vinculados ao próprio cadastro profissional.')
+    }
+    throw clinicRuntimeError(error)
+  }
   return data
 }
 
@@ -1268,6 +1348,21 @@ export async function gerarGuiaRascunhoClinica({ tenantId, atendimentoId }) {
     convenioId: atendimento.convenio_id,
     dataReferencia: String(atendimento.data_entrada || '').slice(0, 10) || null,
   })
+  const codigoCobranca = await resolverCodigoCobrancaConvenioClinica({
+    tenantId,
+    convenioId: atendimento.convenio_id,
+    unidadeId: atendimento.unidade_id || null,
+    tipoCobranca: atendimento.tipo_cobranca || (atendimento.tipo_guia_tiss === 'CONSULTA' ? 'consulta' : 'procedimento'),
+  })
+  const camposCobranca = codigoCobranca ? {
+    tipoCobranca: codigoCobranca.tipo_cobranca,
+    codigoCobrancaOperadora: codigoCobranca.codigo_cobranca,
+    codigoTabelaCobranca: codigoCobranca.codigo_tabela_tuss || '22',
+    codigoTussCobranca: codigoCobranca.codigo_tuss || null,
+    descricaoCobranca: codigoCobranca.descricao || null,
+  } : {
+    tipoCobranca: atendimento.tipo_cobranca || null,
+  }
 
   let data
   let error
@@ -1293,6 +1388,7 @@ export async function gerarGuiaRascunhoClinica({ tenantId, atendimentoId }) {
           regimeAtendimento: atendimento.tiss_regime_atendimento || null,
           saudeOcupacional: atendimento.tiss_saude_ocupacional || null,
           atendimentoRN: atendimento.atendimento_rn ? 'S' : 'N',
+          ...camposCobranca,
         },
         updated_at: new Date().toISOString(),
       })
@@ -1327,6 +1423,7 @@ export async function gerarGuiaRascunhoClinica({ tenantId, atendimentoId }) {
           regimeAtendimento: atendimento.tiss_regime_atendimento || null,
           saudeOcupacional: atendimento.tiss_saude_ocupacional || null,
           atendimentoRN: atendimento.atendimento_rn ? 'S' : 'N',
+          ...camposCobranca,
         },
       })
       .select('*')
@@ -1558,6 +1655,47 @@ export async function criarLoteClinica({ guiaIds, competencia, descricao = null 
   })
   if (error) throw clinicRuntimeError(error)
   return data
+}
+
+
+export async function criarLotesClinica({ guias, guiaIds = null, competencia, descricao = null }) {
+  const idsSolicitados = [...new Set((guiaIds || (guias || []).map((guia) => guia?.id)).filter(Boolean))]
+  const rows = (guias || []).filter((guia) => idsSolicitados.includes(guia?.id))
+
+  if (!idsSolicitados.length) throw new Error('Selecione ao menos uma guia.')
+  if (rows.length !== idsSolicitados.length) {
+    throw new Error('Algumas guias selecionadas não estão mais disponíveis. Atualize a lista antes de montar os lotes.')
+  }
+
+  const plano = planejarLotesTiss(rows)
+  if (!plano.length) throw new Error('Nenhum lote TISS pôde ser planejado.')
+
+  const criados = []
+  for (let index = 0; index < plano.length; index += 1) {
+    const parte = plano[index]
+    const descricaoParte = plano.length > 1
+      ? [String(descricao || '').trim(), `Parte ${index + 1}/${plano.length}`].filter(Boolean).join(' · ')
+      : descricao
+
+    try {
+      const lote = await criarLoteClinica({
+        guiaIds: parte.guiaIds,
+        competencia,
+        descricao: descricaoParte,
+      })
+      criados.push(lote)
+    } catch (error) {
+      const wrapped = new Error(
+        criados.length
+          ? `${error.message || 'Falha ao criar lote.'} ${criados.length} lote(s) anterior(es) já foram criados; atualize a tela antes de tentar novamente.`
+          : (error.message || 'Falha ao criar os lotes TISS.')
+      )
+      wrapped.lotesCriados = criados
+      throw wrapped
+    }
+  }
+
+  return criados
 }
 
 export async function registrarEnvioPortalLoteClinica({

@@ -70,7 +70,7 @@ test('tributos reduzem líquido, nunca o saldo bruto a receber', () => {
   assert.equal(resumo.valorLiquidoRecebido, 540)
 })
 
-test('resposta acatada sem pagamento continua em aberto financeiramente', () => {
+test('resposta acatada sem evidência de pagamento continua em aberto financeiramente', () => {
   const resumo = calcularResumoFinanceiroConciliacao({
     conciliacao: { valor_cobrado: 1000, valor_pago: 800, valor_glosa: 200, valor_glosa_original: 200 },
     recursos: [{
@@ -86,7 +86,7 @@ test('resposta acatada sem pagamento continua em aberto financeiramente', () => 
   assert.equal(resumo.totalRecursosDeferidos, 0)
   assert.equal(resumo.totalRecursosIndeferidos, 70)
   assert.equal(resumo.totalRecursosEmAberto, 130)
-  assert.equal(resumo.saldoReceber, 130)
+  assert.equal(resumo.saldoReceber, 930)
 })
 
 test('recurso deferido só nasce de demonstrativo de pagamento de recurso', () => {

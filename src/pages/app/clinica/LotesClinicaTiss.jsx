@@ -6,6 +6,10 @@ import {
 } from 'lucide-react'
 import {
   ClinicEmptyState,
+  ClinicFormField,
+  ClinicFormGrid,
+  ClinicFormHint,
+  ClinicFormSection,
   ClinicLoading,
   ClinicMetricCard,
   ClinicPage,
@@ -22,7 +26,7 @@ import { notify } from '../../../lib/notify'
 import { clinicConfirm, clinicSuccess, clinicWarning } from '../../../lib/clinicFeedback'
 import {
   cancelarLoteClinica,
-  criarLoteClinica,
+  criarLotesClinica,
   enviarLoteWebserviceClinica,
   gerarXmlLoteClinica,
   importarRetornoPortalClinica,
@@ -30,6 +34,7 @@ import {
   listarLotesClinica,
   registrarEnvioPortalLoteClinica
 } from '../../../services/clinicaTissRuntimeService'
+import { planejarLotesTiss } from '../../../lib/clinica/tissLotePlanner'
 
 const money = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
@@ -80,7 +85,7 @@ const dateBr = (value) => {
 }
 
 const steps = [
-  { id: 'dados', label: 'Dados do lote', description: 'Operadora e competência' },
+  { id: 'dados', label: 'Dados do lote', description: 'Convênio e competência' },
   { id: 'selecao', label: 'Seleção', description: 'Escolha das guias' },
   { id: 'revisao', label: 'Revisão', description: 'Conferência final' },
   { id: 'confirmacao', label: 'Confirmação', description: 'Criação do lote' },
@@ -98,6 +103,7 @@ export default function LotesClinicaTiss() {
   const [tab, setTab] = useState('elaboracao')
   const [descricao, setDescricao] = useState('')
   const [competencia, setCompetencia] = useState(() => competenciaAtual())
+  const [convenioId, setConvenioId] = useState('')
   const [loteSelecionado, setLoteSelecionado] = useState(null)
   const [transmitindo, setTransmitindo] = useState(false)
   const [portalModal, setPortalModal] = useState(false)
@@ -130,42 +136,50 @@ export default function LotesClinicaTiss() {
 
   useEffect(() => { void carregar() }, [carregar])
 
-  const referencia = useMemo(() => {
-    const primeira = guias.find((g) => selecionadas.includes(g.id))
-    return primeira ? {
-      convenio: primeira.convenio_id,
-      convenioNome: primeira.convenio_nome,
-      unidade: primeira.unidade_id || '',
-      versao: primeira.versao_tiss,
-      tipo: primeira.tipo_guia,
-    } : null
-  }, [guias, selecionadas])
-
-  const podeSelecionar = (guia) => {
-    if (!referencia) return true
-    return guia.convenio_id === referencia.convenio
-      && (guia.unidade_id || '') === referencia.unidade
-      && guia.versao_tiss === referencia.versao
-      && guia.tipo_guia === referencia.tipo
-  }
-
-  const alternar = async (guia) => {
-    if (!selecionadas.includes(guia.id) && selecionadas.length >= 100) {
-      await clinicWarning('Limite do lote atingido', 'O padrão TISS permite no máximo 100 guias no mesmo lote.')
-      return
+  const conveniosDisponiveis = useMemo(() => {
+    const map = new Map()
+    for (const guia of guias) {
+      if (!guia?.convenio_id || map.has(guia.convenio_id)) continue
+      map.set(guia.convenio_id, {
+        id: guia.convenio_id,
+        nome: guia.convenio_nome || 'Convênio sem nome',
+      })
     }
+    return [...map.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
+  }, [guias])
+
+  const guiasConvenio = useMemo(
+    () => convenioId ? guias.filter((guia) => guia.convenio_id === convenioId) : [],
+    [guias, convenioId]
+  )
+
+  const convenioSelecionado = useMemo(
+    () => conveniosDisponiveis.find((item) => item.id === convenioId) || null,
+    [conveniosDisponiveis, convenioId]
+  )
+
+  const alternar = (guia) => {
     setSelecionadas((atual) => atual.includes(guia.id)
       ? atual.filter((id) => id !== guia.id)
       : [...atual, guia.id])
   }
 
+  const selecionarTodas = () => {
+    setSelecionadas((atual) => atual.length === guiasConvenio.length ? [] : guiasConvenio.map((guia) => guia.id))
+  }
+
   const selecionadasRows = useMemo(
-    () => guias.filter((g) => selecionadas.includes(g.id)),
-    [guias, selecionadas]
+    () => guiasConvenio.filter((g) => selecionadas.includes(g.id)),
+    [guiasConvenio, selecionadas]
   )
 
   const valorSelecionado = useMemo(
     () => selecionadasRows.reduce((sum, g) => sum + Number(g.valor_total || 0), 0),
+    [selecionadasRows]
+  )
+
+  const planoLotes = useMemo(
+    () => planejarLotesTiss(selecionadasRows),
     [selecionadasRows]
   )
 
@@ -189,11 +203,17 @@ export default function LotesClinicaTiss() {
     setSelecionadas([])
     setDescricao('')
     setCompetencia(competenciaAtual())
+    setConvenioId('')
     setStep(0)
     setModalOpen(true)
   }
 
   const avancar = async () => {
+    if (step === 0 && !convenioId) {
+      await clinicWarning('Selecione o convênio', 'Escolha primeiro o convênio para carregar somente as guias correspondentes.')
+      return
+    }
+
     if (step === 0 && !/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(competencia)) {
       await clinicWarning('Informe a competência', 'Selecione o mês e o ano de competência deste lote.')
       return
@@ -210,32 +230,41 @@ export default function LotesClinicaTiss() {
 
     setCriando(true)
     try {
-      const lote = await criarLoteClinica({
+      const lotesCriados = await criarLotesClinica({
+        guias: selecionadasRows,
         guiaIds: selecionadas,
         competencia,
         descricao,
       })
-      let xmlGerado = false
-      let erroXml = ''
-      try {
-        await gerarXmlLoteClinica({ lote })
-        xmlGerado = true
-      } catch (xmlError) {
-        erroXml = xmlError?.message || 'Existem dados TISS pendentes para gerar o XML.'
+
+      const falhasXml = []
+      let xmlGerados = 0
+      for (const lote of lotesCriados) {
+        try {
+          await gerarXmlLoteClinica({ lote })
+          xmlGerados += 1
+        } catch (xmlError) {
+          falhasXml.push({
+            lote: lote.numero_lote,
+            erro: xmlError?.message || 'Existem dados TISS pendentes para gerar o XML.',
+          })
+        }
       }
+
       setModalOpen(false)
       setSelecionadas([])
       setStep(0)
       await carregar()
-      if (xmlGerado) {
+
+      if (!falhasXml.length) {
         await clinicSuccess(
-          'Lote TISS criado e XML gerado!',
-          `O lote ${lote.numero_lote} foi criado com ${lote.quantidade_guias} guia(s) e o XML já está pronto.`,
+          'Lotes TISS criados e XMLs gerados!',
+          `${lotesCriados.length} lote(s) criado(s) para ${selecionadasRows.length} guia(s). Cada XML respeita o limite de 100 guias e contém somente um tipo de guia.`,
         )
       } else {
         await clinicWarning(
-          'Lote criado; XML pendente',
-          `O lote ${lote.numero_lote} foi criado, mas o XML não pôde ser gerado: ${erroXml}`,
+          'Lotes criados; alguns XMLs ficaram pendentes',
+          `${xmlGerados} de ${lotesCriados.length} XML(s) foram gerados. Pendências: ${falhasXml.map((item) => `lote ${item.lote}: ${item.erro}`).join(' · ')}`,
         )
       }
     } catch (error) {
@@ -415,8 +444,8 @@ export default function LotesClinicaTiss() {
         <ClinicMetricCard label="Valor em lotes" value={money(valorLotes)} hint="somatório dos lotes" icon={CircleDollarSign} tone="emerald" />
       </section>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_400px]">
-        <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_3px_16px_rgba(15,23,42,0.035)]">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_400px] xl:items-start">
+        <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_10px_30px_rgba(15,23,42,0.05)]">
           <div className="flex items-center justify-between border-b border-slate-100 p-4">
             <div>
               <h2 className="text-sm font-bold text-slate-900">Lotes TISS</h2>
@@ -462,7 +491,7 @@ export default function LotesClinicaTiss() {
           </div>
         </section>
 
-        <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-[0_3px_16px_rgba(15,23,42,0.035)]">
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_10px_30px_rgba(15,23,42,0.05)] xl:sticky xl:top-[88px]">
           <h2 className="text-sm font-bold text-slate-900">Resumo do lote selecionado</h2>
           {loteSelecionado ? (
             <div className="mt-4 space-y-4">
@@ -636,15 +665,20 @@ export default function LotesClinicaTiss() {
           </div>
         }
       >
-        <form id="portal-tiss-form" onSubmit={registrarPortal} className="space-y-3">
-          <label className="space-y-1.5">
-            <span className="text-xs font-semibold text-slate-600">Protocolo da operadora *</span>
-            <input required className={clinicFieldClass} value={portalForm.protocolo} onChange={(e) => setPortalForm({ ...portalForm, protocolo: e.target.value })} placeholder="Número/protocolo retornado pelo portal" />
-          </label>
-          <label className="space-y-1.5">
-            <span className="text-xs font-semibold text-slate-600">Data/hora do envio</span>
-            <input type="datetime-local" className={clinicFieldClass} value={portalForm.dataEnvio} onChange={(e) => setPortalForm({ ...portalForm, dataEnvio: e.target.value })} />
-          </label>
+        <form id="portal-tiss-form" onSubmit={registrarPortal} className="space-y-4">
+          <ClinicFormHint>
+            Use os dados devolvidos pelo portal da operadora para manter rastreabilidade entre o XML exportado e o protocolo de envio.
+          </ClinicFormHint>
+          <ClinicFormSection title="Envio pelo portal" description="Protocolo e data/hora informados pela operadora." icon={Send} tone="blue">
+            <ClinicFormGrid>
+              <ClinicFormField label="Protocolo da operadora" required className="md:col-span-2">
+                <input required autoFocus className={clinicFieldClass} value={portalForm.protocolo} onChange={(e) => setPortalForm({ ...portalForm, protocolo: e.target.value })} placeholder="Número/protocolo retornado pelo portal" />
+              </ClinicFormField>
+              <ClinicFormField label="Data e hora do envio" className="md:col-span-2">
+                <input type="datetime-local" className={clinicFieldClass} value={portalForm.dataEnvio} onChange={(e) => setPortalForm({ ...portalForm, dataEnvio: e.target.value })} />
+              </ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
         </form>
       </ClinicModal>
 
@@ -659,7 +693,7 @@ export default function LotesClinicaTiss() {
             <button type="button" onClick={() => step > 0 ? setStep(step - 1) : setModalOpen(false)} className={clinicSecondaryButtonClass}>{step > 0 ? 'Voltar' : 'Cancelar'}</button>
             <button type="button" disabled={criando} onClick={avancar} className={clinicPrimaryButtonClass}>
               {criando && <Loader2 className="h-4 w-4 animate-spin" />}
-              {step < 3 ? 'Avançar →' : 'Criar lote'}
+              {step < 3 ? 'Avançar →' : `Criar ${planoLotes.length || 1} lote(s)`}
             </button>
           </div>
         }
@@ -670,8 +704,26 @@ export default function LotesClinicaTiss() {
           {step === 0 && (
             <div className="grid gap-3 md:grid-cols-2">
               <label className="space-y-1.5">
-                <span className="text-xs font-semibold text-slate-600">Operadora *</span>
-                <div className={`${clinicFieldClass} flex items-center`}>{referencia?.convenioNome || 'Definida após selecionar a primeira guia'}</div>
+                <span className="text-xs font-semibold text-slate-600">Convênio *</span>
+                <select
+                  required
+                  value={convenioId}
+                  onChange={(event) => {
+                    setConvenioId(event.target.value)
+                    setSelecionadas([])
+                  }}
+                  className={clinicFieldClass}
+                >
+                  <option value="">Selecione o convênio</option>
+                  {conveniosDisponiveis.map((convenio) => (
+                    <option key={convenio.id} value={convenio.id}>{convenio.nome}</option>
+                  ))}
+                </select>
+                <span className="block text-[10px] text-slate-400">
+                  {convenioSelecionado
+                    ? `${guiasConvenio.length} guia(s) pronta(s) para ${convenioSelecionado.nome}`
+                    : 'Após selecionar, serão exibidas somente as guias deste convênio.'}
+                </span>
               </label>
               <label className="space-y-1.5">
                 <span className="text-xs font-semibold text-slate-600">Competência *</span>
@@ -691,19 +743,35 @@ export default function LotesClinicaTiss() {
                 <span className="text-xs font-semibold text-slate-600">Descrição</span>
                 <input value={descricao} onChange={(e)=>setDescricao(e.target.value)} className={clinicFieldClass} placeholder="Ex.: Lote de consultas e exames..." />
               </label>
+              <ClinicFormHint className="md:col-span-2">
+                Depois de selecionar o convênio, o MedSync mostra apenas as guias prontas dele. Na criação, a separação continua automática por unidade, versão TISS e tipo de guia, com no máximo 100 guias em cada XML.
+              </ClinicFormHint>
             </div>
           )}
 
           {step === 1 && (
             <div>
-              <div className="mb-3 flex items-center justify-between"><p className="text-sm font-bold text-slate-900">Selecione as guias que serão enviadas no lote</p><ClinicStatusBadge tone="sky">{selecionadas.length} selecionada(s)</ClinicStatusBadge></div>
-              {guias.length ? (
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-bold text-slate-900">Selecione as guias que serão enviadas</p>
+                  <p className="mt-0.5 text-[10px] text-slate-400">O MedSync separa automaticamente em lotes de até 100 guias e nunca mistura tipos de guia no mesmo XML.</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <ClinicStatusBadge tone="sky">{selecionadas.length} selecionada(s)</ClinicStatusBadge>
+                  {selecionadas.length > 0 && <ClinicStatusBadge tone="violet">{planoLotes.length} lote(s)/XML(s)</ClinicStatusBadge>}
+                  {!!guiasConvenio.length && (
+                    <button type="button" onClick={selecionarTodas} className={clinicSecondaryButtonClass}>
+                      {selecionadas.length === guiasConvenio.length ? 'Limpar seleção' : 'Selecionar todas'}
+                    </button>
+                  )}
+                </div>
+              </div>
+              {guiasConvenio.length ? (
                 <div className="max-h-[390px] overflow-y-auto rounded-xl border border-slate-200">
-                  {guias.map((g) => {
-                    const enabled = podeSelecionar(g) || selecionadas.includes(g.id)
+                  {guiasConvenio.map((g) => {
                     return (
-                      <label key={g.id} className={`grid cursor-pointer grid-cols-[32px_minmax(0,1fr)_140px_100px] items-center gap-3 border-b border-slate-100 px-4 py-3 last:border-0 ${enabled ? 'bg-white hover:bg-blue-50/30' : 'cursor-not-allowed bg-slate-50 opacity-40'}`}>
-                        <input type="checkbox" disabled={!enabled} checked={selecionadas.includes(g.id)} onChange={() => void alternar(g)} className="h-4 w-4 rounded border-slate-300 text-[#0757f2]" />
+                      <label key={g.id} className="grid cursor-pointer grid-cols-[32px_minmax(0,1fr)_140px_100px] items-center gap-3 border-b border-slate-100 bg-white px-4 py-3 last:border-0 hover:bg-blue-50/30">
+                        <input type="checkbox" checked={selecionadas.includes(g.id)} onChange={() => alternar(g)} className="h-4 w-4 rounded border-slate-300 text-[#0757f2]" />
                         <div><p className="text-xs font-semibold text-slate-900">{g.paciente_nome}</p><p className="mt-0.5 text-[10px] text-slate-400">Guia {g.numero_guia_prestador || 'pendente'}</p></div>
                         <p className="text-xs text-slate-600">{g.convenio_nome}</p>
                         <p className="text-right text-xs font-semibold text-slate-800">{money(g.valor_total)}</p>
@@ -711,15 +779,24 @@ export default function LotesClinicaTiss() {
                     )
                   })}
                 </div>
-              ) : <ClinicEmptyState title="Nenhuma guia liberada" description="Libere guias no Faturamento TISS antes de criar o lote." icon={FileCheck2} />}
+              ) : <ClinicEmptyState title="Nenhuma guia liberada para este convênio" description="Libere as guias no Faturamento TISS ou volte e escolha outro convênio." icon={FileCheck2} />}
             </div>
           )}
 
           {step === 2 && (
             <div>
               <h3 className="text-base font-bold text-slate-950">Revisão das guias</h3>
-              <p className="mt-1 text-xs text-slate-500">Confira as guias que serão incluídas no lote.</p>
-              <div className="mt-4 overflow-hidden rounded-xl border border-slate-200">
+              <p className="mt-1 text-xs text-slate-500">Confira as guias e a quebra automática dos XMLs.</p>
+              <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                {planoLotes.map((plano, index) => (
+                  <div key={`${plano.grupo}-${index}`} className="rounded-xl border border-violet-100 bg-violet-50/50 p-3">
+                    <p className="text-[10px] font-extrabold uppercase tracking-wider text-violet-600">XML {index + 1}</p>
+                    <p className="mt-1 text-xs font-bold text-slate-900">{plano.quantidadeGuias} guia(s) · {plano.tipoGuia}</p>
+                    <p className="mt-1 text-[10px] text-slate-500">{plano.convenioNome || 'Operadora'} · TISS {plano.versaoTiss}</p>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-4 max-h-[330px] overflow-y-auto rounded-xl border border-slate-200">
                 {selecionadasRows.map((g) => <div key={g.id} className="grid grid-cols-[minmax(0,1fr)_130px_100px] gap-3 border-b border-slate-100 px-4 py-3 text-xs last:border-0"><div><p className="font-semibold text-slate-900">{g.paciente_nome}</p><p className="text-[10px] text-slate-400">{g.numero_guia_prestador || 'Guia pendente'}</p></div><p className="text-slate-600">{g.convenio_nome}</p><p className="text-right font-semibold">{money(g.valor_total)}</p></div>)}
               </div>
             </div>
@@ -728,8 +805,9 @@ export default function LotesClinicaTiss() {
           {step === 3 && (
             <div className="mx-auto max-w-xl rounded-xl border border-blue-100 bg-blue-50/50 p-5 text-center">
               <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-500" />
-              <h3 className="mt-3 text-lg font-extrabold text-slate-950">Confirmar criação do lote?</h3>
-              <p className="mt-2 text-sm text-slate-600">{selecionadas.length} guia(s) · {referencia?.convenioNome || 'Operadora'} · valor total {money(valorSelecionado)}</p>
+              <h3 className="mt-3 text-lg font-extrabold text-slate-950">Confirmar criação dos lotes?</h3>
+              <p className="mt-2 text-sm text-slate-600">{convenioSelecionado?.nome || 'Convênio'} · {selecionadas.length} guia(s) serão distribuídas em {planoLotes.length} lote(s)/XML(s) · valor total {money(valorSelecionado)}</p>
+              <p className="mt-2 text-xs font-semibold text-violet-700">Limite automático: até 100 guias por XML e um único tipo de guia por lote.</p>
               <p className="mt-2 text-xs capitalize text-slate-500">Competência: {competenciaLabel(competencia)}</p>
               {descricao && <p className="mt-2 text-xs text-slate-500">{descricao}</p>}
             </div>

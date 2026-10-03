@@ -4,15 +4,17 @@ import test from 'node:test'
 
 const worker = readFileSync(new URL('../supabase/functions/tiss-sync-worker/index.ts', import.meta.url), 'utf8')
 
-test('worker envia a competência pendente usando a variável do loop', () => {
+test('worker envia alvo pendente por data de pagamento ou competência usando o período do loop', () => {
   const paymentSection = worker.slice(worker.indexOf('async function syncPayments'), worker.indexOf('async function syncResources'))
-  assert.match(paymentSection, /for \(const competence of \[\.\.\.competenceSet\]/)
-  assert.match(paymentSection, /tipo_demonstrativo: paymentType, competencia: competence/)
-  assert.doesNotMatch(paymentSection, /tipo_demonstrativo: paymentType, competencia \}/)
+  assert.match(paymentSection, /for \(const period of \[\.\.\.competenceSet\]\.sort\(\)\.slice\(-8\)\)/)
+  assert.match(paymentSection, /const paymentDate = period\.startsWith\('D:'\) \? period\.slice\(2\) : ''/)
+  assert.match(paymentSection, /const competence = period\.startsWith\('C:'\) \? period\.slice\(2\) : ''/)
+  assert.match(paymentSection, /\.\.\.\(paymentDate \? \{ data_pagamento: paymentDate \} : \{ competencia: competence \}\)/)
 })
 
-test('worker registra a mesma competência usada na requisição para auditoria', () => {
+test('worker registra para auditoria o mesmo alvo enviado na requisição', () => {
   const paymentSection = worker.slice(worker.indexOf('async function syncPayments'), worker.indexOf('async function syncResources'))
-  assert.match(paymentSection, /requestedCompetencies\.push\(`\$\{code \|\| 'prestador'\}:\$\{competence\}`\)/)
-  assert.match(paymentSection, /competencia_solicitada: competence/)
+  assert.match(paymentSection, /requestedCompetencies\.push\(/)
+  assert.match(paymentSection, /paymentDate \? `data:\$\{paymentDate\}` : `competencia:\$\{competence\}`/)
+  assert.match(paymentSection, /\.\.\.\(paymentDate \? \{ data_pagamento_solicitada: paymentDate \} : \{ competencia_solicitada: competence \}\)/)
 })

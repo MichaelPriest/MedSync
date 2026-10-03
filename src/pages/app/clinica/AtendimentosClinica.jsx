@@ -1,14 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
-  Activity, ChevronDown, ExternalLink, FilePlus2, FileText, HeartPulse, Loader2,
-  MoreHorizontal, Paperclip, Plus, Search, Stethoscope, Upload, UserRound
+  Activity, CheckCircle2, ChevronDown, ClipboardCheck, ExternalLink, FilePlus2, FileText,
+  HeartPulse, ListChecks, Loader2, Paperclip, PlayCircle, Plus, Search,
+  ShieldCheck, Sparkles, Stethoscope, Upload, UserRound
 } from 'lucide-react'
 import {
   ClinicCombobox,
   ClinicEmptyState,
+  ClinicFormField,
+  ClinicFormGrid,
+  ClinicFormHint,
+  ClinicFormSection,
   ClinicLoading,
+  ClinicMetricCard,
   ClinicPage,
+  ClinicPageHeader,
   ClinicStatusBadge,
   clinicFieldClass,
   clinicPrimaryButtonClass,
@@ -17,12 +24,15 @@ import {
 import { ClinicModal, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
 import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
 import ClinicTussProcedureAutocomplete from '../../../components/clinica/ClinicTussProcedureAutocomplete'
+import ProntuarioComplementarClinica from '../../../components/clinica/ProntuarioComplementarClinica'
 import { useTenant } from '../../../contexts/TenantContext'
+import { useAuth } from '../../../contexts/AuthContext'
 import { notify } from '../../../lib/notify'
 import { clinicSuccess } from '../../../lib/clinicFeedback'
 import {
   abrirAtendimentoClinica,
   atualizarDadosTissAtendimentoClinica,
+  atualizarStatusAtendimentoClinica,
   gerarGuiaRascunhoClinica,
   listarAtendimentosClinica,
   criarExameClinica,
@@ -35,11 +45,15 @@ import {
   listarPrescricoesClinica,
   listarProfissionaisClinica,
   listarSinaisVitaisClinica,
+  obterProfissionalLogadoClinica,
   registrarSinaisVitaisClinica,
   uploadAnexoClinica,
   criarUrlAssinadaAnexoClinica
 } from '../../../services/clinicaTissRuntimeService'
-import { encerrarAtendimentoAmbulatorialClinica } from '../../../services/clinicaProntuarioService'
+import {
+  encerrarAtendimentoAmbulatorialClinica,
+  obterProntidaoEncerramentoClinica,
+} from '../../../services/clinicaProntuarioService'
 import {
   TISS_ATENDIMENTO_RN,
   TISS_CARATER_ATENDIMENTO,
@@ -53,8 +67,6 @@ import {
   TISS_TIPO_GUIA_CLINICA,
 } from '../../../constants/clinicaTissAtendimento'
 
-const PATIENT_AVATAR = "data:image/webp;base64,UklGRooFAABXRUJQVlA4IH4FAADQGwCdASpfAF0APl0ojkUjoqEYfQ4cOAXEsYBjHx3vX0ypr3lxy4U23eu8P0AIxo1C/Tca+Ij8g/GMYY+32Aa5C2qan5iLLfZFB6xcJbh/u8tc29We3R3xq+DP8FCLUc81+hEDOXTTD7NlZRKXcz/L4Kkf0ERgFnqjD6KjIwBKbX8xSbentHdF5wgrt8O76wEyKM42OAdhMgqh78ANOa8qiUpIVqm0om1GceS3bEv18AtTw53qz4iJa4Dd2qnr+FEq5R/vshKNSrjII4hpOZStf1XVN7rQIFUy4WJPnVCKes078/RxIAAA/v8yXMwvp5eTKjojyUFPYfzqorH9DFrdNx52XjG4BjWugEoMmwtCFg1nPIEDw66YJJYB/UGAKV694pcSeRjaClGLJychX40YCUBT4mDpHV8znA/mx+xcCMywypMFb9CxMCD3pqU9Ah+RRA13s9tpu16yq+YVD+kXIvo4NO83iTUlyxU6e+g1OSVph1TKhcjOBJQqcTn0WGXm/doPilDjjrXCIiEdufNalWpVwdpUc1EDx+4A8zuNqPqZsRgBPBahNBM5siBCHpVYMsv9taqrdehLyfsPEyoNQ8D2GGTgylzsIbHfza5uKncsYvhVODe/ljUny+vde3Q4eLtGJ7zlbLbWI576QkD7VY0O0/cqfF0J5YkXFhXqalJAiCCByaYbXpMvvgMn3bPz9R/gq3cTvjRxlI/ni0M1W00udoGJvHg7SiUpzcCug9ZQyckaip8QzNUfOvkEpvXF4XoKYach9ZubfC+a/whHdKAc4itz9ctE7WJycHpBfTsnNBtmROgTct4MChdvgY+PCgYZVjRnHLQMZcfmQGdMiRXV05439HZVWVm/Z4LBLyn99OWLSMCGdcFvF6oi5L2QJIsNxCvDDzRroUtZjdBWRS9WzWzERTXGaKcNj7qQv7r1pBx/bGsdCk8qgMhcHLOXCYcPmHjoYEKTxta39N0G5EZiRzAfjotHRl2KbFLWg50RaZE9sH8Qt+eNsYeWVBcze66m+KQziGE5v6AWTZUb1gO0RUllgcc9RK0gd8sBY4uJO3BklFQEyqACmCjOoBk7+zp2NItymKGA2mtB6CsgtvNPqAZWNYzwd387Q++08e1atPS0rjm8DBbKHSSvxrmIvEvmO2zTNrV+tby8Z/Ko1c378X7kzwa3xhfr8y34AjgSltKgPqnLrtr9V+qK0oT9lNkyINwfZ6v9mOjtB9mJpCrtd/ZQue2hsbXFLqki7Y2dDffDLsvmBuNmNu0Fq2rs2AVpGSNTwOTrZ4OwW328++1kDsPH+1DVc6s7huP2c0VRC/i2Gkep4eVdwhaPEgAOQKIiiXSHu+ETzcL8DQqeWPL1FsRzrlFIswehDAZi7MzvVF2OQR5fnFfkm8ZbK5VUGS/knYucpwWSIYrMkkfhFVUfa+2lCZQX0Mqnwo033XKM6zlQRMp1Skn5g4V8AIxLN35KiQ1Pigi5nbJTD00sD0uutLqEo503PkpoDjiTHOZYZ7M41bdCRBwoPqbYQPkMwQ/orNW4kKvld8vgCYq5Y8kQ7S0xcmZmRJzrFqRyKEp7GIGC5wUJ0s7T/7Kj9RasixLLF2I8meJ80Rzb0ZsitKrtlYHSY4/mPXTLGTml9i1Rknx2yH8qTag9GLmZP3YNiPvjMlgqF892PfSaNrIyzHbynPJkc4Ks7LDe0ZJIPt/4HZlr98HcjhoL6+X/1SErWUFROW2jC+Ru4g/hefnvKNjJKbYPUI5M0DChjfpiLNnfs/+28+STND+F2Al+dGZUFVf83AsKc68T/IB1+ad67+jZpXvlBBc7ELpaYJ3BXizCkVE0Wy2ZJ9ccr7WlV/ci/pWQPvDpdkr8hcAAAA=="
-
 const statusTone = {
   aberto: 'sky',
   em_atendimento: 'emerald',
@@ -62,6 +74,11 @@ const statusTone = {
   aguardando_autorizacao: 'amber',
   encerrado: 'slate',
   cancelado: 'rose',
+}
+
+const patientInitials = (name) => {
+  const parts = String(name || 'Paciente').trim().split(/\s+/).filter(Boolean)
+  return (parts.length > 1 ? parts[0][0] + parts[parts.length - 1][0] : parts[0]?.slice(0, 2) || 'P').toUpperCase()
 }
 
 const ENCERRAMENTO_AMBULATORIAL_OPTIONS = [
@@ -79,6 +96,7 @@ const emptyForm = {
   beneficiarioId: '',
   profissionalId: '',
   tipoAtendimento: 'ambulatorial',
+  tipoCobranca: 'consulta',
   tipoGuiaTiss: 'SP_SADT',
   caraterAtendimento: 'ELETIVO',
   indicacaoClinica: '',
@@ -94,11 +112,13 @@ const emptyForm = {
 
 export default function AtendimentosClinica() {
   const { tenantAtual, unidadeAtual } = useTenant()
+  const { user, profile } = useAuth()
   const [searchParams] = useSearchParams()
   const pacienteQuery = searchParams.get('paciente')
   const [pacientes, setPacientes] = useState([])
   const [beneficiarios, setBeneficiarios] = useState([])
   const [profissionais, setProfissionais] = useState([])
+  const [profissionalLogado, setProfissionalLogado] = useState(null)
   const [atendimentos, setAtendimentos] = useState([])
   const [evolucoes, setEvolucoes] = useState([])
   const [sinais, setSinais] = useState([])
@@ -112,19 +132,32 @@ export default function AtendimentosClinica() {
   const [form, setForm] = useState(emptyForm)
   const [novoOpen, setNovoOpen] = useState(false)
   const [selecionadoId, setSelecionadoId] = useState(null)
-  const [tab, setTab] = useState('prontuario')
-  const [filtro, setFiltro] = useState('todos')
+  const [tab, setTab] = useState('episodio')
+  const [filtro, setFiltro] = useState('andamento')
   const [busca, setBusca] = useState('')
-  const [sideTab, setSideTab] = useState('prescricoes')
   const [vitalOpen, setVitalOpen] = useState(false)
   const [prescricaoOpen, setPrescricaoOpen] = useState(false)
   const [exameOpen, setExameOpen] = useState(false)
   const [encerrarOpen, setEncerrarOpen] = useState(false)
   const [acoesOpen, setAcoesOpen] = useState(false)
   const [encerrando, setEncerrando] = useState(false)
+  const [prontidaoEncerramento, setProntidaoEncerramento] = useState({
+    temRegistroAssinado: false,
+    evolucaoAssinada: false,
+    anamneseAssinada: false,
+    prescricoesRascunho: 0,
+    documentosRascunho: 0,
+    bloqueios: ['registro_assinado'],
+    podeEncerrar: false,
+  })
   const [encerramentoForm, setEncerramentoForm] = useState({
     desfecho: 'conclusao',
     tissMotivoEncerramento: '',
+    tissTipoAtendimento: '',
+    tissIndicadorAcidente: '',
+    tissTipoConsulta: '',
+    tissRegimeAtendimento: '',
+    atendimentoRn: 'N',
     orientacoes: '',
     retornoEm: '',
     destinoEncaminhamento: '',
@@ -141,33 +174,53 @@ export default function AtendimentosClinica() {
   })
   const [exameForm, setExameForm] = useState({ codigoTuss: '', descricao: '', justificativa: '' })
 
+  const isTenantAdmin = profile?.role === 'admin_grupo' || profile?.is_tenant_admin === true
+  const isEspecialistaRestrito = Boolean(profissionalLogado?.id) && !isTenantAdmin
+
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
     setLoading(true)
     try {
+      const profissionalAtual = await obterProfissionalLogadoClinica({
+        tenantId: tenantAtual.id,
+        userId: user?.id || null,
+      })
+      const restringirAoProfissional = Boolean(profissionalAtual?.id) && !isTenantAdmin
+      const profissionalId = restringirAoProfissional ? profissionalAtual.id : null
+
       const [p, b, pr, a] = await Promise.all([
         listarPacientesClinica({ tenantId: tenantAtual.id }),
         listarBeneficiariosClinica({ tenantId: tenantAtual.id }),
         listarProfissionaisClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null }),
-        listarAtendimentosClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null }),
+        listarAtendimentosClinica({
+          tenantId: tenantAtual.id,
+          unidadeId: unidadeAtual?.id || null,
+          profissionalId,
+        }),
       ])
+
+      setProfissionalLogado(profissionalAtual)
       setPacientes(p)
       setBeneficiarios(b)
-      setProfissionais(pr)
+      setProfissionais(restringirAoProfissional ? pr.filter((item) => item.id === profissionalAtual.id) : pr)
       setAtendimentos(a)
+      if (restringirAoProfissional) {
+        setForm((current) => ({ ...current, profissionalId: profissionalAtual.id }))
+      }
       setSelecionadoId((current) => {
         if (pacienteQuery) {
           const match = a.find((item) => item.paciente_id === pacienteQuery)
           if (match) return match.id
         }
-        return current || a?.[0]?.id || null
+        if (current && a.some((item) => item.id === current)) return current
+        return a?.[0]?.id || null
       })
     } catch (error) {
       notify.error(error.message || 'Falha ao carregar atendimentos.')
     } finally {
       setLoading(false)
     }
-  }, [tenantAtual?.id, unidadeAtual?.id, pacienteQuery])
+  }, [tenantAtual?.id, unidadeAtual?.id, pacienteQuery, user?.id, isTenantAdmin])
 
   useEffect(() => { void carregar() }, [carregar])
 
@@ -183,21 +236,32 @@ export default function AtendimentosClinica() {
       setPrescricoes([])
       setExames([])
       setAnexos([])
+      setProntidaoEncerramento({
+        temRegistroAssinado: false,
+        evolucaoAssinada: false,
+        anamneseAssinada: false,
+        prescricoesRascunho: 0,
+        documentosRascunho: 0,
+        bloqueios: ['registro_assinado'],
+        podeEncerrar: false,
+      })
       return
     }
     try {
-      const [ev, sv, pr, ex, an] = await Promise.all([
+      const [ev, sv, pr, ex, an, prontidao] = await Promise.all([
         listarEvolucoesClinica({ tenantId: tenantAtual.id, atendimentoId: selecionadoId }),
         listarSinaisVitaisClinica({ tenantId: tenantAtual.id, atendimentoId: selecionadoId }),
         listarPrescricoesClinica({ tenantId: tenantAtual.id, atendimentoId: selecionadoId }),
         listarExamesClinica({ tenantId: tenantAtual.id, atendimentoId: selecionadoId }),
         listarAnexosClinica({ tenantId: tenantAtual.id, atendimentoId: selecionadoId }),
+        obterProntidaoEncerramentoClinica({ tenantId: tenantAtual.id, atendimentoId: selecionadoId }),
       ])
       setEvolucoes(ev)
       setSinais(sv)
       setPrescricoes(pr)
       setExames(ex)
       setAnexos(an)
+      setProntidaoEncerramento(prontidao)
     } catch (error) {
       notify.error(error.message || 'Falha ao carregar dados assistenciais.')
     }
@@ -212,14 +276,41 @@ export default function AtendimentosClinica() {
 
   const filtrados = useMemo(() => {
     const termo = busca.trim().toLowerCase()
+    const prioridade = { em_atendimento: 0, aguardando_autorizacao: 1, aberto: 2, pronto_faturar: 3, encerrado: 4, cancelado: 5 }
     return atendimentos.filter((a) => {
       if (termo && ![a.numero_atendimento, a.clinica_pacientes?.nome, a.codigo_atendimento, a.clinica_profissionais?.nome]
         .filter(Boolean).join(' ').toLowerCase().includes(termo)) return false
       if (filtro === 'andamento') return ['aberto', 'em_atendimento', 'aguardando_autorizacao'].includes(a.status)
       if (filtro === 'finalizados') return ['encerrado', 'pronto_faturar'].includes(a.status)
       return true
-    })
+    }).sort((a, b) => (
+      (prioridade[a.status] ?? 9) - (prioridade[b.status] ?? 9)
+      || new Date(b.data_entrada) - new Date(a.data_entrada)
+    ))
   }, [atendimentos, busca, filtro])
+
+  const abrirNovoAtendimento = () => {
+    setForm({
+      ...emptyForm,
+      profissionalId: isEspecialistaRestrito ? profissionalLogado.id : '',
+    })
+    setNovoOpen(true)
+  }
+
+  const mudarStatusAtendimento = async (status) => {
+    if (!selecionado?.id) return
+    try {
+      await atualizarStatusAtendimentoClinica({
+        tenantId: tenantAtual.id,
+        atendimentoId: selecionado.id,
+        status,
+      })
+      await carregar()
+      notify.success(status === 'em_atendimento' ? 'Atendimento iniciado.' : 'Status do atendimento atualizado.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao atualizar o atendimento.')
+    }
+  }
 
   const abrir = async (event) => {
     event.preventDefault()
@@ -227,10 +318,16 @@ export default function AtendimentosClinica() {
       const novo = await abrirAtendimentoClinica({
         tenantId: tenantAtual.id,
         unidadeId: unidadeAtual?.id || null,
-        payload: form
+        payload: {
+          ...form,
+          profissionalId: isEspecialistaRestrito ? profissionalLogado.id : form.profissionalId,
+        }
       })
       setNovoOpen(false)
-      setForm(emptyForm)
+      setForm({
+        ...emptyForm,
+        profissionalId: isEspecialistaRestrito ? profissionalLogado.id : '',
+      })
       await carregar()
       setSelecionadoId(novo?.id || null)
       await clinicSuccess('Atendimento aberto!', 'O atendimento foi iniciado e já está disponível no workspace clínico.')
@@ -253,9 +350,44 @@ export default function AtendimentosClinica() {
     }
   }
 
+
+  const abrirEncerramento = () => {
+    if (!selecionado) return
+    setAcoesOpen(false)
+    setEncerramentoForm({
+      desfecho: 'conclusao',
+      tissMotivoEncerramento: selecionado.tiss_motivo_encerramento || '',
+      tissTipoAtendimento: selecionado.tiss_tipo_atendimento || '',
+      tissIndicadorAcidente: selecionado.tiss_indicador_acidente || '',
+      tissTipoConsulta: selecionado.tiss_tipo_consulta || '',
+      tissRegimeAtendimento: selecionado.tiss_regime_atendimento || '',
+      atendimentoRn: selecionado.atendimento_rn ? 'S' : 'N',
+      orientacoes: '',
+      retornoEm: '',
+      destinoEncaminhamento: '',
+    })
+    setEncerrarOpen(true)
+  }
+
   const encerrar = async (event) => {
     event.preventDefault()
     if (!selecionado) return
+
+    if (!prontidaoEncerramento.podeEncerrar) {
+      notify.error('Resolva as pendências clínicas exibidas antes de encerrar o atendimento.')
+      return
+    }
+
+    const faltantesTiss = []
+    if (['CONSULTA', 'SP_SADT'].includes(selecionado.tipo_guia_tiss) && !encerramentoForm.tissIndicadorAcidente) faltantesTiss.push('Indicação de acidente')
+    if (selecionado.tipo_guia_tiss === 'CONSULTA' && !encerramentoForm.tissTipoConsulta) faltantesTiss.push('Tipo de consulta')
+    if (selecionado.tipo_guia_tiss === 'SP_SADT' && !encerramentoForm.tissTipoAtendimento) faltantesTiss.push('Tipo de atendimento')
+    if (!encerramentoForm.tissRegimeAtendimento) faltantesTiss.push('Regime de atendimento')
+    if (!encerramentoForm.atendimentoRn) faltantesTiss.push('Atendimento a RN')
+    if (faltantesTiss.length) {
+      notify.error(`Complete os dados TISS antes de encerrar: ${faltantesTiss.join(' · ')}.`)
+      return
+    }
 
     setEncerrando(true)
     try {
@@ -263,18 +395,21 @@ export default function AtendimentosClinica() {
         tenantId: tenantAtual.id,
         atendimentoId: selecionado.id,
         dados: {
-          tissTipoAtendimento: selecionado.tiss_tipo_atendimento,
-          tissIndicadorAcidente: selecionado.tiss_indicador_acidente,
-          tissTipoConsulta: selecionado.tiss_tipo_consulta,
+          tissTipoAtendimento: encerramentoForm.tissTipoAtendimento || selecionado.tiss_tipo_atendimento || null,
+          tissIndicadorAcidente: encerramentoForm.tissIndicadorAcidente || selecionado.tiss_indicador_acidente || null,
+          tissTipoConsulta: encerramentoForm.tissTipoConsulta || selecionado.tiss_tipo_consulta || null,
           tissMotivoEncerramento: encerramentoForm.tissMotivoEncerramento || selecionado.tiss_motivo_encerramento || null,
           tissCoberturaEspecial: selecionado.tiss_cobertura_especial,
-          tissRegimeAtendimento: selecionado.tiss_regime_atendimento,
+          tissRegimeAtendimento: encerramentoForm.tissRegimeAtendimento || selecionado.tiss_regime_atendimento || null,
           tissSaudeOcupacional: selecionado.tiss_saude_ocupacional,
-          atendimentoRn: selecionado.atendimento_rn ? 'S' : 'N',
+          atendimentoRn: encerramentoForm.atendimentoRn || (selecionado.atendimento_rn ? 'S' : 'N'),
         },
       })
 
-      await encerrarAtendimentoAmbulatorialClinica({
+      // Sincroniza uma guia já existente com os dados TISS preenchidos no fechamento.
+      await gerarGuiaRascunhoClinica({ tenantId: tenantAtual.id, atendimentoId: selecionado.id })
+
+      const resultadoEncerramento = await encerrarAtendimentoAmbulatorialClinica({
         tenantId: tenantAtual.id,
         atendimentoId: selecionado.id,
         desfecho: encerramentoForm.desfecho,
@@ -286,13 +421,26 @@ export default function AtendimentosClinica() {
       setEncerramentoForm({
         desfecho: 'conclusao',
         tissMotivoEncerramento: '',
+        tissTipoAtendimento: '',
+        tissIndicadorAcidente: '',
+        tissTipoConsulta: '',
+        tissRegimeAtendimento: '',
+        atendimentoRn: 'N',
         orientacoes: '',
         retornoEm: '',
         destinoEncaminhamento: '',
       })
       await carregar()
       await carregarAssistencial()
-      await clinicSuccess('Atendimento encerrado!', 'O episódio ambulatorial foi enviado para a fila de faturamento.')
+      const pendenciasFaturamento = Array.isArray(resultadoEncerramento?.pendencias_faturamento)
+        ? resultadoEncerramento.pendencias_faturamento
+        : []
+      await clinicSuccess(
+        'Atendimento encerrado!',
+        pendenciasFaturamento.length
+          ? `O episódio foi concluído e a guia foi criada com ${pendenciasFaturamento.length} pendência(s) para revisão no faturamento.`
+          : 'O episódio ambulatorial foi concluído e a guia está pronta para o fluxo de faturamento.'
+      )
     } catch (error) {
       notify.error(error.message || 'Falha ao encerrar atendimento.')
     } finally {
@@ -424,7 +572,21 @@ export default function AtendimentosClinica() {
   }
 
   const ultimoSinal = sinais[0] || null
-  const temRegistroAssinado = evolucoes.some((item) => Boolean(item.assinado_em))
+  const temRegistroAssinado = prontidaoEncerramento.temRegistroAssinado
+  const podeEncerrar = prontidaoEncerramento.podeEncerrar
+  const bloqueiosEncerramento = useMemo(() => {
+    const itens = []
+    if (!prontidaoEncerramento.temRegistroAssinado) {
+      itens.push({ id: 'registro', label: 'Assine uma anamnese ou evolução clínica', tab: 'anamnese' })
+    }
+    if (prontidaoEncerramento.prescricoesRascunho > 0) {
+      itens.push({ id: 'prescricoes', label: `${prontidaoEncerramento.prescricoesRascunho} prescrição(ões) em rascunho`, tab: 'prescricoes' })
+    }
+    if (prontidaoEncerramento.documentosRascunho > 0) {
+      itens.push({ id: 'documentos', label: `${prontidaoEncerramento.documentosRascunho} documento(s) clínico(s) em rascunho`, tab: 'documentos' })
+    }
+    return itens
+  }, [prontidaoEncerramento])
 
   const latestByType = useMemo(() => {
     const map = new Map()
@@ -432,17 +594,112 @@ export default function AtendimentosClinica() {
     return map
   }, [evolucoes])
 
+  const pendenciasAtendimento = useMemo(() => {
+    if (!selecionado) return []
+    const itens = [
+      { id: 'profissional', label: 'Profissional responsável', ok: Boolean(selecionado.profissional_id) },
+      { id: 'sinais', label: 'Sinais vitais registrados', ok: Boolean(ultimoSinal) },
+      { id: 'evolucao', label: 'Evolução clínica registrada', ok: evolucoes.length > 0 },
+      { id: 'acidente', label: 'Indicação de acidente TISS', ok: Boolean(selecionado.tiss_indicador_acidente) },
+      { id: 'regime', label: 'Regime de atendimento TISS', ok: Boolean(selecionado.tiss_regime_atendimento) },
+    ]
+    if (selecionado.tipo_guia_tiss === 'CONSULTA') {
+      itens.push({ id: 'consulta', label: 'Tipo de consulta TISS', ok: Boolean(selecionado.tiss_tipo_consulta) })
+    }
+    if (selecionado.tipo_guia_tiss === 'SP_SADT') {
+      itens.push({ id: 'tipo', label: 'Tipo de atendimento TISS', ok: Boolean(selecionado.tiss_tipo_atendimento) })
+    }
+    return itens
+  }, [selecionado, ultimoSinal, evolucoes])
+
+  const progressoAtendimento = useMemo(() => {
+    if (!pendenciasAtendimento.length) return 0
+    return Math.round((pendenciasAtendimento.filter((item) => item.ok).length / pendenciasAtendimento.length) * 100)
+  }, [pendenciasAtendimento])
+
+  const resumoAssistido = useMemo(() => {
+    if (!selecionado) return ''
+    const partes = [
+      'Paciente: ' + (selecionado.clinica_pacientes?.nome || 'Paciente'),
+      'Atendimento: ' + (selecionado.numero_atendimento || selecionado.codigo_atendimento || '—'),
+      'Profissional: ' + (selecionado.clinica_profissionais?.nome || '—'),
+      'Especialidade: ' + (selecionado.clinica_profissionais?.especialidade || '—'),
+      'Status: ' + String(selecionado.status || '—').replaceAll('_', ' '),
+    ]
+    if (ultimoSinal) {
+      partes.push(
+        'Últimos sinais: PA ' +
+        (ultimoSinal.pressao_sistolica && ultimoSinal.pressao_diastolica ? ultimoSinal.pressao_sistolica + '/' + ultimoSinal.pressao_diastolica : '—') +
+        ', FC ' + (ultimoSinal.frequencia_cardiaca ?? '—') +
+        ', SpO₂ ' + (ultimoSinal.spo2 != null ? ultimoSinal.spo2 + '%' : '—') +
+        ', Temp. ' + (ultimoSinal.temperatura != null ? ultimoSinal.temperatura + '°C' : '—')
+      )
+    }
+    const ultimaEvolucao = evolucoes[0]
+    if (ultimaEvolucao?.conteudo) partes.push('Último registro: ' + String(ultimaEvolucao.conteudo).slice(0, 500))
+    partes.push('Prescrições: ' + prescricoes.length + ' · Exames: ' + exames.length + ' · Anexos: ' + anexos.length)
+    return partes.join('\n')
+  }, [selecionado, ultimoSinal, evolucoes, prescricoes.length, exames.length, anexos.length])
+
+  const copiarResumoAssistido = async () => {
+    if (!resumoAssistido) return
+    try {
+      await navigator.clipboard.writeText(resumoAssistido)
+      notify.success('Resumo do episódio copiado.')
+    } catch {
+      notify.error('Não foi possível copiar o resumo automaticamente.')
+    }
+  }
+
   return (
     <ClinicPage className="md:p-4">
-      <div className="grid min-h-[calc(100vh-104px)] gap-3 2xl:grid-cols-[300px_minmax(0,1fr)_330px]">
-        <section className="rounded-xl border border-slate-200 bg-white shadow-[0_3px_16px_rgba(15,23,42,0.035)]">
+      <ClinicPageHeader
+        title={isEspecialistaRestrito ? 'Meu atendimento' : 'Atendimentos'}
+        description={isEspecialistaRestrito
+          ? 'Sua fila assistencial, prontuário e ações clínicas em um workspace único.'
+          : 'Acompanhe a fila assistencial, inicie episódios e conclua atendimentos com contexto TISS.'}
+        icon={Stethoscope}
+        eyebrow="Clínica › Atendimento"
+        meta={<ClinicStatusBadge tone={isEspecialistaRestrito ? 'violet' : 'sky'}>{isEspecialistaRestrito ? 'Visão do especialista' : (unidadeAtual?.nome || 'Todas as unidades')}</ClinicStatusBadge>}
+        actions={
+          <button type="button" onClick={abrirNovoAtendimento} className={clinicPrimaryButtonClass}>
+            <Plus className="h-4 w-4" />Novo atendimento
+          </button>
+        }
+      />
+
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <ClinicMetricCard label="Na fila" value={atendimentos.filter((item) => ['aberto','em_atendimento','aguardando_autorizacao'].includes(item.status)).length} hint="episódios que exigem ação" icon={Activity} tone="sky" />
+        <ClinicMetricCard label="Em atendimento" value={atendimentos.filter((item) => item.status === 'em_atendimento').length} hint="episódios iniciados" icon={PlayCircle} tone="emerald" />
+        <ClinicMetricCard label="Aguardando autorização" value={atendimentos.filter((item) => item.status === 'aguardando_autorizacao').length} hint="pendência regulatória" icon={ShieldCheck} tone="amber" />
+        <ClinicMetricCard label="Prontos para faturar" value={atendimentos.filter((item) => item.status === 'pronto_faturar').length} hint="episódios encerrados" icon={CheckCircle2} tone="violet" />
+      </section>
+
+      <div className="grid min-h-[calc(100vh-260px)] gap-4 xl:grid-cols-[330px_minmax(0,1fr)]">
+        <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_10px_30px_rgba(15,23,42,0.05)] xl:sticky xl:top-[88px] xl:self-start">
           <div className="border-b border-slate-100 p-4">
             <div className="flex items-center justify-between gap-2">
-              <h1 className="text-[22px] font-extrabold text-slate-950">Atendimentos</h1>
-              <button type="button" onClick={() => setNovoOpen(true)} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0757f2] px-3 text-xs font-semibold text-white">
-                <Plus className="h-3.5 w-3.5" />Novo atendimento
-              </button>
+              <div>
+                <h1 className="text-[22px] font-extrabold text-slate-950">{isEspecialistaRestrito ? 'Minha fila' : 'Atendimentos'}</h1>
+                <p className="mt-0.5 text-[10px] font-medium text-slate-400">
+                  {isEspecialistaRestrito ? 'Somente seus pacientes e episódios.' : 'Fila assistencial da unidade selecionada.'}
+                </p>
+              </div>
+              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-500">{filtrados.length} item(ns)</span>
             </div>
+            {isEspecialistaRestrito && (
+              <div className="mt-3 rounded-xl border border-indigo-100 bg-gradient-to-r from-indigo-50 to-sky-50 p-3">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-indigo-600 shadow-sm">
+                    <ShieldCheck className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-bold text-slate-900">{profissionalLogado?.nome}</p>
+                    <p className="truncate text-[10px] text-slate-500">{profissionalLogado?.especialidade || 'Especialista'} · acesso restrito ao próprio atendimento</p>
+                  </div>
+                </div>
+              </div>
+            )}
             <label className="mt-3 flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3">
               <Search className="h-4 w-4 text-slate-400" />
               <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por paciente, CPF ou prontuário..." className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-slate-400" />
@@ -458,9 +715,9 @@ export default function AtendimentosClinica() {
                 </button>
               ))}
             </div>
-            <div className="mt-3 flex h-9 items-center justify-between rounded-lg border border-slate-200 px-3 text-xs text-slate-600">
+            <div className="mt-3 flex min-h-9 items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-2 text-[10px] text-slate-600">
               <span>Hoje, {new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' })}</span>
-              <ChevronDown className="h-3.5 w-3.5" />
+              <span className="truncate font-semibold text-slate-500">{unidadeAtual?.nome || 'Todas as unidades'}</span>
             </div>
           </div>
 
@@ -470,15 +727,17 @@ export default function AtendimentosClinica() {
                 const active = a.id === selecionadoId
                 return (
                   <button key={a.id} type="button" onClick={() => setSelecionadoId(a.id)} className={`mb-1.5 flex w-full gap-3 rounded-lg border p-3 text-left transition ${active ? 'border-blue-200 bg-blue-50/70 ring-1 ring-blue-100' : 'border-transparent hover:bg-slate-50'}`}>
-                    <img src={PATIENT_AVATAR} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover" />
+                    <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[11px] font-extrabold ${active ? 'bg-blue-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600'}`}>
+                      {patientInitials(a.clinica_pacientes?.nome)}
+                    </span>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
-                        <p className="truncate text-xs font-bold text-slate-900">{a.clinica_pacientes?.nome || 'Paciente'}</p>
-                        <p className="mt-0.5 text-[10px] font-semibold text-[#0757f2]">Atendimento / Guia #{a.numero_atendimento || a.codigo_atendimento}</p>
-                        <ClinicStatusBadge tone={statusTone[a.status] || 'slate'}>{a.status === 'em_atendimento' ? 'Em atendimento' : a.status}</ClinicStatusBadge>
+                        <p className="min-w-0 flex-1 truncate text-xs font-bold text-slate-900">{a.clinica_pacientes?.nome || 'Paciente'}</p>
+                        <ClinicStatusBadge tone={statusTone[a.status] || 'slate'}>{a.status === 'em_atendimento' ? 'Em atendimento' : a.status?.replaceAll('_',' ')}</ClinicStatusBadge>
                       </div>
+                      <p className="mt-1 truncate text-[10px] font-semibold text-[#0757f2]">#{a.numero_atendimento || a.codigo_atendimento}</p>
                       <p className="mt-1 truncate text-[11px] text-slate-600">{new Date(a.data_entrada).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})} · {a.tipo_atendimento}</p>
-                      <p className="mt-0.5 truncate text-[10px] text-slate-400">{a.clinica_profissionais?.nome || 'Sem profissional'}</p>
+                      {!isEspecialistaRestrito && <p className="mt-0.5 truncate text-[10px] text-slate-400">{a.clinica_profissionais?.nome || 'Sem profissional'}</p>}
                     </div>
                   </button>
                 )
@@ -490,7 +749,12 @@ export default function AtendimentosClinica() {
         <main className="min-w-0 space-y-3">
           <div className="flex items-center justify-between gap-3 px-1">
             <div className="text-xs text-slate-500">Atendimentos <span className="px-2 text-slate-300">›</span> <strong className="text-slate-700">{selecionado ? `#${selecionado.numero_atendimento || selecionado.codigo_atendimento}` : 'Selecione um atendimento'}</strong></div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {selecionado?.status === 'aberto' && (
+                <button type="button" onClick={() => void mudarStatusAtendimento('em_atendimento')} className="inline-flex h-10 items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100">
+                  <PlayCircle className="h-4 w-4" />Iniciar atendimento
+                </button>
+              )}
               <div className="relative">
                 <button type="button" disabled={!selecionado} onClick={() => setAcoesOpen((value) => !value)} className={clinicSecondaryButtonClass}>Mais ações <ChevronDown className="h-4 w-4" /></button>
                 {acoesOpen && selecionado && (
@@ -503,20 +767,13 @@ export default function AtendimentosClinica() {
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  setAcoesOpen(false)
-                  setEncerramentoForm((current) => ({
-                    ...current,
-                    tissMotivoEncerramento: selecionado?.tiss_motivo_encerramento || current.tissMotivoEncerramento || '',
-                  }))
-                  setEncerrarOpen(true)
-                }}
+                onClick={abrirEncerramento}
                 disabled={!selecionado || ['pronto_faturar', 'encerrado', 'cancelado'].includes(selecionado.status)}
                 className={clinicPrimaryButtonClass}
               >
                 Encerrar atendimento <ChevronDown className="h-4 w-4" />
               </button>
-              <button type="button" disabled={!selecionado} onClick={() => setAcoesOpen((value) => !value)} className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 disabled:opacity-40"><MoreHorizontal className="h-4 w-4" /></button>
+
             </div>
           </div>
 
@@ -524,17 +781,22 @@ export default function AtendimentosClinica() {
             <section className="rounded-xl border border-slate-200 bg-white"><ClinicEmptyState title="Selecione um atendimento" description="O workspace clínico aparecerá aqui." icon={Activity} /></section>
           ) : (
             <>
-              <section className="rounded-xl border border-slate-200 bg-white shadow-[0_3px_16px_rgba(15,23,42,0.035)]">
+              <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_10px_30px_rgba(15,23,42,0.05)]">
                 <div className="grid gap-4 border-b border-slate-100 p-4 xl:grid-cols-[1.1fr_1fr]">
                   <div className="flex items-center gap-4">
-                    <img src={PATIENT_AVATAR} alt="" className="h-16 w-16 rounded-full object-cover ring-4 ring-white shadow-sm" />
+                    <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-lg font-extrabold text-white shadow-lg shadow-blue-200/60 ring-4 ring-white">
+                      {patientInitials(selecionado.clinica_pacientes?.nome)}
+                    </span>
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <h2 className="text-xl font-extrabold text-slate-950">{selecionado.clinica_pacientes?.nome || 'Paciente'}</h2>
                         <ClinicStatusBadge tone="emerald">Paciente ativo</ClinicStatusBadge>
                       </div>
                       <p className="mt-1 text-xs text-slate-500">CPF não exibido · Convênio: {selecionado.convenios?.nome || '—'}</p>
-                      <a href="/clinica/pacientes" className="mt-2 inline-block text-xs font-semibold text-[#0757f2]">Ver dados completos →</a>
+                      <div className="mt-2 flex flex-wrap gap-3">
+                        <a href="/clinica/pacientes" className="text-xs font-semibold text-[#0757f2]">Ver dados completos →</a>
+                        <a href={'/clinica/prontuario?paciente=' + selecionado.paciente_id} className="text-xs font-semibold text-indigo-600">Prontuário longitudinal →</a>
+                      </div>
                     </div>
                   </div>
 
@@ -543,12 +805,37 @@ export default function AtendimentosClinica() {
                       <p className="text-sm font-bold text-slate-900">Atendimento / Guia #{selecionado.numero_atendimento || selecionado.codigo_atendimento}</p>
                       <ClinicStatusBadge tone={statusTone[selecionado.status] || 'slate'}>{selecionado.status}</ClinicStatusBadge>
                     </div>
-                    <div className="grid grid-cols-4 gap-3 text-[10px]">
+                    <div className="grid grid-cols-2 gap-3 text-[10px] sm:grid-cols-4">
                       <div><p className="text-slate-400">Profissional</p><p className="mt-1 truncate font-semibold text-slate-800">{selecionado.clinica_profissionais?.nome || '—'}</p></div>
                       <div><p className="text-slate-400">CBO</p><p className="mt-1 font-semibold text-slate-800">{selecionado.clinica_profissionais?.cbo || '—'}</p></div>
                       <div><p className="text-slate-400">Convênio</p><p className="mt-1 truncate font-semibold text-slate-800">{selecionado.convenios?.nome || '—'}</p></div>
                       <div><p className="text-slate-400">Início</p><p className="mt-1 font-semibold text-slate-800">{new Date(selecionado.data_entrada).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</p></div>
                     </div>
+                  </div>
+                </div>
+
+                <div className="border-b border-slate-100 bg-white px-4 py-3">
+                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                    <button type="button" onClick={() => setVitalOpen(true)} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-left transition hover:border-rose-200 hover:bg-rose-50">
+                      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-rose-100 text-rose-600"><HeartPulse className="h-4 w-4" /></span>
+                      <span><span className="block text-[11px] font-bold text-slate-800">Sinais vitais</span><span className="text-[9px] text-slate-400">Registrar aferição</span></span>
+                    </button>
+                    <button type="button" onClick={() => setTab('anamnese')} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-left transition hover:border-blue-200 hover:bg-blue-50">
+                      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-100 text-blue-600"><FileText className="h-4 w-4" /></span>
+                      <span><span className="block text-[11px] font-bold text-slate-800">Anamnese</span><span className="text-[9px] text-slate-400">Registrar no episódio atual</span></span>
+                    </button>
+                    <button type="button" onClick={() => setPrescricaoOpen(true)} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-left transition hover:border-violet-200 hover:bg-violet-50">
+                      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-violet-100 text-violet-600"><ClipboardCheck className="h-4 w-4" /></span>
+                      <span><span className="block text-[11px] font-bold text-slate-800">Prescrever</span><span className="text-[9px] text-slate-400">Medicamentos e condutas</span></span>
+                    </button>
+                    <button type="button" onClick={() => setExameOpen(true)} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-left transition hover:border-cyan-200 hover:bg-cyan-50">
+                      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-cyan-100 text-cyan-700"><Stethoscope className="h-4 w-4" /></span>
+                      <span><span className="block text-[11px] font-bold text-slate-800">Solicitar exame</span><span className="text-[9px] text-slate-400">Catálogo TUSS 22</span></span>
+                    </button>
+                    <button type="button" disabled={anexoLoading} onClick={() => anexoInputRef.current?.click()} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-left transition hover:border-amber-200 hover:bg-amber-50 disabled:opacity-50">
+                      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-100 text-amber-700"><Paperclip className="h-4 w-4" /></span>
+                      <span><span className="block text-[11px] font-bold text-slate-800">Anexar</span><span className="text-[9px] text-slate-400">Documentos e imagens</span></span>
+                    </button>
                   </div>
                 </div>
 
@@ -561,7 +848,8 @@ export default function AtendimentosClinica() {
                     <ClinicStatusBadge tone="violet">TISS</ClinicStatusBadge>
                   </div>
                   <div className="grid gap-x-4 gap-y-2 text-[10px] sm:grid-cols-2 lg:grid-cols-4">
-                    <div><p className="text-slate-400">Tipo de atendimento</p><p className="mt-0.5 font-semibold text-slate-700">{tissLabel(TISS_TIPO_ATENDIMENTO, selecionado.tiss_tipo_atendimento)}</p></div>
+                    <div><p className="text-slate-400">Tipo operacional / cobrança</p><p className="mt-0.5 font-semibold capitalize text-slate-700">{selecionado.tipo_cobranca?.replaceAll('_',' ') || '—'}</p></div>
+                    <div><p className="text-slate-400">Tipo de atendimento TISS</p><p className="mt-0.5 font-semibold text-slate-700">{tissLabel(TISS_TIPO_ATENDIMENTO, selecionado.tiss_tipo_atendimento)}</p></div>
                     <div><p className="text-slate-400">Indicação de acidente</p><p className="mt-0.5 font-semibold text-slate-700">{tissLabel(TISS_INDICADOR_ACIDENTE, selecionado.tiss_indicador_acidente)}</p></div>
                     <div><p className="text-slate-400">Tipo de consulta</p><p className="mt-0.5 font-semibold text-slate-700">{tissLabel(TISS_TIPO_CONSULTA, selecionado.tiss_tipo_consulta)}</p></div>
                     <div><p className="text-slate-400">Regime</p><p className="mt-0.5 font-semibold text-slate-700">{tissLabel(TISS_REGIME_ATENDIMENTO, selecionado.tiss_regime_atendimento)}</p></div>
@@ -577,9 +865,15 @@ export default function AtendimentosClinica() {
                     value={tab}
                     onChange={setTab}
                     items={[
-                      { value:'prontuario', label:'Prontuário' },
+                      { value:'episodio', label:'Resumo do episódio' },
+                      { value:'triagem', label:'Triagem' },
+                      { value:'anamnese', label:'Anamnese' },
+                      { value:'procedimentos', label:'Procedimentos' },
+                      { value:'avaliacoes', label:'Avaliações' },
                       { value:'sinais', label:'Sinais vitais' },
                       { value:'prescricoes', label:'Prescrições e exames' },
+                      { value:'laudos', label:'Laudos' },
+                      { value:'documentos', label:'Documentos' },
                       { value:'anexos', label:'Anexos' },
                       { value:'guias', label:'Guias TISS' },
                       { value:'historico', label:'Histórico' },
@@ -588,23 +882,29 @@ export default function AtendimentosClinica() {
                 </div>
 
                 <div className="grid gap-3 p-3 xl:grid-cols-[170px_minmax(0,1fr)_270px]">
-                  <aside className="space-y-1 rounded-xl border border-slate-100 bg-slate-50/50 p-2">
+                  <aside className="flex gap-1 overflow-x-auto rounded-xl border border-slate-100 bg-slate-50/50 p-2 scrollbar-thin scrollbar-thumb-slate-200 scrollbar-track-transparent xl:block xl:space-y-1 xl:overflow-visible">
                     {[
-                      ['Prontuário', FileText, 'prontuario'],
+                      ['Resumo do episódio', FileText, 'episodio'],
+                      ['Triagem', ClipboardCheck, 'triagem'],
+                      ['Anamnese', FileText, 'anamnese'],
+                      ['Procedimentos', Stethoscope, 'procedimentos'],
+                      ['Avaliações', UserRound, 'avaliacoes'],
                       ['Sinais vitais', HeartPulse, 'sinais'],
                       ['Prescrições e exames', FileText, 'prescricoes'],
                       ['Anexos', Paperclip, 'anexos'],
+                      ['Laudos', FileText, 'laudos'],
+                      ['Documentos', Paperclip, 'documentos'],
                       ['Guias TISS', FilePlus2, 'guias'],
                       ['Histórico completo', Activity, 'historico'],
                     ].map(([label,Icon,target]) => (
-                      <button key={target} type="button" onClick={() => setTab(target)} className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[11px] font-medium ${tab===target ? 'bg-blue-50 text-[#0757f2]' : 'text-slate-600 hover:bg-white'}`}>
+                      <button key={target} type="button" onClick={() => setTab(target)} className={`flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-left text-[11px] font-medium xl:w-full ${tab===target ? 'bg-blue-50 text-[#0757f2]' : 'text-slate-600 hover:bg-white'}`}>
                         <Icon className="h-3.5 w-3.5" />{label}
                       </button>
                     ))}
                   </aside>
 
                   <section className="min-w-0">
-                    {['prontuario','historico'].includes(tab) && (
+                    {['episodio','historico'].includes(tab) && (
                       <>
                         <div className="mb-3 flex items-center justify-between">
                           <div>
@@ -613,17 +913,17 @@ export default function AtendimentosClinica() {
                           </div>
                           <span className="rounded-lg border border-slate-200 px-2 py-1 text-[10px] text-slate-500">{evolucoes.length + 1} registro(s)</span>
                         </div>
-                        <div className="relative space-y-2 pl-16 before:absolute before:left-[52px] before:top-2 before:h-[calc(100%-16px)] before:w-px before:bg-slate-200">
+                        <div className="relative space-y-2 pl-10 before:absolute before:left-[28px] before:top-2 before:h-[calc(100%-16px)] before:w-px before:bg-slate-200 sm:pl-16 sm:before:left-[52px]">
                           <div className="relative rounded-xl border border-blue-100 bg-blue-50/60 p-3">
-                            <span className="absolute -left-[18px] top-5 h-3 w-3 rounded-full bg-[#0757f2] ring-4 ring-white" />
-                            <span className="absolute -left-16 top-4 text-[10px] font-bold text-slate-600">{new Date(selecionado.data_entrada).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</span>
+                            <span className="absolute -left-[18px] top-5 hidden h-3 w-3 sm:block rounded-full bg-[#0757f2] ring-4 ring-white" />
+                            <span className="absolute -left-10 top-4 text-[9px] font-bold text-slate-600 sm:-left-16 sm:text-[10px]">{new Date(selecionado.data_entrada).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</span>
                             <p className="text-xs font-bold text-slate-900">Abertura de atendimento</p>
                             <p className="mt-1 text-[10px] text-slate-500">{selecionado.clinica_profissionais?.nome || 'Equipe clínica'}</p>
                           </div>
                           {evolucoes.map((e) => (
                             <div key={e.id} className="relative rounded-xl border border-slate-200 bg-white p-3">
-                              <span className="absolute -left-[18px] top-5 h-3 w-3 rounded-full bg-emerald-500 ring-4 ring-white" />
-                              <span className="absolute -left-16 top-4 text-[10px] font-bold text-slate-600">{new Date(e.created_at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</span>
+                              <span className="absolute -left-[18px] top-5 hidden h-3 w-3 sm:block rounded-full bg-emerald-500 ring-4 ring-white" />
+                              <span className="absolute -left-10 top-4 text-[9px] font-bold text-slate-600 sm:-left-16 sm:text-[10px]">{new Date(e.created_at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</span>
                               <div className="flex items-start justify-between gap-2"><p className="text-xs font-bold capitalize text-slate-900">{e.tipo?.replaceAll('_',' ') || 'Evolução clínica'}</p><span className="text-[10px] text-slate-400">{e.clinica_profissionais?.nome || 'Equipe clínica'}</span></div>
                               <p className={`mt-1 text-[11px] leading-5 text-slate-600 ${tab === 'historico' ? 'whitespace-pre-wrap' : 'line-clamp-3'}`}>{e.conteudo}</p>
                             </div>
@@ -631,6 +931,23 @@ export default function AtendimentosClinica() {
                           {!evolucoes.length && <div className="relative rounded-xl border border-dashed border-slate-200 bg-white p-4 text-center text-[11px] text-slate-500">Nenhuma evolução registrada neste atendimento.</div>}
                         </div>
                       </>
+                    )}
+
+
+                    {['triagem','anamnese','procedimentos','avaliacoes','laudos','documentos'].includes(tab) && (
+                      <ProntuarioComplementarClinica
+                        tab={tab}
+                        tenantId={tenantAtual.id}
+                        atendimento={selecionado}
+                        fechado={['pronto_faturar','encerrado','cancelado'].includes(selecionado.status)}
+                        sinaisVitais={sinais}
+                        exames={exames}
+                        prescricoes={prescricoes}
+                        alertas={[]}
+                        encerramento={null}
+                        onChanged={() => { void carregarAssistencial(); void carregar() }}
+                        onEncerrar={abrirEncerramento}
+                      />
                     )}
 
                     {tab === 'sinais' && (
@@ -688,6 +1005,37 @@ export default function AtendimentosClinica() {
                   </section>
 
                   <aside className="space-y-3">
+                    <div className="rounded-xl border border-indigo-200 bg-gradient-to-br from-indigo-50 via-white to-sky-50 p-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-100 text-indigo-700">
+                            <Sparkles className="h-4 w-4" />
+                          </span>
+                          <div>
+                            <p className="text-sm font-bold text-slate-900">Assistente do atendimento</p>
+                            <p className="text-[9px] text-slate-400">Resumo local · sem envio externo</p>
+                          </div>
+                        </div>
+                        <span className="rounded-full bg-white px-2 py-1 text-[10px] font-extrabold text-indigo-700 shadow-sm">{progressoAtendimento}%</span>
+                      </div>
+                      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-indigo-100">
+                        <div className="h-full rounded-full bg-indigo-500 transition-all" style={{ width: progressoAtendimento + '%' }} />
+                      </div>
+                      <div className="mt-3 space-y-1.5">
+                        {pendenciasAtendimento.map((item) => (
+                          <div key={item.id} className="flex items-center gap-2 text-[10px]">
+                            {item.ok
+                              ? <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                              : <ListChecks className="h-3.5 w-3.5 shrink-0 text-amber-500" />}
+                            <span className={item.ok ? 'text-slate-500' : 'font-semibold text-slate-700'}>{item.label}</span>
+                          </div>
+                        ))}
+                      </div>
+                      <button type="button" onClick={copiarResumoAssistido} className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-indigo-200 bg-white px-3 py-2 text-[10px] font-bold text-indigo-700 transition hover:bg-indigo-50">
+                        <ClipboardCheck className="h-3.5 w-3.5" />Copiar resumo do episódio
+                      </button>
+                    </div>
+
                     <div className="rounded-xl border border-slate-200 p-3">
                       <div className="mb-3 flex items-center justify-between">
                         <div>
@@ -744,83 +1092,13 @@ export default function AtendimentosClinica() {
           )}
         </main>
 
-        <aside className="rounded-xl border border-slate-200 bg-white shadow-[0_3px_16px_rgba(15,23,42,0.035)]">
-          <div className="border-b border-slate-100 p-4">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-lg font-extrabold text-slate-950">Prescrições e exames</h2>
-              <button
-                type="button"
-                disabled={!selecionado}
-                onClick={() => sideTab === 'prescricoes' ? setPrescricaoOpen(true) : setExameOpen(true)}
-                className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#0757f2] px-2.5 text-[10px] font-semibold text-white disabled:opacity-50"
-              >
-                <Plus className="h-3 w-3" />Novo
-              </button>
-            </div>
-            <div className="mt-3 grid grid-cols-2 gap-1 rounded-lg bg-slate-50 p-1">
-              <button type="button" onClick={() => setSideTab('prescricoes')} className={`rounded-md px-3 py-2 text-xs font-semibold ${sideTab==='prescricoes' ? 'bg-white text-[#0757f2] shadow-sm' : 'text-slate-500'}`}>Prescrições</button>
-              <button type="button" onClick={() => setSideTab('exames')} className={`rounded-md px-3 py-2 text-xs font-semibold ${sideTab==='exames' ? 'bg-white text-[#0757f2] shadow-sm' : 'text-slate-500'}`}>Exames</button>
-            </div>
-          </div>
-
-          {sideTab === 'prescricoes' ? (
-            prescricoes.length ? (
-              <div className="max-h-[620px] space-y-2 overflow-y-auto p-3">
-                {prescricoes.map((prescricao) => (
-                  <div key={prescricao.id} className="rounded-lg border border-slate-200 p-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-bold text-slate-900">{prescricao.titulo || prescricao.tipo}</p>
-                        <p className="mt-0.5 text-[10px] text-slate-400">{new Date(prescricao.prescrita_em).toLocaleString('pt-BR')}</p>
-                      </div>
-                      <ClinicStatusBadge tone={prescricao.status === 'ativa' ? 'emerald' : 'slate'}>{prescricao.status}</ClinicStatusBadge>
-                    </div>
-                    <div className="mt-2 space-y-1">
-                      {(prescricao.clinica_prescricao_itens || []).map((item) => (
-                        <p key={item.id} className="text-[11px] leading-5 text-slate-600"><strong>{item.descricao}</strong>{item.dose ? ` · ${item.dose}${item.unidade ? ' '+item.unidade : ''}` : ''}{item.frequencia ? ` · ${item.frequencia}` : ''}</p>
-                      ))}
-                      {prescricao.observacoes && <p className="text-[10px] text-slate-500">{prescricao.observacoes}</p>}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="flex min-h-[520px] flex-col items-center justify-center px-6 text-center">
-                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-[#0757f2]"><FileText className="h-5 w-5" /></div>
-                <p className="mt-3 text-sm font-semibold text-slate-700">Nenhuma prescrição</p>
-                <button type="button" onClick={() => selecionado && setPrescricaoOpen(true)} className="mt-3 text-xs font-semibold text-[#0757f2]">Criar prescrição</button>
-              </div>
-            )
-          ) : exames.length ? (
-            <div className="max-h-[620px] space-y-2 overflow-y-auto p-3">
-              {exames.map((exame) => (
-                <div key={exame.id} className="rounded-lg border border-slate-200 p-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-slate-900">{exame.descricao}</p>
-                      <p className="mt-0.5 text-[10px] text-slate-400">{exame.codigo_tuss ? `TUSS ${exame.codigo_tuss} · ` : ''}{new Date(exame.solicitado_em).toLocaleDateString('pt-BR')}</p>
-                    </div>
-                    <ClinicStatusBadge tone={exame.status === 'laudado' || exame.status === 'realizado' ? 'emerald' : 'sky'}>{exame.status}</ClinicStatusBadge>
-                  </div>
-                  {exame.justificativa && <p className="mt-2 text-[10px] leading-4 text-slate-500">{exame.justificativa}</p>}
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="flex min-h-[520px] flex-col items-center justify-center px-6 text-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-[#0757f2]"><FileText className="h-5 w-5" /></div>
-              <p className="mt-3 text-sm font-semibold text-slate-700">Nenhum exame solicitado</p>
-              <button type="button" onClick={() => selecionado && setExameOpen(true)} className="mt-3 text-xs font-semibold text-[#0757f2]">Solicitar exame</button>
-            </div>
-          )}
-        </aside>
       </div>
 
       <ClinicModal
         open={novoOpen}
         onOpenChange={setNovoOpen}
         title="Novo atendimento"
-        description="Abra um atendimento vinculado ao paciente, beneficiário e profissional."
+        description={isEspecialistaRestrito ? 'Abra um novo episódio para um paciente da sua fila. O profissional é definido automaticamente pelo seu login.' : 'Abra um atendimento vinculado ao paciente, beneficiário e profissional.'}
         size="xl"
         footer={
           <div className="flex justify-end gap-2">
@@ -829,194 +1107,204 @@ export default function AtendimentosClinica() {
           </div>
         }
       >
-        <form id="clinic-open-attendance" onSubmit={abrir} className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          <div>
-            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Paciente *</label>
-            <ClinicCombobox
-              required
-              value={form.pacienteId}
-              onChange={(value) => setForm({ ...form, pacienteId: value, beneficiarioId: '' })}
-              options={pacientes.map((p) => ({ value: p.id, label: p.nome }))}
-              placeholder="Selecione o paciente"
-              searchPlaceholder="Digite nome do paciente..."
-            />
-          </div>
+        <form id="clinic-open-attendance" onSubmit={abrir} className="space-y-4">
+          <ClinicFormHint>
+            Selecione paciente, carteira e profissional. Os campos TISS abaixo serão preservados no snapshot do atendimento para reduzir divergências no faturamento.
+          </ClinicFormHint>
 
-          <div>
-            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Convênio / carteira *</label>
-            <ClinicCombobox
-              required
-              value={form.beneficiarioId}
-              onChange={(value) => setForm({ ...form, beneficiarioId: value })}
-              options={beneficiosPaciente.map((b) => ({
-                value: b.id,
-                label: `${b.convenios?.nome || 'Convênio'} · ${b.numero_carteira}`,
-                description: b.plano || undefined,
-              }))}
-              placeholder="Selecione a carteirinha"
-              searchPlaceholder="Digite convênio ou carteirinha..."
-            />
-          </div>
+          <ClinicFormSection title="Identificação do atendimento" description="Paciente, convênio, profissional e contexto geral." icon={UserRound} tone="blue">
+            <ClinicFormGrid columns={3}>
+              <ClinicFormField label="Paciente" required>
+                <ClinicCombobox
+                  required
+                  value={form.pacienteId}
+                  onChange={(value) => setForm({ ...form, pacienteId: value, beneficiarioId: '' })}
+                  options={pacientes.map((item) => ({ value: item.id, label: item.nome }))}
+                  placeholder="Selecione o paciente"
+                  searchPlaceholder="Digite nome do paciente..."
+                />
+              </ClinicFormField>
 
-          <div>
-            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Profissional *</label>
-            <ClinicCombobox
-              required
-              value={form.profissionalId}
-              onChange={(value) => setForm({ ...form, profissionalId: value })}
-              options={profissionais.map((p) => ({
-                value: p.id,
-                label: p.nome,
-                description: `CBO ${p.cbo || 'pendente'}`,
-              }))}
-              placeholder="Selecione o profissional"
-              searchPlaceholder="Digite nome, especialidade ou CBO..."
-            />
-          </div>
+              <ClinicFormField label="Convênio / carteira" required>
+                <ClinicCombobox
+                  required
+                  value={form.beneficiarioId}
+                  onChange={(value) => setForm({ ...form, beneficiarioId: value })}
+                  options={beneficiosPaciente.map((item) => ({
+                    value: item.id,
+                    label: `${item.convenios?.nome || 'Convênio'} · ${item.numero_carteira}`,
+                    description: item.plano || undefined,
+                  }))}
+                  placeholder="Selecione a carteirinha"
+                  searchPlaceholder="Digite convênio ou carteirinha..."
+                />
+              </ClinicFormField>
 
-          <div>
-            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Tipo de guia TISS *</label>
-            <ClinicCombobox
-              required
-              value={form.tipoGuiaTiss}
-              onChange={(value) => setForm({ ...form, tipoGuiaTiss: value })}
-              options={TISS_TIPO_GUIA_CLINICA}
-              placeholder="Selecione a guia"
-              searchPlaceholder="Digite para buscar..."
-            />
-          </div>
+              <ClinicFormField label="Profissional" required>
+                {isEspecialistaRestrito ? (
+                  <div className="flex min-h-12 items-center gap-3 rounded-xl border border-indigo-200 bg-indigo-50/60 px-3">
+                    <ShieldCheck className="h-4 w-4 shrink-0 text-indigo-600" />
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-bold text-slate-800">{profissionalLogado?.nome}</p>
+                      <p className="truncate text-[9px] text-slate-500">{profissionalLogado?.especialidade || 'Especialista'} · definido pelo login</p>
+                    </div>
+                  </div>
+                ) : (
+                  <ClinicCombobox
+                    required
+                    value={form.profissionalId}
+                    onChange={(value) => setForm({ ...form, profissionalId: value })}
+                    options={profissionais.map((item) => ({
+                      value: item.id,
+                      label: item.nome,
+                      description: `CBO ${item.cbo || 'pendente'}`,
+                    }))}
+                    placeholder="Selecione o profissional"
+                    searchPlaceholder="Digite nome, especialidade ou CBO..."
+                  />
+                )}
+              </ClinicFormField>
 
-          <div>
-            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Caráter do atendimento *</label>
-            <ClinicCombobox
-              required
-              value={form.caraterAtendimento}
-              onChange={(value) => setForm({ ...form, caraterAtendimento: value })}
-              options={TISS_CARATER_ATENDIMENTO}
-              placeholder="Selecione o caráter"
-              searchPlaceholder="Digite para buscar..."
-            />
-          </div>
+              <ClinicFormField label="Tipo operacional / cobrança" required>
+                <select required className={clinicFieldClass} value={form.tipoCobranca} onChange={(e) => setForm({ ...form, tipoCobranca: e.target.value })}>
+                  <option value="consulta">Consulta</option>
+                  <option value="retorno">Retorno</option>
+                  <option value="terapia">Terapia</option>
+                  <option value="exame">Exame</option>
+                  <option value="procedimento">Procedimento</option>
+                </select>
+              </ClinicFormField>
 
-          <div>
-            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Produto</label>
-            <div className={`${clinicFieldClass} flex items-center bg-slate-50 text-slate-600`}>
-              Clínica ambulatorial
-            </div>
-          </div>
+              <ClinicFormField label="Tipo de guia TISS" required>
+                <ClinicCombobox
+                  required
+                  value={form.tipoGuiaTiss}
+                  onChange={(value) => setForm({ ...form, tipoGuiaTiss: value })}
+                  options={TISS_TIPO_GUIA_CLINICA}
+                  placeholder="Selecione a guia"
+                  searchPlaceholder="Digite para buscar..."
+                />
+              </ClinicFormField>
 
-          <div className="md:col-span-2 xl:col-span-3 mt-2 border-t border-slate-100 pt-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="text-sm font-extrabold text-slate-950">Dados do Atendimento</p>
-                <p className="mt-0.5 text-[11px] text-slate-500">Campos regulatórios TISS usados na guia e no snapshot antiglosa.</p>
-              </div>
+              <ClinicFormField label="Caráter do atendimento" required>
+                <ClinicCombobox
+                  required
+                  value={form.caraterAtendimento}
+                  onChange={(value) => setForm({ ...form, caraterAtendimento: value })}
+                  options={TISS_CARATER_ATENDIMENTO}
+                  placeholder="Selecione o caráter"
+                  searchPlaceholder="Digite para buscar..."
+                />
+              </ClinicFormField>
+
+              <ClinicFormField label="Produto">
+                <div className={`${clinicFieldClass} flex items-center bg-slate-50 text-slate-600`}>
+                  Clínica ambulatorial
+                </div>
+              </ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
+
+          <ClinicFormSection title="Dados regulatórios TISS" description="Campos usados na guia e no snapshot antiglosa." icon={ShieldCheck} tone="violet">
+            <div className="mb-3 flex justify-end">
               <ClinicStatusBadge tone="violet">TISS</ClinicStatusBadge>
             </div>
-          </div>
+            <ClinicFormGrid columns={3}>
+              <ClinicFormField label="Tipo de atendimento" required>
+                <ClinicCombobox
+                  required
+                  value={form.tissTipoAtendimento}
+                  onChange={(value) => setForm({ ...form, tissTipoAtendimento: value })}
+                  options={TISS_TIPO_ATENDIMENTO}
+                  placeholder="Selecione"
+                  searchPlaceholder="Digite tipo ou código..."
+                />
+              </ClinicFormField>
 
-          <div>
-            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Tipo de Atendimento *</label>
-            <ClinicCombobox
-              required
-              value={form.tissTipoAtendimento}
-              onChange={(value) => setForm({ ...form, tissTipoAtendimento: value })}
-              options={TISS_TIPO_ATENDIMENTO}
-              placeholder="Selecione"
-              searchPlaceholder="Digite tipo ou código..."
-            />
-          </div>
+              <ClinicFormField label="Indicação de acidente" required>
+                <ClinicCombobox
+                  required
+                  value={form.tissIndicadorAcidente}
+                  onChange={(value) => setForm({ ...form, tissIndicadorAcidente: value })}
+                  options={TISS_INDICADOR_ACIDENTE}
+                  placeholder="Selecione"
+                  searchPlaceholder="Digite para buscar..."
+                />
+              </ClinicFormField>
 
-          <div>
-            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Indicação de Acidente *</label>
-            <ClinicCombobox
-              required
-              value={form.tissIndicadorAcidente}
-              onChange={(value) => setForm({ ...form, tissIndicadorAcidente: value })}
-              options={TISS_INDICADOR_ACIDENTE}
-              placeholder="Selecione"
-              searchPlaceholder="Digite para buscar..."
-            />
-          </div>
+              <ClinicFormField label="Tipo de consulta" required>
+                <ClinicCombobox
+                  required
+                  value={form.tissTipoConsulta}
+                  onChange={(value) => setForm({ ...form, tissTipoConsulta: value })}
+                  options={TISS_TIPO_CONSULTA}
+                  placeholder="Selecione"
+                  searchPlaceholder="Digite para buscar..."
+                />
+              </ClinicFormField>
 
-          <div>
-            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Tipo de Consulta *</label>
-            <ClinicCombobox
-              required
-              value={form.tissTipoConsulta}
-              onChange={(value) => setForm({ ...form, tissTipoConsulta: value })}
-              options={TISS_TIPO_CONSULTA}
-              placeholder="Selecione"
-              searchPlaceholder="Digite para buscar..."
-            />
-          </div>
+              <ClinicFormField label="Motivo de encerramento">
+                <ClinicCombobox
+                  value={form.tissMotivoEncerramento}
+                  onChange={(value) => setForm({ ...form, tissMotivoEncerramento: value })}
+                  options={TISS_MOTIVO_ENCERRAMENTO}
+                  placeholder="Selecione quando aplicável"
+                  searchPlaceholder="Digite motivo ou código..."
+                />
+              </ClinicFormField>
 
-          <div>
-            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Motivo de Encerramento</label>
-            <ClinicCombobox
-              value={form.tissMotivoEncerramento}
-              onChange={(value) => setForm({ ...form, tissMotivoEncerramento: value })}
-              options={TISS_MOTIVO_ENCERRAMENTO}
-              placeholder="Selecione"
-              searchPlaceholder="Digite motivo ou código..."
-            />
-          </div>
+              <ClinicFormField label="Cobertura especial">
+                <ClinicCombobox
+                  value={form.tissCoberturaEspecial}
+                  onChange={(value) => setForm({ ...form, tissCoberturaEspecial: value })}
+                  options={TISS_COBERTURA_ESPECIAL}
+                  placeholder="Selecione quando aplicável"
+                  searchPlaceholder="Digite para buscar..."
+                />
+              </ClinicFormField>
 
-          <div>
-            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Cobertura Especial</label>
-            <ClinicCombobox
-              value={form.tissCoberturaEspecial}
-              onChange={(value) => setForm({ ...form, tissCoberturaEspecial: value })}
-              options={TISS_COBERTURA_ESPECIAL}
-              placeholder="Selecione"
-              searchPlaceholder="Digite para buscar..."
-            />
-          </div>
+              <ClinicFormField label="Regime de atendimento" required>
+                <ClinicCombobox
+                  required
+                  value={form.tissRegimeAtendimento}
+                  onChange={(value) => setForm({ ...form, tissRegimeAtendimento: value })}
+                  options={TISS_REGIME_ATENDIMENTO}
+                  placeholder="Selecione"
+                  searchPlaceholder="Digite regime ou código..."
+                />
+              </ClinicFormField>
 
-          <div>
-            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Regime de Atendimento *</label>
-            <ClinicCombobox
-              required
-              value={form.tissRegimeAtendimento}
-              onChange={(value) => setForm({ ...form, tissRegimeAtendimento: value })}
-              options={TISS_REGIME_ATENDIMENTO}
-              placeholder="Selecione"
-              searchPlaceholder="Digite regime ou código..."
-            />
-          </div>
+              <ClinicFormField label="Saúde ocupacional">
+                <ClinicCombobox
+                  value={form.tissSaudeOcupacional}
+                  onChange={(value) => setForm({ ...form, tissSaudeOcupacional: value })}
+                  options={TISS_SAUDE_OCUPACIONAL}
+                  placeholder="Selecione quando aplicável"
+                  searchPlaceholder="Digite para buscar..."
+                />
+              </ClinicFormField>
 
-          <div>
-            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Saúde Ocupacional</label>
-            <ClinicCombobox
-              value={form.tissSaudeOcupacional}
-              onChange={(value) => setForm({ ...form, tissSaudeOcupacional: value })}
-              options={TISS_SAUDE_OCUPACIONAL}
-              placeholder="Selecione"
-              searchPlaceholder="Digite para buscar..."
-            />
-          </div>
+              <ClinicFormField label="Atendimento a RN" required>
+                <ClinicCombobox
+                  required
+                  value={form.atendimentoRn}
+                  onChange={(value) => setForm({ ...form, atendimentoRn: value })}
+                  options={TISS_ATENDIMENTO_RN}
+                  placeholder="Selecione"
+                  searchPlaceholder="Digite Sim ou Não..."
+                />
+              </ClinicFormField>
 
-          <div>
-            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Atendimento a RN *</label>
-            <ClinicCombobox
-              required
-              value={form.atendimentoRn}
-              onChange={(value) => setForm({ ...form, atendimentoRn: value })}
-              options={TISS_ATENDIMENTO_RN}
-              placeholder="Selecione"
-              searchPlaceholder="Digite Sim ou Não..."
-            />
-          </div>
-
-          <div className="md:col-span-2">
-            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Indicação clínica</label>
-            <input
-              className={clinicFieldClass}
-              placeholder="Indicação clínica"
-              value={form.indicacaoClinica}
-              onChange={(e) => setForm({ ...form, indicacaoClinica: e.target.value })}
-            />
-          </div>
+              <ClinicFormField label="Indicação clínica" className="md:col-span-2 xl:col-span-3">
+                <input
+                  className={clinicFieldClass}
+                  placeholder="Indicação clínica"
+                  value={form.indicacaoClinica}
+                  onChange={(e) => setForm({ ...form, indicacaoClinica: e.target.value })}
+                />
+              </ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
         </form>
       </ClinicModal>
 
@@ -1032,7 +1320,7 @@ export default function AtendimentosClinica() {
             <button
               type="submit"
               form="clinic-close-attendance"
-              disabled={encerrando || !temRegistroAssinado}
+              disabled={encerrando || !podeEncerrar}
               className={clinicPrimaryButtonClass}
             >
               {encerrando && <Loader2 className="h-4 w-4 animate-spin" />}
@@ -1041,64 +1329,128 @@ export default function AtendimentosClinica() {
           </div>
         }
       >
-        <form id="clinic-close-attendance" onSubmit={encerrar} className="space-y-3">
-          <div>
-            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Encerramento ambulatorial *</label>
-            <ClinicCombobox
-              required
-              value={encerramentoForm.desfecho}
-              onChange={(value) => setEncerramentoForm({ ...encerramentoForm, desfecho: value })}
-              options={ENCERRAMENTO_AMBULATORIAL_OPTIONS}
-              placeholder="Selecione"
-              searchPlaceholder="Digite para buscar..."
-            />
-          </div>
+        <form id="clinic-close-attendance" onSubmit={encerrar} className="space-y-4">
 
-          <div>
-            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Motivo de Encerramento TISS</label>
-            <ClinicCombobox
-              value={encerramentoForm.tissMotivoEncerramento}
-              onChange={(value) => setEncerramentoForm({ ...encerramentoForm, tissMotivoEncerramento: value })}
-              options={TISS_MOTIVO_ENCERRAMENTO}
-              placeholder="Selecione"
-              searchPlaceholder="Digite motivo ou código..."
-            />
-          </div>
+          <ClinicFormSection title="Dados TISS do fechamento" description="Complete eventuais campos legados antes de materializar a guia de faturamento." icon={ShieldCheck} tone="violet">
+            <ClinicFormGrid columns={3}>
+              {selecionado?.tipo_guia_tiss === 'SP_SADT' && (
+                <ClinicFormField label="Tipo de atendimento TISS" required>
+                  <ClinicCombobox
+                    required
+                    value={encerramentoForm.tissTipoAtendimento}
+                    onChange={(value) => setEncerramentoForm({ ...encerramentoForm, tissTipoAtendimento: value })}
+                    options={TISS_TIPO_ATENDIMENTO}
+                    placeholder="Selecione"
+                    searchPlaceholder="Digite tipo ou código..."
+                  />
+                </ClinicFormField>
+              )}
+              {['CONSULTA', 'SP_SADT'].includes(selecionado?.tipo_guia_tiss) && (
+                <ClinicFormField label="Indicação de acidente" required>
+                  <ClinicCombobox
+                    required
+                    value={encerramentoForm.tissIndicadorAcidente}
+                    onChange={(value) => setEncerramentoForm({ ...encerramentoForm, tissIndicadorAcidente: value })}
+                    options={TISS_INDICADOR_ACIDENTE}
+                    placeholder="Selecione"
+                    searchPlaceholder="Digite para buscar..."
+                  />
+                </ClinicFormField>
+              )}
+              {selecionado?.tipo_guia_tiss === 'CONSULTA' && (
+                <ClinicFormField label="Tipo de consulta" required>
+                  <ClinicCombobox
+                    required
+                    value={encerramentoForm.tissTipoConsulta}
+                    onChange={(value) => setEncerramentoForm({ ...encerramentoForm, tissTipoConsulta: value })}
+                    options={TISS_TIPO_CONSULTA}
+                    placeholder="Selecione"
+                    searchPlaceholder="Digite tipo ou código..."
+                  />
+                </ClinicFormField>
+              )}
+              <ClinicFormField label="Regime de atendimento" required>
+                <ClinicCombobox
+                  required
+                  value={encerramentoForm.tissRegimeAtendimento}
+                  onChange={(value) => setEncerramentoForm({ ...encerramentoForm, tissRegimeAtendimento: value })}
+                  options={TISS_REGIME_ATENDIMENTO}
+                  placeholder="Selecione"
+                  searchPlaceholder="Digite regime ou código..."
+                />
+              </ClinicFormField>
+              <ClinicFormField label="Atendimento a RN" required>
+                <ClinicCombobox
+                  required
+                  value={encerramentoForm.atendimentoRn}
+                  onChange={(value) => setEncerramentoForm({ ...encerramentoForm, atendimentoRn: value })}
+                  options={TISS_ATENDIMENTO_RN}
+                  placeholder="Selecione"
+                  searchPlaceholder="Digite Sim ou Não..."
+                />
+              </ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
 
-          {encerramentoForm.desfecho === 'retorno_programado' && (
-            <input
-              required
-              type="date"
-              className={clinicFieldClass}
-              value={encerramentoForm.retornoEm}
-              onChange={(e) => setEncerramentoForm({ ...encerramentoForm, retornoEm: e.target.value })}
-            />
+          <ClinicFormSection title="Encerramento ambulatorial" description="Defina o desfecho assistencial e os dados necessários para concluir o episódio." icon={CheckCircle2} tone="emerald">
+            <ClinicFormGrid>
+              <ClinicFormField label="Desfecho" required className="md:col-span-2">
+                <ClinicCombobox
+                  required
+                  value={encerramentoForm.desfecho}
+                  onChange={(value) => setEncerramentoForm({ ...encerramentoForm, desfecho: value })}
+                  options={ENCERRAMENTO_AMBULATORIAL_OPTIONS}
+                  placeholder="Selecione o desfecho"
+                  searchPlaceholder="Digite para buscar..."
+                />
+              </ClinicFormField>
+              <ClinicFormField label="Motivo de encerramento TISS" className="md:col-span-2">
+                <ClinicCombobox
+                  value={encerramentoForm.tissMotivoEncerramento}
+                  onChange={(value) => setEncerramentoForm({ ...encerramentoForm, tissMotivoEncerramento: value })}
+                  options={TISS_MOTIVO_ENCERRAMENTO}
+                  placeholder="Selecione quando aplicável"
+                  searchPlaceholder="Digite motivo ou código..."
+                />
+              </ClinicFormField>
+              {encerramentoForm.desfecho === 'retorno_programado' && (
+                <ClinicFormField label="Data do retorno" required>
+                  <input required type="date" className={clinicFieldClass} value={encerramentoForm.retornoEm} onChange={(e) => setEncerramentoForm({ ...encerramentoForm, retornoEm: e.target.value })} />
+                </ClinicFormField>
+              )}
+              {encerramentoForm.desfecho === 'encaminhamento_externo' && (
+                <ClinicFormField label="Destino do encaminhamento" required className="md:col-span-2">
+                  <input required className={clinicFieldClass} placeholder="Serviço, especialista ou instituição" value={encerramentoForm.destinoEncaminhamento} onChange={(e) => setEncerramentoForm({ ...encerramentoForm, destinoEncaminhamento: e.target.value })} />
+                </ClinicFormField>
+              )}
+              <ClinicFormField label="Orientações ao paciente" required className="md:col-span-2">
+                <textarea required rows={6} className={clinicFieldClass + ' min-h-32'} placeholder="Cuidados, retorno, sinais de alerta e orientações pós-atendimento" value={encerramentoForm.orientacoes} onChange={(e) => setEncerramentoForm({ ...encerramentoForm, orientacoes: e.target.value })} />
+              </ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
+          {!podeEncerrar && (
+            <ClinicFormHint tone="warning">
+              <div className="space-y-2">
+                <p className="font-bold">Resolva estas pendências clínicas antes de encerrar:</p>
+                <div className="flex flex-wrap gap-2">
+                  {bloqueiosEncerramento.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => { setEncerrarOpen(false); setTab(item.tab) }}
+                      className="rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 text-[10px] font-bold text-amber-800"
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </ClinicFormHint>
           )}
-
-          {encerramentoForm.desfecho === 'encaminhamento_externo' && (
-            <input
-              required
-              className={clinicFieldClass}
-              placeholder="Destino do encaminhamento"
-              value={encerramentoForm.destinoEncaminhamento}
-              onChange={(e) => setEncerramentoForm({ ...encerramentoForm, destinoEncaminhamento: e.target.value })}
-            />
-          )}
-
-          <textarea
-            required
-            rows={6}
-            className={clinicFieldClass}
-            placeholder="Orientações ao paciente *"
-            value={encerramentoForm.orientacoes}
-            onChange={(e) => setEncerramentoForm({ ...encerramentoForm, orientacoes: e.target.value })}
-          />
-
-          {!temRegistroAssinado && (
-            <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">
-              É necessário assinar ao menos um registro clínico antes do encerramento.
-              <a href="/clinica/prontuario" className="ml-1 font-bold underline">Abrir prontuário</a>
-            </div>
+          {temRegistroAssinado && (
+            <ClinicFormHint tone="success">
+              Registro clínico assinado: {prontidaoEncerramento.anamneseAssinada ? 'anamnese' : 'evolução clínica'}. O encerramento seguirá as mesmas validações da RPC.
+            </ClinicFormHint>
           )}
         </form>
       </ClinicModal>
@@ -1111,18 +1463,23 @@ export default function AtendimentosClinica() {
         size="lg"
         footer={<div className="flex justify-end gap-2"><button type="button" onClick={() => setVitalOpen(false)} className={clinicSecondaryButtonClass}>Cancelar</button><button type="submit" form="clinic-vitals" disabled={salvandoAssistencial} className={clinicPrimaryButtonClass}>{salvandoAssistencial && <Loader2 className="h-4 w-4 animate-spin" />}Salvar aferição</button></div>}
       >
-        <form id="clinic-vitals" onSubmit={salvarSinais} className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
-          <input type="number" className={clinicFieldClass} placeholder="PA sistólica" value={vitalForm.pressaoSistolica} onChange={(e)=>setVitalForm({...vitalForm,pressaoSistolica:e.target.value})} />
-          <input type="number" className={clinicFieldClass} placeholder="PA diastólica" value={vitalForm.pressaoDiastolica} onChange={(e)=>setVitalForm({...vitalForm,pressaoDiastolica:e.target.value})} />
-          <input type="number" className={clinicFieldClass} placeholder="FC (bpm)" value={vitalForm.frequenciaCardiaca} onChange={(e)=>setVitalForm({...vitalForm,frequenciaCardiaca:e.target.value})} />
-          <input type="number" className={clinicFieldClass} placeholder="FR (irpm)" value={vitalForm.frequenciaRespiratoria} onChange={(e)=>setVitalForm({...vitalForm,frequenciaRespiratoria:e.target.value})} />
-          <input type="number" step="0.1" className={clinicFieldClass} placeholder="Temperatura °C" value={vitalForm.temperatura} onChange={(e)=>setVitalForm({...vitalForm,temperatura:e.target.value})} />
-          <input type="number" step="0.1" className={clinicFieldClass} placeholder="SpO₂ %" value={vitalForm.spo2} onChange={(e)=>setVitalForm({...vitalForm,spo2:e.target.value})} />
-          <input type="number" step="0.01" className={clinicFieldClass} placeholder="Peso kg" value={vitalForm.pesoKg} onChange={(e)=>setVitalForm({...vitalForm,pesoKg:e.target.value})} />
-          <input type="number" step="0.1" className={clinicFieldClass} placeholder="Altura cm" value={vitalForm.alturaCm} onChange={(e)=>setVitalForm({...vitalForm,alturaCm:e.target.value})} />
-          <input type="number" className={clinicFieldClass} placeholder="Glicemia mg/dL" value={vitalForm.glicemiaMgDl} onChange={(e)=>setVitalForm({...vitalForm,glicemiaMgDl:e.target.value})} />
-          <input type="number" min="0" max="10" className={clinicFieldClass} placeholder="Dor 0–10" value={vitalForm.escalaDor} onChange={(e)=>setVitalForm({...vitalForm,escalaDor:e.target.value})} />
-          <textarea className={`${clinicFieldClass} sm:col-span-2 md:col-span-3`} rows={3} placeholder="Observação" value={vitalForm.observacao} onChange={(e)=>setVitalForm({...vitalForm,observacao:e.target.value})} />
+        <form id="clinic-vitals" onSubmit={salvarSinais} className="space-y-4">
+          <ClinicFormHint>Registre somente valores aferidos. Campos não medidos podem permanecer em branco.</ClinicFormHint>
+          <ClinicFormSection title="Sinais vitais" description="Aferições do episódio atual." icon={HeartPulse} tone="blue">
+            <ClinicFormGrid columns={3}>
+              <ClinicFormField label="PA sistólica" hint="mmHg"><input type="number" min="0" inputMode="numeric" className={clinicFieldClass} placeholder="120" value={vitalForm.pressaoSistolica} onChange={(e)=>setVitalForm({...vitalForm,pressaoSistolica:e.target.value})} /></ClinicFormField>
+              <ClinicFormField label="PA diastólica" hint="mmHg"><input type="number" min="0" inputMode="numeric" className={clinicFieldClass} placeholder="80" value={vitalForm.pressaoDiastolica} onChange={(e)=>setVitalForm({...vitalForm,pressaoDiastolica:e.target.value})} /></ClinicFormField>
+              <ClinicFormField label="Frequência cardíaca" hint="bpm"><input type="number" min="0" inputMode="numeric" className={clinicFieldClass} placeholder="72" value={vitalForm.frequenciaCardiaca} onChange={(e)=>setVitalForm({...vitalForm,frequenciaCardiaca:e.target.value})} /></ClinicFormField>
+              <ClinicFormField label="Frequência respiratória" hint="irpm"><input type="number" min="0" inputMode="numeric" className={clinicFieldClass} placeholder="16" value={vitalForm.frequenciaRespiratoria} onChange={(e)=>setVitalForm({...vitalForm,frequenciaRespiratoria:e.target.value})} /></ClinicFormField>
+              <ClinicFormField label="Temperatura" hint="°C"><input type="number" min="25" max="45" step="0.1" inputMode="decimal" className={clinicFieldClass} placeholder="36,5" value={vitalForm.temperatura} onChange={(e)=>setVitalForm({...vitalForm,temperatura:e.target.value})} /></ClinicFormField>
+              <ClinicFormField label="SpO₂" hint="%"><input type="number" min="0" max="100" step="0.1" inputMode="decimal" className={clinicFieldClass} placeholder="98" value={vitalForm.spo2} onChange={(e)=>setVitalForm({...vitalForm,spo2:e.target.value})} /></ClinicFormField>
+              <ClinicFormField label="Peso" hint="kg"><input type="number" min="0" step="0.01" inputMode="decimal" className={clinicFieldClass} placeholder="70" value={vitalForm.pesoKg} onChange={(e)=>setVitalForm({...vitalForm,pesoKg:e.target.value})} /></ClinicFormField>
+              <ClinicFormField label="Altura" hint="cm"><input type="number" min="0" step="0.1" inputMode="decimal" className={clinicFieldClass} placeholder="170" value={vitalForm.alturaCm} onChange={(e)=>setVitalForm({...vitalForm,alturaCm:e.target.value})} /></ClinicFormField>
+              <ClinicFormField label="Glicemia" hint="mg/dL"><input type="number" min="0" inputMode="numeric" className={clinicFieldClass} placeholder="90" value={vitalForm.glicemiaMgDl} onChange={(e)=>setVitalForm({...vitalForm,glicemiaMgDl:e.target.value})} /></ClinicFormField>
+              <ClinicFormField label="Escala de dor" hint="0 a 10"><input type="number" min="0" max="10" inputMode="numeric" className={clinicFieldClass} placeholder="0" value={vitalForm.escalaDor} onChange={(e)=>setVitalForm({...vitalForm,escalaDor:e.target.value})} /></ClinicFormField>
+              <ClinicFormField label="Observação" className="md:col-span-2 xl:col-span-3"><textarea className={clinicFieldClass + ' min-h-24'} rows={3} placeholder="Contexto da aferição" value={vitalForm.observacao} onChange={(e)=>setVitalForm({...vitalForm,observacao:e.target.value})} /></ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
         </form>
       </ClinicModal>
 
@@ -1134,17 +1491,27 @@ export default function AtendimentosClinica() {
         size="lg"
         footer={<div className="flex justify-end gap-2"><button type="button" onClick={() => setPrescricaoOpen(false)} className={clinicSecondaryButtonClass}>Cancelar</button><button type="submit" form="clinic-prescription" disabled={salvandoAssistencial} className={clinicPrimaryButtonClass}>{salvandoAssistencial && <Loader2 className="h-4 w-4 animate-spin" />}Salvar prescrição</button></div>}
       >
-        <form id="clinic-prescription" onSubmit={salvarPrescricao} className="grid gap-3 md:grid-cols-2">
-          <select className={clinicFieldClass} value={prescricaoForm.tipo} onChange={(e)=>setPrescricaoForm({...prescricaoForm,tipo:e.target.value})}><option value="medicamento">Medicamento</option><option value="orientacao">Orientação</option><option value="terapia">Terapia</option><option value="dieta">Dieta</option><option value="outro">Outro</option></select>
-          <input className={clinicFieldClass} placeholder="Título" value={prescricaoForm.titulo} onChange={(e)=>setPrescricaoForm({...prescricaoForm,titulo:e.target.value})} />
-          <input required className={`${clinicFieldClass} md:col-span-2`} placeholder="Medicamento / item prescrito *" value={prescricaoForm.descricao} onChange={(e)=>setPrescricaoForm({...prescricaoForm,descricao:e.target.value})} />
-          <input className={clinicFieldClass} placeholder="Dose" value={prescricaoForm.dose} onChange={(e)=>setPrescricaoForm({...prescricaoForm,dose:e.target.value})} />
-          <input className={clinicFieldClass} placeholder="Unidade" value={prescricaoForm.unidade} onChange={(e)=>setPrescricaoForm({...prescricaoForm,unidade:e.target.value})} />
-          <input className={clinicFieldClass} placeholder="Via" value={prescricaoForm.via} onChange={(e)=>setPrescricaoForm({...prescricaoForm,via:e.target.value})} />
-          <input className={clinicFieldClass} placeholder="Frequência" value={prescricaoForm.frequencia} onChange={(e)=>setPrescricaoForm({...prescricaoForm,frequencia:e.target.value})} />
-          <input className={clinicFieldClass} placeholder="Duração" value={prescricaoForm.duracao} onChange={(e)=>setPrescricaoForm({...prescricaoForm,duracao:e.target.value})} />
-          <textarea className={clinicFieldClass} rows={3} placeholder="Instruções" value={prescricaoForm.instrucoes} onChange={(e)=>setPrescricaoForm({...prescricaoForm,instrucoes:e.target.value})} />
-          <textarea className={`${clinicFieldClass} md:col-span-2`} rows={3} placeholder="Observações gerais" value={prescricaoForm.observacoes} onChange={(e)=>setPrescricaoForm({...prescricaoForm,observacoes:e.target.value})} />
+        <form id="clinic-prescription" onSubmit={salvarPrescricao} className="space-y-4">
+          <ClinicFormSection title="Prescrição / orientação" description="Registre o item de forma legível, com dose, via, frequência e duração quando aplicável." icon={ClipboardCheck} tone="blue">
+            <ClinicFormGrid>
+              <ClinicFormField label="Tipo">
+                <select className={clinicFieldClass} value={prescricaoForm.tipo} onChange={(e)=>setPrescricaoForm({...prescricaoForm,tipo:e.target.value})}><option value="medicamento">Medicamento</option><option value="orientacao">Orientação</option><option value="terapia">Terapia</option><option value="dieta">Dieta</option><option value="outro">Outro</option></select>
+              </ClinicFormField>
+              <ClinicFormField label="Título">
+                <input className={clinicFieldClass} placeholder="Ex.: Prescrição de uso contínuo" value={prescricaoForm.titulo} onChange={(e)=>setPrescricaoForm({...prescricaoForm,titulo:e.target.value})} />
+              </ClinicFormField>
+              <ClinicFormField label="Item prescrito" required className="md:col-span-2">
+                <input required autoFocus className={clinicFieldClass} placeholder="Medicamento, terapia ou orientação" value={prescricaoForm.descricao} onChange={(e)=>setPrescricaoForm({...prescricaoForm,descricao:e.target.value})} />
+              </ClinicFormField>
+              <ClinicFormField label="Dose"><input className={clinicFieldClass} placeholder="Ex.: 500" value={prescricaoForm.dose} onChange={(e)=>setPrescricaoForm({...prescricaoForm,dose:e.target.value})} /></ClinicFormField>
+              <ClinicFormField label="Unidade"><input className={clinicFieldClass} placeholder="mg, mL, comprimido..." value={prescricaoForm.unidade} onChange={(e)=>setPrescricaoForm({...prescricaoForm,unidade:e.target.value})} /></ClinicFormField>
+              <ClinicFormField label="Via"><input className={clinicFieldClass} placeholder="Oral, tópica..." value={prescricaoForm.via} onChange={(e)=>setPrescricaoForm({...prescricaoForm,via:e.target.value})} /></ClinicFormField>
+              <ClinicFormField label="Frequência"><input className={clinicFieldClass} placeholder="Ex.: 8/8 h" value={prescricaoForm.frequencia} onChange={(e)=>setPrescricaoForm({...prescricaoForm,frequencia:e.target.value})} /></ClinicFormField>
+              <ClinicFormField label="Duração"><input className={clinicFieldClass} placeholder="Ex.: 7 dias" value={prescricaoForm.duracao} onChange={(e)=>setPrescricaoForm({...prescricaoForm,duracao:e.target.value})} /></ClinicFormField>
+              <ClinicFormField label="Instruções"><textarea className={clinicFieldClass + ' min-h-24'} rows={3} placeholder="Como usar, cuidados e observações do item" value={prescricaoForm.instrucoes} onChange={(e)=>setPrescricaoForm({...prescricaoForm,instrucoes:e.target.value})} /></ClinicFormField>
+              <ClinicFormField label="Observações gerais" className="md:col-span-2"><textarea className={clinicFieldClass + ' min-h-24'} rows={3} placeholder="Orientações complementares" value={prescricaoForm.observacoes} onChange={(e)=>setPrescricaoForm({...prescricaoForm,observacoes:e.target.value})} /></ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
         </form>
       </ClinicModal>
 
@@ -1156,24 +1523,28 @@ export default function AtendimentosClinica() {
         size="lg"
         footer={<div className="flex justify-end gap-2"><button type="button" onClick={() => setExameOpen(false)} className={clinicSecondaryButtonClass}>Cancelar</button><button type="submit" form="clinic-exam" disabled={salvandoAssistencial} className={clinicPrimaryButtonClass}>{salvandoAssistencial && <Loader2 className="h-4 w-4 animate-spin" />}Solicitar exame</button></div>}
       >
-        <form id="clinic-exam" onSubmit={salvarExame} className="space-y-3">
-          <ClinicTussProcedureAutocomplete
-            codigo={exameForm.codigoTuss}
-            descricao={exameForm.descricao}
-            label="Buscar exame/procedimento na TUSS 22"
-            placeholder="Digite código TUSS ou nome do exame..."
-            onSelect={(item) => setExameForm((current) => ({
-              ...current,
-              codigoTuss: item.codigo,
-              descricao: item.descricao,
-            }))}
-          />
-          {!exameForm.codigoTuss && (
-            <p className="rounded-lg border border-amber-100 bg-amber-50 px-3 py-2 text-[10px] leading-4 text-amber-800">
-              Selecione o exame no catálogo TUSS para preencher código e descrição oficial juntos.
-            </p>
-          )}
-          <textarea className={clinicFieldClass} rows={4} placeholder="Justificativa clínica" value={exameForm.justificativa} onChange={(e)=>setExameForm({...exameForm,justificativa:e.target.value})} />
+        <form id="clinic-exam" onSubmit={salvarExame} className="space-y-4">
+          <ClinicFormSection title="Solicitação de exame" description="Selecione o procedimento na TUSS 22 para manter código e descrição oficiais." icon={Stethoscope} tone="blue">
+            <ClinicTussProcedureAutocomplete
+              codigo={exameForm.codigoTuss}
+              descricao={exameForm.descricao}
+              label="Buscar exame/procedimento na TUSS 22"
+              placeholder="Digite código TUSS ou nome do exame..."
+              onSelect={(item) => setExameForm((current) => ({
+                ...current,
+                codigoTuss: item.codigo,
+                descricao: item.descricao,
+              }))}
+            />
+            {!exameForm.codigoTuss && (
+              <ClinicFormHint tone="warning" className="mt-3">
+                Selecione o exame no catálogo TUSS para preencher código e descrição oficial juntos.
+              </ClinicFormHint>
+            )}
+            <ClinicFormField label="Justificativa clínica" className="mt-4">
+              <textarea className={clinicFieldClass + ' min-h-28'} rows={4} placeholder="Indicação, hipótese e contexto clínico relevante" value={exameForm.justificativa} onChange={(e)=>setExameForm({...exameForm,justificativa:e.target.value})} />
+            </ClinicFormField>
+          </ClinicFormSection>
         </form>
       </ClinicModal>
     </ClinicPage>
