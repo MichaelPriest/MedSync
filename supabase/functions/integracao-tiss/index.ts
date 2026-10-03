@@ -42,6 +42,8 @@ import { buildClinicalLotTissXml } from '../_shared/tissClinicalLotRequest.ts'
 const ADMIN_ROLES = ['admin_grupo']
 const ALLOWED_AUTH_TYPES = ['BASIC', 'API_KEY', 'NONE', 'CERTIFICATE', 'OAUTH2']
 const ALLOWED_BASIC_AUTH_MODES = ['HTTP_BASIC', 'TISS_HEADER', 'BOTH']
+const ALLOWED_INTEGRATION_PROVIDERS = ['DIRECT', 'ORIZON', 'SULAMERICA']
+const ALLOWED_INTEGRATION_ENVIRONMENTS = ['HOMOLOG', 'PRODUCTION']
 const ALLOWED_DEMO_TYPES = ['ANALISE_CONTA', 'PAGAMENTO', 'PAGAMENTO_ODONTOLOGICO', 'RETORNO_RECURSO_GLOSA']
 const nowIso = () => new Date().toISOString()
 const trim = (value: unknown) => String(value ?? '').trim()
@@ -239,21 +241,49 @@ async function saveConfig(admin: any, tenantId: string, convenioId: string, unid
   const normalizedUnitId = trim(unidadeId)
   if (normalizedUnitId) await requireIntegrationUnitForConvenio(admin, tenantId, convenioId, normalizedUnitId)
 
-  const version = assertTissVersion(input?.versao_padrao || TISS_DEFAULT_VERSION)
-  const authType = String(input?.auth_type || 'NONE').toUpperCase()
+  const existingBeforeValidation = await scopedStoredConfig(admin, tenantId, convenioId, normalizedUnitId)
+  const defaultBeforeValidation = normalizedUnitId ? await loadDefaultIntegrationConfig(admin, convenioId) : existingBeforeValidation
+  const provider = String(
+    normalizedUnitId
+      ? (defaultBeforeValidation?.integration_provider || 'DIRECT')
+      : (input?.integration_provider || existingBeforeValidation?.integration_provider || 'DIRECT')
+  ).toUpperCase()
+  const environment = String(
+    normalizedUnitId
+      ? (defaultBeforeValidation?.integration_environment || 'PRODUCTION')
+      : (input?.integration_environment || existingBeforeValidation?.integration_environment || 'PRODUCTION')
+  ).toUpperCase()
+  if (!ALLOWED_INTEGRATION_PROVIDERS.includes(provider)) throw new HttpError(400, 'Provider de integração inválido.')
+  if (!ALLOWED_INTEGRATION_ENVIRONMENTS.includes(environment)) throw new HttpError(400, 'Ambiente de integração inválido.')
+
+  const version = assertTissVersion(input?.versao_padrao || existingBeforeValidation?.versao_padrao || TISS_DEFAULT_VERSION)
+  if (provider === 'SULAMERICA' && version !== '4.03.00') {
+    throw new HttpError(400, 'A documentação SulAmérica fornecida é específica para TISS 4.03.00.')
+  }
+
+  const requestedAuthType = String(input?.auth_type || existingBeforeValidation?.auth_type || 'NONE').toUpperCase()
+  const authType = provider === 'SULAMERICA' ? 'BASIC' : requestedAuthType
   if (!ALLOWED_AUTH_TYPES.includes(authType)) throw new HttpError(400, 'Tipo de autenticação inválido.')
-  const basicAuthMode = String(input?.basic_auth_mode || 'HTTP_BASIC').toUpperCase()
+
+  const requestedBasicAuthMode = String(input?.basic_auth_mode || existingBeforeValidation?.basic_auth_mode || 'HTTP_BASIC').toUpperCase()
+  const basicAuthMode = provider === 'SULAMERICA' ? 'TISS_HEADER' : requestedBasicAuthMode
   if (!ALLOWED_BASIC_AUTH_MODES.includes(basicAuthMode)) throw new HttpError(400, 'Modo de autenticação Basic inválido.')
-  const accepted = Array.isArray(input?.versoes_aceitas) ? input.versoes_aceitas.map(assertTissVersion) : [...TISS_SUPPORTED_VERSIONS]
-  const demoTypes = Array.isArray(input?.tipos_demonstrativos)
-    ? input.tipos_demonstrativos.filter((item: unknown) => ALLOWED_DEMO_TYPES.includes(String(item)))
-    : [...ALLOWED_DEMO_TYPES]
-  if (!demoTypes.length) throw new HttpError(400, 'Selecione ao menos um tipo de demonstrativo.')
-  const paymentType = trim(input?.tipo_demonstrativo_pagamento_auto)
+
+  const accepted = provider === 'SULAMERICA'
+    ? ['4.03.00']
+    : (Array.isArray(input?.versoes_aceitas) ? input.versoes_aceitas.map(assertTissVersion) : [...TISS_SUPPORTED_VERSIONS])
+  const demoTypes = provider === 'SULAMERICA'
+    ? []
+    : (Array.isArray(input?.tipos_demonstrativos)
+      ? input.tipos_demonstrativos.filter((item: unknown) => ALLOWED_DEMO_TYPES.includes(String(item)))
+      : [...ALLOWED_DEMO_TYPES])
+  if (provider !== 'SULAMERICA' && !demoTypes.length) throw new HttpError(400, 'Selecione ao menos um tipo de demonstrativo.')
+  const paymentType = provider === 'SULAMERICA' ? '' : trim(input?.tipo_demonstrativo_pagamento_auto)
   if (paymentType && !['1', '3'].includes(paymentType)) {
     throw new HttpError(400, 'Tipo automático de demonstrativo inválido. Use 1 (pagamento) ou 3 (pagamento odontológico), conforme Tabela 53 ANS.')
   }
   if (
+    provider !== 'SULAMERICA' &&
     Boolean(input?.sincronizacao_automatica) &&
     (demoTypes.includes('PAGAMENTO') || demoTypes.includes('PAGAMENTO_ODONTOLOGICO')) &&
     !paymentType
@@ -298,10 +328,14 @@ async function saveConfig(admin: any, tenantId: string, convenioId: string, unid
     versoes_aceitas: [...new Set(accepted)],
     timeout_segundos: Math.min(180, Math.max(5, Number(input?.timeout_segundos || 60))),
     ativo: input?.ativo !== false,
-    sincronizacao_automatica: Boolean(input?.sincronizacao_automatica),
+    sincronizacao_automatica: provider === 'SULAMERICA' ? false : Boolean(input?.sincronizacao_automatica),
     intervalo_sincronizacao_minutos: Math.min(1440, Math.max(15, Number(input?.intervalo_sincronizacao_minutos || 60))),
     tipos_demonstrativos: demoTypes,
     tipo_demonstrativo_pagamento_auto: paymentType,
+    ...(normalizedUnitId ? {} : {
+      integration_provider: provider,
+      integration_environment: environment,
+    }),
     updated_at: nowIso(),
   }
   if (providerCodes) payload.prestador_codigos = providerCodes
@@ -557,7 +591,7 @@ async function requireClinicalLot(admin: any, tenantId: string, convenioId: stri
   if (!loteId) throw new HttpError(400, 'Lote clínico não informado.')
   const { data, error } = await admin
     .from('clinica_lotes_tiss')
-    .select('id,tenant_id,unidade_id,convenio_id,numero_lote,versao_tiss,status,protocolo,xml_enviado,xml_gerado_em,competencia,metadata')
+    .select('id,tenant_id,unidade_id,convenio_id,numero_lote,versao_tiss,status,protocolo,xml_enviado,xml_gerado_em,competencia,resposta_tiss,metadata')
     .eq('id', loteId)
     .eq('tenant_id', tenantId)
     .eq('convenio_id', convenioId)
@@ -1131,14 +1165,111 @@ Deno.serve(async (req: Request) => {
     if (action === 'consultar_status_protocolo') {
       const protocol = trim(body?.numero_protocolo)
       if (!protocol) throw new HttpError(400, 'Protocolo não informado.')
-      const scopedConfig = await configForProtocol(admin, profile.tenant_id, convenioId, protocol, body)
+      const clinicaLoteId = trim(body?.clinica_lote_id)
+      const clinicaLote = clinicaLoteId
+        ? await requireClinicalLot(admin, profile.tenant_id, convenioId, clinicaLoteId)
+        : null
+      if (clinicaLote?.protocolo && trim(clinicaLote.protocolo) !== protocol) {
+        throw new HttpError(409, 'O protocolo informado não corresponde ao protocolo registrado no lote da Clínica.')
+      }
+
+      const scopedConfig = await configForProtocol(admin, profile.tenant_id, convenioId, protocol, {
+        ...body,
+        unidade_id: trim(body?.unidade_id) || trim(clinicaLote?.unidade_id),
+      })
       const endpoint = endpointFor(scopedConfig, 'status_protocolo')
       const requestXml = requestStatusProtocol(scopedConfig, operatorAns, protocol)
       const response = await fetchTiss(endpoint, scopedConfig, requestXml)
-      const text = await response.text(); requireSoapSuccessOrFault(response, text)
+      const text = await response.text()
+      requireSoapSuccessOrFault(response, text)
+
       const status = extractXmlTag(text, 'statusProtocolo') || extractXmlTag(text, 'situacaoProtocolo')
+      const numeroLote = extractXmlTag(text, 'numeroLote')
+      const valorProcessado = extractXmlTag(text, 'valorProcessado')
+      const valorGlosa = extractXmlTag(text, 'valorGlosa')
+      const valorLiberado = extractXmlTag(text, 'valorLiberado')
+
+      let conciliacaoId = trim(body?.conciliacao_id)
+      if (!conciliacaoId && clinicaLote) {
+        conciliacaoId = trim(await resolveClinicalLotConciliation(admin, profile.tenant_id, clinicaLote.id))
+      }
+      if (!conciliacaoId) {
+        const { data: matches, error: matchError } = await admin
+          .from('conciliacoes')
+          .select('id')
+          .eq('tenant_id', profile.tenant_id)
+          .eq('convenio_id', convenioId)
+          .eq('protocolo', protocol)
+          .limit(2)
+        if (matchError) throw matchError
+        if ((matches || []).length === 1) conciliacaoId = trim(matches?.[0]?.id)
+      }
+
+      const queued = await persistIncomingXml({
+        admin,
+        userId: user.id,
+        tenantId: profile.tenant_id,
+        convenioId,
+        conciliacaoId: conciliacaoId || null,
+        requestProtocol: protocol,
+        expectedType: 'STATUS_PROTOCOLO',
+        endpoint,
+        httpStatus: response.status,
+        requestedVersion: scopedConfig.versao_padrao,
+        xml: text,
+        origem: 'webservice',
+        metadataExtra: {
+          contexto: clinicaLote ? 'clinica' : 'conciliacao',
+          clinica_lote_id: clinicaLote?.id || null,
+          clinica_numero_lote: clinicaLote?.numero_lote || null,
+          unidade_id: trim(clinicaLote?.unidade_id) || configUnitId(scopedConfig) || null,
+          consulta_status_manual: true,
+        },
+      })
+
+      if (clinicaLote) {
+        const statusSnapshot = {
+          protocolo: protocol,
+          situacao: status || null,
+          numero_lote: numeroLote || clinicaLote.numero_lote || null,
+          valor_processado: valorProcessado || null,
+          valor_glosa: valorGlosa || null,
+          valor_liberado: valorLiberado || null,
+          consultado_em: nowIso(),
+          mensagem_tiss_id: queued?.id || null,
+          processamento: queued?.status_processamento || null,
+        }
+        const { error: clinicStatusError } = await admin
+          .from('clinica_lotes_tiss')
+          .update({
+            resposta_tiss: {
+              ...(clinicaLote.resposta_tiss || {}),
+              status_protocolo: statusSnapshot,
+            },
+            updated_at: nowIso(),
+          })
+          .eq('id', clinicaLote.id)
+          .eq('tenant_id', profile.tenant_id)
+        if (clinicStatusError) throw clinicStatusError
+      }
+
       await logIntegration(admin, profile.tenant_id, convenioId, 'STATUS_PROTOCOLO', endpoint, response.status, response.ok, requestXml.length, '', configUnitId(scopedConfig))
-      return jsonResponse({ success: true, data: { protocolo: protocol, situacao: status, http_status: response.status, ...unitMetadata(scopedConfig) } }, 200, req)
+      return jsonResponse({
+        success: true,
+        data: {
+          protocolo: protocol,
+          situacao: status,
+          numero_lote: numeroLote || null,
+          valor_processado: valorProcessado || null,
+          valor_glosa: valorGlosa || null,
+          valor_liberado: valorLiberado || null,
+          mensagem_tiss_id: queued?.id || null,
+          processamento: queued?.status_processamento || null,
+          conciliacao_id: conciliacaoId || null,
+          http_status: response.status,
+          ...unitMetadata(scopedConfig),
+        },
+      }, 200, req)
     }
 
     if (action === 'consultar_status_autorizacao') {

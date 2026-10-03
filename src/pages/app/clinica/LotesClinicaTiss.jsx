@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   CalendarDays, CheckCircle2, CircleDollarSign, Download, ExternalLink, FileCheck2, Layers3, Loader2,
-  PackagePlus, Plus, Send, Upload
+  PackagePlus, Plus, RefreshCw, Send, Upload
 } from 'lucide-react'
 import {
   ClinicEmptyState,
@@ -27,6 +27,7 @@ import { clinicConfirm, clinicSuccess, clinicWarning } from '../../../lib/clinic
 import {
   cancelarLoteClinica,
   criarLotesClinica,
+  consultarStatusProtocoloLoteClinica,
   enviarLoteWebserviceClinica,
   gerarXmlLoteClinica,
   importarRetornoPortalClinica,
@@ -367,6 +368,26 @@ export default function LotesClinicaTiss() {
     }
   }
 
+  const consultarStatusWebservice = async () => {
+    if (!loteSelecionado?.protocolo) {
+      await clinicWarning('Protocolo obrigatório', 'Transmita o lote e aguarde o protocolo da operadora antes de consultar o status.')
+      return
+    }
+    setTransmitindo(true)
+    try {
+      const resposta = await consultarStatusProtocoloLoteClinica({ lote: loteSelecionado })
+      await carregar()
+      await clinicSuccess(
+        'Status consultado',
+        `Protocolo ${resposta?.protocolo || loteSelecionado.protocolo}: ${resposta?.situacao || 'resposta recebida'}. O XML de retorno foi encaminhado ao motor da Conciliação para aplicar valores e glosas.`,
+      )
+    } catch (error) {
+      notify.error(error.message || 'Falha ao consultar o status do protocolo.')
+    } finally {
+      setTransmitindo(false)
+    }
+  }
+
   const cancelarLote = async () => {
     if (!loteSelecionado || !['rascunho', 'pronto_envio'].includes(loteSelecionado.status)) return
     const confirmado = await clinicConfirm({
@@ -632,15 +653,30 @@ export default function LotesClinicaTiss() {
                         )}
                       </>
                     ) : (
-                      <button
-                        type="button"
-                        disabled={transmitindo || !loteSelecionado.xml_enviado}
-                        onClick={enviarWebservice}
-                        className={`${clinicPrimaryButtonClass} w-full`}
-                      >
-                        {transmitindo ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-                        Transmitir pelo WebService
-                      </button>
+                      <>
+                        {!loteSelecionado.protocolo && (
+                          <button
+                            type="button"
+                            disabled={transmitindo || !loteSelecionado.xml_enviado}
+                            onClick={enviarWebservice}
+                            className={`${clinicPrimaryButtonClass} w-full`}
+                          >
+                            {transmitindo ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                            Transmitir pelo WebService
+                          </button>
+                        )}
+                        {loteSelecionado.protocolo && (
+                          <button
+                            type="button"
+                            disabled={transmitindo}
+                            onClick={consultarStatusWebservice}
+                            className={`${clinicSecondaryButtonClass} w-full`}
+                          >
+                            {transmitindo ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                            Consultar status na operadora
+                          </button>
+                        )}
+                      </>
                     )}
                   </div>
                 )

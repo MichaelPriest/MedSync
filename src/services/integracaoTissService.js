@@ -87,8 +87,21 @@ class IntegracaoTissService {
     })
   }
 
-  async consultarStatusProtocolo(convenioId, numeroProtocolo, unidadeId = null) {
-    return invoke({ acao: 'consultar_status_protocolo', convenio_id: convenioId, numero_protocolo: numeroProtocolo, ...comUnidade(unidadeId) })
+  async consultarStatusProtocolo(convenioId, numeroProtocolo, unidadeId = null, extras = {}) {
+    return invoke({
+      acao: 'consultar_status_protocolo',
+      convenio_id: convenioId,
+      numero_protocolo: numeroProtocolo,
+      ...comUnidade(unidadeId),
+      ...extras,
+    })
+  }
+
+  async consultarStatusProtocoloClinica(loteId, convenioId, numeroProtocolo, unidadeId = null) {
+    return this.consultarStatusProtocolo(convenioId, numeroProtocolo, unidadeId, {
+      contexto: 'clinica',
+      clinica_lote_id: loteId,
+    })
   }
 
   async consultarStatusAutorizacao(convenioId, numeroGuiaPrestador, extras = {}) {
