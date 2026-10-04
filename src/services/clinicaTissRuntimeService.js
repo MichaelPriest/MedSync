@@ -1034,8 +1034,16 @@ export async function criarAgendamentoClinica({ tenantId, unidadeId = null, payl
       ? 7
       : 0
 
+  const encaixe = Boolean(payload.encaixe)
+  if (encaixe && !clean(payload.motivoEncaixe)) throw new Error('Informe o motivo do encaixe.')
+  if (encaixe && repeticoes > 1) throw new Error('Encaixe não pode ser criado como recorrência.')
+
   const recurring = repeticoes > 1 && intervaloDias > 0
-  const rpc = recurring ? 'clinica_criar_agendamentos_recorrentes' : 'clinica_criar_agendamento'
+  const rpc = encaixe
+    ? 'clinica_criar_agendamento_encaixe'
+    : recurring
+      ? 'clinica_criar_agendamentos_recorrentes'
+      : 'clinica_criar_agendamento'
   const args = {
     p_tenant_id: tenantId,
     p_unidade_id: unidadeId || null,
@@ -1047,6 +1055,7 @@ export async function criarAgendamentoClinica({ tenantId, unidadeId = null, payl
     p_fim: payload.fim || null,
     p_tipo: payload.tipo || 'consulta',
     p_observacao: clean(payload.observacao),
+    ...(encaixe ? { p_motivo_encaixe: clean(payload.motivoEncaixe) } : {}),
     ...(recurring ? {
       p_repeticoes: repeticoes,
       p_intervalo_dias: intervaloDias,
@@ -1057,6 +1066,12 @@ export async function criarAgendamentoClinica({ tenantId, unidadeId = null, payl
 
   if (error) {
     const message = String(error.message || '')
+    if (message.includes('MOTIVO_ENCAIXE_OBRIGATORIO')) {
+      throw new Error('Informe o motivo do encaixe.')
+    }
+    if (message.includes('PROFISSIONAL_ENCAIXE_OBRIGATORIO')) {
+      throw new Error('Selecione o profissional para realizar o encaixe.')
+    }
     if (message.includes('CONFLITO_AGENDA_PROFISSIONAL')) {
       throw new Error('Conflito de agenda: o profissional já possui outro agendamento em uma das datas solicitadas.')
     }
@@ -1091,8 +1106,11 @@ export async function atualizarStatusAgendaClinica({ tenantId, id, status, motiv
   if (status === 'presente') patch.checkin_em = agora
   if (status === 'atendido') patch.atendido_em = agora
   if (status === 'cancelado') {
+    if (!clean(motivoCancelamento)) throw new Error('Informe o motivo do cancelamento.')
+    const { data: authData } = await supabase.auth.getUser()
     patch.cancelado_em = agora
     patch.motivo_cancelamento = clean(motivoCancelamento)
+    patch.cancelado_por = authData?.user?.id || null
   }
 
   const { error } = await supabase
