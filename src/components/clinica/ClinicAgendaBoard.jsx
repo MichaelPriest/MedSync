@@ -16,6 +16,7 @@ import {
   UserRound,
   WalletCards,
   XCircle,
+  Zap,
 } from 'lucide-react'
 import { ClinicModal } from './ClinicOverlay'
 import {
@@ -127,7 +128,7 @@ function AppointmentCard({ item, compact = false, timeline = false, durationMinu
           <span className={'min-w-0 flex-1 truncate font-extrabold ' + (timeline || compact ? 'text-[10px]' : 'text-[11px]')}>
             {item.clinica_pacientes?.nome || 'Paciente'}
           </span>
-          {!short && <StatusPill status={item.status} />}
+          <span className="flex shrink-0 items-center gap-1">{item.encaixe && <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-1.5 py-1 text-[8px] font-extrabold text-white"><Zap className="h-2.5 w-2.5" />Encaixe</span>}{!short && <StatusPill status={item.status} />}</span>
         </div>
         {timeline ? (
           !short && (
@@ -175,6 +176,7 @@ export default function ClinicAgendaBoard({
   viewMode,
   setViewMode,
   onCreate,
+  onCreateEncaixe,
   onCreateAt,
   onStatus,
   onCheckin,
@@ -185,6 +187,7 @@ export default function ClinicAgendaBoard({
   const [convenioFilter, setConvenioFilter] = useState('todos')
   const [unitFilter, setUnitFilter] = useState('todos')
   const [statusFilter, setStatusFilter] = useState('todos')
+  const [scheduleTypeFilter, setScheduleTypeFilter] = useState('todos')
   const [search, setSearch] = useState('')
   const [filtersOpen, setFiltersOpen] = useState(true)
   const [selectedAppointment, setSelectedAppointment] = useState(null)
@@ -231,6 +234,8 @@ export default function ClinicAgendaBoard({
       if (convenioFilter !== 'todos' && String(item.convenio_id || '') !== convenioFilter) return false
       if (unitFilter !== 'todos' && String(item.unidade_id || '') !== unitFilter) return false
       if (statusFilter !== 'todos' && String(item.status || '') !== statusFilter) return false
+      if (scheduleTypeFilter === 'encaixe' && !item.encaixe) return false
+      if (scheduleTypeFilter === 'regular' && item.encaixe) return false
       if (!term) return true
 
       const haystack = [
@@ -246,7 +251,7 @@ export default function ClinicAgendaBoard({
 
       return haystack.includes(term)
     })
-  }, [agenda, patientFilter, typeFilter, professionalFilter, convenioFilter, unitFilter, statusFilter, search])
+  }, [agenda, patientFilter, typeFilter, professionalFilter, convenioFilter, unitFilter, statusFilter, scheduleTypeFilter, search])
 
   const appointmentsByDay = useMemo(() => {
     const map = new Map()
@@ -323,6 +328,7 @@ export default function ClinicAgendaBoard({
     convenioFilter,
     unitFilter,
     statusFilter,
+    scheduleTypeFilter,
   ].filter((value) => value !== 'todos').length + (search.trim() ? 1 : 0)
 
   const clearFilters = () => {
@@ -332,6 +338,7 @@ export default function ClinicAgendaBoard({
     setConvenioFilter('todos')
     setUnitFilter('todos')
     setStatusFilter('todos')
+    setScheduleTypeFilter('todos')
     setSearch('')
   }
 
@@ -419,6 +426,7 @@ export default function ClinicAgendaBoard({
                 {activeFilterCount > 0 && <span className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[9px] text-white">{activeFilterCount}</span>}
                 <ChevronDown className={'h-3.5 w-3.5 transition ' + (filtersOpen ? 'rotate-180' : '')} />
               </button>
+              <button type="button" onClick={() => onCreateEncaixe?.()} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-extrabold text-amber-800 shadow-sm hover:bg-amber-100"><Zap className="h-4 w-4" />Encaixe</button>
               <button
                 type="button"
                 onClick={() => onCreate?.()}
@@ -504,6 +512,7 @@ export default function ClinicAgendaBoard({
                   </label>
                 )}
 
+                <label className="relative"><Zap className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><select value={scheduleTypeFilter} onChange={(event) => setScheduleTypeFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none focus:border-blue-400"><option value="todos">Agenda (todos)</option><option value="regular">Somente regulares</option><option value="encaixe">Somente encaixes</option></select></label>
                 <label className="relative">
                   <CheckCircle2 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                   <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none focus:border-blue-400">
@@ -719,7 +728,7 @@ export default function ClinicAgendaBoard({
         {selectedAppointment && (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-2">
-              <StatusPill status={selectedAppointment.status} />
+              <StatusPill status={selectedAppointment.status} />{selectedAppointment.encaixe && <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-[10px] font-bold text-amber-800"><Zap className="h-3 w-3" />Encaixe</span>}
               <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-600">
                 {appointmentDurationMinutes(selectedAppointment, agendaConfig.agendaIntervaloMinutos)} min
               </span>
@@ -740,6 +749,7 @@ export default function ClinicAgendaBoard({
               <DetailRow label="Check-in" value={formatDateTime(selectedAppointment.checkin_em)} icon={CircleDot} />
             </div>
 
+            {selectedAppointment.encaixe && <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4"><p className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-600"><Zap className="h-3.5 w-3.5" />Motivo do encaixe</p><p className="mt-2 text-sm leading-6 text-amber-900">{selectedAppointment.motivo_encaixe || 'Não informado.'}</p></div>}
             <div className="rounded-2xl border border-slate-200 bg-white p-4">
               <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Observações</p>
               <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">
@@ -771,13 +781,14 @@ export default function ClinicAgendaBoard({
         footer={
           <div className="flex w-full items-center justify-end gap-2">
             <button type="button" onClick={() => { setCancelTarget(null); setCancelReason('') }} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-600">Voltar</button>
-            <button type="button" onClick={() => void confirmCancel()} className="rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-bold text-white">Confirmar cancelamento</button>
+            <button type="button" disabled={!cancelReason.trim()} onClick={() => void confirmCancel()} className="rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">Confirmar cancelamento</button>
           </div>
         }
       >
         <div>
           <label className="text-xs font-bold text-slate-700">Motivo do cancelamento</label>
           <textarea
+            required
             rows={4}
             value={cancelReason}
             onChange={(event) => setCancelReason(event.target.value)}
