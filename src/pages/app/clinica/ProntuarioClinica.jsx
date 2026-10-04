@@ -1,5 +1,5 @@
 import {
-  ClinicSearchableSelect, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+  useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   Activity,
@@ -26,7 +26,7 @@ import {
   Upload,
   UserRound,
 } from 'lucide-react'
-import {
+import { ClinicSearchableSelect,
   ClinicEmptyState,
   ClinicFormField,
   ClinicFormGrid,

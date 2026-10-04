@@ -1,11 +1,11 @@
 import {
-  ClinicSearchableSelect, useCallback, useEffect, useMemo, useState } from 'react'
+  useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Building2, CreditCard, FileText, Loader2, Plus, Settings,
   ShieldCheck, Trash2, UsersRound
 } from 'lucide-react'
-import {
+import { ClinicSearchableSelect,
   ClinicEmptyState, ClinicFormField, ClinicFormGrid, ClinicFormHint, ClinicFormSection,
   ClinicLoading, ClinicMetricCard, ClinicPage, ClinicPageHeader, ClinicSearch, ClinicStatusBadge,
   clinicFieldClass, clinicPrimaryButtonClass, clinicSecondaryButtonClass

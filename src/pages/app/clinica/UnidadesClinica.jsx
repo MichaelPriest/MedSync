@@ -1,7 +1,7 @@
 import {
-  ClinicSearchableSelect, useCallback, useEffect, useMemo, useState } from 'react'
+  useCallback, useEffect, useMemo, useState } from 'react'
 import { Building2, Loader2, MapPin, Pencil, Plus } from 'lucide-react'
-import {
+import { ClinicSearchableSelect,
   ClinicFormField, ClinicFormGrid, ClinicFormHint, ClinicFormSection, ClinicMetricCard, ClinicPage, ClinicPageHeader, ClinicSearch, ClinicStatusBadge, clinicFieldClass, clinicPrimaryButtonClass, clinicSecondaryButtonClass
 } from '../../../components/clinica/ClinicUI'
 import { ClinicModal } from '../../../components/clinica/ClinicOverlay'
