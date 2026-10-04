@@ -88,7 +88,7 @@ export default function AppHeader() {
     { label: 'Tabelas TISS', description: 'Versões, XSDs, diárias e glosas ANS', to: '/clinica/tabelas', icon: FileSpreadsheet, tone: 'slate' },
     { label: 'Contratos e tabelas', description: 'Precificação, vigências e regras', to: '/clinica/contratos', icon: FileText, tone: 'slate' },
     { label: 'Configurações da Clínica', description: 'Agenda, numeração e regras assistenciais', to: '/clinica/configuracoes', icon: Settings, tone: 'slate' },
-    { label: 'Relatórios', description: 'Indicadores e análises operacionais', to: '/relatorios', icon: BarChart3, tone: 'amber' },
+    { label: 'Relatórios da Clínica', description: 'Agenda, produção e contas dos lotes TISS', to: '/clinica/relatorios', icon: BarChart3, tone: 'amber' },
     { label: 'Conciliação', description: 'Retornos, pagamentos, glosas e recursos', to: '/dashboard', icon: CircleDollarSign, tone: 'emerald' },
   ]
   const clinicShortcutToneClass = {
