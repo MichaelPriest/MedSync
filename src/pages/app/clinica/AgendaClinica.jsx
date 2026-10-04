@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { CalendarDays, CheckCircle2, Clock3, UserRound } from 'lucide-react'
 import {
+  ClinicSelect,
   ClinicFormField,
   ClinicFormGrid,
   ClinicFormHint,
@@ -410,7 +411,7 @@ export default function AgendaClinica() {
                 <ClinicFormSection title="Paciente e unidade" description="Identificação de onde e para quem o atendimento será agendado." tone="blue">
                   <ClinicFormGrid>
                     <ClinicFormField label="Unidade" required>
-                      <select
+                      <ClinicSelect
                         required
                         disabled={Boolean(unidadeAtual?.id)}
                         className={clinicFieldClass}
@@ -419,19 +420,33 @@ export default function AgendaClinica() {
                       >
                         <option value="">Selecione a unidade</option>
                         {unidades.filter((item) => item.status !== 'inativo').map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}
-                      </select>
+                      </ClinicSelect>
                     </ClinicFormField>
                     <ClinicFormField label="Paciente" required>
-                      <select required className={clinicFieldClass} value={form.pacienteId} onChange={(event) => setForm({ ...form, pacienteId: event.target.value, beneficiarioId: '' })}>
+                      <ClinicSelect
+                        required
+                        className={clinicFieldClass}
+                        value={form.pacienteId}
+                        searchPlaceholder="Digite nome ou CPF do paciente..."
+                        onChange={(event) => setForm({ ...form, pacienteId: event.target.value, beneficiarioId: '' })}
+                      >
                         <option value="">Selecione o paciente</option>
-                        {pacientes.map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}
-                      </select>
+                        {pacientes.map((item) => (
+                          <option
+                            key={item.id}
+                            value={item.id}
+                            data-search={`${item.nome || ''} ${item.cpf || ''}`}
+                          >
+                            {item.nome}{item.cpf ? ` · ${item.cpf}` : ''}
+                          </option>
+                        ))}
+                      </ClinicSelect>
                     </ClinicFormField>
                     <ClinicFormField label="Convênio / carteira" className="md:col-span-2">
-                      <select className={clinicFieldClass} value={form.beneficiarioId} onChange={(event) => setForm({ ...form, beneficiarioId: event.target.value })}>
+                      <ClinicSelect className={clinicFieldClass} value={form.beneficiarioId} onChange={(event) => setForm({ ...form, beneficiarioId: event.target.value })}>
                         <option value="">Particular / sem carteira selecionada</option>
                         {beneficiosPaciente.map((item) => <option key={item.id} value={item.id}>{item.convenios?.nome} · {item.numero_carteira}</option>)}
-                      </select>
+                      </ClinicSelect>
                     </ClinicFormField>
                   </ClinicFormGrid>
                 </ClinicFormSection>
@@ -443,16 +458,16 @@ export default function AgendaClinica() {
                 <ClinicFormSection title="Profissional e horário" description="A duração e os horários livres respeitam a configuração da unidade e a escala do profissional." tone="blue">
                 <ClinicFormGrid columns={3}>
                   <ClinicFormField label="Profissional" required>
-                    <select required className={clinicFieldClass} value={form.profissionalId} onChange={(event) => setForm({ ...form, profissionalId: event.target.value })}>
+                    <ClinicSelect required className={clinicFieldClass} value={form.profissionalId} onChange={(event) => setForm({ ...form, profissionalId: event.target.value })}>
                       <option value="">Selecione o profissional</option>
                       {profissionaisDisponiveis.map((item) => <option key={item.id} value={item.id}>{item.nome} · CBO {item.cbo || 'pendente'}</option>)}
-                    </select>
+                    </ClinicSelect>
                   </ClinicFormField>
 
                   <ClinicFormField label="Tipo de atendimento">
-                    <select className={clinicFieldClass} value={form.tipo} onChange={(event) => onTypeChange(event.target.value)}>
+                    <ClinicSelect className={clinicFieldClass} value={form.tipo} onChange={(event) => onTypeChange(event.target.value)}>
                       {Object.entries(appointmentTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                    </select>
+                    </ClinicSelect>
                   </ClinicFormField>
 
                   <ClinicFormField label="Duração configurada">
@@ -470,7 +485,7 @@ export default function AgendaClinica() {
                   </ClinicFormField>
 
                   <ClinicFormField label="Recorrência">
-                    <select
+                    <ClinicSelect
                       className={clinicFieldClass}
                       value={form.recorrencia}
                       onChange={(event) => setForm({
@@ -482,7 +497,7 @@ export default function AgendaClinica() {
                       <option value="nenhuma">Sem recorrência</option>
                       <option value="semanal">Semanal</option>
                       <option value="quinzenal">Quinzenal</option>
-                    </select>
+                    </ClinicSelect>
                   </ClinicFormField>
 
                   <ClinicFormField label="Ocorrências">

@@ -9,6 +9,7 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import {
+  ClinicSelect,
   ClinicMetricCard,
   ClinicPage,
   ClinicPageHeader,
@@ -140,10 +141,10 @@ export default function GlosasRecursosClinica() {
             onChange={(event) => setBusca(event.target.value)}
             placeholder="Buscar guia, convênio, lote, protocolo ou código de glosa..."
           />
-          <select value={filtro} onChange={(event) => setFiltro(event.target.value)} className={clinicFieldClass}>
+          <ClinicSelect value={filtro} onChange={(event) => setFiltro(event.target.value)} className={clinicFieldClass}>
             <option value="todos">Todas as situações</option>
             {Object.entries(ROTULOS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
+          </ClinicSelect>
         </div>
       </section>
 

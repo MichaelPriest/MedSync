@@ -19,6 +19,7 @@ import {
   UsersRound,
 } from 'lucide-react'
 import {
+  ClinicSelect,
   ClinicEmptyState,
   ClinicFormField,
   ClinicFormGrid,
@@ -1185,10 +1186,10 @@ export default function ProntuarioComplementarClinica({
           <ClinicFormSection title="Execução profissional" description="Executante e campos técnicos complementares." icon={Stethoscope}>
             <ClinicFormGrid columns={3}>
               <ClinicFormField label="Profissional executante" className="xl:col-span-3">
-                <select className={clinicFieldClass} value={procedimentoForm.profissionalId} onChange={(e) => setProcedimentoForm({ ...procedimentoForm, profissionalId: e.target.value })}>
+                <ClinicSelect className={clinicFieldClass} value={procedimentoForm.profissionalId} onChange={(e) => setProcedimentoForm({ ...procedimentoForm, profissionalId: e.target.value })}>
                   <option value="">Executante principal do atendimento</option>
                   {data.profissionais.map((item) => <option key={item.id} value={item.id}>{item.nome} · CBO {item.cbo || 'pendente'}</option>)}
-                </select>
+                </ClinicSelect>
               </ClinicFormField>
               <ClinicFormField label="Via de acesso">
                 <input className={clinicFieldClass} value={procedimentoForm.viaAcesso} onChange={(e) => setProcedimentoForm({ ...procedimentoForm, viaAcesso: e.target.value })} placeholder="Código TISS, quando aplicável" />
@@ -1216,9 +1217,9 @@ export default function ProntuarioComplementarClinica({
                 <textarea rows={4} className={clinicFieldClass + ' min-h-28'} placeholder="Queixa principal" value={triagemForm.queixaPrincipal} onChange={(e) => setTriagemForm({ ...triagemForm, queixaPrincipal: e.target.value })} />
               </ClinicFormField>
               <ClinicFormField label="Prioridade assistencial">
-                <select className={clinicFieldClass} value={triagemForm.prioridadeAssistencial} onChange={(e) => setTriagemForm({ ...triagemForm, prioridadeAssistencial: e.target.value })}>
+                <ClinicSelect className={clinicFieldClass} value={triagemForm.prioridadeAssistencial} onChange={(e) => setTriagemForm({ ...triagemForm, prioridadeAssistencial: e.target.value })}>
                   <option value="rotina">Rotina</option><option value="atencao">Atenção</option><option value="prioritaria">Prioritária</option>
-                </select>
+                </ClinicSelect>
               </ClinicFormField>
               <ClinicFormField label="Observações da triagem" className="md:col-span-2">
                 <textarea rows={5} className={clinicFieldClass + ' min-h-28'} placeholder="Observações da triagem" value={triagemForm.observacoes} onChange={(e) => setTriagemForm({ ...triagemForm, observacoes: e.target.value })} />
@@ -1240,10 +1241,10 @@ export default function ProntuarioComplementarClinica({
           <ClinicFormSection title="Modelo de anamnese" description="Aplique um modelo ou salve o conteúdo atual como referência." icon={BookOpenCheck} tone="blue">
             <ClinicFormGrid>
               <ClinicFormField label="Aplicar modelo">
-                <select className={clinicFieldClass} defaultValue="" onChange={(e) => { aplicarTemplateAnamnese(e.target.value); e.target.value = '' }}>
+                <ClinicSelect className={clinicFieldClass} defaultValue="" onChange={(e) => { aplicarTemplateAnamnese(e.target.value); e.target.value = '' }}>
                   <option value="">Selecione um modelo...</option>
                   {anamneseTemplates.map((template) => <option key={template.id} value={template.id}>{template.nome}</option>)}
-                </select>
+                </ClinicSelect>
               </ClinicFormField>
               <ClinicFormField label="Salvar como modelo" hint="Informe um nome e use o botão ao lado.">
                 <div className="flex gap-2">
@@ -1390,21 +1391,21 @@ export default function ProntuarioComplementarClinica({
           <ClinicFormSection title="Avaliação interprofissional" description="Solicite avaliação de outro profissional ou especialidade." icon={UsersRound} tone="blue">
             <ClinicFormGrid>
               <ClinicFormField label="Profissional responsável">
-                <select className={clinicFieldClass} value={avaliacaoForm.profissionalResponsavelId} onChange={(e) => {
+                <ClinicSelect className={clinicFieldClass} value={avaliacaoForm.profissionalResponsavelId} onChange={(e) => {
                   const profissional = profissionalMap.get(e.target.value)
                   setAvaliacaoForm({ ...avaliacaoForm, profissionalResponsavelId: e.target.value, especialidade: profissional?.especialidade || avaliacaoForm.especialidade })
                 }}>
                   <option value="">Profissional responsável (opcional)</option>
                   {data.profissionais.map((item) => <option key={item.id} value={item.id}>{item.nome} · {item.especialidade || item.cbo || 'Equipe clínica'}</option>)}
-                </select>
+                </ClinicSelect>
               </ClinicFormField>
               <ClinicFormField label="Especialidade">
                 <input className={clinicFieldClass} placeholder="Especialidade" value={avaliacaoForm.especialidade} onChange={(e) => setAvaliacaoForm({ ...avaliacaoForm, especialidade: e.target.value })} />
               </ClinicFormField>
               <ClinicFormField label="Prioridade">
-                <select className={clinicFieldClass} value={avaliacaoForm.prioridade} onChange={(e) => setAvaliacaoForm({ ...avaliacaoForm, prioridade: e.target.value })}>
+                <ClinicSelect className={clinicFieldClass} value={avaliacaoForm.prioridade} onChange={(e) => setAvaliacaoForm({ ...avaliacaoForm, prioridade: e.target.value })}>
                   <option value="rotina">Rotina</option><option value="prioritaria">Prioritária</option>
-                </select>
+                </ClinicSelect>
               </ClinicFormField>
               <ClinicFormField label="Motivo da avaliação" required className="md:col-span-2">
                 <textarea required rows={6} className={clinicFieldClass + ' min-h-36'} placeholder="Motivo da avaliação" value={avaliacaoForm.motivo} onChange={(e) => setAvaliacaoForm({ ...avaliacaoForm, motivo: e.target.value })} />
@@ -1418,10 +1419,10 @@ export default function ProntuarioComplementarClinica({
         <form id="clinic-opinion-form" onSubmit={salvarParecer} className="space-y-4">
           <ClinicFormSection title="Parecer clínico" description="Registre a resposta da avaliação interprofissional." icon={FileCheck2} tone="blue">
             <ClinicFormField label="Profissional responsável">
-              <select className={clinicFieldClass} value={parecerForm.profissionalResponsavelId} onChange={(e) => setParecerForm({ ...parecerForm, profissionalResponsavelId: e.target.value })}>
+              <ClinicSelect className={clinicFieldClass} value={parecerForm.profissionalResponsavelId} onChange={(e) => setParecerForm({ ...parecerForm, profissionalResponsavelId: e.target.value })}>
                 <option value="">Profissional responsável</option>
                 {data.profissionais.map((item) => <option key={item.id} value={item.id}>{item.nome} · {item.especialidade || item.cbo || 'Equipe clínica'}</option>)}
-              </select>
+              </ClinicSelect>
             </ClinicFormField>
             <ClinicFormField label="Parecer" required className="mt-4">
               <textarea required rows={9} className={clinicFieldClass + ' min-h-48'} placeholder="Parecer clínico" value={parecerForm.parecer} onChange={(e) => setParecerForm({ ...parecerForm, parecer: e.target.value })} />
@@ -1462,18 +1463,18 @@ export default function ProntuarioComplementarClinica({
           <ClinicFormSection title="Documento clínico" description="Receituário, orientação, atestado, declaração ou relatório." icon={FileText} tone="blue">
             <ClinicFormGrid>
               <ClinicFormField label="Tipo de documento">
-                <select className={clinicFieldClass} value={documentoForm.tipoDocumento} onChange={(e) => setDocumentoForm({ ...documentoForm, tipoDocumento: e.target.value })}>
+                <ClinicSelect className={clinicFieldClass} value={documentoForm.tipoDocumento} onChange={(e) => setDocumentoForm({ ...documentoForm, tipoDocumento: e.target.value })}>
                   <option value="receituario">Receituário</option><option value="orientacao">Orientação</option><option value="atestado">Atestado</option><option value="declaracao">Declaração</option><option value="relatorio">Relatório</option><option value="outro">Outro</option>
-                </select>
+                </ClinicSelect>
               </ClinicFormField>
               <ClinicFormField label="Título">
                 <input className={clinicFieldClass} placeholder="Título" value={documentoForm.titulo} onChange={(e) => setDocumentoForm({ ...documentoForm, titulo: e.target.value })} />
               </ClinicFormField>
               <ClinicFormField label="Prescrição vinculada" className="md:col-span-2">
-                <select className={clinicFieldClass} value={documentoForm.prescricaoId} onChange={(e) => setDocumentoForm({ ...documentoForm, prescricaoId: e.target.value })}>
+                <ClinicSelect className={clinicFieldClass} value={documentoForm.prescricaoId} onChange={(e) => setDocumentoForm({ ...documentoForm, prescricaoId: e.target.value })}>
                   <option value="">Sem vínculo direto com prescrição</option>
                   {prescricoes.map((item) => <option key={item.id} value={item.id}>{item.titulo || item.tipo} · {fmt(item.prescrita_em)}</option>)}
-                </select>
+                </ClinicSelect>
               </ClinicFormField>
               <ClinicFormField label="Conteúdo do documento" required className="md:col-span-2">
                 <textarea required rows={10} className={clinicFieldClass + ' min-h-52'} placeholder="Conteúdo do documento" value={documentoForm.conteudo} onChange={(e) => setDocumentoForm({ ...documentoForm, conteudo: e.target.value })} />
