@@ -26,6 +26,7 @@ import {
   UserRound,
 } from 'lucide-react'
 import {
+  ClinicCombobox,
   ClinicEmptyState,
   ClinicFormField,
   ClinicFormGrid,
@@ -1470,10 +1471,16 @@ export default function ProntuarioClinica() {
           <ClinicFormSection title="Modelo e identificação do registro" description="Use um modelo quando ajudar, sem substituir a revisão clínica." icon={BookOpen} tone="blue">
             <ClinicFormGrid>
               <ClinicFormField label="Aplicar modelo">
-                <select className={clinicFieldClass} defaultValue="" onChange={(e) => { aplicarTemplateEvolucao(e.target.value); e.target.value = '' }}>
-                  <option value="">Selecione um modelo...</option>
-                  {evolucaoTemplates.map((template) => <option key={template.id} value={template.id}>{template.nome}</option>)}
-                </select>
+                <ClinicCombobox
+                  value=""
+                  onChange={(value) => aplicarTemplateEvolucao(value)}
+                  placeholder="Selecione um modelo..."
+                  searchPlaceholder="Digite o nome do modelo..."
+                  options={evolucaoTemplates.map((template) => ({
+                    value: template.id,
+                    label: template.nome,
+                  }))}
+                />
               </ClinicFormField>
               <ClinicFormField label="Salvar conteúdo atual como modelo" hint="Informe um nome e use o botão ao lado.">
                 <div className="flex min-w-0 gap-2">
