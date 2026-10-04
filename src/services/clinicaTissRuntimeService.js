@@ -1034,8 +1034,11 @@ export async function criarAgendamentoClinica({ tenantId, unidadeId = null, payl
       ? 7
       : 0
 
+  const encaixe = Boolean(payload.encaixe)
   const recurring = repeticoes > 1 && intervaloDias > 0
-  const rpc = recurring ? 'clinica_criar_agendamentos_recorrentes' : 'clinica_criar_agendamento'
+  if (encaixe && recurring) throw new Error('Encaixe não pode ser recorrente. Crie cada encaixe individualmente.')
+  if (encaixe && !clean(payload.motivoEncaixe)) throw new Error('Informe o motivo do encaixe.')
+  const rpc = encaixe ? 'clinica_criar_encaixe' : (recurring ? 'clinica_criar_agendamentos_recorrentes' : 'clinica_criar_agendamento')
   const args = {
     p_tenant_id: tenantId,
     p_unidade_id: unidadeId || null,
@@ -1047,6 +1050,7 @@ export async function criarAgendamentoClinica({ tenantId, unidadeId = null, payl
     p_fim: payload.fim || null,
     p_tipo: payload.tipo || 'consulta',
     p_observacao: clean(payload.observacao),
+    ...(encaixe ? { p_motivo_encaixe: clean(payload.motivoEncaixe) } : {}),
     ...(recurring ? {
       p_repeticoes: repeticoes,
       p_intervalo_dias: intervaloDias,
@@ -1063,6 +1067,7 @@ export async function criarAgendamentoClinica({ tenantId, unidadeId = null, payl
     if (message.includes('CONFLITO_AGENDA_PACIENTE')) {
       throw new Error('Conflito de agenda: o paciente já possui outro agendamento em uma das datas solicitadas.')
     }
+    if (message.includes('MOTIVO_ENCAIXE_OBRIGATORIO')) throw new Error('Informe o motivo do encaixe.')
     if (message.includes('PROFISSIONAL_INDISPONIVEL_EXCECAO')) {
       throw new Error('O profissional está indisponível nesse período por bloqueio, férias, folga ou outra exceção da agenda.')
     }
@@ -1081,6 +1086,23 @@ export async function atualizarStatusAgendaClinica({ tenantId, id, status, motiv
   const statusPermitidos = new Set(['agendado', 'confirmado', 'presente', 'atendido', 'cancelado', 'faltou'])
   if (!statusPermitidos.has(status)) throw new Error('Status de agenda inválido.')
 
+  if (status === 'cancelado') {
+    const motivo = clean(motivoCancelamento)
+    if (!motivo) throw new Error('Informe o motivo do cancelamento.')
+    const { data, error } = await supabase.rpc('clinica_cancelar_agendamento', {
+      p_tenant_id: tenantId,
+      p_agenda_id: id,
+      p_motivo: motivo,
+    })
+    if (error) {
+      if (String(error.message || '').includes('AGENDAMENTO_NAO_PODE_SER_CANCELADO')) {
+        throw new Error('Este agendamento não pode mais ser cancelado.')
+      }
+      throw clinicRuntimeError(error)
+    }
+    return data
+  }
+
   const agora = new Date().toISOString()
   const patch = {
     status,
@@ -1090,11 +1112,6 @@ export async function atualizarStatusAgendaClinica({ tenantId, id, status, motiv
   if (status === 'confirmado') patch.confirmado_em = agora
   if (status === 'presente') patch.checkin_em = agora
   if (status === 'atendido') patch.atendido_em = agora
-  if (status === 'cancelado') {
-    patch.cancelado_em = agora
-    patch.motivo_cancelamento = clean(motivoCancelamento)
-  }
-
   const { error } = await supabase
     .from('clinica_agenda')
     .update(patch)
