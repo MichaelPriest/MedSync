@@ -1034,6 +1034,10 @@ export async function criarAgendamentoClinica({ tenantId, unidadeId = null, payl
       ? 7
       : 0
 
+  if (payload?.encaixe && repeticoes > 1) {
+    throw new Error('Encaixe deve ser criado como agendamento único, sem recorrência.')
+  }
+
   const recurring = repeticoes > 1 && intervaloDias > 0
   const rpc = recurring ? 'clinica_criar_agendamentos_recorrentes' : 'clinica_criar_agendamento'
   const args = {
@@ -1047,6 +1051,10 @@ export async function criarAgendamentoClinica({ tenantId, unidadeId = null, payl
     p_fim: payload.fim || null,
     p_tipo: payload.tipo || 'consulta',
     p_observacao: clean(payload.observacao),
+    ...(!recurring ? {
+      p_encaixe: Boolean(payload.encaixe),
+      p_motivo_encaixe: clean(payload.motivoEncaixe),
+    } : {}),
     ...(recurring ? {
       p_repeticoes: repeticoes,
       p_intervalo_dias: intervaloDias,
@@ -1062,6 +1070,9 @@ export async function criarAgendamentoClinica({ tenantId, unidadeId = null, payl
     }
     if (message.includes('CONFLITO_AGENDA_PACIENTE')) {
       throw new Error('Conflito de agenda: o paciente já possui outro agendamento em uma das datas solicitadas.')
+    }
+    if (message.includes('MOTIVO_ENCAIXE_OBRIGATORIO')) {
+      throw new Error('Informe o motivo do encaixe.')
     }
     if (message.includes('PROFISSIONAL_INDISPONIVEL_EXCECAO')) {
       throw new Error('O profissional está indisponível nesse período por bloqueio, férias, folga ou outra exceção da agenda.')
@@ -1091,7 +1102,9 @@ export async function atualizarStatusAgendaClinica({ tenantId, id, status, motiv
   if (status === 'presente') patch.checkin_em = agora
   if (status === 'atendido') patch.atendido_em = agora
   if (status === 'cancelado') {
+    const { data: authData } = await supabase.auth.getUser()
     patch.cancelado_em = agora
+    patch.cancelado_por = authData?.user?.id || null
     patch.motivo_cancelamento = clean(motivoCancelamento)
   }
 

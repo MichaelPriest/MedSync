@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   AlertTriangle,
@@ -8,7 +9,7 @@ import {
   RefreshCw,
   ShieldCheck,
 } from 'lucide-react'
-import {
+import { ClinicSearchableSelect,
   ClinicMetricCard,
   ClinicPage,
   ClinicPageHeader,
@@ -140,10 +141,10 @@ export default function GlosasRecursosClinica() {
             onChange={(event) => setBusca(event.target.value)}
             placeholder="Buscar guia, convênio, lote, protocolo ou código de glosa..."
           />
-          <select value={filtro} onChange={(event) => setFiltro(event.target.value)} className={clinicFieldClass}>
+          <ClinicSearchableSelect value={filtro} onChange={(event) => setFiltro(event.target.value)} className={clinicFieldClass}>
             <option value="todos">Todas as situações</option>
             {Object.entries(ROTULOS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
+          </ClinicSearchableSelect>
         </div>
       </section>
 

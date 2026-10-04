@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { ClinicSearchableSelect } from './ClinicUI'
 import {
   CalendarDays,
   CheckCircle2,
@@ -126,6 +127,7 @@ function AppointmentCard({ item, compact = false, timeline = false, durationMinu
         <div className="flex min-w-0 items-center justify-between gap-1.5">
           <span className={'min-w-0 flex-1 truncate font-extrabold ' + (timeline || compact ? 'text-[10px]' : 'text-[11px]')}>
             {item.clinica_pacientes?.nome || 'Paciente'}
+            {item.encaixe && <span className="ml-1 rounded bg-amber-200 px-1 py-0.5 text-[8px] font-black text-amber-900">E</span>}
           </span>
           {!short && <StatusPill status={item.status} />}
         </div>
@@ -185,6 +187,7 @@ export default function ClinicAgendaBoard({
   const [convenioFilter, setConvenioFilter] = useState('todos')
   const [unitFilter, setUnitFilter] = useState('todos')
   const [statusFilter, setStatusFilter] = useState('todos')
+  const [encaixeFilter, setEncaixeFilter] = useState('todos')
   const [search, setSearch] = useState('')
   const [filtersOpen, setFiltersOpen] = useState(true)
   const [selectedAppointment, setSelectedAppointment] = useState(null)
@@ -231,6 +234,8 @@ export default function ClinicAgendaBoard({
       if (convenioFilter !== 'todos' && String(item.convenio_id || '') !== convenioFilter) return false
       if (unitFilter !== 'todos' && String(item.unidade_id || '') !== unitFilter) return false
       if (statusFilter !== 'todos' && String(item.status || '') !== statusFilter) return false
+      if (encaixeFilter === 'encaixe' && !item.encaixe) return false
+      if (encaixeFilter === 'normal' && item.encaixe) return false
       if (!term) return true
 
       const haystack = [
@@ -246,7 +251,7 @@ export default function ClinicAgendaBoard({
 
       return haystack.includes(term)
     })
-  }, [agenda, patientFilter, typeFilter, professionalFilter, convenioFilter, unitFilter, statusFilter, search])
+  }, [agenda, patientFilter, typeFilter, professionalFilter, convenioFilter, unitFilter, statusFilter, encaixeFilter, search])
 
   const appointmentsByDay = useMemo(() => {
     const map = new Map()
@@ -323,6 +328,7 @@ export default function ClinicAgendaBoard({
     convenioFilter,
     unitFilter,
     statusFilter,
+    encaixeFilter,
   ].filter((value) => value !== 'todos').length + (search.trim() ? 1 : 0)
 
   const clearFilters = () => {
@@ -332,6 +338,7 @@ export default function ClinicAgendaBoard({
     setConvenioFilter('todos')
     setUnitFilter('todos')
     setStatusFilter('todos')
+    setEncaixeFilter('todos')
     setSearch('')
   }
 
@@ -464,52 +471,61 @@ export default function ClinicAgendaBoard({
 
                 <label className="relative">
                   <UserRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <select value={patientFilter} onChange={(event) => setPatientFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none focus:border-blue-400">
+                  <ClinicSearchableSelect value={patientFilter} onChange={(event) => setPatientFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none focus:border-blue-400">
                     <option value="todos">Pacientes (todos)</option>
                     {filteredPatients.map((item) => <option key={item.id} value={String(item.id)}>{item.nome}</option>)}
-                  </select>
+                  </ClinicSearchableSelect>
                 </label>
 
                 <label className="relative">
                   <Stethoscope className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <select value={professionalFilter} onChange={(event) => setProfessionalFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none focus:border-blue-400">
+                  <ClinicSearchableSelect value={professionalFilter} onChange={(event) => setProfessionalFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none focus:border-blue-400">
                     <option value="todos">Profissional (todos)</option>
                     {filteredProfessionals.map((item) => <option key={item.id} value={String(item.id)}>{item.nome}</option>)}
-                  </select>
+                  </ClinicSearchableSelect>
                 </label>
 
                 <label className="relative">
                   <CalendarDays className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <select value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none focus:border-blue-400">
+                  <ClinicSearchableSelect value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none focus:border-blue-400">
                     <option value="todos">Serviços / tipos (todos)</option>
                     {Object.entries(appointmentTypeLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                  </select>
+                  </ClinicSearchableSelect>
                 </label>
 
                 <label className="relative">
                   <WalletCards className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <select value={convenioFilter} onChange={(event) => setConvenioFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none focus:border-blue-400">
+                  <ClinicSearchableSelect value={convenioFilter} onChange={(event) => setConvenioFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none focus:border-blue-400">
                     <option value="todos">Operadoras / convênios (todos)</option>
                     {convenioOptions.map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}
-                  </select>
+                  </ClinicSearchableSelect>
                 </label>
 
                 {!unidadeAtual?.id && (
                   <label className="relative">
                     <MapPin className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                    <select value={unitFilter} onChange={(event) => setUnitFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none focus:border-blue-400">
+                    <ClinicSearchableSelect value={unitFilter} onChange={(event) => setUnitFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none focus:border-blue-400">
                       <option value="todos">Unidade (todas)</option>
                       {unitOptions.map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}
-                    </select>
+                    </ClinicSearchableSelect>
                   </label>
                 )}
 
                 <label className="relative">
+                  <CalendarDays className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <ClinicSearchableSelect value={encaixeFilter} onChange={(event) => setEncaixeFilter(event.target.value)} className="h-10 w-full text-xs font-semibold text-slate-600">
+                    <option value="todos">Agenda normal + encaixes</option>
+                    <option value="normal">Somente agenda normal</option>
+                    <option value="encaixe">Somente encaixes</option>
+                  </ClinicSearchableSelect>
+                </label>
+
+                <label className="relative">
                   <CheckCircle2 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none focus:border-blue-400">
+                  <ClinicSearchableSelect value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none focus:border-blue-400">
                     <option value="todos">Status (todos)</option>
                     {statusOrder.map((status) => <option key={status} value={status}>{statusLabel[status]}</option>)}
-                  </select>
+                  </ClinicSearchableSelect>
                 </label>
               </div>
 
@@ -720,6 +736,7 @@ export default function ClinicAgendaBoard({
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-2">
               <StatusPill status={selectedAppointment.status} />
+              {selectedAppointment.encaixe && <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[10px] font-extrabold text-amber-800">Encaixe</span>}
               <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-600">
                 {appointmentDurationMinutes(selectedAppointment, agendaConfig.agendaIntervaloMinutos)} min
               </span>
@@ -746,6 +763,13 @@ export default function ClinicAgendaBoard({
                 {selectedAppointment.observacao || 'Nenhuma observação registrada neste agendamento.'}
               </p>
             </div>
+
+            {selectedAppointment.encaixe && (
+              <div className="rounded-2xl border border-amber-100 bg-amber-50 p-4">
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-amber-600">Motivo do encaixe</p>
+                <p className="mt-2 text-sm text-amber-900">{selectedAppointment.motivo_encaixe || 'Encaixe autorizado sem observação adicional.'}</p>
+              </div>
+            )}
 
             {selectedAppointment.motivo_cancelamento && (
               <div className="rounded-2xl border border-rose-100 bg-rose-50 p-4">

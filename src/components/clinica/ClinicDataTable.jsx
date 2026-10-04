@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import {
+  useEffect, useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, List } from 'lucide-react'
-import { ClinicEmptyState, ClinicLoading } from './ClinicUI'
+import { ClinicSearchableSelect, ClinicEmptyState, ClinicLoading } from './ClinicUI'
 
 const defaultRowId = (row, index) => row?.id || row?.uuid || row?.codigo || index
 
@@ -173,7 +174,7 @@ export default function ClinicDataTable({
             <span className="font-semibold text-slate-600">{start}–{end} de {total} registros</span>
             <label className="flex items-center gap-1.5">
               <span>Por página</span>
-              <select
+              <ClinicSearchableSelect
                 value={pageSize}
                 onChange={(event) => setPageSize(Number(event.target.value))}
                 className="min-h-8 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] font-semibold text-slate-700 outline-none transition focus:border-blue-300 focus:ring-2 focus:ring-blue-50"
@@ -181,7 +182,7 @@ export default function ClinicDataTable({
                 {[...new Set([...pageSizeOptions, initialPageSize])].sort((a, b) => a - b).map((size) => (
                   <option key={size} value={size}>{size}</option>
                 ))}
-              </select>
+              </ClinicSearchableSelect>
             </label>
           </div>
           <div className="flex items-center gap-1.5">

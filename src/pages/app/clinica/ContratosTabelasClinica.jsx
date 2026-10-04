@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Calculator, FileSpreadsheet, Link2, Loader2, Plus, FileText, Settings2,
   ShieldCheck, Stethoscope, Table2
 } from 'lucide-react'
-import {
+import { ClinicSearchableSelect,
   ClinicCombobox, ClinicEmptyState, ClinicFormField, ClinicFormGrid, ClinicFormHint,
   ClinicFormSection, ClinicLoading, ClinicMetricCard, ClinicPage, ClinicPageHeader,
   ClinicPanel, ClinicSearch, ClinicStatusBadge, clinicFieldClass,
@@ -686,10 +687,10 @@ export default function ContratosTabelasClinica() {
                 <input required autoFocus className={clinicFieldClass} value={tabelaForm.nome} onChange={(e) => setTabelaForm({ ...tabelaForm, nome: e.target.value })} placeholder="Ex.: AMB 92 - edição 2026" />
               </ClinicFormField>
               <ClinicFormField label="Tipo">
-                <select className={clinicFieldClass} value={tabelaForm.tipo} onChange={(e) => {
+                <ClinicSearchableSelect className={clinicFieldClass} value={tabelaForm.tipo} onChange={(e) => {
                   const tipo = e.target.value
                   setTabelaForm({ ...tabelaForm, tipo, metodoCalculo: METODO_POR_TIPO_TABELA[tipo] })
-                }}>{TIPOS_TABELA.map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select>
+                }}>{TIPOS_TABELA.map(([value,label]) => <option key={value} value={value}>{label}</option>)}</ClinicSearchableSelect>
               </ClinicFormField>
               <ClinicFormField label="Edição / ano">
                 <input className={clinicFieldClass} value={tabelaForm.edicao} onChange={(e) => setTabelaForm({ ...tabelaForm, edicao: e.target.value })} placeholder="Ex.: 2026" />
@@ -701,9 +702,9 @@ export default function ContratosTabelasClinica() {
                 <input type="date" className={clinicFieldClass} value={tabelaForm.vigenciaFim} onChange={(e) => setTabelaForm({ ...tabelaForm, vigenciaFim: e.target.value })} />
               </ClinicFormField>
               <ClinicFormField label="Fonte">
-                <select className={clinicFieldClass} value={tabelaForm.fonte} onChange={(e) => setTabelaForm({ ...tabelaForm, fonte: e.target.value })}>
+                <ClinicSearchableSelect className={clinicFieldClass} value={tabelaForm.fonte} onChange={(e) => setTabelaForm({ ...tabelaForm, fonte: e.target.value })}>
                   <option value="documento_tabela">Documento da tabela</option><option value="licenciada">Base licenciada</option><option value="manual">Manual</option><option value="importacao">Importação</option>
-                </select>
+                </ClinicSearchableSelect>
               </ClinicFormField>
               <ClinicFormField label="Documento / referência">
                 <input className={clinicFieldClass} value={tabelaForm.documentoReferencia} onChange={(e) => setTabelaForm({ ...tabelaForm, documentoReferencia: e.target.value })} placeholder="Documento, edição ou contrato de origem" />
@@ -728,7 +729,7 @@ export default function ContratosTabelasClinica() {
                 <input required className={clinicFieldClass} value={itemForm.descricao} onChange={(e) => setItemForm({ ...itemForm, descricao: e.target.value })} placeholder="Descrição do item" />
               </ClinicFormField>
               <ClinicFormField label="Categoria">
-                <select className={clinicFieldClass} value={itemForm.categoria} onChange={(e) => setItemForm({ ...itemForm, categoria: e.target.value })}>{CATEGORIAS.map((item) => <option key={item} value={item}>{item}</option>)}</select>
+                <ClinicSearchableSelect className={clinicFieldClass} value={itemForm.categoria} onChange={(e) => setItemForm({ ...itemForm, categoria: e.target.value })}>{CATEGORIAS.map((item) => <option key={item} value={item}>{item}</option>)}</ClinicSearchableSelect>
               </ClinicFormField>
               <ClinicFormField label="Unidade de cobrança">
                 <input className={clinicFieldClass} value={itemForm.unidadeCobranca} onChange={(e) => setItemForm({ ...itemForm, unidadeCobranca: e.target.value })} placeholder="Unidade" />
@@ -781,13 +782,13 @@ export default function ContratosTabelasClinica() {
                 <input required autoFocus className={clinicFieldClass} value={regraForm.nome} onChange={(e) => setRegraForm({ ...regraForm, nome: e.target.value })} placeholder="Nome da regra" />
               </ClinicFormField>
               <ClinicFormField label="Origem">
-                <select className={clinicFieldClass} value={regraForm.origem} onChange={(e) => setRegraForm({ ...regraForm, origem: e.target.value })}><option value="documento_tabela">Documento da tabela</option><option value="manual">Manual</option><option value="contratual">Contratual</option><option value="importacao">Importação</option></select>
+                <ClinicSearchableSelect className={clinicFieldClass} value={regraForm.origem} onChange={(e) => setRegraForm({ ...regraForm, origem: e.target.value })}><option value="documento_tabela">Documento da tabela</option><option value="manual">Manual</option><option value="contratual">Contratual</option><option value="importacao">Importação</option></ClinicSearchableSelect>
               </ClinicFormField>
               <ClinicFormField label="Descrição" className="xl:col-span-3">
                 <textarea className={clinicFieldClass + ' min-h-20'} value={regraForm.descricao} onChange={(e) => setRegraForm({ ...regraForm, descricao: e.target.value })} placeholder="Descreva quando e por que a regra se aplica" rows={3} />
               </ClinicFormField>
               <ClinicFormField label="Tipo da regra">
-                <select className={clinicFieldClass} value={regraForm.tipoRegra} onChange={(e) => setRegraForm({ ...regraForm, tipoRegra: e.target.value })}><option value="acrescimo_percentual">Acréscimo percentual</option><option value="redutor_percentual">Redutor percentual</option><option value="multiplicador">Multiplicador</option><option value="valor_fixo">Valor fixo</option></select>
+                <ClinicSearchableSelect className={clinicFieldClass} value={regraForm.tipoRegra} onChange={(e) => setRegraForm({ ...regraForm, tipoRegra: e.target.value })}><option value="acrescimo_percentual">Acréscimo percentual</option><option value="redutor_percentual">Redutor percentual</option><option value="multiplicador">Multiplicador</option><option value="valor_fixo">Valor fixo</option></ClinicSearchableSelect>
               </ClinicFormField>
               <ClinicFormField label="Percentual / fator">
                 <input type="number" step="0.0001" inputMode="decimal" className={clinicFieldClass} value={regraForm.percentual} onChange={(e) => setRegraForm({ ...regraForm, percentual: e.target.value })} placeholder="0" />
@@ -802,7 +803,7 @@ export default function ContratosTabelasClinica() {
                 <input className={clinicFieldClass} value={regraForm.paginaReferencia} onChange={(e) => setRegraForm({ ...regraForm, paginaReferencia: e.target.value })} placeholder="Página ou seção" />
               </ClinicFormField>
               <ClinicFormField label="Categoria">
-                <select className={clinicFieldClass} value={regraForm.categoria} onChange={(e) => setRegraForm({ ...regraForm, categoria: e.target.value })}><option value="">Todas as categorias</option>{CATEGORIAS.map((item) => <option key={item} value={item}>{item}</option>)}</select>
+                <ClinicSearchableSelect className={clinicFieldClass} value={regraForm.categoria} onChange={(e) => setRegraForm({ ...regraForm, categoria: e.target.value })}><option value="">Todas as categorias</option>{CATEGORIAS.map((item) => <option key={item} value={item}>{item}</option>)}</ClinicSearchableSelect>
               </ClinicFormField>
             </ClinicFormGrid>
           </ClinicFormSection>
@@ -819,19 +820,19 @@ export default function ContratosTabelasClinica() {
                 <input className={clinicFieldClass} value={regraForm.viaAcesso} onChange={(e) => setRegraForm({ ...regraForm, viaAcesso: e.target.value })} placeholder="Quando aplicável" />
               </ClinicFormField>
               <ClinicFormField label="Urgência">
-                <select className={clinicFieldClass} value={regraForm.urgencia} onChange={(e) => setRegraForm({ ...regraForm, urgencia: e.target.value })}>
+                <ClinicSearchableSelect className={clinicFieldClass} value={regraForm.urgencia} onChange={(e) => setRegraForm({ ...regraForm, urgencia: e.target.value })}>
                   <option value="">Qualquer</option><option value="sim">Somente urgência/emergência</option><option value="nao">Somente eletivo</option>
-                </select>
+                </ClinicSearchableSelect>
               </ClinicFormField>
               <ClinicFormField label="Bilateralidade">
-                <select className={clinicFieldClass} value={regraForm.bilateral} onChange={(e) => setRegraForm({ ...regraForm, bilateral: e.target.value })}>
+                <ClinicSearchableSelect className={clinicFieldClass} value={regraForm.bilateral} onChange={(e) => setRegraForm({ ...regraForm, bilateral: e.target.value })}>
                   <option value="">Qualquer</option><option value="sim">Somente bilateral</option><option value="nao">Somente unilateral</option>
-                </select>
+                </ClinicSearchableSelect>
               </ClinicFormField>
               <ClinicFormField label="Feriado">
-                <select className={clinicFieldClass} value={regraForm.feriado} onChange={(e) => setRegraForm({ ...regraForm, feriado: e.target.value })}>
+                <ClinicSearchableSelect className={clinicFieldClass} value={regraForm.feriado} onChange={(e) => setRegraForm({ ...regraForm, feriado: e.target.value })}>
                   <option value="">Qualquer</option><option value="sim">Somente feriado</option><option value="nao">Somente dia não feriado</option>
-                </select>
+                </ClinicSearchableSelect>
               </ClinicFormField>
               <ClinicFormField label="Ordem mínima no ato">
                 <input type="number" min="1" className={clinicFieldClass} value={regraForm.ordemNoAtoMin} onChange={(e) => setRegraForm({ ...regraForm, ordemNoAtoMin: e.target.value })} placeholder="1" />
@@ -899,7 +900,7 @@ export default function ContratosTabelasClinica() {
                 <input className={clinicFieldClass} value={contratoForm.numeroContrato} onChange={(e) => setContratoForm({ ...contratoForm, numeroContrato: e.target.value })} placeholder="Número / referência" />
               </ClinicFormField>
               <ClinicFormField label="Status">
-                <select className={clinicFieldClass} value={contratoForm.status} onChange={(e) => setContratoForm({ ...contratoForm, status: e.target.value })}><option value="rascunho">Rascunho</option><option value="ativo">Ativo</option><option value="suspenso">Suspenso</option><option value="encerrado">Encerrado</option></select>
+                <ClinicSearchableSelect className={clinicFieldClass} value={contratoForm.status} onChange={(e) => setContratoForm({ ...contratoForm, status: e.target.value })}><option value="rascunho">Rascunho</option><option value="ativo">Ativo</option><option value="suspenso">Suspenso</option><option value="encerrado">Encerrado</option></ClinicSearchableSelect>
               </ClinicFormField>
               <ClinicFormField label="Vigência inicial" required>
                 <input type="date" required className={clinicFieldClass} value={contratoForm.vigenciaInicio} onChange={(e) => setContratoForm({ ...contratoForm, vigenciaInicio: e.target.value })} />
@@ -924,7 +925,7 @@ export default function ContratosTabelasClinica() {
                 <ClinicCombobox value={vinculoForm.tabelaId} onChange={(value) => setVinculoForm({ ...vinculoForm, tabelaId: value })} options={tabelas.map((item) => ({ value:item.id,label:item.nome,description:`${item.tipo} · ${item.edicao || ''}` }))} placeholder="Selecione a tabela" required />
               </ClinicFormField>
               <ClinicFormField label="Escopo">
-                <select className={clinicFieldClass} value={vinculoForm.escopoCategoria} onChange={(e) => setVinculoForm({ ...vinculoForm, escopoCategoria: e.target.value })}><option value="todos">Todos os itens</option>{CATEGORIAS.map((item) => <option key={item} value={item}>{item}</option>)}</select>
+                <ClinicSearchableSelect className={clinicFieldClass} value={vinculoForm.escopoCategoria} onChange={(e) => setVinculoForm({ ...vinculoForm, escopoCategoria: e.target.value })}><option value="todos">Todos os itens</option>{CATEGORIAS.map((item) => <option key={item} value={item}>{item}</option>)}</ClinicSearchableSelect>
               </ClinicFormField>
               <ClinicFormField label="Prioridade" hint="Maior prioridade prevalece quando houver mais de um vínculo aplicável.">
                 <input type="number" min="0" className={clinicFieldClass} value={vinculoForm.prioridade} onChange={(e) => setVinculoForm({ ...vinculoForm, prioridade: e.target.value })} placeholder="0" />
@@ -949,7 +950,7 @@ export default function ContratosTabelasClinica() {
           <ClinicFormSection title="Referência de cálculo" description="Valor de componente usado pelas fórmulas da tabela/contrato." icon={Calculator} tone="blue">
             <ClinicFormGrid>
               <ClinicFormField label="Componente">
-                <select className={clinicFieldClass} value={referenciaForm.componente} onChange={(e) => setReferenciaForm({ ...referenciaForm, componente: e.target.value })}>{[
+                <ClinicSearchableSelect className={clinicFieldClass} value={referenciaForm.componente} onChange={(e) => setReferenciaForm({ ...referenciaForm, componente: e.target.value })}>{[
                   ['HM','HM — honorário médico'],
                   ['SADT','SADT — coeficiente de exames/terapias'],
                   ['FILME_M2','Filme radiológico — R$/m²'],
@@ -959,7 +960,7 @@ export default function ContratosTabelasClinica() {
                   ['CH','CH legado'],
                   ['FILME','Filme legado'],
                   ['OUTRO','Outro'],
-                ].map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select>
+                ].map(([value,label]) => <option key={value} value={value}>{label}</option>)}</ClinicSearchableSelect>
               </ClinicFormField>
               <ClinicFormField label="Código" hint="Usado principalmente para portes quando aplicável.">
                 <input className={clinicFieldClass} value={referenciaForm.codigo} onChange={(e) => setReferenciaForm({ ...referenciaForm, codigo: e.target.value })} placeholder="Código / porte" />

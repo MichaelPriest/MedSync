@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Children, isValidElement, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ArrowRight,
@@ -267,6 +267,7 @@ export function ClinicCombobox({
   required = false,
   disabled = false,
   className = '',
+  buttonClassName = '',
   emptyText = 'Nenhuma opção encontrada.',
 }) {
   const rootRef = useRef(null)
@@ -316,7 +317,7 @@ export function ClinicCombobox({
         type="button"
         disabled={disabled}
         onClick={() => setOpen((current) => !current)}
-        className={`${clinicFieldClass} flex items-center justify-between gap-3 text-left ${!selected ? 'text-slate-400' : ''}`}
+        className={`${clinicFieldClass} ${buttonClassName} flex items-center justify-between gap-3 text-left ${!selected ? 'text-slate-400' : ''}`}
         aria-haspopup="listbox"
         aria-expanded={open}
       >
@@ -400,6 +401,71 @@ export function ClinicCombobox({
         </div>
       )}
     </div>
+  )
+}
+
+
+export function ClinicSearchableSelect({
+  value,
+  defaultValue = '',
+  onChange,
+  children,
+  required = false,
+  disabled = false,
+  className = '',
+  searchPlaceholder = 'Digite para buscar...',
+  emptyText = 'Nenhuma opção encontrada.',
+  name,
+}) {
+  const controlled = value !== undefined
+  const [internalValue, setInternalValue] = useState(defaultValue ?? '')
+  const effectiveValue = controlled ? value : internalValue
+
+  const parsedOptions = useMemo(() => (
+    Children.toArray(children)
+      .filter((child) => isValidElement(child) && child.type === 'option')
+      .map((child) => {
+        const rawValue = child.props.value ?? ''
+        const label = Children.toArray(child.props.children)
+          .map((part) => typeof part === 'string' || typeof part === 'number' ? String(part) : '')
+          .join('')
+          .trim()
+        return {
+          value: String(rawValue),
+          label: label || String(rawValue),
+          disabled: Boolean(child.props.disabled),
+          description: child.props['data-description'] || '',
+        }
+      })
+  ), [children])
+
+  const selectedOption = parsedOptions.find((option) => String(option.value) === String(effectiveValue))
+  const placeholder = parsedOptions.find((option) => String(option.value) === '')?.label || 'Selecione...'
+
+  const handleChange = (nextValue, option) => {
+    const event = {
+      target: { value: String(nextValue ?? ''), name: name || '' },
+      currentTarget: { value: String(nextValue ?? ''), name: name || '' },
+      option,
+    }
+    if (!controlled) setInternalValue(event.target.value)
+    onChange?.(event)
+    if (!controlled && event.target.value !== String(nextValue ?? '')) setInternalValue(event.target.value)
+  }
+
+  return (
+    <ClinicCombobox
+      value={effectiveValue}
+      onChange={handleChange}
+      options={parsedOptions}
+      placeholder={selectedOption?.label || placeholder}
+      searchPlaceholder={searchPlaceholder}
+      required={required}
+      disabled={disabled}
+      className=""
+      buttonClassName={className}
+      emptyText={emptyText}
+    />
   )
 }
 

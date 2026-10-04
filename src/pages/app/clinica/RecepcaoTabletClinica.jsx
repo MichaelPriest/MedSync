@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  useCallback, useEffect, useMemo, useState } from 'react'
 import {
   CheckCircle2,
   Clock3,
@@ -9,7 +10,7 @@ import {
   Tablet,
   UserRound,
 } from 'lucide-react'
-import {
+import { ClinicSearchableSelect,
   ClinicEmptyState,
   ClinicFormField,
   ClinicFormGrid,
@@ -359,12 +360,12 @@ export default function RecepcaoTabletClinica() {
                 <input required autoFocus autoComplete="name" className={clinicFieldClass} value={assinante.nome} onChange={(e) => setAssinante({ ...assinante, nome: e.target.value })} placeholder="Nome completo" />
               </ClinicFormField>
               <ClinicFormField label="Papel">
-                <select className={clinicFieldClass} value={assinante.papel} onChange={(e) => setAssinante({ ...assinante, papel: e.target.value })}>
+                <ClinicSearchableSelect className={clinicFieldClass} value={assinante.papel} onChange={(e) => setAssinante({ ...assinante, papel: e.target.value })}>
                   <option value="paciente">Paciente</option>
                   <option value="responsavel">Responsável</option>
                   <option value="testemunha">Testemunha</option>
                   <option value="outro">Outro</option>
-                </select>
+                </ClinicSearchableSelect>
               </ClinicFormField>
               <ClinicFormField label="Documento do assinante" className="md:col-span-3" hint="CPF ou outro documento usado para identificação.">
                 <input className={clinicFieldClass} value={assinante.documento} onChange={(e) => setAssinante({ ...assinante, documento: e.target.value })} inputMode="numeric" placeholder="Documento" />

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   Activity,
@@ -25,7 +26,7 @@ import {
   Upload,
   UserRound,
 } from 'lucide-react'
-import {
+import { ClinicSearchableSelect,
   ClinicEmptyState,
   ClinicFormField,
   ClinicFormGrid,
@@ -1470,10 +1471,10 @@ export default function ProntuarioClinica() {
           <ClinicFormSection title="Modelo e identificação do registro" description="Use um modelo quando ajudar, sem substituir a revisão clínica." icon={BookOpen} tone="blue">
             <ClinicFormGrid>
               <ClinicFormField label="Aplicar modelo">
-                <select className={clinicFieldClass} defaultValue="" onChange={(e) => { aplicarTemplateEvolucao(e.target.value); e.target.value = '' }}>
+                <ClinicSearchableSelect className={clinicFieldClass} defaultValue="" onChange={(e) => { aplicarTemplateEvolucao(e.target.value); e.target.value = '' }}>
                   <option value="">Selecione um modelo...</option>
                   {evolucaoTemplates.map((template) => <option key={template.id} value={template.id}>{template.nome}</option>)}
-                </select>
+                </ClinicSearchableSelect>
               </ClinicFormField>
               <ClinicFormField label="Salvar conteúdo atual como modelo" hint="Informe um nome e use o botão ao lado.">
                 <div className="flex min-w-0 gap-2">
@@ -1482,21 +1483,21 @@ export default function ProntuarioClinica() {
                 </div>
               </ClinicFormField>
               <ClinicFormField label="Tipo do registro">
-                <select disabled={Boolean(evolucaoOrigemId)} className={clinicFieldClass} value={evolucaoForm.tipo} onChange={(e) => setEvolucaoForm({ ...evolucaoForm, tipo: e.target.value })}>
+                <ClinicSearchableSelect disabled={Boolean(evolucaoOrigemId)} className={clinicFieldClass} value={evolucaoForm.tipo} onChange={(e) => setEvolucaoForm({ ...evolucaoForm, tipo: e.target.value })}>
                   <option value="evolucao">Evolução</option>
                   <option value="conduta">Conduta</option>
                   <option value="observacao">Observação</option>
                   <option value="adendo">Adendo</option>
-                </select>
+                </ClinicSearchableSelect>
               </ClinicFormField>
               <ClinicFormField label="Título">
                 <input className={clinicFieldClass} placeholder="Título do registro" value={evolucaoForm.titulo} onChange={(e) => setEvolucaoForm({ ...evolucaoForm, titulo: e.target.value })} />
               </ClinicFormField>
               <ClinicFormField label="Formato" className="md:col-span-2">
-                <select disabled={Boolean(evolucaoOrigemId)} className={clinicFieldClass} value={evolucaoForm.formato} onChange={(e) => setEvolucaoForm({ ...evolucaoForm, formato: e.target.value })}>
+                <ClinicSearchableSelect disabled={Boolean(evolucaoOrigemId)} className={clinicFieldClass} value={evolucaoForm.formato} onChange={(e) => setEvolucaoForm({ ...evolucaoForm, formato: e.target.value })}>
                   <option value="soap">SOAP estruturado</option>
                   <option value="livre">Texto livre</option>
-                </select>
+                </ClinicSearchableSelect>
               </ClinicFormField>
             </ClinicFormGrid>
           </ClinicFormSection>
@@ -1669,9 +1670,9 @@ export default function ProntuarioClinica() {
           <ClinicFormSection title="Dados da prescrição" description="Tipo, título e validade do documento." icon={Pill} tone="blue">
             <ClinicFormGrid columns={3}>
               <ClinicFormField label="Tipo">
-                <select className={clinicFieldClass} value={prescricaoForm.tipo} onChange={(e) => setPrescricaoForm({ ...prescricaoForm, tipo: e.target.value })}>
+                <ClinicSearchableSelect className={clinicFieldClass} value={prescricaoForm.tipo} onChange={(e) => setPrescricaoForm({ ...prescricaoForm, tipo: e.target.value })}>
                   <option value="medicamento">Medicamento</option><option value="orientacao">Orientação</option><option value="terapia">Terapia</option><option value="dieta">Dieta</option><option value="outro">Outro</option>
-                </select>
+                </ClinicSearchableSelect>
               </ClinicFormField>
               <ClinicFormField label="Título">
                 <input className={clinicFieldClass} placeholder="Ex.: Prescrição de alta" value={prescricaoForm.titulo} onChange={(e) => setPrescricaoForm({ ...prescricaoForm, titulo: e.target.value })} />
@@ -1748,7 +1749,7 @@ export default function ProntuarioClinica() {
           <ClinicFormSection title="Diagnóstico" description="Registre o sistema de codificação e o status clínico." icon={Stethoscope} tone="blue">
             <ClinicFormGrid>
               <ClinicFormField label="Sistema de codificação">
-                <select className={clinicFieldClass} value={diagnosticoForm.sistemaCodigo} onChange={(e) => setDiagnosticoForm({ ...diagnosticoForm, sistemaCodigo: e.target.value })}><option value="CID10">CID-10</option><option value="CID11">CID-11</option><option value="CIAP2">CIAP-2</option></select>
+                <ClinicSearchableSelect className={clinicFieldClass} value={diagnosticoForm.sistemaCodigo} onChange={(e) => setDiagnosticoForm({ ...diagnosticoForm, sistemaCodigo: e.target.value })}><option value="CID10">CID-10</option><option value="CID11">CID-11</option><option value="CIAP2">CIAP-2</option></ClinicSearchableSelect>
               </ClinicFormField>
               <ClinicFormField label="Código">
                 <input className={clinicFieldClass} placeholder="Código do diagnóstico" value={diagnosticoForm.codigo} onChange={(e) => setDiagnosticoForm({ ...diagnosticoForm, codigo: e.target.value })} />
@@ -1757,10 +1758,10 @@ export default function ProntuarioClinica() {
                 <input required className={clinicFieldClass} placeholder="Descrição do diagnóstico" value={diagnosticoForm.descricao} onChange={(e) => setDiagnosticoForm({ ...diagnosticoForm, descricao: e.target.value })} />
               </ClinicFormField>
               <ClinicFormField label="Tipo">
-                <select className={clinicFieldClass} value={diagnosticoForm.tipo} onChange={(e) => setDiagnosticoForm({ ...diagnosticoForm, tipo: e.target.value })}><option value="principal">Principal</option><option value="secundario">Secundário</option></select>
+                <ClinicSearchableSelect className={clinicFieldClass} value={diagnosticoForm.tipo} onChange={(e) => setDiagnosticoForm({ ...diagnosticoForm, tipo: e.target.value })}><option value="principal">Principal</option><option value="secundario">Secundário</option></ClinicSearchableSelect>
               </ClinicFormField>
               <ClinicFormField label="Status">
-                <select className={clinicFieldClass} value={diagnosticoForm.status} onChange={(e) => setDiagnosticoForm({ ...diagnosticoForm, status: e.target.value })}><option value="suspeito">Suspeito</option><option value="confirmado">Confirmado</option><option value="resolvido">Resolvido</option><option value="descartado">Descartado</option></select>
+                <ClinicSearchableSelect className={clinicFieldClass} value={diagnosticoForm.status} onChange={(e) => setDiagnosticoForm({ ...diagnosticoForm, status: e.target.value })}><option value="suspeito">Suspeito</option><option value="confirmado">Confirmado</option><option value="resolvido">Resolvido</option><option value="descartado">Descartado</option></ClinicSearchableSelect>
               </ClinicFormField>
             </ClinicFormGrid>
           </ClinicFormSection>
@@ -1772,10 +1773,10 @@ export default function ProntuarioClinica() {
           <ClinicFormSection title="Alerta longitudinal" description="O alerta seguirá o paciente nos próximos atendimentos." icon={ShieldAlert} tone="violet">
             <ClinicFormGrid>
               <ClinicFormField label="Tipo">
-                <select className={clinicFieldClass} value={alertaForm.tipo} onChange={(e) => setAlertaForm({ ...alertaForm, tipo: e.target.value })}><option value="alergia">Alergia</option><option value="comorbidade">Comorbidade</option><option value="medicacao_continua">Medicação contínua</option><option value="antecedente">Antecedente</option><option value="informacao_permanente">Informação permanente</option><option value="gestacao">Gestação</option><option value="assistencial">Assistencial</option><option value="operacional">Operacional</option></select>
+                <ClinicSearchableSelect className={clinicFieldClass} value={alertaForm.tipo} onChange={(e) => setAlertaForm({ ...alertaForm, tipo: e.target.value })}><option value="alergia">Alergia</option><option value="comorbidade">Comorbidade</option><option value="medicacao_continua">Medicação contínua</option><option value="antecedente">Antecedente</option><option value="informacao_permanente">Informação permanente</option><option value="gestacao">Gestação</option><option value="assistencial">Assistencial</option><option value="operacional">Operacional</option></ClinicSearchableSelect>
               </ClinicFormField>
               <ClinicFormField label="Severidade">
-                <select className={clinicFieldClass} value={alertaForm.severidade} onChange={(e) => setAlertaForm({ ...alertaForm, severidade: e.target.value })}><option value="baixa">Baixa</option><option value="media">Média</option><option value="alta">Alta</option><option value="critica">Crítica</option></select>
+                <ClinicSearchableSelect className={clinicFieldClass} value={alertaForm.severidade} onChange={(e) => setAlertaForm({ ...alertaForm, severidade: e.target.value })}><option value="baixa">Baixa</option><option value="media">Média</option><option value="alta">Alta</option><option value="critica">Crítica</option></ClinicSearchableSelect>
               </ClinicFormField>
               <ClinicFormField label="Descrição" required className="md:col-span-2">
                 <textarea required className={clinicFieldClass + ' min-h-28'} rows={5} placeholder="Descreva o alerta de forma objetiva" value={alertaForm.descricao} onChange={(e) => setAlertaForm({ ...alertaForm, descricao: e.target.value })} />
@@ -1790,11 +1791,11 @@ export default function ProntuarioClinica() {
           <ClinicFormSection title="Encerramento do episódio" description="Defina o desfecho e registre orientações claras ao paciente." icon={CheckCircle2} tone="emerald">
             <ClinicFormGrid>
               <ClinicFormField label="Desfecho" className="md:col-span-2">
-                <select className={clinicFieldClass} value={encerramentoForm.desfecho} onChange={(e) => setEncerramentoForm({ ...encerramentoForm, desfecho: e.target.value })}>
+                <ClinicSearchableSelect className={clinicFieldClass} value={encerramentoForm.desfecho} onChange={(e) => setEncerramentoForm({ ...encerramentoForm, desfecho: e.target.value })}>
                   <option value="conclusao">Conclusão do atendimento</option>
                   <option value="retorno_programado">Retorno programado</option>
                   <option value="encaminhamento_externo">Encaminhamento externo</option>
-                </select>
+                </ClinicSearchableSelect>
               </ClinicFormField>
               {encerramentoForm.desfecho === 'retorno_programado' && (
                 <ClinicFormField label="Data do retorno" required className="md:col-span-2">

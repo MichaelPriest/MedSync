@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react'
-import { AlertTriangle, BellOff, BellRing, CheckCircle2, Clock3, Loader2, Save, Settings, ShieldCheck } from 'lucide-react'
 import {
+  useCallback, useEffect, useState } from 'react'
+import { AlertTriangle, BellOff, BellRing, CheckCircle2, Clock3, Loader2, Save, Settings, ShieldCheck } from 'lucide-react'
+import { ClinicSearchableSelect,
   ClinicLoading,
   ClinicPage,
   ClinicPageHeader,
@@ -212,9 +213,9 @@ export default function ConfiguracoesClinica() {
             <div className="grid gap-4 md:grid-cols-2">
               <label className="space-y-1.5">
                 <span className="text-xs font-semibold text-slate-700">Versão padrão</span>
-                <select className={clinicFieldClass} value={form.versaoTissPadrao} onChange={(e) => setForm({ ...form, versaoTissPadrao: e.target.value })}>
+                <ClinicSearchableSelect className={clinicFieldClass} value={form.versaoTissPadrao} onChange={(e) => setForm({ ...form, versaoTissPadrao: e.target.value })}>
                   {TISS_VERSOES_SUPORTADAS.map((version) => <option key={version} value={version}>{version}</option>)}
-                </select>
+                </ClinicSearchableSelect>
               </label>
               <label className="space-y-1.5">
                 <span className="text-xs font-semibold text-slate-700">Fuso horário</span>
@@ -247,13 +248,13 @@ export default function ConfiguracoesClinica() {
                 </label>
                 <label className="space-y-1.5">
                   <span className="text-xs font-semibold text-slate-700">Intervalo da grade</span>
-                  <select className={clinicFieldClass} value={form.agendaIntervaloMinutos} onChange={(e) => setForm({ ...form, agendaIntervaloMinutos: Number(e.target.value) })}>
+                  <ClinicSearchableSelect className={clinicFieldClass} value={form.agendaIntervaloMinutos} onChange={(e) => setForm({ ...form, agendaIntervaloMinutos: Number(e.target.value) })}>
                     <option value={10}>10 minutos</option>
                     <option value={15}>15 minutos</option>
                     <option value={20}>20 minutos</option>
                     <option value={30}>30 minutos</option>
                     <option value={60}>60 minutos</option>
-                  </select>
+                  </ClinicSearchableSelect>
                 </label>
               </div>
 
