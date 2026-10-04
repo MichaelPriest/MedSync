@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ClinicSearchableSelect, ClinicSearchableSelect } from './ClinicUI'
+import { ClinicSearchableSelect } from './ClinicUI'
 import {
   CalendarDays,
   CalendarPlus2,
