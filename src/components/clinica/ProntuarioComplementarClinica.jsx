@@ -19,6 +19,7 @@ import {
   UsersRound,
 } from 'lucide-react'
 import {
+  ClinicCombobox,
   ClinicEmptyState,
   ClinicFormField,
   ClinicFormGrid,
@@ -1185,10 +1186,17 @@ export default function ProntuarioComplementarClinica({
           <ClinicFormSection title="Execução profissional" description="Executante e campos técnicos complementares." icon={Stethoscope}>
             <ClinicFormGrid columns={3}>
               <ClinicFormField label="Profissional executante" className="xl:col-span-3">
-                <select className={clinicFieldClass} value={procedimentoForm.profissionalId} onChange={(e) => setProcedimentoForm({ ...procedimentoForm, profissionalId: e.target.value })}>
-                  <option value="">Executante principal do atendimento</option>
-                  {data.profissionais.map((item) => <option key={item.id} value={item.id}>{item.nome} · CBO {item.cbo || 'pendente'}</option>)}
-                </select>
+                <ClinicCombobox
+                  value={procedimentoForm.profissionalId}
+                  onChange={(value) => setProcedimentoForm({ ...procedimentoForm, profissionalId: value })}
+                  placeholder="Executante principal do atendimento"
+                  searchPlaceholder="Digite nome, especialidade ou CBO..."
+                  options={data.profissionais.map((item)=>({
+                    value:item.id,
+                    label:item.nome,
+                    description:[item.especialidade, item.cbo ? 'CBO ' + item.cbo : ''].filter(Boolean).join(' · '),
+                  }))}
+                />
               </ClinicFormField>
               <ClinicFormField label="Via de acesso">
                 <input className={clinicFieldClass} value={procedimentoForm.viaAcesso} onChange={(e) => setProcedimentoForm({ ...procedimentoForm, viaAcesso: e.target.value })} placeholder="Código TISS, quando aplicável" />
@@ -1240,10 +1248,13 @@ export default function ProntuarioComplementarClinica({
           <ClinicFormSection title="Modelo de anamnese" description="Aplique um modelo ou salve o conteúdo atual como referência." icon={BookOpenCheck} tone="blue">
             <ClinicFormGrid>
               <ClinicFormField label="Aplicar modelo">
-                <select className={clinicFieldClass} defaultValue="" onChange={(e) => { aplicarTemplateAnamnese(e.target.value); e.target.value = '' }}>
-                  <option value="">Selecione um modelo...</option>
-                  {anamneseTemplates.map((template) => <option key={template.id} value={template.id}>{template.nome}</option>)}
-                </select>
+                <ClinicCombobox
+                  value=""
+                  onChange={(value) => aplicarTemplateAnamnese(value)}
+                  placeholder="Selecione um modelo..."
+                  searchPlaceholder="Digite o nome do modelo..."
+                  options={anamneseTemplates.map((template)=>({ value:template.id, label:template.nome }))}
+                />
               </ClinicFormField>
               <ClinicFormField label="Salvar como modelo" hint="Informe um nome e use o botão ao lado.">
                 <div className="flex gap-2">
@@ -1390,13 +1401,20 @@ export default function ProntuarioComplementarClinica({
           <ClinicFormSection title="Avaliação interprofissional" description="Solicite avaliação de outro profissional ou especialidade." icon={UsersRound} tone="blue">
             <ClinicFormGrid>
               <ClinicFormField label="Profissional responsável">
-                <select className={clinicFieldClass} value={avaliacaoForm.profissionalResponsavelId} onChange={(e) => {
-                  const profissional = profissionalMap.get(e.target.value)
-                  setAvaliacaoForm({ ...avaliacaoForm, profissionalResponsavelId: e.target.value, especialidade: profissional?.especialidade || avaliacaoForm.especialidade })
-                }}>
-                  <option value="">Profissional responsável (opcional)</option>
-                  {data.profissionais.map((item) => <option key={item.id} value={item.id}>{item.nome} · {item.especialidade || item.cbo || 'Equipe clínica'}</option>)}
-                </select>
+                <ClinicCombobox
+                  value={avaliacaoForm.profissionalResponsavelId}
+                  onChange={(value) => {
+                    const profissional = profissionalMap.get(value)
+                    setAvaliacaoForm({ ...avaliacaoForm, profissionalResponsavelId: value, especialidade: profissional?.especialidade || avaliacaoForm.especialidade })
+                  }}
+                  placeholder="Profissional responsável (opcional)"
+                  searchPlaceholder="Digite nome ou especialidade..."
+                  options={data.profissionais.map((item)=>({
+                    value:item.id,
+                    label:item.nome,
+                    description:item.especialidade || item.cbo || 'Equipe clínica',
+                  }))}
+                />
               </ClinicFormField>
               <ClinicFormField label="Especialidade">
                 <input className={clinicFieldClass} placeholder="Especialidade" value={avaliacaoForm.especialidade} onChange={(e) => setAvaliacaoForm({ ...avaliacaoForm, especialidade: e.target.value })} />
@@ -1418,10 +1436,17 @@ export default function ProntuarioComplementarClinica({
         <form id="clinic-opinion-form" onSubmit={salvarParecer} className="space-y-4">
           <ClinicFormSection title="Parecer clínico" description="Registre a resposta da avaliação interprofissional." icon={FileCheck2} tone="blue">
             <ClinicFormField label="Profissional responsável">
-              <select className={clinicFieldClass} value={parecerForm.profissionalResponsavelId} onChange={(e) => setParecerForm({ ...parecerForm, profissionalResponsavelId: e.target.value })}>
-                <option value="">Profissional responsável</option>
-                {data.profissionais.map((item) => <option key={item.id} value={item.id}>{item.nome} · {item.especialidade || item.cbo || 'Equipe clínica'}</option>)}
-              </select>
+              <ClinicCombobox
+                value={parecerForm.profissionalResponsavelId}
+                onChange={(value) => setParecerForm({ ...parecerForm, profissionalResponsavelId: value })}
+                placeholder="Profissional responsável"
+                searchPlaceholder="Digite nome ou especialidade..."
+                options={data.profissionais.map((item)=>({
+                  value:item.id,
+                  label:item.nome,
+                  description:item.especialidade || item.cbo || 'Equipe clínica',
+                }))}
+              />
             </ClinicFormField>
             <ClinicFormField label="Parecer" required className="mt-4">
               <textarea required rows={9} className={clinicFieldClass + ' min-h-48'} placeholder="Parecer clínico" value={parecerForm.parecer} onChange={(e) => setParecerForm({ ...parecerForm, parecer: e.target.value })} />
@@ -1470,10 +1495,17 @@ export default function ProntuarioComplementarClinica({
                 <input className={clinicFieldClass} placeholder="Título" value={documentoForm.titulo} onChange={(e) => setDocumentoForm({ ...documentoForm, titulo: e.target.value })} />
               </ClinicFormField>
               <ClinicFormField label="Prescrição vinculada" className="md:col-span-2">
-                <select className={clinicFieldClass} value={documentoForm.prescricaoId} onChange={(e) => setDocumentoForm({ ...documentoForm, prescricaoId: e.target.value })}>
-                  <option value="">Sem vínculo direto com prescrição</option>
-                  {prescricoes.map((item) => <option key={item.id} value={item.id}>{item.titulo || item.tipo} · {fmt(item.prescrita_em)}</option>)}
-                </select>
+                <ClinicCombobox
+                  value={documentoForm.prescricaoId}
+                  onChange={(value) => setDocumentoForm({ ...documentoForm, prescricaoId: value })}
+                  placeholder="Sem vínculo direto com prescrição"
+                  searchPlaceholder="Digite título ou tipo da prescrição..."
+                  options={prescricoes.map((item)=>({
+                    value:item.id,
+                    label:item.titulo || item.tipo,
+                    description:fmt(item.prescrita_em),
+                  }))}
+                />
               </ClinicFormField>
               <ClinicFormField label="Conteúdo do documento" required className="md:col-span-2">
                 <textarea required rows={10} className={clinicFieldClass + ' min-h-52'} placeholder="Conteúdo do documento" value={documentoForm.conteudo} onChange={(e) => setDocumentoForm({ ...documentoForm, conteudo: e.target.value })} />
