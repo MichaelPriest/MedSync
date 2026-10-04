@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  ClinicSearchableSelect, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   CalendarDays, CheckCircle2, CircleDollarSign, Download, ExternalLink, FileCheck2, Layers3, Loader2,
@@ -741,7 +742,7 @@ export default function LotesClinicaTiss() {
             <div className="grid gap-3 md:grid-cols-2">
               <label className="space-y-1.5">
                 <span className="text-xs font-semibold text-slate-600">Convênio *</span>
-                <select
+                <ClinicSearchableSelect
                   required
                   value={convenioId}
                   onChange={(event) => {
@@ -754,7 +755,7 @@ export default function LotesClinicaTiss() {
                   {conveniosDisponiveis.map((convenio) => (
                     <option key={convenio.id} value={convenio.id}>{convenio.nome}</option>
                   ))}
-                </select>
+                </ClinicSearchableSelect>
                 <span className="block text-[10px] text-slate-400">
                   {convenioSelecionado
                     ? `${guiasConvenio.length} guia(s) pronta(s) para ${convenioSelecionado.nome}`
