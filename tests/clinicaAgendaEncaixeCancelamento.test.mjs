@@ -27,3 +27,10 @@ test('cancelamento exige motivo e registra usuário',()=>{
   assert.match(runtime,/clinica_cancelar_agendamento/)
   assert.match(board,/disabled=\{!cancelReason\.trim\(\)\}/)
 })
+
+test('encaixe final usa SECURITY INVOKER e cancelado_por fica indexado',()=>{
+  const hardening=read('supabase/migrations/20261004195500_clinica_encaixe_security_invoker.sql')
+  assert.match(hardening,/security invoker/i)
+  assert.match(hardening,/clinica_agenda_cancelado_por_idx/)
+  assert.doesNotMatch(hardening,/security definer/i)
+})
