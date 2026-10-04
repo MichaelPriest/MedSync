@@ -1,5 +1,5 @@
 -- Endurece a RPC de encaixe para respeitar RLS e remove novo FK sem índice.
--- Mantém a mesma regra operacional da função anterior, agora sem SECURITY DEFINER.
+-- Mantém a mesma regra operacional da função anterior, agora respeitando RLS do usuário autenticado.
 
 create index if not exists clinica_agenda_cancelado_por_idx
   on public.clinica_agenda (cancelado_por)
