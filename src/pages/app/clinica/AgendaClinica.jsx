@@ -511,10 +511,10 @@ export default function AgendaClinica() {
                         <label className="text-xs font-bold text-amber-900">Motivo do encaixe *</label>
                         <input
                           required
-                          value={form.motivoEncaixe}
-                          onChange={(event) => setForm({ ...form, motivoEncaixe: event.target.value })}
-                          placeholder="Ex.: urgência, retorno solicitado pelo profissional..."
                           className={clinicFieldClass + ' mt-1 border-amber-200 bg-white'}
+                          value={form.motivoEncaixe}
+                          placeholder="Ex.: urgência, retorno solicitado pelo profissional..."
+                          onChange={(event) => setForm({ ...form, motivoEncaixe: event.target.value })}
                         />
                       </div>
                     )}
