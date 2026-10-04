@@ -6,6 +6,7 @@ import {
   ShieldCheck, Sparkles, Stethoscope, Upload, UserRound
 } from 'lucide-react'
 import {
+  ClinicSelect,
   ClinicCombobox,
   ClinicEmptyState,
   ClinicFormField,
@@ -1166,13 +1167,13 @@ export default function AtendimentosClinica() {
               </ClinicFormField>
 
               <ClinicFormField label="Tipo operacional / cobrança" required>
-                <select required className={clinicFieldClass} value={form.tipoCobranca} onChange={(e) => setForm({ ...form, tipoCobranca: e.target.value })}>
+                <ClinicSelect required className={clinicFieldClass} value={form.tipoCobranca} onChange={(e) => setForm({ ...form, tipoCobranca: e.target.value })}>
                   <option value="consulta">Consulta</option>
                   <option value="retorno">Retorno</option>
                   <option value="terapia">Terapia</option>
                   <option value="exame">Exame</option>
                   <option value="procedimento">Procedimento</option>
-                </select>
+                </ClinicSelect>
               </ClinicFormField>
 
               <ClinicFormField label="Tipo de guia TISS" required>
@@ -1495,7 +1496,7 @@ export default function AtendimentosClinica() {
           <ClinicFormSection title="Prescrição / orientação" description="Registre o item de forma legível, com dose, via, frequência e duração quando aplicável." icon={ClipboardCheck} tone="blue">
             <ClinicFormGrid>
               <ClinicFormField label="Tipo">
-                <select className={clinicFieldClass} value={prescricaoForm.tipo} onChange={(e)=>setPrescricaoForm({...prescricaoForm,tipo:e.target.value})}><option value="medicamento">Medicamento</option><option value="orientacao">Orientação</option><option value="terapia">Terapia</option><option value="dieta">Dieta</option><option value="outro">Outro</option></select>
+                <ClinicSelect className={clinicFieldClass} value={prescricaoForm.tipo} onChange={(e)=>setPrescricaoForm({...prescricaoForm,tipo:e.target.value})}><option value="medicamento">Medicamento</option><option value="orientacao">Orientação</option><option value="terapia">Terapia</option><option value="dieta">Dieta</option><option value="outro">Outro</option></ClinicSelect>
               </ClinicFormField>
               <ClinicFormField label="Título">
                 <input className={clinicFieldClass} placeholder="Ex.: Prescrição de uso contínuo" value={prescricaoForm.titulo} onChange={(e)=>setPrescricaoForm({...prescricaoForm,titulo:e.target.value})} />

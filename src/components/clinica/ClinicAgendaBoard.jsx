@@ -17,6 +17,7 @@ import {
   WalletCards,
   XCircle,
 } from 'lucide-react'
+import { ClinicSelect } from './ClinicUI'
 import { ClinicModal } from './ClinicOverlay'
 import {
   buildAgendaSlots,
@@ -464,52 +465,52 @@ export default function ClinicAgendaBoard({
 
                 <label className="relative">
                   <UserRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <select value={patientFilter} onChange={(event) => setPatientFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none focus:border-blue-400">
+                  <ClinicSelect value={patientFilter} onChange={(event) => setPatientFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none focus:border-blue-400">
                     <option value="todos">Pacientes (todos)</option>
                     {filteredPatients.map((item) => <option key={item.id} value={String(item.id)}>{item.nome}</option>)}
-                  </select>
+                  </ClinicSelect>
                 </label>
 
                 <label className="relative">
                   <Stethoscope className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <select value={professionalFilter} onChange={(event) => setProfessionalFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none focus:border-blue-400">
+                  <ClinicSelect value={professionalFilter} onChange={(event) => setProfessionalFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none focus:border-blue-400">
                     <option value="todos">Profissional (todos)</option>
                     {filteredProfessionals.map((item) => <option key={item.id} value={String(item.id)}>{item.nome}</option>)}
-                  </select>
+                  </ClinicSelect>
                 </label>
 
                 <label className="relative">
                   <CalendarDays className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <select value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none focus:border-blue-400">
+                  <ClinicSelect value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none focus:border-blue-400">
                     <option value="todos">Serviços / tipos (todos)</option>
                     {Object.entries(appointmentTypeLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                  </select>
+                  </ClinicSelect>
                 </label>
 
                 <label className="relative">
                   <WalletCards className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <select value={convenioFilter} onChange={(event) => setConvenioFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none focus:border-blue-400">
+                  <ClinicSelect value={convenioFilter} onChange={(event) => setConvenioFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none focus:border-blue-400">
                     <option value="todos">Operadoras / convênios (todos)</option>
                     {convenioOptions.map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}
-                  </select>
+                  </ClinicSelect>
                 </label>
 
                 {!unidadeAtual?.id && (
                   <label className="relative">
                     <MapPin className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                    <select value={unitFilter} onChange={(event) => setUnitFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none focus:border-blue-400">
+                    <ClinicSelect value={unitFilter} onChange={(event) => setUnitFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none focus:border-blue-400">
                       <option value="todos">Unidade (todas)</option>
                       {unitOptions.map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}
-                    </select>
+                    </ClinicSelect>
                   </label>
                 )}
 
                 <label className="relative">
                   <CheckCircle2 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none focus:border-blue-400">
+                  <ClinicSelect value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none focus:border-blue-400">
                     <option value="todos">Status (todos)</option>
                     {statusOrder.map((status) => <option key={status} value={status}>{statusLabel[status]}</option>)}
-                  </select>
+                  </ClinicSelect>
                 </label>
               </div>
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, BadgeCheck, Briefcase, CalendarDays, Clock3, FileText, Loader2, Pencil, Plus, ShieldCheck, Stethoscope, Trash2, UserCog } from 'lucide-react'
 import {
+  ClinicSelect,
   ClinicEmptyState,
   ClinicFormField,
   ClinicFormGrid,
@@ -585,7 +586,7 @@ export default function ProfissionaisClinica() {
 
           <ClinicFormSection title="Acesso do especialista ao MedSync" description="Vincule o cadastro profissional a uma conta de usuário para aplicar a fila individual de atendimentos." icon={ShieldCheck} tone="violet">
             <ClinicFormField label="Usuário do MedSync" hint="Usuários vinculados e não administradores verão somente os próprios atendimentos.">
-              <select
+              <ClinicSelect
                 className={clinicFieldClass}
                 value={form.usuarioId}
                 onChange={(event) => setForm({ ...form, usuarioId: event.target.value })}
@@ -596,7 +597,7 @@ export default function ProfissionaisClinica() {
                     {usuario.nome_completo || usuario.email || 'Usuário'}{usuario.email ? ' · ' + usuario.email : ''}
                   </option>
                 ))}
-              </select>
+              </ClinicSelect>
             </ClinicFormField>
           </ClinicFormSection>
 
@@ -613,28 +614,28 @@ export default function ProfissionaisClinica() {
             </label>
             <ClinicFormGrid>
               <ClinicFormField label="CBO — TUSS 24" required={form.habilitadoTiss}>
-                <select required={form.habilitadoTiss} className={clinicFieldClass} value={form.cbo} onChange={(e) => selecionarCbo(e.target.value)}>
+                <ClinicSelect required={form.habilitadoTiss} className={clinicFieldClass} value={form.cbo} onChange={(e) => selecionarCbo(e.target.value)}>
                   <option value="">Selecione o CBO oficial</option>
                   {cbos.filter((row) => row.codigo !== '999999').map((row) => <option key={row.conceito_id} value={row.codigo}>{row.codigo} · {row.display}</option>)}
-                </select>
+                </ClinicSelect>
               </ClinicFormField>
               <ClinicFormField label="Especialidade / ocupação">
                 <input readOnly className={`${clinicFieldClass} bg-slate-50`} value={form.especialidade} placeholder="Preenchida pelo CBO" />
               </ClinicFormField>
               <ClinicFormField label="Conselho — TUSS 26" required={form.habilitadoTiss}>
-                <select required={form.habilitadoTiss} className={clinicFieldClass} value={form.codigoConselhoAns} onChange={(e) => selecionarConselho(e.target.value)}>
+                <ClinicSelect required={form.habilitadoTiss} className={clinicFieldClass} value={form.codigoConselhoAns} onChange={(e) => selecionarConselho(e.target.value)}>
                   <option value="">Selecione o conselho oficial</option>
                   {conselhos.map((row) => <option key={row.conceito_id} value={row.codigo}>{row.codigo} · {row.display}</option>)}
-                </select>
+                </ClinicSelect>
               </ClinicFormField>
               <ClinicFormField label="Número do conselho" required={form.habilitadoTiss}>
                 <input required={form.habilitadoTiss} className={clinicFieldClass} placeholder="Número do registro" value={form.numeroConselho} onChange={(e) => setForm({ ...form, numeroConselho: clinicMask.crm(e.target.value) })} />
               </ClinicFormField>
               <ClinicFormField label="UF do conselho" required={form.habilitadoTiss}>
-                <select required={form.habilitadoTiss} className={clinicFieldClass} value={form.ufConselho} onChange={(e) => setForm({ ...form, ufConselho: clinicMask.uf(e.target.value) })}>
+                <ClinicSelect required={form.habilitadoTiss} className={clinicFieldClass} value={form.ufConselho} onChange={(e) => setForm({ ...form, ufConselho: clinicMask.uf(e.target.value) })}>
                   <option value="">Selecione</option>
                   {UFS.map((uf) => <option key={uf} value={uf}>{uf}</option>)}
-                </select>
+                </ClinicSelect>
               </ClinicFormField>
             </ClinicFormGrid>
           </ClinicFormSection>
@@ -660,7 +661,7 @@ export default function ProfissionaisClinica() {
                 <input className={clinicFieldClass} placeholder="Cidade" value={form.cidade} onChange={(e) => setForm({ ...form, cidade: e.target.value })} />
               </ClinicFormField>
               <ClinicFormField label="UF">
-                <select className={clinicFieldClass} value={form.uf} onChange={(e) => setForm({ ...form, uf: clinicMask.uf(e.target.value) })}><option value="">Selecione</option>{UFS.map((uf) => <option key={uf} value={uf}>{uf}</option>)}</select>
+                <ClinicSelect className={clinicFieldClass} value={form.uf} onChange={(e) => setForm({ ...form, uf: clinicMask.uf(e.target.value) })}><option value="">Selecione</option>{UFS.map((uf) => <option key={uf} value={uf}>{uf}</option>)}</ClinicSelect>
               </ClinicFormField>
             </ClinicFormGrid>
           </ClinicFormSection>
@@ -671,14 +672,14 @@ export default function ProfissionaisClinica() {
                 <input className={clinicFieldClass} placeholder="Número ou referência" value={contratoForm.numeroContrato} onChange={(e) => setContratoForm({ ...contratoForm, numeroContrato: e.target.value })} />
               </ClinicFormField>
               <ClinicFormField label="Tipo de vínculo">
-                <select className={clinicFieldClass} value={contratoForm.tipoVinculo} onChange={(e) => setContratoForm({ ...contratoForm, tipoVinculo: e.target.value })}>
+                <ClinicSelect className={clinicFieldClass} value={contratoForm.tipoVinculo} onChange={(e) => setContratoForm({ ...contratoForm, tipoVinculo: e.target.value })}>
                   <option value="clt">CLT</option><option value="pj">PJ</option><option value="autonomo">Autônomo</option><option value="prestacao_servico">Prestação de serviço</option><option value="cooperado">Cooperado</option><option value="outro">Outro</option>
-                </select>
+                </ClinicSelect>
               </ClinicFormField>
               <ClinicFormField label="Forma de remuneração">
-                <select className={clinicFieldClass} value={contratoForm.formaRemuneracao} onChange={(e) => setContratoForm({ ...contratoForm, formaRemuneracao: e.target.value })}>
+                <ClinicSelect className={clinicFieldClass} value={contratoForm.formaRemuneracao} onChange={(e) => setContratoForm({ ...contratoForm, formaRemuneracao: e.target.value })}>
                   <option value="salario">Salário</option><option value="repasse_percentual">Repasse percentual</option><option value="valor_procedimento">Valor por procedimento</option><option value="hora">Valor/hora</option><option value="misto">Misto</option>
-                </select>
+                </ClinicSelect>
               </ClinicFormField>
               <ClinicFormField label="Vigência inicial">
                 <input type="date" className={clinicFieldClass} value={contratoForm.vigenciaInicio} onChange={(e) => setContratoForm({ ...contratoForm, vigenciaInicio: e.target.value })} />
@@ -728,7 +729,7 @@ export default function ProfissionaisClinica() {
                 <input type="date" className={clinicFieldClass} value={documentoForm.validadeAte} onChange={(e) => setDocumentoForm({ ...documentoForm, validadeAte: e.target.value })} />
               </ClinicFormField>
               <ClinicFormField label="Status">
-                <select className={clinicFieldClass} value={documentoForm.status} onChange={(e) => setDocumentoForm({ ...documentoForm, status: e.target.value })}><option value="valido">Válido</option><option value="pendente">Pendente</option><option value="vencido">Vencido</option></select>
+                <ClinicSelect className={clinicFieldClass} value={documentoForm.status} onChange={(e) => setDocumentoForm({ ...documentoForm, status: e.target.value })}><option value="valido">Válido</option><option value="pendente">Pendente</option><option value="vencido">Vencido</option></ClinicSelect>
               </ClinicFormField>
             </ClinicFormGrid>
           </ClinicFormSection>
@@ -751,10 +752,10 @@ export default function ProfissionaisClinica() {
                 <input className={clinicFieldClass} placeholder="Corrente, poupança..." value={form.tipoConta} onChange={(e) => setForm({ ...form, tipoConta: e.target.value })} />
               </ClinicFormField>
               <ClinicFormField label="Status cadastral">
-                <select className={clinicFieldClass} value={form.ativo ? 'ativo' : 'inativo'} onChange={(e) => setForm({ ...form, ativo: e.target.value === 'ativo' })}>
+                <ClinicSelect className={clinicFieldClass} value={form.ativo ? 'ativo' : 'inativo'} onChange={(e) => setForm({ ...form, ativo: e.target.value === 'ativo' })}>
                   <option value="ativo">Ativo</option>
                   <option value="inativo">Inativo</option>
-                </select>
+                </ClinicSelect>
               </ClinicFormField>
             </ClinicFormGrid>
           </ClinicFormSection>
@@ -806,9 +807,9 @@ export default function ProfissionaisClinica() {
                   <div key={horario.id || `${horario.diaSemana}-${index}`} className="grid grid-cols-[minmax(120px,1.2fr)_92px_92px_76px_34px] items-end gap-2 rounded-lg border border-sky-100 bg-white p-2.5">
                     <label className="space-y-1">
                       <span className="text-[9px] font-semibold uppercase tracking-wide text-slate-400">Dia</span>
-                      <select className={clinicFieldClass} value={horario.diaSemana} onChange={(e) => atualizarHorarioProfissional(index, { diaSemana: Number(e.target.value) })}>
+                      <ClinicSelect className={clinicFieldClass} value={horario.diaSemana} onChange={(e) => atualizarHorarioProfissional(index, { diaSemana: Number(e.target.value) })}>
                         {Object.entries(DIAS_SEMANA).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                      </select>
+                      </ClinicSelect>
                     </label>
                     <label className="space-y-1">
                       <span className="text-[9px] font-semibold uppercase tracking-wide text-slate-400">Início</span>
@@ -820,9 +821,9 @@ export default function ProfissionaisClinica() {
                     </label>
                     <label className="space-y-1">
                       <span className="text-[9px] font-semibold uppercase tracking-wide text-slate-400">Slot</span>
-                      <select className={clinicFieldClass} value={horario.intervaloMinutos} onChange={(e) => atualizarHorarioProfissional(index, { intervaloMinutos: Number(e.target.value) })}>
+                      <ClinicSelect className={clinicFieldClass} value={horario.intervaloMinutos} onChange={(e) => atualizarHorarioProfissional(index, { intervaloMinutos: Number(e.target.value) })}>
                         <option value={15}>15 min</option><option value={20}>20 min</option><option value={30}>30 min</option><option value={40}>40 min</option><option value={45}>45 min</option><option value={60}>60 min</option>
-                      </select>
+                      </ClinicSelect>
                     </label>
                     <button type="button" aria-label="Remover período" onClick={() => removerHorarioProfissional(index)} className="mb-0.5 flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-600">
                       <Trash2 className="h-3.5 w-3.5" />
@@ -948,14 +949,14 @@ export default function ProfissionaisClinica() {
           <ClinicFormSection title="Exceção de agenda" description="Bloqueio, férias, folga, reunião ou disponibilidade excepcional." icon={CalendarDays} tone="blue">
             <ClinicFormGrid>
               <ClinicFormField label="Tipo" className="md:col-span-2">
-                <select className={clinicFieldClass} value={excecaoForm.tipo} onChange={(e) => setExcecaoForm({ ...excecaoForm, tipo: e.target.value })}>
+                <ClinicSelect className={clinicFieldClass} value={excecaoForm.tipo} onChange={(e) => setExcecaoForm({ ...excecaoForm, tipo: e.target.value })}>
                   <option value="bloqueio">Bloqueio</option>
                   <option value="ferias">Férias</option>
                   <option value="folga">Folga</option>
                   <option value="reuniao">Reunião</option>
                   <option value="disponivel">Disponibilidade extraordinária</option>
                   <option value="outro">Outro</option>
-                </select>
+                </ClinicSelect>
               </ClinicFormField>
               <ClinicFormField label="Início" required>
                 <input required type="datetime-local" className={clinicFieldClass} value={excecaoForm.inicio} onChange={(e) => setExcecaoForm({ ...excecaoForm, inicio: e.target.value })} />
@@ -984,21 +985,21 @@ export default function ProfissionaisClinica() {
             <ClinicFormGrid columns={3}>
               <ClinicFormField label="Número do contrato"><input className={clinicFieldClass} placeholder="Número / referência" value={contratoForm.numeroContrato} onChange={(e) => setContratoForm({ ...contratoForm, numeroContrato: e.target.value })} /></ClinicFormField>
               <ClinicFormField label="Tipo de vínculo">
-                <select className={clinicFieldClass} value={contratoForm.tipoVinculo} onChange={(e) => setContratoForm({ ...contratoForm, tipoVinculo: e.target.value })}>
+                <ClinicSelect className={clinicFieldClass} value={contratoForm.tipoVinculo} onChange={(e) => setContratoForm({ ...contratoForm, tipoVinculo: e.target.value })}>
                   <option value="clt">CLT</option><option value="pj">PJ</option><option value="autonomo">Autônomo</option><option value="prestacao_servico">Prestação de serviço</option><option value="cooperado">Cooperado</option><option value="outro">Outro</option>
-                </select>
+                </ClinicSelect>
               </ClinicFormField>
               <ClinicFormField label="Forma de remuneração">
-                <select className={clinicFieldClass} value={contratoForm.formaRemuneracao} onChange={(e) => setContratoForm({ ...contratoForm, formaRemuneracao: e.target.value })}>
+                <ClinicSelect className={clinicFieldClass} value={contratoForm.formaRemuneracao} onChange={(e) => setContratoForm({ ...contratoForm, formaRemuneracao: e.target.value })}>
                   <option value="salario">Salário</option><option value="repasse_percentual">Repasse percentual</option><option value="valor_procedimento">Valor por procedimento</option><option value="hora">Valor/hora</option><option value="misto">Misto</option>
-                </select>
+                </ClinicSelect>
               </ClinicFormField>
               <ClinicFormField label="Início da vigência" required><input required type="date" className={clinicFieldClass} value={contratoForm.vigenciaInicio} onChange={(e) => setContratoForm({ ...contratoForm, vigenciaInicio: e.target.value })} /></ClinicFormField>
               <ClinicFormField label="Fim da vigência"><input type="date" className={clinicFieldClass} value={contratoForm.vigenciaFim} onChange={(e) => setContratoForm({ ...contratoForm, vigenciaFim: e.target.value })} /></ClinicFormField>
               <ClinicFormField label="Status">
-                <select className={clinicFieldClass} value={contratoForm.status} onChange={(e) => setContratoForm({ ...contratoForm, status: e.target.value })}>
+                <ClinicSelect className={clinicFieldClass} value={contratoForm.status} onChange={(e) => setContratoForm({ ...contratoForm, status: e.target.value })}>
                   <option value="rascunho">Rascunho</option><option value="ativo">Ativo</option><option value="suspenso">Suspenso</option><option value="encerrado">Encerrado</option>
-                </select>
+                </ClinicSelect>
               </ClinicFormField>
               <ClinicFormField label="Salário"><input type="number" min="0" step="0.01" inputMode="decimal" className={clinicFieldClass} placeholder="R$" value={contratoForm.valorSalario} onChange={(e) => setContratoForm({ ...contratoForm, valorSalario: e.target.value })} /></ClinicFormField>
               <ClinicFormField label="Repasse" hint="%"><input type="number" min="0" max="100" step="0.01" inputMode="decimal" className={clinicFieldClass} placeholder="%" value={contratoForm.percentualRepasse} onChange={(e) => setContratoForm({ ...contratoForm, percentualRepasse: e.target.value })} /></ClinicFormField>
@@ -1027,9 +1028,9 @@ export default function ProfissionaisClinica() {
               <ClinicFormField label="Número"><input className={clinicFieldClass} placeholder="Número do documento" value={documentoForm.numero} onChange={(e) => setDocumentoForm({ ...documentoForm, numero: e.target.value })} /></ClinicFormField>
               <ClinicFormField label="Órgão emissor"><input className={clinicFieldClass} placeholder="Órgão emissor" value={documentoForm.orgaoEmissor} onChange={(e) => setDocumentoForm({ ...documentoForm, orgaoEmissor: e.target.value })} /></ClinicFormField>
               <ClinicFormField label="Status">
-                <select className={clinicFieldClass} value={documentoForm.status} onChange={(e) => setDocumentoForm({ ...documentoForm, status: e.target.value })}>
+                <ClinicSelect className={clinicFieldClass} value={documentoForm.status} onChange={(e) => setDocumentoForm({ ...documentoForm, status: e.target.value })}>
                   <option value="valido">Válido</option><option value="pendente">Pendente</option><option value="vencido">Vencido</option><option value="substituido">Substituído</option>
-                </select>
+                </ClinicSelect>
               </ClinicFormField>
               <ClinicFormField label="Emissão"><input type="date" className={clinicFieldClass} value={documentoForm.emitidoEm} onChange={(e) => setDocumentoForm({ ...documentoForm, emitidoEm: e.target.value })} /></ClinicFormField>
               <ClinicFormField label="Validade"><input type="date" className={clinicFieldClass} value={documentoForm.validadeAte} onChange={(e) => setDocumentoForm({ ...documentoForm, validadeAte: e.target.value })} /></ClinicFormField>
