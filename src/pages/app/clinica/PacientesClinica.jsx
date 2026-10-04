@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  ClinicSearchableSelect, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   CalendarDays, CreditCard, FileText, Filter, Loader2, Mail, MoreHorizontal, Pencil, Phone,
   Plus, ShieldCheck, Upload, UserRound, UsersRound
@@ -782,10 +783,10 @@ export default function PacientesClinica() {
             <button type="button" onClick={() => setFilterOpen((v) => !v)} className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border bg-white text-[#0757f2] shadow-sm transition hover:bg-blue-50 ${filterOpen ? 'border-blue-300 ring-4 ring-blue-50' : 'border-slate-200'}`}>
               <Filter className="h-4 w-4" />
             </button>
-            <select className="min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 outline-none transition focus:border-blue-300 focus:ring-4 focus:ring-blue-50" value={convenioFiltro} onChange={(e) => setConvenioFiltro(e.target.value)}>
+            <ClinicSearchableSelect className="min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 outline-none transition focus:border-blue-300 focus:ring-4 focus:ring-blue-50" value={convenioFiltro} onChange={(e) => setConvenioFiltro(e.target.value)}>
               <option value="">Convênio: Todos</option>
               {convenios.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
-            </select>
+            </ClinicSearchableSelect>
             <button type="button" onClick={() => { setBusca(''); setConvenioFiltro(''); setTab('todos') }} className="shrink-0 px-2 text-xs font-semibold text-[#0757f2]">Limpar filtros</button>
           </div>
 
@@ -926,17 +927,17 @@ export default function PacientesClinica() {
                       <input className={clinicFieldClass} placeholder="Ex.: SSP" value={form.orgaoEmissorRg} onChange={(e) => setForm({ ...form, orgaoEmissorRg: e.target.value })} />
                     </ClinicFormField>
                     <ClinicFormField label="UF do RG">
-                      <select className={clinicFieldClass} value={form.ufRg} onChange={(e) => setForm({ ...form, ufRg: clinicMask.uf(e.target.value) })}>
+                      <ClinicSearchableSelect className={clinicFieldClass} value={form.ufRg} onChange={(e) => setForm({ ...form, ufRg: clinicMask.uf(e.target.value) })}>
                         <option value="">Selecione</option>{['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'].map((uf) => <option key={uf} value={uf}>{uf}</option>)}
-                      </select>
+                      </ClinicSearchableSelect>
                     </ClinicFormField>
                     <ClinicFormField label="Emissão do RG">
                       <input type="date" className={clinicFieldClass} value={form.dataEmissaoRg} onChange={(e) => setForm({ ...form, dataEmissaoRg: e.target.value })} />
                     </ClinicFormField>
                     <ClinicFormField label="Sexo">
-                      <select className={clinicFieldClass} value={form.sexo} onChange={(e) => setForm({ ...form, sexo: e.target.value })}>
+                      <ClinicSearchableSelect className={clinicFieldClass} value={form.sexo} onChange={(e) => setForm({ ...form, sexo: e.target.value })}>
                         <option value="">Selecione</option><option value="F">Feminino</option><option value="M">Masculino</option><option value="I">Ignorado/outro</option>
-                      </select>
+                      </ClinicSearchableSelect>
                     </ClinicFormField>
                     <ClinicFormField label="Estado civil">
                       <input className={clinicFieldClass} placeholder="Estado civil" value={form.estadoCivil} onChange={(e) => setForm({ ...form, estadoCivil: e.target.value })} />
@@ -998,9 +999,9 @@ export default function PacientesClinica() {
                       <input className={clinicFieldClass} placeholder="Cidade" value={form.cidade} onChange={(e) => setForm({ ...form, cidade: e.target.value })} />
                     </ClinicFormField>
                     <ClinicFormField label="UF">
-                      <select className={clinicFieldClass} value={form.uf} onChange={(e) => setForm({ ...form, uf: clinicMask.uf(e.target.value) })}>
+                      <ClinicSearchableSelect className={clinicFieldClass} value={form.uf} onChange={(e) => setForm({ ...form, uf: clinicMask.uf(e.target.value) })}>
                         <option value="">Selecione</option>{['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'].map((uf) => <option key={uf} value={uf}>{uf}</option>)}
-                      </select>
+                      </ClinicSearchableSelect>
                     </ClinicFormField>
                   </ClinicFormGrid>
                 </ClinicFormSection>
@@ -1046,9 +1047,9 @@ export default function PacientesClinica() {
                 <ClinicFormSection title="Convênio e plano" description="Vínculo assistencial do paciente com a operadora." icon={CreditCard} tone="blue">
                   <ClinicFormGrid>
                     <ClinicFormField label="Convênio">
-                      <select className={clinicFieldClass} value={form.convenioId} onChange={(e) => setForm({ ...form, convenioId: e.target.value })}>
+                      <ClinicSearchableSelect className={clinicFieldClass} value={form.convenioId} onChange={(e) => setForm({ ...form, convenioId: e.target.value })}>
                         <option value="">Sem convênio</option>{convenios.map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}
-                      </select>
+                      </ClinicSearchableSelect>
                     </ClinicFormField>
                     <ClinicFormField label="Número da carteirinha">
                       <input className={clinicFieldClass} placeholder="Número impresso na carteirinha" value={form.numeroCarteira} onChange={(e) => setForm({ ...form, numeroCarteira: e.target.value })} />
@@ -1096,10 +1097,10 @@ export default function PacientesClinica() {
                       <textarea className={clinicFieldClass + ' min-h-24'} rows={3} placeholder="Informações administrativas relevantes" value={form.observacoesCadastrais} onChange={(e) => setForm({ ...form, observacoesCadastrais: e.target.value })} />
                     </ClinicFormField>
                     <ClinicFormField label="Status cadastral">
-                      <select className={clinicFieldClass} value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
+                      <ClinicSearchableSelect className={clinicFieldClass} value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
                         <option value="ativo">Ativo</option>
                         <option value="inativo">Inativo</option>
-                      </select>
+                      </ClinicSearchableSelect>
                     </ClinicFormField>
                   </ClinicFormGrid>
                 </ClinicFormSection>
@@ -1366,14 +1367,14 @@ export default function PacientesClinica() {
           <ClinicFormSection title="Termo e concessão" description="Tipo, versão, canal e data do consentimento." icon={ShieldCheck} tone="blue">
             <ClinicFormGrid>
               <ClinicFormField label="Tipo" required>
-                <select className={clinicFieldClass} value={consentimentoForm.tipo} onChange={(e) => setConsentimentoForm({ ...consentimentoForm, tipo: e.target.value })}>
+                <ClinicSearchableSelect className={clinicFieldClass} value={consentimentoForm.tipo} onChange={(e) => setConsentimentoForm({ ...consentimentoForm, tipo: e.target.value })}>
                   <option value="tratamento_dados_pessoais">Tratamento de dados pessoais</option>
                   <option value="comunicacao">Comunicações</option>
                   <option value="teleatendimento">Teleatendimento</option>
                   <option value="imagem_voz">Uso de imagem/voz</option>
                   <option value="pesquisa">Pesquisa</option>
                   <option value="outro">Outro</option>
-                </select>
+                </ClinicSearchableSelect>
               </ClinicFormField>
               <ClinicFormField label="Versão do termo" required>
                 <input required className={clinicFieldClass} value={consentimentoForm.versaoTermo} onChange={(e) => setConsentimentoForm({ ...consentimentoForm, versaoTermo: e.target.value })} placeholder="Ex.: 1.0 / 2026-09" />
@@ -1382,9 +1383,9 @@ export default function PacientesClinica() {
                 <input required className={clinicFieldClass} value={consentimentoForm.titulo} onChange={(e) => setConsentimentoForm({ ...consentimentoForm, titulo: e.target.value })} placeholder="Título exibido ao paciente" />
               </ClinicFormField>
               <ClinicFormField label="Canal">
-                <select className={clinicFieldClass} value={consentimentoForm.canal} onChange={(e) => setConsentimentoForm({ ...consentimentoForm, canal: e.target.value })}>
+                <ClinicSearchableSelect className={clinicFieldClass} value={consentimentoForm.canal} onChange={(e) => setConsentimentoForm({ ...consentimentoForm, canal: e.target.value })}>
                   <option value="presencial">Presencial</option><option value="digital">Digital</option><option value="portal">Portal</option><option value="email">E-mail</option><option value="telefone">Telefone</option><option value="outro">Outro</option>
-                </select>
+                </ClinicSearchableSelect>
               </ClinicFormField>
               <ClinicFormField label="Concedido em">
                 <input type="datetime-local" className={clinicFieldClass} value={consentimentoForm.concedidoEm} onChange={(e) => setConsentimentoForm({ ...consentimentoForm, concedidoEm: e.target.value })} />
@@ -1400,9 +1401,9 @@ export default function PacientesClinica() {
                 <input className={clinicFieldClass} placeholder="Documento" value={consentimentoForm.representanteDocumento} onChange={(e) => setConsentimentoForm({ ...consentimentoForm, representanteDocumento: e.target.value })} />
               </ClinicFormField>
               <ClinicFormField label="Tipo de evidência">
-                <select className={clinicFieldClass} value={consentimentoForm.evidenciaTipo} onChange={(e) => setConsentimentoForm({ ...consentimentoForm, evidenciaTipo: e.target.value })}>
+                <ClinicSearchableSelect className={clinicFieldClass} value={consentimentoForm.evidenciaTipo} onChange={(e) => setConsentimentoForm({ ...consentimentoForm, evidenciaTipo: e.target.value })}>
                   <option value="">Sem evidência vinculada</option><option value="assinatura_digital">Assinatura digital</option><option value="documento_assinado">Documento assinado</option><option value="checkbox">Aceite eletrônico</option><option value="gravacao">Gravação</option><option value="outro">Outro</option>
-                </select>
+                </ClinicSearchableSelect>
               </ClinicFormField>
               <ClinicFormField label="Referência da evidência">
                 <input className={clinicFieldClass} placeholder="Arquivo, protocolo ou referência" value={consentimentoForm.evidenciaReferencia} onChange={(e) => setConsentimentoForm({ ...consentimentoForm, evidenciaReferencia: e.target.value })} />
@@ -1450,10 +1451,10 @@ export default function PacientesClinica() {
           <ClinicFormSection title="Convênio do paciente" description="Carteirinha usada na elegibilidade, autorização e faturamento TISS." icon={CreditCard} tone="blue">
             <ClinicFormGrid>
               <ClinicFormField label="Convênio" required>
-                <select required className={clinicFieldClass} value={beneficiarioForm.convenioId} onChange={(e) => setBeneficiarioForm({ ...beneficiarioForm, convenioId: e.target.value })}>
+                <ClinicSearchableSelect required className={clinicFieldClass} value={beneficiarioForm.convenioId} onChange={(e) => setBeneficiarioForm({ ...beneficiarioForm, convenioId: e.target.value })}>
                   <option value="">Selecione o convênio</option>
                   {convenios.map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}
-                </select>
+                </ClinicSearchableSelect>
               </ClinicFormField>
               <ClinicFormField label="Número da carteirinha" required>
                 <input required className={clinicFieldClass} placeholder="Número da carteirinha" value={beneficiarioForm.numeroCarteira} onChange={(e) => setBeneficiarioForm({ ...beneficiarioForm, numeroCarteira: e.target.value })} />
@@ -1465,10 +1466,10 @@ export default function PacientesClinica() {
                 <input type="date" className={clinicFieldClass} value={beneficiarioForm.validadeCarteira} onChange={(e) => setBeneficiarioForm({ ...beneficiarioForm, validadeCarteira: e.target.value })} />
               </ClinicFormField>
               <ClinicFormField label="Status do vínculo" className="md:col-span-2">
-                <select className={clinicFieldClass} value={beneficiarioForm.ativo ? 'ativo' : 'inativo'} onChange={(e) => setBeneficiarioForm({ ...beneficiarioForm, ativo: e.target.value === 'ativo' })}>
+                <ClinicSearchableSelect className={clinicFieldClass} value={beneficiarioForm.ativo ? 'ativo' : 'inativo'} onChange={(e) => setBeneficiarioForm({ ...beneficiarioForm, ativo: e.target.value === 'ativo' })}>
                   <option value="ativo">Vínculo ativo</option>
                   <option value="inativo">Vínculo inativo</option>
-                </select>
+                </ClinicSearchableSelect>
               </ClinicFormField>
             </ClinicFormGrid>
           </ClinicFormSection>
@@ -1496,12 +1497,12 @@ export default function PacientesClinica() {
                 <input className={clinicFieldClass} placeholder="Órgão emissor" value={documentoForm.orgaoEmissor} onChange={(e) => setDocumentoForm({ ...documentoForm, orgaoEmissor: e.target.value })} />
               </ClinicFormField>
               <ClinicFormField label="Status">
-                <select className={clinicFieldClass} value={documentoForm.status} onChange={(e) => setDocumentoForm({ ...documentoForm, status: e.target.value })}>
+                <ClinicSearchableSelect className={clinicFieldClass} value={documentoForm.status} onChange={(e) => setDocumentoForm({ ...documentoForm, status: e.target.value })}>
                   <option value="valido">Válido</option>
                   <option value="pendente">Pendente</option>
                   <option value="vencido">Vencido</option>
                   <option value="substituido">Substituído</option>
-                </select>
+                </ClinicSearchableSelect>
               </ClinicFormField>
               <ClinicFormField label="Emissão"><input type="date" className={clinicFieldClass} value={documentoForm.emitidoEm} onChange={(e) => setDocumentoForm({ ...documentoForm, emitidoEm: e.target.value })} /></ClinicFormField>
               <ClinicFormField label="Validade"><input type="date" className={clinicFieldClass} value={documentoForm.validadeAte} onChange={(e) => setDocumentoForm({ ...documentoForm, validadeAte: e.target.value })} /></ClinicFormField>

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  ClinicSearchableSelect, useCallback, useEffect, useMemo, useState } from 'react'
 import { Building2, Loader2, MapPin, Pencil, Plus } from 'lucide-react'
 import {
   ClinicFormField, ClinicFormGrid, ClinicFormHint, ClinicFormSection, ClinicMetricCard, ClinicPage, ClinicPageHeader, ClinicSearch, ClinicStatusBadge, clinicFieldClass, clinicPrimaryButtonClass, clinicSecondaryButtonClass
@@ -137,10 +138,10 @@ export default function UnidadesClinica() {
                 <input inputMode="numeric" maxLength={7} pattern="[0-9]{7}" className={clinicFieldClass} placeholder="7 dígitos" value={form.cnes} onChange={(e)=>setForm({...form,cnes:e.target.value.replace(/\D/g,'').slice(0,7)})}/>
               </ClinicFormField>
               <ClinicFormField label="Tipo de unidade">
-                <select className={clinicFieldClass} value={form.tipo} onChange={(e)=>setForm({...form,tipo:e.target.value})}><option value="clinica">Clínica</option><option value="hospital">Hospital / unidade ambulatorial</option><option value="laboratorio">Laboratório</option><option value="consultorio">Consultório</option><option value="outro">Outro</option></select>
+                <ClinicSearchableSelect className={clinicFieldClass} value={form.tipo} onChange={(e)=>setForm({...form,tipo:e.target.value})}><option value="clinica">Clínica</option><option value="hospital">Hospital / unidade ambulatorial</option><option value="laboratorio">Laboratório</option><option value="consultorio">Consultório</option><option value="outro">Outro</option></ClinicSearchableSelect>
               </ClinicFormField>
               <ClinicFormField label="Status">
-                <select className={clinicFieldClass} value={form.status} onChange={(e)=>setForm({...form,status:e.target.value})}><option value="ativo">Ativa</option><option value="inativo">Inativa</option></select>
+                <ClinicSearchableSelect className={clinicFieldClass} value={form.status} onChange={(e)=>setForm({...form,status:e.target.value})}><option value="ativo">Ativa</option><option value="inativo">Inativa</option></ClinicSearchableSelect>
               </ClinicFormField>
             </ClinicFormGrid>
           </ClinicFormSection>
