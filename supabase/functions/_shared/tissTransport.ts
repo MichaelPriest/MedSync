@@ -9,6 +9,12 @@ import {
   orizonRequiresGzip,
   type OrizonEndpointKind,
 } from './tissProviders/orizon.ts'
+import {
+  isManagedSulAmericaEndpoint,
+  isSulAmericaProvider,
+  sulAmericaEndpointPreset,
+  type SulAmericaEndpointKind,
+} from './tissProviders/sulamerica.ts'
 
 const forge: any = (forgeImport as any)?.default || forgeImport
 const trim = (value: unknown) => String(value ?? '').trim()
@@ -32,6 +38,20 @@ const mergeEndpoint = (base: string, configured: unknown, fallbackPath: string) 
     return new URL(explicit, base.endsWith('/') ? base : `${base}/`).toString()
   }
   return new URL(fallbackPath, base.endsWith('/') ? base : `${base}/`).toString()
+}
+
+const SULAMERICA_KIND_MAP: Record<string, [string, SulAmericaEndpointKind]> = {
+  lote_guias: ['url_lote_guias', 'lote_guias'],
+  status_protocolo: ['url_status_protocolo', 'status_protocolo'],
+}
+
+const effectiveSulAmericaEndpoint = (config: any, field: string, kind: SulAmericaEndpointKind) => {
+  const canonical = sulAmericaEndpointPreset(config?.versao_padrao, config?.integration_environment, kind)
+  const explicit = trim(config?.[field])
+  if (!explicit) return canonical
+  const validated = assertHttpsOrRelative(explicit, `Endpoint SulAmérica ${kind}`)
+  // URLs oficiais sempre seguem o ambiente configurado; proxy HTTPS próprio continua permitido.
+  return isManagedSulAmericaEndpoint(validated) ? canonical : validated
 }
 
 const ORIZON_KIND_MAP: Record<string, [string, OrizonEndpointKind]> = {
@@ -71,6 +91,29 @@ const effectiveOrizonEndpoint = (config: any, field: string, kind: OrizonEndpoin
 }
 
 export const endpointFor = (config: any, kind: string) => {
+  if (isSulAmericaProvider(config)) {
+    const mapped = SULAMERICA_KIND_MAP[kind]
+    if (mapped) return effectiveSulAmericaEndpoint(config, mapped[0], mapped[1])
+
+    const explicitFields: Record<string, string> = {
+      status_autorizacao: 'url_status_autorizacao',
+      elegibilidade: 'url_verifica_elegibilidade',
+      recurso_glosa: 'url_recurso_glosa',
+      status_recurso_glosa: 'url_status_recurso_glosa',
+      solicitacao_demonstrativo: 'url_solicitacao_demonstrativo',
+      cancelamento: 'url_cancelamento',
+      comprovante: 'url_comprovante',
+      documentos: 'url_documentos',
+    }
+    const field = explicitFields[kind]
+    const explicit = field ? trim(config?.[field]) : ''
+    if (explicit) return assertHttpsOrRelative(explicit, `Endpoint SulAmérica ${kind}`)
+    throw new HttpError(
+      400,
+      `A documentação SulAmérica fornecida não descreve a operação ${kind}. Configure um endpoint específico somente se houver documentação adicional da operadora.`,
+    )
+  }
+
   if (isOrizonProvider(config)) {
     const mapped = ORIZON_KIND_MAP[kind]
     if (mapped) {

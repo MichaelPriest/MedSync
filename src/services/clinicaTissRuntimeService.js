@@ -1744,6 +1744,17 @@ export async function enviarLoteWebserviceClinica({ lote, xmlContent = null }) {
   return integracaoTissService.enviarLoteClinica(lote.id, lote.convenio_id, xmlContent || null)
 }
 
+export async function consultarStatusProtocoloLoteClinica({ lote }) {
+  if (!lote?.id || !lote?.convenio_id) throw new Error('Lote TISS inválido.')
+  if (!clean(lote?.protocolo)) throw new Error('O lote ainda não possui protocolo para consulta.')
+  return integracaoTissService.consultarStatusProtocoloClinica(
+    lote.id,
+    lote.convenio_id,
+    lote.protocolo,
+    lote.unidade_id || null,
+  )
+}
+
 export async function importarRetornoPortalClinica({ lote, xmlContent }) {
   if (!lote?.id || !lote?.convenio_id) throw new Error('Lote TISS inválido.')
   const xml = clean(xmlContent)

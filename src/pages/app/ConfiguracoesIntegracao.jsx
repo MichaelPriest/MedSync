@@ -28,6 +28,7 @@ import { TISS_VERSOES_SUPORTADAS, TISS_VERSAO_PREFERENCIAL_ATUAL } from '../../u
 import { swalClose, swalConfirm, swalError, swalInfo, swalLoading, swalSuccess } from '../../lib/swal'
 
 const ORIZON_VERSOES = ['4.02.00', '4.03.00']
+const SULAMERICA_VERSOES = ['4.03.00']
 const TISS_STATUS_PROTOCOLO = {
   '1': 'Recebido',
   '2': 'Em análise',
@@ -176,8 +177,10 @@ export default function ConfiguracoesIntegracao() {
   const convenioSelecionado = useMemo(() => convenios.find((item) => String(item.id) === String(convenioId)) || null, [convenios, convenioId])
   const unidadeSelecionada = useMemo(() => unidades.find((item) => String(item.id) === String(unidadeId)) || null, [unidades, unidadeId])
   const isOrizon = String(config.integration_provider || orizonProvider?.integration_provider || '').toUpperCase() === 'ORIZON'
+  const isSulAmerica = String(config.integration_provider || '').toUpperCase() === 'SULAMERICA'
   const orizonEnvironment = config.integration_environment || orizonProvider?.integration_environment || 'HOMOLOG'
-  const versoesDisponiveis = isOrizon ? ORIZON_VERSOES : TISS_VERSOES_SUPORTADAS
+  const sulAmericaEnvironment = config.integration_environment || 'HOMOLOG'
+  const versoesDisponiveis = isOrizon ? ORIZON_VERSOES : (isSulAmerica ? SULAMERICA_VERSOES : TISS_VERSOES_SUPORTADAS)
   const canTest = Boolean(config.url_status_protocolo || config.url_base)
   const unitPayload = unidadeId ? { unidade_id: unidadeId } : {}
   const scopeLabel = unidadeId
@@ -315,9 +318,21 @@ export default function ConfiguracoesIntegracao() {
         ...config,
         timeout_segundos: Number(config.timeout_segundos || 60),
         intervalo_sincronizacao_minutos: Number(config.intervalo_sincronizacao_minutos || 60),
-        versoes_aceitas: isOrizon ? ORIZON_VERSOES : config.versoes_aceitas,
+        versoes_aceitas: isOrizon ? ORIZON_VERSOES : (isSulAmerica ? SULAMERICA_VERSOES : config.versoes_aceitas),
+        ...(isSulAmerica && !unidadeId ? {
+          integration_provider: 'SULAMERICA',
+          integration_environment: sulAmericaEnvironment,
+          auth_type: 'BASIC',
+          basic_auth_mode: 'TISS_HEADER',
+          sincronizacao_automatica: false,
+          tipos_demonstrativos: [],
+        } : {}),
       }
-      for (const key of ['login_configurado', 'senha_configurada', 'api_key_configurada', 'certificado_configurado', 'oauth_client_secret_configurado', 'config_scope', 'configuracao_especifica', 'herdada_do_padrao', 'unidade_nome', 'integration_provider', 'integration_environment']) delete payload[key]
+      for (const key of ['login_configurado', 'senha_configurada', 'api_key_configurada', 'certificado_configurado', 'oauth_client_secret_configurado', 'config_scope', 'configuracao_especifica', 'herdada_do_padrao', 'unidade_nome']) delete payload[key]
+      if (!isSulAmerica || unidadeId) {
+        delete payload.integration_provider
+        delete payload.integration_environment
+      }
       for (const key of ['login', 'senha', 'api_key', 'certificado_base64', 'certificado_senha', 'oauth_client_secret']) if (!payload[key]) delete payload[key]
       const data = await invokeIntegracao({ acao: 'salvar_configuracao', convenio_id: convenioId, ...unitPayload, config: payload })
       setConfig(normalizarConfig(data))
@@ -456,6 +471,7 @@ export default function ConfiguracoesIntegracao() {
             {unidadeId && config.configuracao_especifica && <span className="rounded-full bg-emerald-100 px-3 py-1 font-semibold text-emerald-800">Credencial própria</span>}
             {unidadeId && !config.configuracao_especifica && <span className="rounded-full bg-amber-100 px-3 py-1 font-semibold text-amber-800">Herdando padrão da operadora</span>}
             {isOrizon && <span className="rounded-full bg-blue-100 px-3 py-1 font-semibold text-blue-700">Orizon/Fature · {orizonEnvironment}</span>}
+            {isSulAmerica && <span className="rounded-full bg-orange-100 px-3 py-1 font-semibold text-orange-800">SulAmérica TISS 4.03.00 · {sulAmericaEnvironment}</span>}
             {dirty && <span className="rounded-full bg-amber-100 px-3 py-1 font-semibold text-amber-800">Alterações não salvas</span>}
           </div>
           {unidadeId && !config.configuracao_especifica && (
@@ -473,6 +489,45 @@ export default function ConfiguracoesIntegracao() {
       </section>
 
       {convenioId && !unidadeId && <OrizonProviderPanel convenioId={convenioId} onProviderChange={setOrizonProvider} onApplied={() => setReloadRevision((value) => value + 1)} />}
+      {convenioId && !unidadeId && isSulAmerica && (
+        <section className="rounded-2xl border border-orange-200 bg-orange-50/60 p-4 text-sm text-orange-950">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="font-bold">SulAmérica · Faturamento TISS 4.03.00</p>
+              <p className="mt-1 text-xs leading-5 text-orange-800">
+                Provider preparado para envio de lote e consulta de status de protocolo. Login e senha são enviados no nó loginSenhaPrestador do cabeçalho TISS. Demonstrativos e recurso de glosa não são ativados porque não constam na documentação fornecida.
+              </p>
+            </div>
+            <Campo label="Ambiente">
+              <select
+                className={inputClass}
+                value={sulAmericaEnvironment}
+                onChange={(e) => {
+                  const environment = e.target.value
+                  const production = environment === 'PRODUCTION'
+                  setConfig((current) => ({
+                    ...current,
+                    integration_environment: environment,
+                    url_base: production
+                      ? 'https://faturamento-tiss.paas.sulamerica.com.br/tissws/'
+                      : 'https://faturamento-tiss-develop.executivoslab.com.br/tissws/',
+                    url_lote_guias: production
+                      ? 'https://faturamento-tiss.paas.sulamerica.com.br/tissws/tissLoteGuiasV4_03_00'
+                      : 'https://faturamento-tiss-develop.executivoslab.com.br/tissws/tissLoteGuiasV4_03_00',
+                    url_status_protocolo: production
+                      ? 'https://faturamento-tiss.paas.sulamerica.com.br/tissws/tissSolicitacaoStatusProtocoloV4_03_00'
+                      : 'https://faturamento-tiss-develop.executivoslab.com.br/tissws/tissSolicitacaoStatusProtocoloV4_03_00',
+                  }))
+                  setDirty(true)
+                }}
+              >
+                <option value="HOMOLOG">Homologação</option>
+                <option value="PRODUCTION">Produção</option>
+              </select>
+            </Campo>
+          </div>
+        </section>
+      )}
       {convenioId && unidadeId && isOrizon && (
         <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs text-blue-800">O canal Orizon/Direto é definido no padrão da operadora. Nesta unidade você altera credenciais, identidade do prestador e parâmetros específicos.</div>
       )}
@@ -510,10 +565,11 @@ export default function ConfiguracoesIntegracao() {
               <div className="space-y-4 p-5">
                 <Campo label="Tipo de autenticação">
                   <select data-manual-id="tiss-config-auth" className={inputClass} value={config.auth_type} onChange={(e) => setField('auth_type', e.target.value)}>
-                    {isOrizon ? <><option value="BASIC">Login + Chave de Transmissão</option><option value="CERTIFICATE">Certificado digital</option></> : <><option value="NONE">Sem autenticação adicional</option><option value="BASIC">Basic / cabeçalho TISS</option><option value="API_KEY">API Key</option><option value="CERTIFICATE">Certificado digital (mTLS)</option><option value="OAUTH2">OAuth 2.0 Client Credentials</option></>}
+                    {isOrizon ? <><option value="BASIC">Login + Chave de Transmissão</option><option value="CERTIFICATE">Certificado digital</option></> : isSulAmerica ? <option value="BASIC">Login + senha no cabeçalho TISS</option> : <><option value="NONE">Sem autenticação adicional</option><option value="BASIC">Basic / cabeçalho TISS</option><option value="API_KEY">API Key</option><option value="CERTIFICATE">Certificado digital (mTLS)</option><option value="OAUTH2">OAuth 2.0 Client Credentials</option></>}
                   </select>
                 </Campo>
-                {!isOrizon && config.auth_type === 'BASIC' && <Campo label="Modo Basic"><select className={inputClass} value={config.basic_auth_mode || 'HTTP_BASIC'} onChange={(e) => setField('basic_auth_mode', e.target.value)}><option value="HTTP_BASIC">HTTP Basic</option><option value="TISS_HEADER">Somente loginSenhaPrestador TISS</option><option value="BOTH">HTTP Basic + cabeçalho TISS</option></select></Campo>}
+                {!isOrizon && !isSulAmerica && config.auth_type === 'BASIC' && <Campo label="Modo Basic"><select className={inputClass} value={config.basic_auth_mode || 'HTTP_BASIC'} onChange={(e) => setField('basic_auth_mode', e.target.value)}><option value="HTTP_BASIC">HTTP Basic</option><option value="TISS_HEADER">Somente loginSenhaPrestador TISS</option><option value="BOTH">HTTP Basic + cabeçalho TISS</option></select></Campo>}
+                {isSulAmerica && <div className="rounded-xl border border-orange-200 bg-orange-50 p-3 text-xs text-orange-900">A SulAmérica usa <strong>loginPrestador</strong> e <strong>senhaPrestador</strong> dentro do cabeçalho TISS; HTTP Basic não é adicionado por este provider.</div>}
                 {config.auth_type === 'BASIC' && <><Campo label={isOrizon ? 'Login Web Services Orizon' : 'Login'} hint={config.login_configurado ? 'Já existe login efetivo para este escopo. Preencha somente para substituir.' : 'Nenhum login salvo.'}><input className={inputClass} autoComplete="off" value={config.login} onChange={(e) => setField('login', e.target.value)} placeholder={config.login_configurado ? 'Configurado — deixe vazio para manter' : ''} /></Campo><Campo label={isOrizon ? 'Nova Chave de Transmissão' : 'Nova senha'} hint={config.senha_configurada ? 'Já existe credencial efetiva. Deixe vazio para manter.' : 'Nenhuma senha/chave salva.'}><div className="relative"><input type={showPassword ? 'text' : 'password'} className={`${inputClass} pr-11`} value={config.senha} onChange={(e) => setField('senha', e.target.value)} autoComplete="new-password" /><button type="button" onClick={() => setShowPassword((value) => !value)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">{showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button></div></Campo></>}
                 {!isOrizon && config.auth_type === 'API_KEY' && <><Campo label="Header da API Key"><input className={inputClass} value={config.api_key_header} onChange={(e) => setField('api_key_header', e.target.value)} /></Campo><Campo label="Nova API Key" hint={config.api_key_configurada ? 'Já configurada. Deixe vazio para manter.' : ''}><input type="password" className={inputClass} value={config.api_key} onChange={(e) => setField('api_key', e.target.value)} /></Campo></>}
                 {config.auth_type === 'CERTIFICATE' && <><Campo label="Certificado PFX/P12 ou PEM" hint={config.certificado_configurado ? 'Certificado efetivo já configurado; selecione outro somente para substituir.' : 'O arquivo é enviado ao servidor e não retorna ao navegador.'}><input type="file" accept=".pfx,.p12,.pem,application/x-pkcs12" className={inputClass} onChange={onCertificate} /></Campo><Campo label="Senha do certificado"><input type="password" className={inputClass} value={config.certificado_senha} onChange={(e) => setField('certificado_senha', e.target.value)} /></Campo><div className="flex gap-2 rounded-xl bg-blue-50 p-3 text-xs text-blue-700"><FileKey2 className="h-4 w-4 flex-none" />Certificado cliente usado somente no transporte seguro.</div></>}
@@ -527,8 +583,14 @@ export default function ConfiguracoesIntegracao() {
                 <Campo label="Versão TISS preferencial"><select data-manual-id="tiss-config-versao" className={inputClass} value={config.versao_padrao} onChange={(e) => setField('versao_padrao', e.target.value)}>{versoesDisponiveis.map((version) => <option key={version} value={version}>{version}</option>)}</select></Campo>
                 <Campo label="Timeout (segundos)"><input type="number" min="5" max="180" className={inputClass} value={config.timeout_segundos} onChange={(e) => setField('timeout_segundos', Number(e.target.value || 60))} /></Campo>
                 <label className="flex items-center justify-between rounded-xl border border-slate-200 p-3 text-sm"><span><strong className="block text-slate-800">Integração ativa</strong><span className="text-xs text-slate-500">Permite chamadas TISS para este escopo.</span></span><input type="checkbox" checked={config.ativo} onChange={(e) => setField('ativo', e.target.checked)} className="h-4 w-4" /></label>
-                <label className="flex items-center justify-between rounded-xl border border-slate-200 p-3 text-sm"><span><strong className="block text-slate-800">Sincronização automática</strong><span className="text-xs text-slate-500">Busca análise, pagamento e recursos da unidade correspondente.</span></span><input data-manual-id="tiss-config-sincronizacao" type="checkbox" checked={Boolean(config.sincronizacao_automatica)} onChange={(e) => setField('sincronizacao_automatica', e.target.checked)} className="h-4 w-4" /></label>
-                {config.sincronizacao_automatica && <><Campo label="Intervalo (minutos)"><input type="number" min="15" max="1440" className={inputClass} value={config.intervalo_sincronizacao_minutos} onChange={(e) => setField('intervalo_sincronizacao_minutos', Number(e.target.value || 60))} /></Campo><div className="space-y-2"><span className="text-sm font-semibold text-slate-700">Retornos automáticos</span>{[['ANALISE_CONTA', 'Análise de conta, guias e glosas'], ['PAGAMENTO', 'Pagamento / valor recebido'], ['RETORNO_RECURSO_GLOSA', 'Status e retorno de recurso']].map(([value, label]) => <label key={value} className="flex items-center gap-2 rounded-lg px-1 py-1.5 text-sm text-slate-700"><input type="checkbox" checked={config.tipos_demonstrativos.includes(value)} onChange={() => toggleDemo(value)} />{label}</label>)}</div>{config.tipos_demonstrativos.includes('PAGAMENTO') && <Campo label="Tipo TISS do demonstrativo de pagamento" hint="1 = pagamento médico; 3 = pagamento odontológico."><select className={inputClass} value={config.tipo_demonstrativo_pagamento_auto} onChange={(e) => setField('tipo_demonstrativo_pagamento_auto', e.target.value)}><option value="">Selecione</option><option value="1">1 — Pagamento</option><option value="3">3 — Pagamento odontológico</option></select></Campo>}</>}
+                {isSulAmerica ? (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-5 text-slate-600">
+                    A documentação recebida permite acompanhar o lote pela <strong>consulta de status do protocolo</strong>. Demonstrativos de pagamento/análise e recurso permanecem desativados até recebermos documentação específica desses serviços.
+                  </div>
+                ) : (
+                  <label className="flex items-center justify-between rounded-xl border border-slate-200 p-3 text-sm"><span><strong className="block text-slate-800">Sincronização automática</strong><span className="text-xs text-slate-500">Busca análise, pagamento e recursos da unidade correspondente.</span></span><input data-manual-id="tiss-config-sincronizacao" type="checkbox" checked={Boolean(config.sincronizacao_automatica)} onChange={(e) => setField('sincronizacao_automatica', e.target.checked)} className="h-4 w-4" /></label>
+                )}
+                {!isSulAmerica && config.sincronizacao_automatica && <><Campo label="Intervalo (minutos)"><input type="number" min="15" max="1440" className={inputClass} value={config.intervalo_sincronizacao_minutos} onChange={(e) => setField('intervalo_sincronizacao_minutos', Number(e.target.value || 60))} /></Campo><div className="space-y-2"><span className="text-sm font-semibold text-slate-700">Retornos automáticos</span>{[['ANALISE_CONTA', 'Análise de conta, guias e glosas'], ['PAGAMENTO', 'Pagamento / valor recebido'], ['RETORNO_RECURSO_GLOSA', 'Status e retorno de recurso']].map(([value, label]) => <label key={value} className="flex items-center gap-2 rounded-lg px-1 py-1.5 text-sm text-slate-700"><input type="checkbox" checked={config.tipos_demonstrativos.includes(value)} onChange={() => toggleDemo(value)} />{label}</label>)}</div>{config.tipos_demonstrativos.includes('PAGAMENTO') && <Campo label="Tipo TISS do demonstrativo de pagamento" hint="1 = pagamento médico; 3 = pagamento odontológico."><select className={inputClass} value={config.tipo_demonstrativo_pagamento_auto} onChange={(e) => setField('tipo_demonstrativo_pagamento_auto', e.target.value)}><option value="">Selecione</option><option value="1">1 — Pagamento</option><option value="3">3 — Pagamento odontológico</option></select></Campo>}</>}
               </div>
             </section>
           </div>

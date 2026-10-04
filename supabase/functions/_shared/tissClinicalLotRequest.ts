@@ -18,6 +18,12 @@ const isoTime = (value: unknown) => {
   const match = text.match(/T(\d{2}:\d{2}:\d{2})/) || text.match(/\s(\d{2}:\d{2}:\d{2})/)
   return match?.[1] || ''
 }
+const tissTime = (value: unknown) => {
+  const text = trim(value)
+  if (/^\d{2}:\d{2}:\d{2}$/.test(text)) return text
+  if (/^\d{2}:\d{2}$/.test(text)) return `${text}:00`
+  return isoTime(text)
+}
 const money = (value: unknown) => Number(value || 0).toFixed(2)
 const quantity = (value: unknown) => {
   const n = Number(value || 0)
@@ -215,7 +221,7 @@ const sadtProcedureXml = (item: any, values: unknown[]) => {
   const seq = required(item?.sequencia, 'sequencial do item')
   const date = required(isoDate(item?.data_execucao), 'data de execução do procedimento')
   const start = isoTime(item?.data_execucao)
-  const end = trim(item?.metadata?.hora_final)
+  const end = tissTime(item?.metadata?.hora_final)
   const qty = required(quantity(item?.quantidade), 'quantidade executada')
   const reduction = Number(item?.reducao_acrescimo ?? 1).toFixed(2)
   const unit = money(item?.valor_unitario)
@@ -264,7 +270,7 @@ const sadtOtherExpenseXml = (item: any, values: unknown[]) => {
   )
   const date = required(isoDate(item?.data_execucao), 'data de execução da outra despesa')
   const start = isoTime(item?.data_execucao)
-  const end = trim(item?.metadata?.hora_final)
+  const end = tissTime(item?.metadata?.hora_final)
   const table = required(item?.codigo_tabela, 'tabela TUSS da outra despesa')
   const code = required(item?.codigo_procedimento, 'código TUSS da outra despesa')
   const qty = required(quantity(item?.quantidade), 'quantidade da outra despesa')
