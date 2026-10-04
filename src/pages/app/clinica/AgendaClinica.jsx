@@ -423,9 +423,23 @@ export default function AgendaClinica() {
                       </ClinicSelect>
                     </ClinicFormField>
                     <ClinicFormField label="Paciente" required>
-                      <ClinicSelect required className={clinicFieldClass} value={form.pacienteId} onChange={(event) => setForm({ ...form, pacienteId: event.target.value, beneficiarioId: '' })}>
+                      <ClinicSelect
+                        required
+                        className={clinicFieldClass}
+                        value={form.pacienteId}
+                        searchPlaceholder="Digite nome ou CPF do paciente..."
+                        onChange={(event) => setForm({ ...form, pacienteId: event.target.value, beneficiarioId: '' })}
+                      >
                         <option value="">Selecione o paciente</option>
-                        {pacientes.map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}
+                        {pacientes.map((item) => (
+                          <option
+                            key={item.id}
+                            value={item.id}
+                            data-search={`${item.nome || ''} ${item.cpf || ''}`}
+                          >
+                            {item.nome}{item.cpf ? ` · ${item.cpf}` : ''}
+                          </option>
+                        ))}
                       </ClinicSelect>
                     </ClinicFormField>
                     <ClinicFormField label="Convênio / carteira" className="md:col-span-2">

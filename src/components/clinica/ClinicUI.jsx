@@ -286,6 +286,7 @@ export function ClinicCombobox({
         option.label,
         option.value,
         option.description,
+        option.searchText,
         option.group,
       ].filter(Boolean).join(' ').toLocaleLowerCase('pt-BR')
       return haystack.includes(term)
@@ -436,6 +437,7 @@ export function ClinicSelect({
             value: String(optionValue),
             label: String(label || optionValue),
             disabled: Boolean(child.props.disabled),
+            searchText: String(child.props['data-search'] || ''),
             group,
           })
           return
