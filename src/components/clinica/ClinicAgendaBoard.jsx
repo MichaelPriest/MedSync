@@ -643,7 +643,7 @@ export default function ClinicAgendaBoard({
                           onClick={() => onSlotClick(dayKey, slot)}
                           className="absolute left-0 right-0 border-t border-slate-200 text-left transition hover:bg-cyan-50/50"
                           style={{ top: index * metrics.slotHeight, height: metrics.slotHeight }}
-                          title={'Agendar às ' + slot}
+                          title={'Clique para agendar neste horário · ' + slot}
                           aria-label={'Criar agendamento em ' + dayKey + ' às ' + slot}
                         />
                       ))}
