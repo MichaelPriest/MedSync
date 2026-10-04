@@ -489,7 +489,7 @@ export default function ClinicAgendaBoard({
                 <label className="relative">
                   <WalletCards className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                   <select value={convenioFilter} onChange={(event) => setConvenioFilter(event.target.value)} className="h-10 w-full appearance-none rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none focus:border-blue-400">
-                    <option value="todos">Convênio (todos)</option>
+                    <option value="todos">Operadoras / convênios (todos)</option>
                     {convenioOptions.map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}
                   </select>
                 </label>
