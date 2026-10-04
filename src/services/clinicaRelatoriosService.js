@@ -48,26 +48,38 @@ export async function carregarRelatoriosClinica({
     .order('created_at', { ascending: false })
   conciliacoesQuery = withUnit(conciliacoesQuery, unidadeId)
 
-  let glosasQuery = supabase
-    .from('glosas')
-    .select('id,conciliacao_id,unidade_id,convenio_id,codigo_glosa,descricao,motivo,valor,status,data_identificacao,possui_recurso')
-    .eq('tenant_id', tenantId)
-    .order('data_identificacao', { ascending: false })
-  glosasQuery = withUnit(glosasQuery, unidadeId)
-
-  let recursosQuery = supabase
-    .from('recursos')
-    .select('id,conciliacao_id,glosa_id,unidade_id,numero_protocolo,data_abertura,data_resposta,valor_solicitado,valor_deferido,valor_indeferido,status')
-    .eq('tenant_id', tenantId)
-    .order('created_at', { ascending: false })
-  recursosQuery = withUnit(recursosQuery, unidadeId)
-
-  const [agenda, guias, lotes, conciliacoes, glosas, recursos] = await Promise.all([
-    agendaQuery, guiasQuery, lotesQuery, conciliacoesQuery, glosasQuery, recursosQuery,
+  const [agenda, guias, lotes, conciliacoes] = await Promise.all([
+    agendaQuery, guiasQuery, lotesQuery, conciliacoesQuery,
   ])
 
-  const erro = [agenda, guias, lotes, conciliacoes, glosas, recursos].find((result) => result.error)?.error
-  if (erro) throw erro
+  const erroPrincipal = [agenda, guias, lotes, conciliacoes].find((result) => result.error)?.error
+  if (erroPrincipal) throw erroPrincipal
+
+  const conciliacaoIds = (conciliacoes.data || []).map((item) => item.id).filter(Boolean)
+  let glosas = { data: [], error: null }
+  let recursos = { data: [], error: null }
+
+  if (conciliacaoIds.length) {
+    let glosasQuery = supabase
+      .from('glosas')
+      .select('id,conciliacao_id,unidade_id,convenio_id,codigo_glosa,descricao,motivo,valor,status,data_identificacao,possui_recurso')
+      .eq('tenant_id', tenantId)
+      .in('conciliacao_id', conciliacaoIds)
+      .order('data_identificacao', { ascending: false })
+    glosasQuery = withUnit(glosasQuery, unidadeId)
+
+    let recursosQuery = supabase
+      .from('recursos')
+      .select('id,conciliacao_id,glosa_id,unidade_id,numero_protocolo,data_abertura,data_resposta,valor_solicitado,valor_deferido,valor_indeferido,status')
+      .eq('tenant_id', tenantId)
+      .in('conciliacao_id', conciliacaoIds)
+      .order('created_at', { ascending: false })
+    recursosQuery = withUnit(recursosQuery, unidadeId)
+
+    ;[glosas, recursos] = await Promise.all([glosasQuery, recursosQuery])
+    const erroFinanceiro = [glosas, recursos].find((result) => result.error)?.error
+    if (erroFinanceiro) throw erroFinanceiro
+  }
 
   return {
     agenda: agenda.data || [],

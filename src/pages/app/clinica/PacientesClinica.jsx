@@ -1463,10 +1463,18 @@ export default function PacientesClinica() {
           <ClinicFormSection title="Convênio do paciente" description="Carteirinha usada na elegibilidade, autorização e faturamento TISS." icon={CreditCard} tone="blue">
             <ClinicFormGrid>
               <ClinicFormField label="Convênio" required>
-                <select required className={clinicFieldClass} value={beneficiarioForm.convenioId} onChange={(e) => setBeneficiarioForm({ ...beneficiarioForm, convenioId: e.target.value })}>
-                  <option value="">Selecione o convênio</option>
-                  {convenios.map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}
-                </select>
+                <ClinicCombobox
+                  required
+                  value={beneficiarioForm.convenioId}
+                  onChange={(value) => setBeneficiarioForm({ ...beneficiarioForm, convenioId: value })}
+                  placeholder="Selecione o convênio"
+                  searchPlaceholder="Digite o nome do convênio..."
+                  options={convenios.map((item) => ({
+                    value: item.id,
+                    label: item.nome,
+                    description: item.registro_ans || item.codigo_ans ? 'ANS ' + (item.registro_ans || item.codigo_ans) : '',
+                  }))}
+                />
               </ClinicFormField>
               <ClinicFormField label="Número da carteirinha" required>
                 <input required className={clinicFieldClass} placeholder="Número da carteirinha" value={beneficiarioForm.numeroCarteira} onChange={(e) => setBeneficiarioForm({ ...beneficiarioForm, numeroCarteira: e.target.value })} />

@@ -714,10 +714,13 @@ export default function ConveniosClinica() {
                         </select>
                       </ClinicFormField>
                       <ClinicFormField label="Unidade">
-                        <select className={clinicFieldClass} value={codigoCobrancaForm.unidadeId} onChange={(e) => setCodigoCobrancaForm({ ...codigoCobrancaForm, unidadeId: e.target.value })}>
-                          <option value="">Todas as unidades</option>
-                          {unidades.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}
-                        </select>
+                        <ClinicCombobox
+                          value={codigoCobrancaForm.unidadeId || 'todas'}
+                          onChange={(value) => setCodigoCobrancaForm({ ...codigoCobrancaForm, unidadeId: value === 'todas' ? '' : value })}
+                          placeholder="Todas as unidades"
+                          searchPlaceholder="Digite o nome da unidade..."
+                          options={[{ value:'todas', label:'Todas as unidades' }, ...unidades.map((u) => ({ value:u.id, label:u.nome }))]}
+                        />
                       </ClinicFormField>
                       <ClinicFormField label="Código de cobrança da operadora" required>
                         <input required className={clinicFieldClass} placeholder="Ex.: 56509" value={codigoCobrancaForm.codigoCobranca} onChange={(e) => setCodigoCobrancaForm({ ...codigoCobrancaForm, codigoCobranca: e.target.value })} />

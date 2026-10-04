@@ -21,6 +21,16 @@ const money = (value) => Number(value || 0).toLocaleString('pt-BR', { style:'cur
 const date = (value) => value ? new Date(String(value).length === 10 ? value + 'T12:00:00' : value).toLocaleDateString('pt-BR') : '—'
 
 const csvCell = (value) => '"' + String(value ?? '').replaceAll('"', '""') + '"'
+const monthStart = () => {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`
+}
+const tomorrow = () => {
+  const date = new Date()
+  date.setDate(date.getDate() + 1)
+  return date.toISOString().slice(0, 10)
+}
+
 const exportCsv = (name, headers, rows) => {
   const csv = [headers.map(csvCell).join(';'), ...rows.map((row) => row.map(csvCell).join(';'))].join('\n')
   const blob = new Blob(['\uFEFF' + csv], { type:'text/csv;charset=utf-8' })
@@ -39,6 +49,8 @@ export default function RelatoriosClinica() {
   const [tab, setTab] = useState('visao')
   const [convenio, setConvenio] = useState('todos')
   const [status, setStatus] = useState('todos')
+  const [inicio, setInicio] = useState(monthStart)
+  const [fim, setFim] = useState(tomorrow)
 
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
@@ -47,13 +59,15 @@ export default function RelatoriosClinica() {
       setDados(await carregarRelatoriosClinica({
         tenantId: tenantAtual.id,
         unidadeId: unidadeAtual?.id || null,
+        inicio: inicio ? inicio + 'T00:00:00' : null,
+        fim: fim ? fim + 'T00:00:00' : null,
       }))
     } catch (error) {
       notify.error(error.message || 'Falha ao carregar relatórios da Clínica.')
     } finally {
       setLoading(false)
     }
-  }, [tenantAtual?.id, unidadeAtual?.id])
+  }, [tenantAtual?.id, unidadeAtual?.id, inicio, fim])
 
   useEffect(() => { void carregar() }, [carregar])
 
@@ -109,7 +123,15 @@ export default function RelatoriosClinica() {
         <ClinicMetricCard label="Recursos deferidos" value={money(totalRecurso)} hint={recursos.length + ' recurso(s) oficiais'} icon={Stethoscope} tone="violet" />
       </section>
 
-      <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 md:grid-cols-[1fr_1fr_auto]">
+      <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 md:grid-cols-2 xl:grid-cols-[170px_170px_1fr_1fr_auto]">
+        <label className="space-y-1">
+          <span className="text-[10px] font-bold uppercase text-slate-400">De</span>
+          <input type="date" value={inicio} onChange={(e)=>setInicio(e.target.value)} className="h-10 w-full rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-700 outline-none focus:border-blue-300" />
+        </label>
+        <label className="space-y-1">
+          <span className="text-[10px] font-bold uppercase text-slate-400">Até</span>
+          <input type="date" value={fim} onChange={(e)=>setFim(e.target.value)} className="h-10 w-full rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-700 outline-none focus:border-blue-300" />
+        </label>
         <ClinicCombobox
           value={convenio}
           onChange={setConvenio}
