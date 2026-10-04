@@ -1,5 +1,5 @@
 import {
-  ClinicSearchableSelect, useCallback, useEffect, useMemo, useState } from 'react'
+  useCallback, useEffect, useMemo, useState } from 'react'
 import {
   CheckCircle2,
   Clock3,
@@ -10,7 +10,7 @@ import {
   Tablet,
   UserRound,
 } from 'lucide-react'
-import {
+import { ClinicSearchableSelect,
   ClinicEmptyState,
   ClinicFormField,
   ClinicFormGrid,

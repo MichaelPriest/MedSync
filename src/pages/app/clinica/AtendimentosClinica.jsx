@@ -1,12 +1,12 @@
 import {
-  ClinicSearchableSelect, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+  useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   Activity, CheckCircle2, ChevronDown, ClipboardCheck, ExternalLink, FilePlus2, FileText,
   HeartPulse, ListChecks, Loader2, Paperclip, PlayCircle, Plus, Search,
   ShieldCheck, Sparkles, Stethoscope, Upload, UserRound
 } from 'lucide-react'
-import {
+import { ClinicSearchableSelect,
   ClinicCombobox,
   ClinicEmptyState,
   ClinicFormField,
