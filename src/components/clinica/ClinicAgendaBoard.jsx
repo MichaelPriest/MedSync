@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react'
 import { ClinicSearchableSelect } from './ClinicUI'
 import {
   CalendarDays,
-  CalendarPlus2,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
@@ -513,7 +512,7 @@ export default function ClinicAgendaBoard({
                 )}
 
                 <label className="relative">
-                  <CalendarPlus2 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <CalendarDays className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                   <ClinicSearchableSelect value={encaixeFilter} onChange={(event) => setEncaixeFilter(event.target.value)} className="h-10 w-full text-xs font-semibold text-slate-600">
                     <option value="todos">Agenda normal + encaixes</option>
                     <option value="normal">Somente agenda normal</option>

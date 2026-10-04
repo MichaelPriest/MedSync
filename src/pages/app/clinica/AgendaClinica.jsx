@@ -1,6 +1,6 @@
 import {
   useCallback, useEffect, useMemo, useState } from 'react'
-import { CalendarDays, CalendarPlus2, CheckCircle2, Clock3, UserRound } from 'lucide-react'
+import { CalendarDays, CheckCircle2, Clock3, UserRound } from 'lucide-react'
 import { ClinicSearchableSelect,
   ClinicFormField,
   ClinicFormGrid,
@@ -366,7 +366,7 @@ export default function AgendaClinica() {
           label="Encaixes no período"
           value={agenda.filter((item) => item.encaixe).length}
           hint="agendamentos sobrepostos autorizados"
-          icon={CalendarPlus2}
+          icon={CalendarDays}
           tone="amber"
         />
         <ClinicMetricCard
