@@ -1,10 +1,10 @@
 import {
-  ClinicSearchableSelect, useCallback, useEffect, useMemo, useState } from 'react'
+  useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Calculator, FileSpreadsheet, Link2, Loader2, Plus, FileText, Settings2,
   ShieldCheck, Stethoscope, Table2
 } from 'lucide-react'
-import {
+import { ClinicSearchableSelect,
   ClinicCombobox, ClinicEmptyState, ClinicFormField, ClinicFormGrid, ClinicFormHint,
   ClinicFormSection, ClinicLoading, ClinicMetricCard, ClinicPage, ClinicPageHeader,
   ClinicPanel, ClinicSearch, ClinicStatusBadge, clinicFieldClass,

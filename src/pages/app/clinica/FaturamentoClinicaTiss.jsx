@@ -1,12 +1,12 @@
 import {
-  ClinicSearchableSelect, useCallback, useEffect, useMemo, useState } from 'react'
+  useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle, CalendarDays, CheckCircle2, Clock3, FileCheck2, FileText, FilterX,
   History, Layers3, Loader2, MoreVertical, Paperclip, Plus, Printer, Save, Search, Send,
   Settings2, SlidersHorizontal, XCircle
 } from 'lucide-react'
-import {
+import { ClinicSearchableSelect,
   ClinicEmptyState,
   ClinicFormField,
   ClinicFormGrid,

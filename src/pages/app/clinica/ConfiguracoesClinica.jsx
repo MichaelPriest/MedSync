@@ -1,7 +1,7 @@
 import {
-  ClinicSearchableSelect, useCallback, useEffect, useState } from 'react'
+  useCallback, useEffect, useState } from 'react'
 import { AlertTriangle, BellOff, BellRing, CheckCircle2, Clock3, Loader2, Save, Settings, ShieldCheck } from 'lucide-react'
-import {
+import { ClinicSearchableSelect,
   ClinicLoading,
   ClinicPage,
   ClinicPageHeader,

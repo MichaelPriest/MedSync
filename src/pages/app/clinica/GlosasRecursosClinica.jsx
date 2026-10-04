@@ -1,5 +1,5 @@
 import {
-  ClinicSearchableSelect, useCallback, useEffect, useMemo, useState } from 'react'
+  useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   AlertTriangle,
@@ -9,7 +9,7 @@ import {
   RefreshCw,
   ShieldCheck,
 } from 'lucide-react'
-import {
+import { ClinicSearchableSelect,
   ClinicMetricCard,
   ClinicPage,
   ClinicPageHeader,

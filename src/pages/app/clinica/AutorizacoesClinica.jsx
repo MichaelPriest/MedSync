@@ -1,9 +1,9 @@
 import {
-  ClinicSearchableSelect, useCallback, useEffect, useMemo, useState } from 'react'
+  useCallback, useEffect, useMemo, useState } from 'react'
 import {
   AlertCircle, CheckCircle2, KeyRound, Loader2, ShieldCheck, XCircle
 } from 'lucide-react'
-import {
+import { ClinicSearchableSelect,
   ClinicEmptyState,
   ClinicLoading,
   ClinicMetricCard,
