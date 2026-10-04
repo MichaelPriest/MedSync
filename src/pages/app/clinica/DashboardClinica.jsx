@@ -121,7 +121,7 @@ export default function DashboardClinica() {
     { to: '/clinica/pacientes', label: 'Novo paciente', description: 'Cadastrar paciente', icon: UserRound, tone: 'blue' },
     { to: '/clinica/faturamento-tiss', label: 'Emitir guia TISS', description: 'Gerar guia de consulta ou procedimento', icon: FileText, tone: 'amber' },
     { to: '/clinica/atendimentos', label: 'Registrar atendimento', description: 'Abrir prontuário', icon: Stethoscope, tone: 'emerald' },
-    { to: '/relatorios', label: 'Ver relatórios', description: 'Acesso a relatórios e indicadores', icon: BarChart3, tone: 'violet' },
+    { to: '/clinica/relatorios', label: 'Ver relatórios', description: 'Agenda, lotes, glosas e indicadores', icon: BarChart3, tone: 'violet' },
   ]
 
   return (
