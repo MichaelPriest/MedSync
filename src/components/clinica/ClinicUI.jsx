@@ -267,6 +267,7 @@ export function ClinicCombobox({
   required = false,
   disabled = false,
   className = '',
+  buttonClassName = '',
   emptyText = 'Nenhuma opção encontrada.',
 }) {
   const rootRef = useRef(null)
@@ -316,7 +317,7 @@ export function ClinicCombobox({
         type="button"
         disabled={disabled}
         onClick={() => setOpen((current) => !current)}
-        className={`${clinicFieldClass} flex items-center justify-between gap-3 text-left ${!selected ? 'text-slate-400' : ''}`}
+        className={`${clinicFieldClass} ${buttonClassName} flex items-center justify-between gap-3 text-left ${!selected ? 'text-slate-400' : ''}`}
         aria-haspopup="listbox"
         aria-expanded={open}
       >
@@ -461,7 +462,8 @@ export function ClinicSearchableSelect({
       searchPlaceholder={searchPlaceholder}
       required={required}
       disabled={disabled}
-      className={className}
+      className=""
+      buttonClassName={className}
       emptyText={emptyText}
     />
   )

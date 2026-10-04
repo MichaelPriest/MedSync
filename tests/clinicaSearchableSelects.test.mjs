@@ -43,3 +43,12 @@ test('agendamento permite localizar paciente digitando nome ou CPF',()=>{
   assert.match(page,/ClinicSearchableSelect[\s\S]{0,350}Selecione o paciente/)
   assert.match(page,/pacientes\.map/)
 })
+
+
+test('seletor pesquisável aplica estilo visual ao botão e pesquisa CPF do paciente na Agenda',()=>{
+  const ui=read('src/components/clinica/ClinicUI.jsx')
+  const agenda=read('src/pages/app/clinica/AgendaClinica.jsx')
+  assert.match(ui,/buttonClassName/)
+  assert.match(ui,/buttonClassName=\{className\}/)
+  assert.match(agenda,/data-description=\{item\.cpf/)
+})
