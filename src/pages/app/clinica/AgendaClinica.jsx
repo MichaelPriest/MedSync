@@ -207,9 +207,9 @@ export default function AgendaClinica() {
     }
   }
 
-  const mudarStatus = async (id, status) => {
+  const mudarStatus = async (id, status, motivoCancelamento = null) => {
     try {
-      await atualizarStatusAgendaClinica({ tenantId: tenantAtual.id, id, status })
+      await atualizarStatusAgendaClinica({ tenantId: tenantAtual.id, id, status, motivoCancelamento })
       await carregar()
     } catch (error) {
       notify.error(error.message || 'Falha ao atualizar agenda.')
