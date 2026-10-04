@@ -1,7 +1,7 @@
 import {
-  ClinicSearchableSelect, useEffect, useMemo, useState } from 'react'
+  useEffect, useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, List } from 'lucide-react'
-import { ClinicEmptyState, ClinicLoading } from './ClinicUI'
+import { ClinicSearchableSelect, ClinicEmptyState, ClinicLoading } from './ClinicUI'
 
 const defaultRowId = (row, index) => row?.id || row?.uuid || row?.codigo || index
 

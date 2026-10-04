@@ -1,7 +1,7 @@
 import {
-  ClinicSearchableSelect, useCallback, useEffect, useMemo, useState } from 'react'
+  useCallback, useEffect, useMemo, useState } from 'react'
 import { CalendarDays, CalendarPlus2, CheckCircle2, Clock3, UserRound } from 'lucide-react'
-import {
+import { ClinicSearchableSelect,
   ClinicFormField,
   ClinicFormGrid,
   ClinicFormHint,

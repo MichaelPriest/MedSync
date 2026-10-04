@@ -1,5 +1,5 @@
 import {
-  ClinicSearchableSelect, useCallback, useEffect, useMemo, useState } from 'react'
+  useCallback, useEffect, useMemo, useState } from 'react'
 import {
   AlertTriangle,
   BookOpenCheck,
@@ -19,7 +19,7 @@ import {
   Stethoscope,
   UsersRound,
 } from 'lucide-react'
-import {
+import { ClinicSearchableSelect,
   ClinicEmptyState,
   ClinicFormField,
   ClinicFormGrid,
