@@ -21,7 +21,21 @@ import {
   Moon,
   Sun,
   Palette,
-  Search
+  Search,
+  BarChart3,
+  BookOpen,
+  CalendarDays,
+  CircleDollarSign,
+  FileSpreadsheet,
+  FileText,
+  FileWarning,
+  Layers3,
+  ShieldCheck,
+  Stethoscope,
+  Tablet,
+  UserCog,
+  UsersRound,
+  WalletCards
 } from 'lucide-react'
 import { useState, useRef, useEffect } from 'react'
 import NotificationDropdown from '../notificacoes/NotificationDropdown'
@@ -57,24 +71,36 @@ export default function AppHeader() {
   }, [isClinicRoute])
 
   const clinicQuickLinks = [
-    { label: 'Dashboard da Clínica', description: 'Visão geral operacional', to: '/clinica' },
-    { label: 'Pacientes e beneficiários', description: 'CPF, CNS, carteirinhas e elegibilidade', to: '/clinica/pacientes' },
-    { label: 'Profissionais', description: 'CBO, conselho, agenda e vínculos', to: '/clinica/profissionais' },
-    { label: 'Agenda', description: 'Consultas, exames e procedimentos', to: '/clinica/agenda' },
-    { label: 'Recepção tablet', description: 'Check-in, assinatura e atendimento presencial', to: '/clinica/recepcao-tablet' },
-    { label: 'Atendimentos', description: 'Fila assistencial e workspace clínico', to: '/clinica/atendimentos' },
-    { label: 'Prontuário', description: 'Anamnese, evolução, prescrição e documentos', to: '/clinica/prontuario' },
-    { label: 'Autorizações TISS', description: 'Consulta e retorno da operadora', to: '/clinica/autorizacoes' },
-    { label: 'Faturamento TISS', description: 'Guias, TUSS, CBO e valores', to: '/clinica/faturamento-tiss' },
-    { label: 'Lotes TISS', description: 'Agrupamento, XML e envio das guias', to: '/clinica/lotes-tiss' },
-    { label: 'Glosas e recursos', description: 'Glosas, recursos e acompanhamento', to: '/clinica/glosas-recursos' },
-    { label: 'Financeiro', description: 'Contas, baixas e posição financeira', to: '/clinica/financeiro' },
-    { label: 'Unidades', description: 'Cadastro e dados operacionais das unidades', to: '/clinica/unidades' },
-    { label: 'Convênios', description: 'Operadoras, TISS, contatos e integrações', to: '/clinica/convenios' },
-    { label: 'Tabelas TISS', description: 'Versões, XSDs, diárias e glosas ANS', to: '/clinica/tabelas' },
-    { label: 'Contratos e tabelas', description: 'Precificação, vigências e regras', to: '/clinica/contratos' },
-    { label: 'Configurações da Clínica', description: 'Agenda, numeração e regras assistenciais', to: '/clinica/configuracoes' },
+    { label: 'Dashboard da Clínica', description: 'Visão geral operacional', to: '/clinica', icon: LayoutDashboard, tone: 'sky' },
+    { label: 'Pacientes e beneficiários', description: 'CPF, CNS, carteirinhas e elegibilidade', to: '/clinica/pacientes', icon: UsersRound, tone: 'sky' },
+    { label: 'Profissionais', description: 'CBO, conselho, agenda e vínculos', to: '/clinica/profissionais', icon: UserCog, tone: 'cyan' },
+    { label: 'Agenda', description: 'Consultas, exames e procedimentos', to: '/clinica/agenda', icon: CalendarDays, tone: 'sky' },
+    { label: 'Recepção tablet', description: 'Check-in, assinatura e atendimento presencial', to: '/clinica/recepcao-tablet', icon: Tablet, tone: 'cyan' },
+    { label: 'Atendimentos', description: 'Fila assistencial e workspace clínico', to: '/clinica/atendimentos', icon: Stethoscope, tone: 'emerald' },
+    { label: 'Prontuário', description: 'Anamnese, evolução, prescrição e documentos', to: '/clinica/prontuario', icon: BookOpen, tone: 'emerald' },
+    { label: 'Autorizações TISS', description: 'Consulta e retorno da operadora', to: '/clinica/autorizacoes', icon: ShieldCheck, tone: 'violet' },
+    { label: 'Faturamento TISS', description: 'Guias, TUSS, CBO e valores', to: '/clinica/faturamento-tiss', icon: FileText, tone: 'violet' },
+    { label: 'Lotes TISS', description: 'Agrupamento, XML e envio das guias', to: '/clinica/lotes-tiss', icon: Layers3, tone: 'violet' },
+    { label: 'Glosas e recursos', description: 'Glosas, recursos e acompanhamento', to: '/clinica/glosas-recursos', icon: FileWarning, tone: 'rose' },
+    { label: 'Financeiro', description: 'Contas, baixas e posição financeira', to: '/clinica/financeiro', icon: WalletCards, tone: 'emerald' },
+    { label: 'Unidades', description: 'Cadastro e dados operacionais das unidades', to: '/clinica/unidades', icon: Building2, tone: 'slate' },
+    { label: 'Convênios', description: 'Operadoras, TISS, contatos e integrações', to: '/clinica/convenios', icon: Shield, tone: 'slate' },
+    { label: 'Tabelas TISS', description: 'Versões, XSDs, diárias e glosas ANS', to: '/clinica/tabelas', icon: FileSpreadsheet, tone: 'slate' },
+    { label: 'Contratos e tabelas', description: 'Precificação, vigências e regras', to: '/clinica/contratos', icon: FileText, tone: 'slate' },
+    { label: 'Configurações da Clínica', description: 'Agenda, numeração e regras assistenciais', to: '/clinica/configuracoes', icon: Settings, tone: 'slate' },
+    { label: 'Relatórios', description: 'Indicadores e análises operacionais', to: '/relatorios', icon: BarChart3, tone: 'amber' },
+    { label: 'Conciliação', description: 'Retornos, pagamentos, glosas e recursos', to: '/dashboard', icon: CircleDollarSign, tone: 'emerald' },
   ]
+  const clinicShortcutToneClass = {
+    sky: 'bg-sky-50 text-sky-600',
+    cyan: 'bg-cyan-50 text-cyan-700',
+    emerald: 'bg-emerald-50 text-emerald-700',
+    violet: 'bg-violet-50 text-violet-700',
+    rose: 'bg-rose-50 text-rose-700',
+    amber: 'bg-amber-50 text-amber-700',
+    slate: 'bg-slate-100 text-slate-600',
+  }
+
   const clinicSearchResults = clinicQuickLinks.filter((item) => {
     const term = clinicSearch.trim().toLowerCase()
     return !term || `${item.label} ${item.description}`.toLowerCase().includes(term)
@@ -187,22 +213,25 @@ export default function AppHeader() {
                     <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Acesso rápido da Clínica</p>
                     <span className="text-[9px] font-semibold text-slate-400">{clinicSearchResults.length} resultado(s)</span>
                   </div>
-                  {clinicSearchResults.map((item) => (
+                  {clinicSearchResults.map((item) => {
+                    const Icon = item.icon
+                    return (
                     <button
                       key={item.to}
                       type="button"
                       onClick={() => { navigate(item.to); setClinicSearchOpen(false); setClinicSearch('') }}
                       className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-sky-50"
                     >
-                      <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white">
-                        <Search className="h-3.5 w-3.5" />
+                      <span className={`flex h-8 w-8 items-center justify-center rounded-xl ${clinicShortcutToneClass[item.tone] || clinicShortcutToneClass.sky}`}>
+                        <Icon className="h-4 w-4" strokeWidth={1.9} />
                       </span>
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-semibold text-slate-900">{item.label}</span>
                         <span className="block truncate text-xs text-slate-500">{item.description}</span>
                       </span>
                     </button>
-                  ))}
+                    )
+                  })}
                   {!clinicSearchResults.length && <p className="px-3 py-6 text-center text-sm text-slate-500">Nenhum módulo encontrado.</p>}
                 </div>
               </>
