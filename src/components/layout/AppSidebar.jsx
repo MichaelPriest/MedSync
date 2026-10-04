@@ -269,7 +269,7 @@ export default function AppSidebar() {
     { group: 'Cadastros e regras', href: '/clinica/contratos', label: 'Contratos e tabelas', icon: FileText, feature: 'clinica_tabelas' },
     { group: 'Cadastros e regras', href: '/clinica/configuracoes', label: 'Configurações', icon: Settings, feature: 'clinica_configuracoes' },
 
-    { group: 'Insights e integração', href: '/relatorios', label: 'Relatórios', icon: BarChart3, feature: 'relatorios' },
+    { group: 'Insights e integração', href: '/clinica/relatorios', label: 'Relatórios', icon: BarChart3, feature: 'relatorios' },
     { group: 'Insights e integração', href: '/dashboard', label: 'Conciliação', icon: CircleDollarSign, feature: 'dashboard' },
   ], [])
 

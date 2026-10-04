@@ -6,6 +6,7 @@ import {
   Settings2, SlidersHorizontal, XCircle
 } from 'lucide-react'
 import {
+  ClinicCombobox,
   ClinicEmptyState,
   ClinicFormField,
   ClinicFormGrid,
@@ -697,10 +698,15 @@ export default function FaturamentoClinicaTiss() {
             <div className="min-w-0 flex-1">
               <ClinicSearch value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por paciente, nº da guia, operadora ou procedimento..." />
             </div>
-            <select value={operadora} onChange={(e) => setOperadora(e.target.value)} className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-700">
-              <option value="">Todas as operadoras</option>
-              {operadoras.map((nome) => <option key={nome} value={nome}>{nome}</option>)}
-            </select>
+            <div className="min-w-[210px]">
+              <ClinicCombobox
+                value={operadora || 'todas'}
+                onChange={(value) => setOperadora(value === 'todas' ? '' : value)}
+                placeholder="Todas as operadoras"
+                searchPlaceholder="Buscar operadora..."
+                options={[{ value:'todas', label:'Todas as operadoras' }, ...operadoras.map((nome) => ({ value:nome, label:nome }))]}
+              />
+            </div>
             <select value={status} onChange={(e) => setStatus(e.target.value)} className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-700">
               <option value="">Todos os status</option>
               <option value="rascunho">Não liberada</option>
@@ -1103,10 +1109,17 @@ export default function FaturamentoClinicaTiss() {
             <ClinicFormSection title="Execução profissional" description="Identificação do executante e informações técnicas complementares." icon={Settings2}>
               <ClinicFormGrid>
                 <ClinicFormField label="Profissional executante" className="md:col-span-2">
-                  <select className={clinicFieldClass} value={item.profissionalId} onChange={(e) => setItem({ ...item, profissionalId: e.target.value })}>
-                    <option value="">Executante principal da guia</option>
-                    {profissionais.map((p) => <option key={p.id} value={p.id}>{p.nome} · CBO {p.cbo || 'pendente'}</option>)}
-                  </select>
+                  <ClinicCombobox
+                    value={item.profissionalId}
+                    onChange={(value) => setItem({ ...item, profissionalId: value })}
+                    placeholder="Executante principal da guia"
+                    searchPlaceholder="Digite nome, especialidade ou CBO..."
+                    options={profissionais.map((p) => ({
+                      value: p.id,
+                      label: p.nome,
+                      description: [p.especialidade, p.cbo ? 'CBO ' + p.cbo : ''].filter(Boolean).join(' · '),
+                    }))}
+                  />
                 </ClinicFormField>
                 <ClinicFormField label="Via de acesso">
                   <input className={clinicFieldClass} placeholder="Código TISS, quando aplicável" value={item.viaAcesso} onChange={(e) => setItem({ ...item, viaAcesso: e.target.value })} />

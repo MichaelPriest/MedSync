@@ -5,7 +5,7 @@ import {
   ShieldCheck, Trash2, UsersRound
 } from 'lucide-react'
 import {
-  ClinicEmptyState, ClinicFormField, ClinicFormGrid, ClinicFormHint, ClinicFormSection,
+  ClinicCombobox, ClinicEmptyState, ClinicFormField, ClinicFormGrid, ClinicFormHint, ClinicFormSection,
   ClinicLoading, ClinicMetricCard, ClinicPage, ClinicPageHeader, ClinicSearch, ClinicStatusBadge,
   clinicFieldClass, clinicPrimaryButtonClass, clinicSecondaryButtonClass
 } from '../../../components/clinica/ClinicUI'
@@ -677,10 +677,13 @@ export default function ConveniosClinica() {
                   <p className="text-sm font-bold text-slate-900">Vincular unidade / código do prestador</p>
                   <p className="mt-1 text-xs text-slate-500">O código do prestador pode variar por unidade e operadora.</p>
                   <div className="mt-3 space-y-2">
-                    <select className={clinicFieldClass} value={vinculo.unidadeId} onChange={(e) => setVinculo({ ...vinculo, unidadeId: e.target.value })}>
-                      <option value="">Selecione a unidade</option>
-                      {unidades.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}
-                    </select>
+                    <ClinicCombobox
+                      value={vinculo.unidadeId}
+                      onChange={(value) => setVinculo({ ...vinculo, unidadeId: value })}
+                      placeholder="Selecione a unidade"
+                      searchPlaceholder="Digite o nome da unidade..."
+                      options={unidades.map((u) => ({ value: u.id, label: u.nome }))}
+                    />
                     <input className={clinicFieldClass} placeholder="Código do prestador na operadora" value={vinculo.codigoPrestador} onChange={(e) => setVinculo({ ...vinculo, codigoPrestador: e.target.value })} />
                     <button type="button" onClick={salvarVinculo} className={clinicPrimaryButtonClass}>Salvar vínculo</button>
                   </div>
@@ -711,10 +714,13 @@ export default function ConveniosClinica() {
                         </select>
                       </ClinicFormField>
                       <ClinicFormField label="Unidade">
-                        <select className={clinicFieldClass} value={codigoCobrancaForm.unidadeId} onChange={(e) => setCodigoCobrancaForm({ ...codigoCobrancaForm, unidadeId: e.target.value })}>
-                          <option value="">Todas as unidades</option>
-                          {unidades.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}
-                        </select>
+                        <ClinicCombobox
+                          value={codigoCobrancaForm.unidadeId || 'todas'}
+                          onChange={(value) => setCodigoCobrancaForm({ ...codigoCobrancaForm, unidadeId: value === 'todas' ? '' : value })}
+                          placeholder="Todas as unidades"
+                          searchPlaceholder="Digite o nome da unidade..."
+                          options={[{ value:'todas', label:'Todas as unidades' }, ...unidades.map((u) => ({ value:u.id, label:u.nome }))]}
+                        />
                       </ClinicFormField>
                       <ClinicFormField label="Código de cobrança da operadora" required>
                         <input required className={clinicFieldClass} placeholder="Ex.: 56509" value={codigoCobrancaForm.codigoCobranca} onChange={(e) => setCodigoCobrancaForm({ ...codigoCobrancaForm, codigoCobranca: e.target.value })} />

@@ -4,6 +4,7 @@ import {
   Plus, ShieldCheck, Upload, UserRound, UsersRound
 } from 'lucide-react'
 import {
+  ClinicCombobox,
   ClinicEmptyState,
   ClinicFormField,
   ClinicFormGrid,
@@ -782,10 +783,18 @@ export default function PacientesClinica() {
             <button type="button" onClick={() => setFilterOpen((v) => !v)} className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border bg-white text-[#0757f2] shadow-sm transition hover:bg-blue-50 ${filterOpen ? 'border-blue-300 ring-4 ring-blue-50' : 'border-slate-200'}`}>
               <Filter className="h-4 w-4" />
             </button>
-            <select className="min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 outline-none transition focus:border-blue-300 focus:ring-4 focus:ring-blue-50" value={convenioFiltro} onChange={(e) => setConvenioFiltro(e.target.value)}>
-              <option value="">Convênio: Todos</option>
-              {convenios.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
-            </select>
+            <div className="min-w-[220px]">
+              <ClinicCombobox
+                value={convenioFiltro || 'todos'}
+                onChange={(value) => setConvenioFiltro(value === 'todos' ? '' : value)}
+                placeholder="Convênio: Todos"
+                searchPlaceholder="Buscar convênio..."
+                options={[
+                  { value: 'todos', label: 'Convênio: Todos' },
+                  ...convenios.map((c) => ({ value: c.id, label: c.nome })),
+                ]}
+              />
+            </div>
             <button type="button" onClick={() => { setBusca(''); setConvenioFiltro(''); setTab('todos') }} className="shrink-0 px-2 text-xs font-semibold text-[#0757f2]">Limpar filtros</button>
           </div>
 
@@ -1046,9 +1055,13 @@ export default function PacientesClinica() {
                 <ClinicFormSection title="Convênio e plano" description="Vínculo assistencial do paciente com a operadora." icon={CreditCard} tone="blue">
                   <ClinicFormGrid>
                     <ClinicFormField label="Convênio">
-                      <select className={clinicFieldClass} value={form.convenioId} onChange={(e) => setForm({ ...form, convenioId: e.target.value })}>
-                        <option value="">Sem convênio</option>{convenios.map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}
-                      </select>
+                      <ClinicCombobox
+                        value={form.convenioId}
+                        onChange={(value) => setForm({ ...form, convenioId: value })}
+                        placeholder="Sem convênio"
+                        searchPlaceholder="Digite o nome do convênio..."
+                        options={convenios.map((item) => ({ value: item.id, label: item.nome }))}
+                      />
                     </ClinicFormField>
                     <ClinicFormField label="Número da carteirinha">
                       <input className={clinicFieldClass} placeholder="Número impresso na carteirinha" value={form.numeroCarteira} onChange={(e) => setForm({ ...form, numeroCarteira: e.target.value })} />
@@ -1450,10 +1463,18 @@ export default function PacientesClinica() {
           <ClinicFormSection title="Convênio do paciente" description="Carteirinha usada na elegibilidade, autorização e faturamento TISS." icon={CreditCard} tone="blue">
             <ClinicFormGrid>
               <ClinicFormField label="Convênio" required>
-                <select required className={clinicFieldClass} value={beneficiarioForm.convenioId} onChange={(e) => setBeneficiarioForm({ ...beneficiarioForm, convenioId: e.target.value })}>
-                  <option value="">Selecione o convênio</option>
-                  {convenios.map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}
-                </select>
+                <ClinicCombobox
+                  required
+                  value={beneficiarioForm.convenioId}
+                  onChange={(value) => setBeneficiarioForm({ ...beneficiarioForm, convenioId: value })}
+                  placeholder="Selecione o convênio"
+                  searchPlaceholder="Digite o nome do convênio..."
+                  options={convenios.map((item) => ({
+                    value: item.id,
+                    label: item.nome,
+                    description: item.registro_ans || item.codigo_ans ? 'ANS ' + (item.registro_ans || item.codigo_ans) : '',
+                  }))}
+                />
               </ClinicFormField>
               <ClinicFormField label="Número da carteirinha" required>
                 <input required className={clinicFieldClass} placeholder="Número da carteirinha" value={beneficiarioForm.numeroCarteira} onChange={(e) => setBeneficiarioForm({ ...beneficiarioForm, numeroCarteira: e.target.value })} />

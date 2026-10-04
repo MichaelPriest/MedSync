@@ -5,6 +5,7 @@ import {
   PackagePlus, Plus, RefreshCw, Send, Upload
 } from 'lucide-react'
 import {
+  ClinicCombobox,
   ClinicEmptyState,
   ClinicFormField,
   ClinicFormGrid,
@@ -741,20 +742,20 @@ export default function LotesClinicaTiss() {
             <div className="grid gap-3 md:grid-cols-2">
               <label className="space-y-1.5">
                 <span className="text-xs font-semibold text-slate-600">Convênio *</span>
-                <select
+                <ClinicCombobox
                   required
                   value={convenioId}
-                  onChange={(event) => {
-                    setConvenioId(event.target.value)
+                  onChange={(value) => {
+                    setConvenioId(value)
                     setSelecionadas([])
                   }}
-                  className={clinicFieldClass}
-                >
-                  <option value="">Selecione o convênio</option>
-                  {conveniosDisponiveis.map((convenio) => (
-                    <option key={convenio.id} value={convenio.id}>{convenio.nome}</option>
-                  ))}
-                </select>
+                  placeholder="Selecione o convênio"
+                  searchPlaceholder="Digite o nome do convênio..."
+                  options={conveniosDisponiveis.map((convenio) => ({
+                    value: convenio.id,
+                    label: convenio.nome,
+                  }))}
+                />
                 <span className="block text-[10px] text-slate-400">
                   {convenioSelecionado
                     ? `${guiasConvenio.length} guia(s) pronta(s) para ${convenioSelecionado.nome}`

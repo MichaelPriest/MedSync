@@ -25,7 +25,7 @@ test('selecionar todas atua somente nas guias do convênio', () => {
 })
 
 test('mudança de convênio limpa seleção anterior', () => {
-  assert.match(page, /setConvenioId\(event\.target\.value\)[\s\S]*setSelecionadas\(\[\]\)/)
+  assert.match(page, /onChange=\{\(value\) => \{[\s\S]*setConvenioId\(value\)[\s\S]*setSelecionadas\(\[\]\)/)
 })
 
 test('quebra automática TISS permanece visível depois do filtro por convênio', () => {

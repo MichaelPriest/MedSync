@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, BadgeCheck, Briefcase, CalendarDays, Clock3, FileText, Loader2, Pencil, Plus, ShieldCheck, Stethoscope, Trash2, UserCog } from 'lucide-react'
 import {
+  ClinicCombobox,
   ClinicEmptyState,
   ClinicFormField,
   ClinicFormGrid,
@@ -585,18 +586,17 @@ export default function ProfissionaisClinica() {
 
           <ClinicFormSection title="Acesso do especialista ao MedSync" description="Vincule o cadastro profissional a uma conta de usuário para aplicar a fila individual de atendimentos." icon={ShieldCheck} tone="violet">
             <ClinicFormField label="Usuário do MedSync" hint="Usuários vinculados e não administradores verão somente os próprios atendimentos.">
-              <select
-                className={clinicFieldClass}
+              <ClinicCombobox
                 value={form.usuarioId}
-                onChange={(event) => setForm({ ...form, usuarioId: event.target.value })}
-              >
-                <option value="">Sem usuário vinculado</option>
-                {usuariosDisponiveis.map((usuario) => (
-                  <option key={usuario.id} value={usuario.id}>
-                    {usuario.nome_completo || usuario.email || 'Usuário'}{usuario.email ? ' · ' + usuario.email : ''}
-                  </option>
-                ))}
-              </select>
+                onChange={(value) => setForm({ ...form, usuarioId: value })}
+                placeholder="Sem usuário vinculado"
+                searchPlaceholder="Digite nome ou e-mail do usuário..."
+                options={usuariosDisponiveis.map((usuario) => ({
+                  value: usuario.id,
+                  label: usuario.nome_completo || usuario.email || 'Usuário',
+                  description: usuario.email || '',
+                }))}
+              />
             </ClinicFormField>
           </ClinicFormSection>
 
@@ -613,19 +613,35 @@ export default function ProfissionaisClinica() {
             </label>
             <ClinicFormGrid>
               <ClinicFormField label="CBO — TUSS 24" required={form.habilitadoTiss}>
-                <select required={form.habilitadoTiss} className={clinicFieldClass} value={form.cbo} onChange={(e) => selecionarCbo(e.target.value)}>
-                  <option value="">Selecione o CBO oficial</option>
-                  {cbos.filter((row) => row.codigo !== '999999').map((row) => <option key={row.conceito_id} value={row.codigo}>{row.codigo} · {row.display}</option>)}
-                </select>
+                <ClinicCombobox
+                  required={form.habilitadoTiss}
+                  value={form.cbo}
+                  onChange={(value) => selecionarCbo(value)}
+                  placeholder="Selecione o CBO oficial"
+                  searchPlaceholder="Digite código ou descrição do CBO..."
+                  options={cbos.filter((row) => row.codigo !== '999999').map((row) => ({
+                    value: row.codigo,
+                    label: row.codigo + ' · ' + row.display,
+                    description: row.display,
+                  }))}
+                />
               </ClinicFormField>
               <ClinicFormField label="Especialidade / ocupação">
                 <input readOnly className={`${clinicFieldClass} bg-slate-50`} value={form.especialidade} placeholder="Preenchida pelo CBO" />
               </ClinicFormField>
               <ClinicFormField label="Conselho — TUSS 26" required={form.habilitadoTiss}>
-                <select required={form.habilitadoTiss} className={clinicFieldClass} value={form.codigoConselhoAns} onChange={(e) => selecionarConselho(e.target.value)}>
-                  <option value="">Selecione o conselho oficial</option>
-                  {conselhos.map((row) => <option key={row.conceito_id} value={row.codigo}>{row.codigo} · {row.display}</option>)}
-                </select>
+                <ClinicCombobox
+                  required={form.habilitadoTiss}
+                  value={form.codigoConselhoAns}
+                  onChange={(value) => selecionarConselho(value)}
+                  placeholder="Selecione o conselho oficial"
+                  searchPlaceholder="Digite conselho ou código TISS..."
+                  options={conselhos.map((row) => ({
+                    value: row.codigo,
+                    label: row.codigo + ' · ' + row.display,
+                    description: row.display,
+                  }))}
+                />
               </ClinicFormField>
               <ClinicFormField label="Número do conselho" required={form.habilitadoTiss}>
                 <input required={form.habilitadoTiss} className={clinicFieldClass} placeholder="Número do registro" value={form.numeroConselho} onChange={(e) => setForm({ ...form, numeroConselho: clinicMask.crm(e.target.value) })} />
