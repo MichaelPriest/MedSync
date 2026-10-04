@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  ClinicSearchableSelect, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle, CalendarDays, CheckCircle2, Clock3, FileCheck2, FileText, FilterX,
@@ -697,16 +698,16 @@ export default function FaturamentoClinicaTiss() {
             <div className="min-w-0 flex-1">
               <ClinicSearch value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por paciente, nº da guia, operadora ou procedimento..." />
             </div>
-            <select value={operadora} onChange={(e) => setOperadora(e.target.value)} className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-700">
+            <ClinicSearchableSelect value={operadora} onChange={(e) => setOperadora(e.target.value)} className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-700">
               <option value="">Todas as operadoras</option>
               {operadoras.map((nome) => <option key={nome} value={nome}>{nome}</option>)}
-            </select>
-            <select value={status} onChange={(e) => setStatus(e.target.value)} className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-700">
+            </ClinicSearchableSelect>
+            <ClinicSearchableSelect value={status} onChange={(e) => setStatus(e.target.value)} className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-700">
               <option value="">Todos os status</option>
               <option value="rascunho">Não liberada</option>
               <option value="pendencia">Pendente</option>
               <option value="pronta_envio">Liberada</option>
-            </select>
+            </ClinicSearchableSelect>
             <div className="flex h-10 items-center gap-2 rounded-lg border border-slate-200 px-3 text-xs text-slate-600">
               <CalendarDays className="h-4 w-4 text-slate-400" />Competência atual
             </div>
@@ -777,40 +778,40 @@ export default function FaturamentoClinicaTiss() {
                           <div className="mt-3 grid gap-3 md:grid-cols-3">
                             <label className="space-y-1">
                               <span className="text-[10px] font-semibold text-slate-500">Indicador de acidente</span>
-                              <select className={clinicFieldClass} value={cab.tissIndicadorAcidente} onChange={(e) => setCab({ ...cab, tissIndicadorAcidente: e.target.value })}>
+                              <ClinicSearchableSelect className={clinicFieldClass} value={cab.tissIndicadorAcidente} onChange={(e) => setCab({ ...cab, tissIndicadorAcidente: e.target.value })}>
                                 <option value="">Selecione</option>
                                 <option value="0">0 · Trabalho</option>
                                 <option value="1">1 · Trânsito</option>
                                 <option value="2">2 · Outros acidentes</option>
                                 <option value="9">9 · Não acidente</option>
-                              </select>
+                              </ClinicSearchableSelect>
                             </label>
                             <label className="space-y-1">
                               <span className="text-[10px] font-semibold text-slate-500">Regime de atendimento</span>
-                              <select className={clinicFieldClass} value={cab.tissRegimeAtendimento} onChange={(e) => setCab({ ...cab, tissRegimeAtendimento: e.target.value })}>
+                              <ClinicSearchableSelect className={clinicFieldClass} value={cab.tissRegimeAtendimento} onChange={(e) => setCab({ ...cab, tissRegimeAtendimento: e.target.value })}>
                                 <option value="">Selecione</option>
                                 <option value="01">01 · Ambulatorial</option>
                                 <option value="02">02 · Domiciliar</option>
                                 <option value="04">04 · Pronto-socorro</option>
                                 <option value="05">05 · Telessaúde</option>
-                              </select>
+                              </ClinicSearchableSelect>
                             </label>
                             {selecionada.tipo_guia === 'CONSULTA' && (
                               <label className="space-y-1">
                                 <span className="text-[10px] font-semibold text-slate-500">Tipo de consulta</span>
-                                <select className={clinicFieldClass} value={cab.tissTipoConsulta} onChange={(e) => setCab({ ...cab, tissTipoConsulta: e.target.value })}>
+                                <ClinicSearchableSelect className={clinicFieldClass} value={cab.tissTipoConsulta} onChange={(e) => setCab({ ...cab, tissTipoConsulta: e.target.value })}>
                                   <option value="">Selecione</option>
                                   <option value="1">1 · Primeira</option>
                                   <option value="2">2 · Seguimento</option>
                                   <option value="3">3 · Pré-natal</option>
                                   <option value="4">4 · Por encaminhamento</option>
-                                </select>
+                                </ClinicSearchableSelect>
                               </label>
                             )}
                             {selecionada.tipo_guia === 'SP_SADT' && (
                               <label className="space-y-1">
                                 <span className="text-[10px] font-semibold text-slate-500">Tipo de atendimento TISS</span>
-                                <select className={clinicFieldClass} value={cab.tissTipoAtendimento} onChange={(e) => setCab({ ...cab, tissTipoAtendimento: e.target.value })}>
+                                <ClinicSearchableSelect className={clinicFieldClass} value={cab.tissTipoAtendimento} onChange={(e) => setCab({ ...cab, tissTipoAtendimento: e.target.value })}>
                                   <option value="">Selecione</option>
                                   <option value="01">01</option>
                                   <option value="02">02</option>
@@ -821,7 +822,7 @@ export default function FaturamentoClinicaTiss() {
                                   <option value="10">10</option>
                                   <option value="13">13</option>
                                   <option value="23">23</option>
-                                </select>
+                                </ClinicSearchableSelect>
                               </label>
                             )}
                           </div>
@@ -959,7 +960,7 @@ export default function FaturamentoClinicaTiss() {
             <div className="space-y-4">
               {lancamentoTipo === 'outra_despesa' && (
                 <ClinicFormField label="Categoria da outra despesa">
-                  <select
+                  <ClinicSearchableSelect
                     className={clinicFieldClass}
                     value={despesaCategoria}
                     onChange={(event) => {
@@ -985,7 +986,7 @@ export default function FaturamentoClinicaTiss() {
                         {categoria.label} · TUSS {categoria.tabelaTuss}
                       </option>
                     ))}
-                  </select>
+                  </ClinicSearchableSelect>
                 </ClinicFormField>
               )}
 
@@ -1062,10 +1063,10 @@ export default function FaturamentoClinicaTiss() {
               </ClinicFormField>
               {lancamentoTipo === 'outra_despesa' && (
                 <ClinicFormField label="Unidade de medida TISS 60" required>
-                  <select required className={clinicFieldClass} value={item.unidadeMedida} onChange={(e) => setItem({ ...item, unidadeMedida: e.target.value })}>
+                  <ClinicSearchableSelect required className={clinicFieldClass} value={item.unidadeMedida} onChange={(e) => setItem({ ...item, unidadeMedida: e.target.value })}>
                     <option value="">Selecione</option>
                     {TISS_UNIDADES_MEDIDA.map((unidade) => <option key={unidade.value} value={unidade.value}>{unidade.label}</option>)}
-                  </select>
+                  </ClinicSearchableSelect>
                 </ClinicFormField>
               )}
               <ClinicFormField label="Data e hora inicial" required>
@@ -1103,10 +1104,10 @@ export default function FaturamentoClinicaTiss() {
             <ClinicFormSection title="Execução profissional" description="Identificação do executante e informações técnicas complementares." icon={Settings2}>
               <ClinicFormGrid>
                 <ClinicFormField label="Profissional executante" className="md:col-span-2">
-                  <select className={clinicFieldClass} value={item.profissionalId} onChange={(e) => setItem({ ...item, profissionalId: e.target.value })}>
+                  <ClinicSearchableSelect className={clinicFieldClass} value={item.profissionalId} onChange={(e) => setItem({ ...item, profissionalId: e.target.value })}>
                     <option value="">Executante principal da guia</option>
                     {profissionais.map((p) => <option key={p.id} value={p.id}>{p.nome} · CBO {p.cbo || 'pendente'}</option>)}
-                  </select>
+                  </ClinicSearchableSelect>
                 </ClinicFormField>
                 <ClinicFormField label="Via de acesso">
                   <input className={clinicFieldClass} placeholder="Código TISS, quando aplicável" value={item.viaAcesso} onChange={(e) => setItem({ ...item, viaAcesso: e.target.value })} />

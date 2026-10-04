@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  ClinicSearchableSelect, useCallback, useEffect, useMemo, useState } from 'react'
 import {
   AlertCircle, CheckCircle2, KeyRound, Loader2, ShieldCheck, XCircle
 } from 'lucide-react'
@@ -381,7 +382,7 @@ export default function AutorizacoesClinica() {
                 <div className="mt-3 grid gap-2 sm:grid-cols-2">
                   <label className="text-[10px] font-semibold text-slate-500">
                     Status
-                    <select
+                    <ClinicSearchableSelect
                       className={clinicFieldClass + ' mt-1'}
                       value={manualForm.status}
                       onChange={(event) => setManualForm((current) => ({ ...current, status: event.target.value }))}
@@ -391,7 +392,7 @@ export default function AutorizacoesClinica() {
                       <option value="parcial">Parcial</option>
                       <option value="negada">Negada</option>
                       <option value="cancelada">Cancelada</option>
-                    </select>
+                    </ClinicSearchableSelect>
                   </label>
                   <label className="text-[10px] font-semibold text-slate-500">
                     Guia da operadora
@@ -538,7 +539,7 @@ export default function AutorizacoesClinica() {
                             </label>
                             <label className="text-[10px] font-semibold text-slate-500">
                               Status
-                              <select
+                              <ClinicSearchableSelect
                                 disabled={!a?.id}
                                 className={clinicFieldClass + ' mt-1'}
                                 value={form.status || 'autorizado'}
@@ -549,7 +550,7 @@ export default function AutorizacoesClinica() {
                                 <option value="pendente">Pendente</option>
                                 <option value="negado">Negado</option>
                                 <option value="cancelado">Cancelado</option>
-                              </select>
+                              </ClinicSearchableSelect>
                             </label>
                             <label className="text-[10px] font-semibold text-slate-500 sm:col-span-2">
                               Validade da autorização
