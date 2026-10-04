@@ -1,6 +1,6 @@
 import {
   ClinicSearchableSelect, useCallback, useEffect, useMemo, useState } from 'react'
-import { CalendarDays, CheckCircle2, Clock3, UserRound } from 'lucide-react'
+import { CalendarDays, CalendarPlus2, CheckCircle2, Clock3, UserRound } from 'lucide-react'
 import {
   ClinicFormField,
   ClinicFormGrid,
@@ -56,6 +56,8 @@ const emptyForm = {
   observacao: '',
   recorrencia: 'nenhuma',
   repeticoes: '1',
+  encaixe: false,
+  motivoEncaixe: '',
 }
 
 const appointmentTypes = {
@@ -185,6 +187,10 @@ export default function AgendaClinica() {
       notify.error('Selecione a unidade do atendimento.')
       return
     }
+    if (form.encaixe && !String(form.motivoEncaixe || '').trim()) {
+      notify.error('Informe o motivo do encaixe.')
+      return
+    }
     try {
       const beneficio = beneficiarios.find((item) => item.id === form.beneficiarioId)
       const resultado = await criarAgendamentoClinica({
@@ -198,7 +204,7 @@ export default function AgendaClinica() {
       await carregar()
       const quantidade = Number(resultado?.quantidade || 1)
       await clinicSuccess(
-        quantidade > 1 ? 'Recorrência criada!' : 'Agendamento realizado!',
+        quantidade > 1 ? 'Recorrência criada!' : form.encaixe ? 'Encaixe realizado!' : 'Agendamento realizado!',
         quantidade > 1
           ? String(quantidade) + ' agendamentos foram incluídos sem conflito de horário.'
           : 'O compromisso foi incluído na agenda clínica com sucesso.',
@@ -288,6 +294,8 @@ export default function AgendaClinica() {
 
       if (blockedExceptions.some((item) => new Date(item.inicio) < end && new Date(item.fim) > start)) return false
 
+      if (form.encaixe) return true
+
       return !agenda.some((item) => (
         String(item.profissional_id || '') === String(form.profissionalId)
         && !['cancelado', 'faltou'].includes(item.status)
@@ -295,7 +303,7 @@ export default function AgendaClinica() {
         && new Date(item.fim || item.inicio) > start
       ))
     })
-  }, [form.inicio, form.profissionalId, form.unidadeId, form.tipo, profissionais, configForm, agenda])
+  }, [form.inicio, form.profissionalId, form.unidadeId, form.tipo, form.encaixe, profissionais, configForm, agenda])
 
   const onStartChange = (value) => {
     setForm((current) => ({
@@ -332,7 +340,7 @@ export default function AgendaClinica() {
         meta={<ClinicStatusBadge tone="emerald">{unidadeAtual?.nome || 'Todas as unidades'}</ClinicStatusBadge>}
       />
 
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+<section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <ClinicMetricCard
           label="Agendamentos no período"
           value={agenda.length}
@@ -353,6 +361,13 @@ export default function AgendaClinica() {
           hint="check-in ou atendimento concluído"
           icon={Clock3}
           tone="violet"
+        />
+        <ClinicMetricCard
+          label="Encaixes no período"
+          value={agenda.filter((item) => item.encaixe).length}
+          hint="agendamentos sobrepostos autorizados"
+          icon={CalendarPlus2}
+          tone="amber"
         />
         <ClinicMetricCard
           label="Profissionais visíveis"
@@ -470,8 +485,44 @@ export default function AgendaClinica() {
                     <input readOnly type="datetime-local" className={clinicFieldClass + ' bg-slate-50'} value={form.fim} />
                   </ClinicFormField>
 
+                  <div className="md:col-span-2 xl:col-span-3 rounded-2xl border border-amber-200 bg-amber-50/60 p-4">
+                    <label className="flex cursor-pointer items-start gap-3">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(form.encaixe)}
+                        onChange={(event) => setForm((current) => ({
+                          ...current,
+                          encaixe: event.target.checked,
+                          motivoEncaixe: event.target.checked ? current.motivoEncaixe : '',
+                          recorrencia: event.target.checked ? 'nenhuma' : current.recorrencia,
+                          repeticoes: event.target.checked ? '1' : current.repeticoes,
+                        }))}
+                        className="mt-1 h-4 w-4 rounded border-amber-300 text-amber-600"
+                      />
+                      <span>
+                        <span className="block text-sm font-extrabold text-amber-900">Agendar como encaixe</span>
+                        <span className="mt-1 block text-xs leading-5 text-amber-800">
+                          Permite sobrepor a agenda do profissional neste horário. Escala, bloqueios e conflito do próprio paciente continuam sendo validados.
+                        </span>
+                      </span>
+                    </label>
+                    {form.encaixe && (
+                      <div className="mt-3">
+                        <label className="text-xs font-bold text-amber-900">Motivo do encaixe *</label>
+                        <input
+                          required
+                          value={form.motivoEncaixe}
+                          onChange={(event) => setForm({ ...form, motivoEncaixe: event.target.value })}
+                          placeholder="Ex.: urgência, retorno solicitado pelo profissional..."
+                          className={clinicFieldClass + ' mt-1 border-amber-200 bg-white'}
+                        />
+                      </div>
+                    )}
+                  </div>
+
                   <ClinicFormField label="Recorrência">
                     <ClinicSearchableSelect
+                      disabled={form.encaixe}
                       className={clinicFieldClass}
                       value={form.recorrencia}
                       onChange={(event) => setForm({
@@ -491,7 +542,7 @@ export default function AgendaClinica() {
                       type="number"
                       min="1"
                       max="52"
-                      disabled={form.recorrencia === 'nenhuma'}
+                      disabled={form.recorrencia === 'nenhuma' || form.encaixe}
                       className={clinicFieldClass}
                       value={form.repeticoes}
                       onChange={(event) => setForm({ ...form, repeticoes: event.target.value })}
@@ -524,7 +575,7 @@ export default function AgendaClinica() {
                           {slot}
                         </button>
                       ))}
-                      {!availableSlots.length && <p className="text-xs text-amber-700">Nenhum horário livre encontrado nessa data. A validação final também é feita no banco.</p>}
+                      {!availableSlots.length && <p className="text-xs text-amber-700">{form.encaixe ? 'Nenhum horário da escala disponível nessa data.' : 'Nenhum horário livre encontrado nessa data. A validação final também é feita no banco.'}</p>}
                     </div>
                   </div>
                 )}
@@ -538,6 +589,7 @@ export default function AgendaClinica() {
                   <p className="mt-2 text-lg font-bold text-slate-950">{pacientes.find((item) => item.id === form.pacienteId)?.nome || 'Paciente não selecionado'}</p>
                   <p className="mt-1 text-sm text-slate-500">{unidades.find((item) => String(item.id) === String(form.unidadeId))?.nome || 'Unidade não selecionada'}</p>
                   <p className="mt-1 text-xs text-slate-400">{beneficiosPaciente.find((item) => item.id === form.beneficiarioId)?.convenios?.nome || 'Particular / sem convênio selecionado'}</p>
+                  {form.encaixe && <p className="mt-2 inline-flex rounded-full bg-amber-100 px-2.5 py-1 text-[10px] font-extrabold text-amber-800">ENCAIXE · {form.motivoEncaixe}</p>}
                 </div>
                 <div className="rounded-2xl border border-sky-100 bg-gradient-to-br from-sky-50 to-indigo-50 p-4">
                   <p className="text-xs font-bold uppercase tracking-wider text-sky-600">Agendamento</p>
