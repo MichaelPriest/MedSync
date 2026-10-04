@@ -1,12 +1,12 @@
 import { NavLink } from 'react-router-dom'
 import {
-  BookOpen, CalendarDays, FileText, FileWarning, Gauge, Layers3, ShieldCheck,
+  BookOpen, CalendarDays, FileText, FileWarning, Layers3, LayoutDashboard, ShieldCheck,
   Sparkles, Stethoscope, Tablet, UserCog, UsersRound, WalletCards
 } from 'lucide-react'
 import { useEntitlements } from '../../contexts/EntitlementsContext'
 
 const links = [
-  { to: '/clinica', label: 'Visão geral', icon: Gauge, feature: 'clinica_dashboard', end: true },
+  { to: '/clinica', label: 'Visão geral', icon: LayoutDashboard, feature: 'clinica_dashboard', end: true },
   { to: '/clinica/pacientes', label: 'Pacientes', icon: UsersRound, feature: 'clinica_pacientes' },
   { to: '/clinica/profissionais', label: 'Profissionais', icon: UserCog, feature: 'clinica_profissionais' },
   { to: '/clinica/agenda', label: 'Agenda', icon: CalendarDays, feature: 'clinica_agenda' },
