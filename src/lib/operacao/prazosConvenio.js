@@ -33,5 +33,9 @@ export function snapshotRegrasConvenio(convenio) {
     tolerancia_atraso_dias: numeroOuNull(convenio.tolerancia_atraso_dias) || 0,
     limite_glosa_percentual: numeroOuNull(convenio.limite_glosa_percentual),
     limite_diferenca_pagamento_percentual: numeroOuNull(convenio.limite_diferenca_pagamento_percentual),
+    faturamento_minimo_mensal: numeroOuNull(convenio.faturamento_minimo_mensal),
+    procedimentos_fora_faturamento_minimo: Array.isArray(convenio.procedimentos_fora_faturamento_minimo)
+      ? convenio.procedimentos_fora_faturamento_minimo.map(String)
+      : [],
   }
 }
