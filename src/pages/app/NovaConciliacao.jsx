@@ -891,6 +891,24 @@ export default function NovaConciliacao() {
     }
   }
 
+  const criarConvenioDoPdfSolus = async (dados) => {
+    if (!tenantAtual?.id || !dados?.operadoraNome) return null
+    const novoConvenio = {
+      tenant_id: tenantAtual.id,
+      nome: dados.operadoraNome,
+      cnpj: dados.operadoraCnpj || null,
+      tipo: 'operadora',
+      status: 'ativo',
+      created_by: profile?.id,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    }
+    const { data, error } = await supabase.from('convenios').insert(novoConvenio).select().single()
+    if (error) throw error
+    await carregarConvenios()
+    return data
+  }
+
   const buscarUnidadePorIdentificador = async (codigoPrestador, cnpjPrestador) => {
     if (!tenantAtual?.id) return null
     
@@ -1074,7 +1092,7 @@ export default function NovaConciliacao() {
         .trim()
       const nomeOperadora = normalizarNomeOperadora(dados.operadoraNome)
       const tokensOperadora = new Set(nomeOperadora.split(' ').filter((token) => token.length >= 3))
-      const convenio = convenios.find((item) => cnpjOperadora && normalizarCNPJ(item.cnpj) === cnpjOperadora)
+      let convenio = convenios.find((item) => cnpjOperadora && normalizarCNPJ(item.cnpj) === cnpjOperadora)
         || convenios
           .map((item) => {
             const nome = normalizarNomeOperadora(item.nome)
@@ -1085,6 +1103,11 @@ export default function NovaConciliacao() {
           .filter(({ score, nome }) => nomeOperadora && (score >= 2 || nomeOperadora.includes(nome) || nome.includes(nomeOperadora)))
           .sort((a, b) => b.score - a.score)[0]?.item
         || null
+      let convenioCriado = false
+      if (!convenio && dados.operadoraNome) {
+        convenio = await criarConvenioDoPdfSolus(dados)
+        convenioCriado = Boolean(convenio)
+      }
 
       const [ano, mes] = String(dados.dataEmissao || '').split('-')
       const referencia = `SOLUS-${dados.nota || dados.lotes?.[0] || importacao.fingerprint.slice(0, 10)}`
@@ -1124,12 +1147,12 @@ export default function NovaConciliacao() {
 
       const avisos = []
       if (!unidade) avisos.push(`unidade não localizada pelo CNPJ ${dados.cnpjPrestador || 'do PDF'}`)
-      if (!convenio) avisos.push(`operadora ${dados.operadoraNome || 'do PDF'} não localizada no cadastro`)
+      if (!convenio) avisos.push(`operadora ${dados.operadoraNome || 'do PDF'} não localizada nem criada automaticamente`)
       if (!dados.tipoPreNotaSugerido) avisos.push('selecione o tipo da pré-nota')
 
       setAlert({
         type: avisos.length ? 'warning' : 'success',
-        message: `PDF Solus carregado: ${dados.quantidadeAtendimentos || dados.detalhes?.length || 0} atendimento(s), bruto/créditos ${Number(dados.creditos || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}, glosas ${Number(dados.glosasRelatorio || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}, total após glosas ${Number(dados.total || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} e líquido ${Number(dados.liquido || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}. Pagamento permanece pendente.${avisos.length ? ' Revise: ' + avisos.join('; ') + '.' : ''}`,
+        message: `PDF Solus carregado: ${dados.quantidadeAtendimentos || dados.detalhes?.length || 0} atendimento(s), bruto/créditos ${Number(dados.creditos || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}, glosas ${Number(dados.glosasRelatorio || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}, total após glosas ${Number(dados.total || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} e líquido ${Number(dados.liquido || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}. Pagamento permanece pendente.${convenioCriado ? ' Operadora criada automaticamente a partir do relatório.' : ''}${avisos.length ? ' Revise: ' + avisos.join('; ') + '.' : ''}`,
       })
     } catch (error) {
       console.error('Erro ao aplicar PDF Solus:', error)
