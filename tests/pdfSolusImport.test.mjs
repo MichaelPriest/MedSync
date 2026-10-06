@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import fs from 'node:fs'
-import { calcularFaturamentoMinimoSolus, compararOrigemRelatoriosSolus, parseSolusReportText } from '../src/lib/conciliacao/pdfSolus.js'
+import { calcularFaturamentoMinimoSolus, compararOrigemRelatoriosSolus, dedupePdfTextItemsSolus, parseSolusReportText } from '../src/lib/conciliacao/pdfSolus.js'
 
 const exemplo = `
 ENDEREÇO : RUA ROD. JOSE NELSON SCHINCARIOL, 2.500
@@ -319,4 +319,26 @@ test('modal possui fallback nativo do pdfjs para recuperar linha perdida por coo
 test('parser Solus foi versionado para a extração com fallback', () => {
   const parser = fs.readFileSync(new URL('../src/lib/conciliacao/pdfSolus.js', import.meta.url), 'utf8')
   assert.match(parser, /SOLUS_PARSER_VERSION = '2026-10-06\.5'/)
+})
+
+
+test('deduplica fragmentos sobrepostos da camada de texto sem remover conteúdo legítimo', () => {
+  const items = [
+    { str: 'HONORARIOS / LABORAT', transform: [1, 0, 0, 1, 10, 100], hasEOL: false },
+    { str: 'HONORARIOS / LABORAT', transform: [1, 0, 0, 1, 10, 100], hasEOL: true },
+    { str: '21017182', transform: [1, 0, 0, 1, 100, 100], hasEOL: false },
+    { str: '24227798', transform: [1, 0, 0, 1, 140, 100], hasEOL: true },
+  ]
+  const unique = dedupePdfTextItemsSolus(items)
+  assert.equal(unique.length, 3)
+  assert.equal(unique[0].str, 'HONORARIOS / LABORAT')
+  assert.equal(unique[0].hasEOL, true)
+})
+
+test('parser Solus foi versionado para deduplicação da camada de texto', () => {
+  const parser = fs.readFileSync(new URL('../src/lib/conciliacao/pdfSolus.js', import.meta.url), 'utf8')
+  assert.match(parser, /SOLUS_PARSER_VERSION = '2026-10-06\.6'/)
+  const modal = fs.readFileSync(new URL('../src/components/conciliacao/ModalImportarPdfSolus.jsx', import.meta.url), 'utf8')
+  assert.match(modal, /dedupePdfTextItemsSolus\(content\.items\)/)
+  assert.match(modal, /duplicateTextItemsRemoved/)
 })
