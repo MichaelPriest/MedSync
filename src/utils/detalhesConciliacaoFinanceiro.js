@@ -179,6 +179,107 @@ export const calcularDetalhamentoTributosConciliacao = (conciliacao = {}) => {
   }
 }
 
+export const extrairDemonstrativosSolusConciliacao = (conciliacao = {}) => {
+  const metadata = conciliacao?.metadata && typeof conciliacao.metadata === 'object'
+    ? conciliacao.metadata
+    : {}
+  const importacao = metadata?.importacao_pdf_solus && typeof metadata.importacao_pdf_solus === 'object'
+    ? metadata.importacao_pdf_solus
+    : null
+  const regra = metadata?.faturamento_minimo_contratual && typeof metadata.faturamento_minimo_contratual === 'object'
+    ? metadata.faturamento_minimo_contratual
+    : null
+
+  if (!importacao && !regra) {
+    return {
+      aplicavel: false,
+      regra: null,
+      producao: null,
+      complemento: null,
+      consolidado: null,
+    }
+  }
+
+  const normalizarTributos = (tributos = {}) => ({
+    irrf: positive(tributos?.irrf),
+    iss: positive(tributos?.iss),
+    inss: positive(tributos?.inss ?? (positive(tributos?.inssPatronal) + positive(tributos?.inssTrabalhador))),
+    pis: positive(tributos?.pis),
+    cofins: positive(tributos?.cofins),
+    csll: positive(tributos?.csll),
+  })
+
+  const totalTributosDe = (tributos = {}) => arredondarCentavos(
+    positive(tributos.irrf)
+    + positive(tributos.iss)
+    + positive(tributos.inss)
+    + positive(tributos.pis)
+    + positive(tributos.cofins)
+    + positive(tributos.csll)
+  )
+
+  const arquivos = Array.isArray(importacao?.arquivos) ? importacao.arquivos : []
+  const arquivoProducao = arquivos.find((item) => item?.tipo_relatorio === 'producao_atendimentos') || null
+  const arquivoComplemento = arquivos.find((item) => item?.tipo_relatorio === 'complemento_faturamento_garantido') || null
+  const legadoComplemento = importacao?.relatorio_complemento && typeof importacao.relatorio_complemento === 'object'
+    ? importacao.relatorio_complemento
+    : null
+
+  const producaoTributos = normalizarTributos(arquivoProducao?.tributos || importacao?.tributos || {})
+  const producao = importacao ? {
+    titulo: 'Produção / atendimentos',
+    arquivo: arquivoProducao?.arquivo || importacao?.arquivo || null,
+    creditos: positive(arquivoProducao?.creditos ?? importacao?.creditos),
+    glosas: positive(importacao?.glosas_identificadas_relatorio ?? 0),
+    totalAposGlosas: positive(arquivoProducao?.total ?? importacao?.total),
+    debitos: positive(arquivoProducao?.debitos ?? importacao?.debitos),
+    tributos: producaoTributos,
+    totalTributos: totalTributosDe(producaoTributos),
+    liquido: positive(arquivoProducao?.liquido ?? importacao?.liquido),
+    quantidadeAtendimentos: positive(importacao?.quantidade_atendimentos),
+  } : null
+
+  const complementoOrigem = arquivoComplemento || legadoComplemento
+  const complementoTributos = normalizarTributos(complementoOrigem?.tributos || {})
+  const complemento = complementoOrigem ? {
+    titulo: 'Complemento do faturamento garantido',
+    arquivo: complementoOrigem?.arquivo || null,
+    creditos: positive(complementoOrigem?.creditos ?? complementoOrigem?.total),
+    glosas: positive(complementoOrigem?.glosas ?? 0),
+    totalAposGlosas: positive(complementoOrigem?.total),
+    debitos: positive(complementoOrigem?.debitos),
+    tributos: complementoTributos,
+    totalTributos: totalTributosDe(complementoTributos),
+    liquido: positive(complementoOrigem?.liquido),
+  } : null
+
+  const consolidadoOrigem = importacao?.consolidado || regra || null
+  const consolidado = {
+    creditos: positive(consolidadoOrigem?.creditosConsolidados ?? (positive(producao?.creditos) + positive(complemento?.creditos))),
+    glosas: positive(consolidadoOrigem?.glosasConsolidadas ?? (positive(producao?.glosas) + positive(complemento?.glosas))),
+    totalAposGlosas: positive(consolidadoOrigem?.totalAposGlosasConsolidado ?? (positive(producao?.totalAposGlosas) + positive(complemento?.totalAposGlosas))),
+    debitos: positive(consolidadoOrigem?.debitosConsolidados ?? (positive(producao?.debitos) + positive(complemento?.debitos))),
+    tributos: positive(consolidadoOrigem?.totalTributos ?? (positive(producao?.totalTributos) + positive(complemento?.totalTributos))),
+    liquido: positive(consolidadoOrigem?.liquidoConsolidado ?? (positive(producao?.liquido) + positive(complemento?.liquido))),
+  }
+
+  return {
+    aplicavel: true,
+    regra: regra ? {
+      minimo: positive(regra?.faturamentoMinimo),
+      procedimentosForaMinimo: Array.isArray(regra?.procedimentosForaMinimo) ? regra.procedimentosForaMinimo.map(String) : [],
+      valorForaMinimo: positive(regra?.valorForaMinimo),
+      baseElegivelMinimo: positive(regra?.baseElegivelMinimo),
+      complementoCalculado: positive(regra?.complementoCalculado),
+      complementoInformado: positive(regra?.complementoInformado),
+      valorPrevistoContratual: positive(regra?.valorPrevistoContratual),
+    } : null,
+    producao,
+    complemento,
+    consolidado,
+  }
+}
+
 export const calcularResumoFinanceiroConciliacao = ({
   conciliacao = {},
   recursos = [],
