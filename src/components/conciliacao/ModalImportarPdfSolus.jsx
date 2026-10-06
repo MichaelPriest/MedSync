@@ -21,27 +21,68 @@ const sha256File = async (file) => {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
-const pageLines = async (page) => {
+const pageTextVariants = async (page) => {
   const content = await page.getTextContent()
   const buckets = []
+  const nativeLines = []
+  let nativeCurrent = []
 
   content.items.forEach((item) => {
     const text = String(item?.str || '').trim()
-    if (!text) return
-    const x = Number(item?.transform?.[4] || 0)
-    const y = Number(item?.transform?.[5] || 0)
-    let bucket = buckets.find((row) => Math.abs(row.y - y) <= 2)
-    if (!bucket) {
-      bucket = { y, items: [] }
-      buckets.push(bucket)
+    if (text) {
+      const x = Number(item?.transform?.[4] || 0)
+      const y = Number(item?.transform?.[5] || 0)
+      let bucket = buckets.find((row) => Math.abs(row.y - y) <= 3.5)
+      if (!bucket) {
+        bucket = { y, items: [] }
+        buckets.push(bucket)
+      }
+      bucket.items.push({ x, text })
+      nativeCurrent.push(text)
     }
-    bucket.items.push({ x, text })
+
+    if (item?.hasEOL && nativeCurrent.length) {
+      nativeLines.push(nativeCurrent.join(' ').replace(/\s+/g, ' ').trim())
+      nativeCurrent = []
+    }
   })
 
-  return buckets
+  if (nativeCurrent.length) {
+    nativeLines.push(nativeCurrent.join(' ').replace(/\s+/g, ' ').trim())
+  }
+
+  const visualLines = buckets
     .sort((a, b) => b.y - a.y)
     .map((row) => row.items.sort((a, b) => a.x - b.x).map((item) => item.text).join(' ').replace(/\s+/g, ' ').trim())
     .filter(Boolean)
+
+  return {
+    visualLines,
+    nativeLines: nativeLines.filter(Boolean),
+    itemCount: content.items.length,
+  }
+}
+
+const extractionScore = (dados = {}) => {
+  const blockingFailures = (dados.validacoes || []).filter((item) => item.blocking && !item.ok).length
+  const quantityGap = dados.quantidadeAtendimentos
+    ? Math.abs(Number(dados.quantidadeAtendimentos || 0) - Number(dados.detalhes?.length || 0))
+    : 0
+  const creditsGap = Math.abs(Number(dados.creditos || 0) - Number(dados.somaDetalhes || 0))
+
+  return (
+    (dados.valido ? 1000000 : 0)
+    - (blockingFailures * 100000)
+    - (quantityGap * 1000)
+    - Math.round(creditsGap * 100)
+    + Number(dados.detalhes?.length || 0)
+  )
+}
+
+const chooseBestExtraction = (candidates = []) => {
+  return [...candidates]
+    .filter((item) => item?.dados)
+    .sort((a, b) => extractionScore(b.dados) - extractionScore(a.dados))[0] || null
 }
 
 export default function ModalImportarPdfSolus({ isOpen, onClose, onConfirm }) {
@@ -78,22 +119,51 @@ export default function ModalImportarPdfSolus({ isOpen, onClose, onConfirm }) {
   const parsePdf = async (selected) => {
     const bytes = new Uint8Array(await selected.arrayBuffer())
     const pdf = await pdfjsLib.getDocument({ data: bytes }).promise
-    const lines = []
+    const visualLines = []
+    const nativeLines = []
     let textItemCount = 0
 
     for (let index = 1; index <= pdf.numPages; index += 1) {
       setProgress(`Lendo ${selected.name}: página ${index} de ${pdf.numPages}`)
       const page = await pdf.getPage(index)
-      const currentLines = await pageLines(page)
-      textItemCount += currentLines.length
-      lines.push(...currentLines)
+      const variants = await pageTextVariants(page)
+      textItemCount += variants.itemCount
+      visualLines.push(...variants.visualLines)
+      nativeLines.push(...variants.nativeLines)
     }
 
     if (textItemCount < 10) {
       throw new Error(`${selected.name}: o PDF não possui camada de texto suficiente. Este importador não executa OCR automaticamente.`)
     }
 
-    const parsed = parseSolusReportText(lines.join('\n'))
+    const candidates = [
+      {
+        mode: 'visual-coordinates',
+        dados: parseSolusReportText(visualLines.join('\n')),
+      },
+    ]
+
+    if (nativeLines.length) {
+      candidates.push({
+        mode: 'pdfjs-native-eol',
+        dados: parseSolusReportText(nativeLines.join('\n')),
+      })
+    }
+
+    const best = chooseBestExtraction(candidates)
+    const parsed = {
+      ...(best?.dados || candidates[0].dados),
+      extractionMode: best?.mode || 'visual-coordinates',
+      extractionCandidates: candidates.map((candidate) => ({
+        mode: candidate.mode,
+        valido: Boolean(candidate.dados?.valido),
+        detalhes: candidate.dados?.detalhes?.length || 0,
+        quantidadeAtendimentos: candidate.dados?.quantidadeAtendimentos || 0,
+        somaDetalhes: candidate.dados?.somaDetalhes || 0,
+        creditos: candidate.dados?.creditos || 0,
+      })),
+    }
+
     const hash = await sha256File(selected)
     return { file: selected, fingerprint: hash, pages: pdf.numPages, dados: parsed }
   }
