@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import * as pdfjsLib from 'pdfjs-dist'
 import { AlertCircle, CheckCircle2, FileSearch, ShieldCheck, Upload, X } from 'lucide-react'
-import { parseSolusReportText } from '../../lib/conciliacao/pdfSolus'
+import { compararOrigemRelatoriosSolus, parseSolusReportText } from '../../lib/conciliacao/pdfSolus'
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
   'pdfjs-dist/build/pdf.worker.min.mjs',
@@ -149,12 +149,17 @@ export default function ModalImportarPdfSolus({ isOpen, onClose, onConfirm }) {
         throw new Error(`O relatório de faturamento garantido possui validações obrigatórias divergentes: ${descreverFalhas(complemento.dados) || 'falha não identificada'}.`)
       }
       if (complemento) {
-        const mesmaUnidade = String(producao.dados.cnpjPrestador || '').replace(/\D/g, '') === String(complemento.dados.cnpjPrestador || '').replace(/\D/g, '')
-        const mesmaOperadora = String(producao.dados.operadoraCnpj || '').replace(/\D/g, '') === String(complemento.dados.operadoraCnpj || '').replace(/\D/g, '')
-        const mesmaEmissao = producao.dados.dataEmissao === complemento.dados.dataEmissao
-        const mesmoVencimento = producao.dados.vencimento === complemento.dados.vencimento
-        if (!mesmaUnidade || !mesmaOperadora || !mesmaEmissao || !mesmoVencimento) {
-          throw new Error('Os PDFs foram reconhecidos, mas não parecem pertencer à mesma unidade/operadora/competência.')
+        const origem = compararOrigemRelatoriosSolus(producao.dados, complemento.dados)
+        if (!origem.valido) {
+          const v = origem.valores
+          const detalhes = origem.divergencias.map((campo) => {
+            if (campo === 'unidade/CNPJ do prestador') return `unidade: ${v.cnpjPrestadorProducao || '—'} x ${v.cnpjPrestadorComplemento || '—'}`
+            if (campo === 'operadora') return `operadora: ${v.operadoraCnpjProducao || v.operadoraNomeProducao || '—'} x ${v.operadoraCnpjComplemento || v.operadoraNomeComplemento || '—'}`
+            if (campo === 'data de emissão') return `emissão: ${v.dataEmissaoProducao || '—'} x ${v.dataEmissaoComplemento || '—'}`
+            if (campo === 'vencimento') return `vencimento: ${v.vencimentoProducao || '—'} x ${v.vencimentoComplemento || '—'}`
+            return campo
+          }).join('; ')
+          throw new Error(`Os PDFs foram reconhecidos, mas existe divergência real entre eles: ${detalhes}.`)
         }
       }
 
