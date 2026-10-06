@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import fs from 'node:fs'
-import { parseSolusReportText } from '../src/lib/conciliacao/pdfSolus.js'
+import { calcularFaturamentoMinimoSolus, parseSolusReportText } from '../src/lib/conciliacao/pdfSolus.js'
 
 const exemplo = `
 ENDEREÇO : RUA ROD. JOSE NELSON SCHINCARIOL, 2.500
@@ -110,4 +110,83 @@ test('Nova Conciliação mantém PDF Solus como faturamento externo e pagamento 
   assert.match(nova, /\.contains\('metadata', \{ importacao_pdf_solus: \{ fingerprint:/)
   assert.match(modal, /pdfjs-dist/)
   assert.match(modal, /não executa OCR automaticamente/i)
+})
+
+
+test('classifica complemento de faturamento garantido pelo conteúdo e não pelo nome do arquivo', () => {
+  const complemento = parseSolusReportText(`
+CNPJ: 20.384.928/0003-96
+VENCIMENTO: 30/10/2026
+DT. EMISSÃO: 15/09/2026 NOTA S : 01683584
+BLOOMY LTDA ITU
+ACERTO DE PRODUÇÃO G VALOR DE PRODUÇÃO FATURAMENTO GARANTIDO PERIODO 20260 1 73.237,05
+QUANTIDADE DE ATENDIMENTOS: 0
+TOTAL: 73.237,05
+I.R.R.F.: 1.098,55
+BASE DE CALCULO DO I.N.S.S.: 0,00
+I.N.S.S PATRONAL: 0,00
+I.N.S.S TRABALHADOR: 0,00
+I.S.S.: 0,00
+C.S.L.L.: 732,37
+PIS: 476,04
+COFINS: 2.197,11
+CREDITOS: 73.237,05
+DEBITOS: 4.504,07
+LIQUIDO: 68.732,98
+RECEBI EMOS EM __/__/____ DO A UNIMED SALTO / ITU - COOPERATIVA MEDICA, EMPRESA REGISTRADA CONFORME CNPJ 58.837.188/0001-07
+`)
+  assert.equal(complemento.tipoRelatorio, 'complemento_faturamento_garantido')
+  assert.equal(complemento.valorFaturamentoGarantido, 73237.05)
+  assert.equal(complemento.valido, true)
+})
+
+test('mínimo Unimed Salto Itu exclui ATS e fecha com complemento de 73.237,05', () => {
+  const producao = {
+    tipoRelatorio: 'producao_atendimentos',
+    total: 369750.45,
+    creditos: 372836.58,
+    debitos: 25825.78,
+    liquido: 347010.80,
+    glosasRelatorio: 3086.13,
+    tributos: { irrf: 5546.26, csll: 3697.50, pis: 2403.38, cofins: 11092.51, iss: 0, inssBase: 0, inssPatronal: 0, inssTrabalhador: 0 },
+    detalhes: [
+      { procedimento: '99900418', valor: 6141.07 },
+      { procedimento: '99900418', valor: 6141.07 },
+      { procedimento: '99900418', valor: 6141.07 },
+      { procedimento: '99900418', valor: 6141.07 },
+      { procedimento: '99900419', valor: 9211.61 },
+      { procedimento: '99900419', valor: 9211.61 },
+    ],
+  }
+  const complemento = {
+    total: 73237.05,
+    creditos: 73237.05,
+    debitos: 4504.07,
+    liquido: 68732.98,
+    glosasRelatorio: 0,
+    tributos: { irrf: 1098.55, csll: 732.37, pis: 476.04, cofins: 2197.11, iss: 0, inssBase: 0, inssPatronal: 0, inssTrabalhador: 0 },
+  }
+  const financeiro = calcularFaturamentoMinimoSolus({
+    producao,
+    complemento,
+    faturamentoMinimo: 400000,
+    procedimentosForaMinimo: ['99900418', '99900419'],
+  })
+  assert.equal(financeiro.valorForaMinimo, 42987.50)
+  assert.equal(financeiro.baseElegivelMinimo, 326762.95)
+  assert.equal(financeiro.complementoCalculado, 73237.05)
+  assert.equal(financeiro.complementoConfere, true)
+  assert.equal(financeiro.valorPrevistoContratual, 442987.50)
+  assert.equal(financeiro.creditosConsolidados, 446073.63)
+  assert.equal(financeiro.glosasConsolidadas, 3086.13)
+  assert.equal(financeiro.totalTributos, 27243.72)
+  assert.equal(financeiro.liquidoConsolidado, 415743.78)
+})
+
+test('modal aceita múltiplos PDFs e identifica produção/complemento pelo conteúdo', () => {
+  const modal = fs.readFileSync(new URL('../src/components/conciliacao/ModalImportarPdfSolus.jsx', import.meta.url), 'utf8')
+  assert.match(modal, /multiple/)
+  assert.match(modal, /tipoRelatorio === 'producao_atendimentos'/)
+  assert.match(modal, /tipoRelatorio === 'complemento_faturamento_garantido'/)
+  assert.match(modal, /classificação é feita pelo .*conteúdo/i)
 })
