@@ -303,3 +303,20 @@ test('importação Solus limpa guias inseridas em lotes se uma etapa posterior f
   assert.match(nova, /const limparGuiasInseridas = async/)
   assert.match(nova, /\.in\('id', ids\.slice\(index, index \+ CLEANUP_BATCH_SIZE\)\)/)
 })
+
+
+test('modal possui fallback nativo do pdfjs para recuperar linha perdida por coordenadas', () => {
+  const modal = fs.readFileSync(new URL('../src/components/conciliacao/ModalImportarPdfSolus.jsx', import.meta.url), 'utf8')
+  assert.match(modal, /item\?\.hasEOL/)
+  assert.match(modal, /pdfjs-native-eol/)
+  assert.match(modal, /chooseBestExtraction/)
+  assert.match(modal, /creditsGap/)
+  assert.match(modal, /quantityGap/)
+  assert.match(modal, /extractionMode/)
+  assert.match(modal, /extractionCandidates/)
+})
+
+test('parser Solus foi versionado para a extração com fallback', () => {
+  const parser = fs.readFileSync(new URL('../src/lib/conciliacao/pdfSolus.js', import.meta.url), 'utf8')
+  assert.match(parser, /SOLUS_PARSER_VERSION = '2026-10-06\.5'/)
+})
