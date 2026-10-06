@@ -8,6 +8,8 @@ import autoTable from 'jspdf-autotable'
 import { atendimentoFromPreNotaType, buildConciliationLot, canonicalConciliationLot, inferPreNotaTypeFromXml, parseConciliationReference } from '../../utils/conciliacaoIdentity'
 import { calcularPrevisaoPagamentoConvenio, snapshotRegrasConvenio } from '../../lib/operacao/prazosConvenio'
 import ConciliacaoWebserviceAssist from '../../components/tiss/ConciliacaoWebserviceAssist'
+import ModalImportarPdfSolus from '../../components/conciliacao/ModalImportarPdfSolus'
+import { uploadAnexoPrivado } from '../../services/anexosService'
 import { 
   Save, 
   X, 
@@ -29,6 +31,7 @@ import {
   RefreshCw,
   Printer,
   FileSpreadsheet,
+  FileSearch,
   Sparkles,
   Shield,
   Zap
@@ -776,6 +779,8 @@ export default function NovaConciliacao() {
   const [alert, setAlert] = useState(null)
   const [errors, setErrors] = useState({})
   const [showModalXML, setShowModalXML] = useState(false)
+  const [showModalPdfSolus, setShowModalPdfSolus] = useState(false)
+  const [pdfSolusImportacao, setPdfSolusImportacao] = useState(null)
   const [buscandoConvenio, setBuscandoConvenio] = useState(false)
   const [guiasParaImportar, setGuiasParaImportar] = useState(null)
   const [previewData, setPreviewData] = useState(null)
@@ -814,13 +819,20 @@ export default function NovaConciliacao() {
   }, [formData.pre_nota_tipo])
 
   useEffect(() => {
+    const vencimentoPdfSolus = pdfSolusImportacao?.dados?.vencimento
+    if (vencimentoPdfSolus) {
+      setFormData((prev) => prev.data_previsao_pagamento === vencimentoPdfSolus
+        ? prev
+        : { ...prev, data_previsao_pagamento: vencimentoPdfSolus })
+      return
+    }
     const convenio = convenios.find((item) => item.id === formData.convenio_id)
     const prevista = calcularPrevisaoPagamentoConvenio(convenio, formData.data_apresentacao)
     if (!prevista) return
     setFormData((prev) => prev.data_previsao_pagamento === prevista
       ? prev
       : { ...prev, data_previsao_pagamento: prevista })
-  }, [convenios, formData.convenio_id, formData.data_apresentacao])
+  }, [convenios, formData.convenio_id, formData.data_apresentacao, pdfSolusImportacao])
 
   const carregarConvenios = async () => {
     try {
@@ -945,7 +957,135 @@ export default function NovaConciliacao() {
     }
   }
 
+  const importarGuiasPdfSolusAposSalvar = async (conciliacaoId) => {
+    const guias = pdfSolusImportacao?.dados?.guias || []
+    if (!conciliacaoId || !guias.length) return 0
+
+    const rows = guias.map((guia) => ({
+      tenant_id: tenantAtual.id,
+      conciliacao_id: conciliacaoId,
+      unidade_id: formData.unidade_id,
+      convenio_id: formData.convenio_id,
+      numero_guia_prestador: guia.guia || null,
+      numero_guia_operadora: null,
+      nome_beneficiario: guia.beneficiario || null,
+      data_inicio_fat: guia.dataAtendimentoInicial || null,
+      valor_informado_guia: Number(guia.valor || 0),
+      valor_glosa_guia: 0,
+      valor_pago_guia: 0,
+      procedimentos: guia.procedimentos || [],
+      status_conciliacao: 'pendente',
+      metadata: {
+        origem: 'pdf_solus',
+        faturamento_externo: true,
+        numero_conta_solus: guia.conta || null,
+        prestador_solus: guia.prestador || null,
+        plano_solus: guia.plano || null,
+        datas_atendimento: guia.datasAtendimento || [],
+        valor_glosa_identificada_relatorio: Number(guia.valorGlosaRelatorio || 0),
+        valor_honorarios_identificado: Number(guia.valorHonorarios || 0),
+        pagamento_evidenciado: false,
+        pdf_fingerprint: pdfSolusImportacao?.fingerprint || null,
+      },
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    }))
+
+    let inserted = 0
+    for (let index = 0; index < rows.length; index += 400) {
+      const batch = rows.slice(index, index + 400)
+      const { error } = await supabase.from('guias_tiss').insert(batch)
+      if (error) throw error
+      inserted += batch.length
+    }
+    return inserted
+  }
+
+  const handlePreviewPdfSolus = async (importacao) => {
+    const dados = importacao?.dados
+    if (!dados || !tenantAtual?.id) return
+
+    setBuscandoConvenio(true)
+    try {
+      const { data: duplicadaFingerprint, error: fingerprintError } = await supabase
+        .from('conciliacoes')
+        .select('id, numero_lote, status')
+        .eq('tenant_id', tenantAtual.id)
+        .contains('metadata', { importacao_pdf_solus: { fingerprint: importacao.fingerprint } })
+        .limit(1)
+      if (fingerprintError) throw fingerprintError
+      if (duplicadaFingerprint?.length) {
+        const existente = duplicadaFingerprint[0]
+        setAlert({ type: 'error', message: `Este PDF Solus já foi importado na conciliação ${existente.numero_lote || existente.id} (status ${existente.status || 'N/A'}).` })
+        return
+      }
+
+      const unidade = await buscarUnidadePorIdentificador(null, dados.cnpjPrestador)
+      const cnpjOperadora = normalizarCNPJ(dados.operadoraCnpj)
+      const nomeOperadora = String(dados.operadoraNome || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+      const convenio = convenios.find((item) => cnpjOperadora && normalizarCNPJ(item.cnpj) === cnpjOperadora)
+        || convenios.find((item) => {
+          const nome = String(item.nome || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+          return nomeOperadora && (nomeOperadora.includes(nome) || nome.includes('unimed salto') || nome.includes('unimed itu'))
+        })
+        || null
+
+      const [ano, mes] = String(dados.dataEmissao || '').split('-')
+      const referencia = `SOLUS-${dados.nota || dados.lotes?.[0] || importacao.fingerprint.slice(0, 10)}`
+      const observacaoImportacao = `Faturamento externo importado do PDF Solus. Lotes: ${(dados.lotes || []).join(' | ')}. Pagamento pendente: recebimento não preenchido no relatório.`
+
+      setPdfSolusImportacao(importacao)
+      setGuiasParaImportar(null)
+      setFormData((prev) => ({
+        ...prev,
+        pre_nota_tipo: dados.tipoPreNotaSugerido || prev.pre_nota_tipo,
+        pre_nota_numero: referencia,
+        convenio_id: convenio?.id || prev.convenio_id,
+        unidade_id: unidade?.id || prev.unidade_id,
+        nota_fiscal: dados.nota || prev.nota_fiscal,
+        competencia_mes: mes || prev.competencia_mes,
+        competencia_ano: ano || prev.competencia_ano,
+        ano: ano || prev.ano,
+        qtd_contas: String(dados.quantidadeAtendimentos || dados.detalhes?.length || dados.guias?.length || ''),
+        valor_apresentado: String(dados.total || ''),
+        data_apresentacao: dados.dataEmissao || prev.data_apresentacao,
+        data_previsao_pagamento: dados.vencimento || prev.data_previsao_pagamento,
+        observacoes: prev.observacoes?.includes('Faturamento externo importado do PDF Solus')
+          ? prev.observacoes
+          : [observacaoImportacao, prev.observacoes].filter(Boolean).join(' | '),
+      }))
+
+      setValorFormatado(Number(dados.total || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }))
+      setPreviewData({
+        tipo: 'pdf_solus',
+        numeroLote: referencia,
+        dataTransacao: dados.dataEmissao,
+        lotes: dados.lotes,
+        liquido: dados.liquido,
+      })
+      setTotalValor(Number(dados.total || 0))
+      setGuiasPreviewCount(dados.guias?.length || 0)
+
+      const avisos = []
+      if (!unidade) avisos.push(`unidade não localizada pelo CNPJ ${dados.cnpjPrestador || 'do PDF'}`)
+      if (!convenio) avisos.push(`operadora ${dados.operadoraNome || 'do PDF'} não localizada no cadastro`)
+      if (!dados.tipoPreNotaSugerido) avisos.push('selecione o tipo da pré-nota')
+
+      setAlert({
+        type: avisos.length ? 'warning' : 'success',
+        message: `PDF Solus carregado: ${dados.quantidadeAtendimentos || dados.detalhes?.length || 0} atendimento(s), total ${Number(dados.total || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}, líquido ${Number(dados.liquido || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}. Pagamento permanece pendente.${avisos.length ? ' Revise: ' + avisos.join('; ') + '.' : ''}`,
+      })
+    } catch (error) {
+      console.error('Erro ao aplicar PDF Solus:', error)
+      setPdfSolusImportacao(null)
+      setAlert({ type: 'error', message: `Erro ao preparar importação do PDF Solus: ${error.message}` })
+    } finally {
+      setBuscandoConvenio(false)
+    }
+  }
+
   const handlePreviewXML = async (previewData) => {
+    setPdfSolusImportacao(null)
     let alertMessage = ''
     let alertType = 'success'
     let convenioId = ''
@@ -1122,6 +1262,7 @@ export default function NovaConciliacao() {
     setTotalValor(0)
     setGuiasPreviewCount(0)
     setWebserviceAplicado(null)
+    setPdfSolusImportacao(null)
     setAlert({ type: 'info', message: 'Formulário limpo com sucesso!' })
     setTimeout(() => setAlert(null), 3000)
   }
@@ -1310,6 +1451,21 @@ export default function NovaConciliacao() {
     
     try {
       const preNotaCompleta = buildConciliationLot(formData.pre_nota_tipo, formData.pre_nota_numero)
+      if (pdfSolusImportacao?.fingerprint) {
+        const { data: fingerprintDuplicado, error: fingerprintError } = await supabase
+          .from('conciliacoes')
+          .select('id, numero_lote, status')
+          .eq('tenant_id', tenantAtual.id)
+          .contains('metadata', { importacao_pdf_solus: { fingerprint: pdfSolusImportacao.fingerprint } })
+          .limit(1)
+        if (fingerprintError) throw fingerprintError
+        if (fingerprintDuplicado?.length) {
+          const existente = fingerprintDuplicado[0]
+          setAlert({ type: 'error', message: `Este PDF Solus já foi importado na conciliação ${existente.numero_lote || existente.id}. A duplicidade por fingerprint foi bloqueada.` })
+          return
+        }
+      }
+
       let dataCompetencia = null
       if (formData.competencia_mes && formData.competencia_ano) {
         dataCompetencia = `${formData.competencia_ano}-${formData.competencia_mes.padStart(2, '0')}-01`
@@ -1356,8 +1512,41 @@ export default function NovaConciliacao() {
           protocolo: formData.protocolo,
           nota_fiscal: formData.nota_fiscal,
           ano: formData.ano,
-          previsao_pagamento_origem: regrasConvenio?.prazo_pagamento_dias > 0 ? 'convenio_automatico' : (formData.data_previsao_pagamento ? 'manual' : null),
+          previsao_pagamento_origem: pdfSolusImportacao?.dados?.vencimento
+            ? 'pdf_solus_vencimento'
+            : (regrasConvenio?.prazo_pagamento_dias > 0 ? 'convenio_automatico' : (formData.data_previsao_pagamento ? 'manual' : null)),
           regras_convenio_snapshot: regrasConvenio,
+          origem: pdfSolusImportacao ? 'faturamento_externo_pdf_solus' : undefined,
+          faturamento_externo: Boolean(pdfSolusImportacao),
+          pagamento_evidenciado: pdfSolusImportacao ? false : undefined,
+          importacao_pdf_solus: pdfSolusImportacao ? {
+            fingerprint: pdfSolusImportacao.fingerprint,
+            parser_version: pdfSolusImportacao.dados?.parserVersion,
+            arquivo: pdfSolusImportacao.file?.name,
+            tamanho_bytes: pdfSolusImportacao.file?.size,
+            paginas: pdfSolusImportacao.pages,
+            importado_em: new Date().toISOString(),
+            importado_por: profile?.id || null,
+            cnpj_prestador: pdfSolusImportacao.dados?.cnpjPrestador,
+            operadora_nome: pdfSolusImportacao.dados?.operadoraNome,
+            operadora_cnpj: pdfSolusImportacao.dados?.operadoraCnpj,
+            data_emissao: pdfSolusImportacao.dados?.dataEmissao,
+            vencimento: pdfSolusImportacao.dados?.vencimento,
+            nota: pdfSolusImportacao.dados?.nota,
+            lotes: pdfSolusImportacao.dados?.lotes || [],
+            quantidade_atendimentos: pdfSolusImportacao.dados?.quantidadeAtendimentos || 0,
+            quantidade_guias_contas: pdfSolusImportacao.dados?.guias?.length || 0,
+            total: pdfSolusImportacao.dados?.total || 0,
+            creditos: pdfSolusImportacao.dados?.creditos || 0,
+            debitos: pdfSolusImportacao.dados?.debitos || 0,
+            liquido: pdfSolusImportacao.dados?.liquido || 0,
+            tributos: pdfSolusImportacao.dados?.tributos || {},
+            glosas_identificadas_relatorio: pdfSolusImportacao.dados?.glosasRelatorio || 0,
+            honorarios_identificados: pdfSolusImportacao.dados?.honorarios || 0,
+            totais_prestador: pdfSolusImportacao.dados?.totaisPrestador || [],
+            recebimento_preenchido: Boolean(pdfSolusImportacao.dados?.recebimentoPreenchido),
+            validacoes: pdfSolusImportacao.dados?.validacoes || [],
+          } : null,
           pre_cadastro_webservice: webserviceAplicado ? {
             origem: webserviceAplicado.origem,
             consultado_em: webserviceAplicado.consultado_em,
@@ -1379,9 +1568,35 @@ export default function NovaConciliacao() {
       const { data, error } = await supabase.from('conciliacoes').insert(conciliacaoData).select()
       if (error) throw error
       
-      if (guiasParaImportar) await importarGuiasAposSalvar(data[0].id)
+      const conciliacaoId = data[0].id
+      try {
+        if (pdfSolusImportacao) {
+          await importarGuiasPdfSolusAposSalvar(conciliacaoId)
+          await uploadAnexoPrivado({
+            tenantId: tenantAtual.id,
+            conciliacaoId,
+            categoria: 'faturamento_externo_solus',
+            file: pdfSolusImportacao.file,
+            descricao: 'PDF Solus original usado como origem da conciliação',
+            metadata: {
+              origem: 'pdf_solus',
+              fingerprint: pdfSolusImportacao.fingerprint,
+              parser_version: pdfSolusImportacao.dados?.parserVersion,
+              lotes: pdfSolusImportacao.dados?.lotes || [],
+              nota: pdfSolusImportacao.dados?.nota || null,
+              pagamento_evidenciado: false,
+            },
+          })
+        } else if (guiasParaImportar) {
+          await importarGuiasAposSalvar(conciliacaoId)
+        }
+      } catch (postCreateError) {
+        await supabase.from('guias_tiss').delete().eq('tenant_id', tenantAtual.id).eq('conciliacao_id', conciliacaoId)
+        await supabase.from('conciliacoes').delete().eq('tenant_id', tenantAtual.id).eq('id', conciliacaoId)
+        throw new Error(`Falha ao persistir os detalhes/anexo da importação; a conciliação foi revertida. ${postCreateError.message}`)
+      }
       
-      setAlert({ type: 'success', message: 'Conciliação criada com sucesso! Redirecionando...' })
+      setAlert({ type: 'success', message: pdfSolusImportacao ? 'Conciliação criada a partir do PDF Solus, com pagamento pendente e PDF original anexado. Redirecionando...' : 'Conciliação criada com sucesso! Redirecionando...' })
       setTimeout(() => navigate('/conciliacao'), 2000)
     } catch (error) {
       console.error('Erro ao criar conciliação:', error)
@@ -1440,6 +1655,14 @@ export default function NovaConciliacao() {
               </button>
               <button
                 type="button"
+                onClick={() => setShowModalPdfSolus(true)}
+                className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-violet-500 to-fuchsia-500 text-white rounded-xl hover:from-violet-600 hover:to-fuchsia-600 transition shadow-md font-medium"
+              >
+                <FileSearch className="w-4 h-4" />
+                Importar PDF Solus
+              </button>
+              <button
+                type="button"
                 onClick={handleLimparFormulario}
                 className="flex items-center gap-2 px-5 py-2.5 border border-gray-300 text-gray-700 rounded-xl hover:bg-gray-50 transition font-medium"
               >
@@ -1482,7 +1705,7 @@ export default function NovaConciliacao() {
         />
 
         {/* Info Box Moderno */}
-        <InfoBox title="Importação Inteligente de XML TISS">
+        <InfoBox title="Importação Inteligente de XML TISS e PDF Solus">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div className="flex items-start gap-2">
               <Shield className="w-4 h-4 text-sky-600 mt-0.5" />
@@ -1498,7 +1721,11 @@ export default function NovaConciliacao() {
             </div>
             <div className="flex items-start gap-2">
               <Sparkles className="w-4 h-4 text-sky-600 mt-0.5" />
-              <span>Criação automática de convênios não cadastrados</span>
+              <span>Criação automática de convênios não cadastrados no fluxo XML</span>
+            </div>
+            <div className="flex items-start gap-2 md:col-span-2">
+              <FileSearch className="w-4 h-4 text-violet-600 mt-0.5" />
+              <span>PDF Solus cria <strong>faturamento externo/importado</strong>, preserva o arquivo original e mantém o pagamento pendente até existir evidência de baixa.</span>
             </div>
           </div>
         </InfoBox>
@@ -1780,8 +2007,9 @@ export default function NovaConciliacao() {
         </div>
       </div>
 
-      {/* Modal de Importação XML */}
+      {/* Modais de importação */}
       <ModalImportarXML isOpen={showModalXML} onClose={() => setShowModalXML(false)} onPreview={handlePreviewXML} />
+      <ModalImportarPdfSolus isOpen={showModalPdfSolus} onClose={() => setShowModalPdfSolus(false)} onConfirm={handlePreviewPdfSolus} />
     </div>
   )
 }
