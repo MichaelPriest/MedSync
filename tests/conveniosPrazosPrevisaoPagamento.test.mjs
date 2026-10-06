@@ -4,6 +4,7 @@ import test from 'node:test'
 import {
   adicionarDiasDataIso,
   calcularPrevisaoPagamentoConvenio,
+  resolverRegrasConvenioUnidade,
   snapshotRegrasConvenio,
 } from '../src/lib/operacao/prazosConvenio.js'
 
@@ -11,6 +12,7 @@ const convenios = fs.readFileSync(new URL('../src/pages/app/Convenios.jsx', impo
 const nova = fs.readFileSync(new URL('../src/pages/app/NovaConciliacao.jsx', import.meta.url), 'utf8')
 const migration = fs.readFileSync(new URL('../supabase/migrations/20261002203000_convenios_prazos_limites_previsao_pagamento.sql', import.meta.url), 'utf8')
 const minimumMigration = fs.readFileSync(new URL('../supabase/migrations/20261006164500_convenios_faturamento_minimo_contratual.sql', import.meta.url), 'utf8')
+const unitMinimumMigration = fs.readFileSync(new URL('../supabase/migrations/20261006203000_convenios_unidades_faturamento_minimo.sql', import.meta.url), 'utf8')
 
 test('calcula previsão somando o prazo do convênio à apresentação', () => {
   assert.equal(adicionarDiasDataIso('2026-10-02', 45), '2026-11-16')
@@ -66,4 +68,51 @@ test('migration adiciona configuração de faturamento mínimo e códigos fora d
   assert.match(minimumMigration, /faturamento_minimo_mensal numeric/)
   assert.match(minimumMigration, /procedimentos_fora_faturamento_minimo text\[\]/)
   assert.match(minimumMigration, /faturamento_minimo_mensal_check/)
+})
+
+
+test('regra por unidade sobrescreve mínimo do convênio sem alterar o padrão', () => {
+  const convenio = {
+    id: 'conv-1',
+    faturamento_minimo_mensal: 400000,
+    procedimentos_fora_faturamento_minimo: ['99900418', '99900419'],
+  }
+  const salto = resolverRegrasConvenioUnidade(convenio, {
+    unidade_id: 'salto',
+    faturamento_minimo_mensal: 200000,
+    procedimentos_fora_faturamento_minimo: null,
+  })
+  const itu = resolverRegrasConvenioUnidade(convenio, {
+    unidade_id: 'itu',
+    faturamento_minimo_mensal: 400000,
+    procedimentos_fora_faturamento_minimo: null,
+  })
+
+  assert.equal(salto.faturamento_minimo_mensal, 200000)
+  assert.equal(salto.faturamento_minimo_origem, 'unidade')
+  assert.deepEqual(salto.procedimentos_fora_faturamento_minimo, ['99900418', '99900419'])
+  assert.equal(itu.faturamento_minimo_mensal, 400000)
+  assert.equal(convenio.faturamento_minimo_mensal, 400000)
+})
+
+test('configuração do convênio expõe mínimo e procedimentos por unidade', () => {
+  assert.match(convenios, /Faturamento mínimo \(R\$\)/)
+  assert.match(convenios, /Em branco = herdar padrão/)
+  assert.match(convenios, /handleFaturamentoMinimoChange/)
+  assert.match(convenios, /handleProcedimentosForaMinimoChange/)
+  assert.match(convenios, /faturamento_minimo_mensal: dados\.faturamentoMinimo/)
+})
+
+test('nova conciliação resolve a regra da unidade antes de calcular o Solus', () => {
+  assert.match(nova, /buscarRegraConvenioUnidade/)
+  assert.match(nova, /resolverRegrasConvenioUnidade\(convenio, associacaoUnidade\)/)
+  assert.match(nova, /faturamentoMinimo: convenioEfetivo\?\.faturamento_minimo_mensal/)
+  assert.match(nova, /regraConvenioUnidade: snapshotRegrasConvenio\(convenioEfetivo\)/)
+})
+
+test('migration cria overrides por unidade e configura Salto e Itu', () => {
+  assert.match(unitMinimumMigration, /add column if not exists faturamento_minimo_mensal numeric/)
+  assert.match(unitMinimumMigration, /add column if not exists procedimentos_fora_faturamento_minimo text\[\]/)
+  assert.match(unitMinimumMigration, /20384928000558[^]*200000/)
+  assert.match(unitMinimumMigration, /20384928000396[^]*400000/)
 })

@@ -6,7 +6,7 @@ import { supabase } from '../../lib/supabase/client'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import { atendimentoFromPreNotaType, buildConciliationLot, canonicalConciliationLot, inferPreNotaTypeFromXml, parseConciliationReference } from '../../utils/conciliacaoIdentity'
-import { calcularPrevisaoPagamentoConvenio, snapshotRegrasConvenio } from '../../lib/operacao/prazosConvenio'
+import { calcularPrevisaoPagamentoConvenio, resolverRegrasConvenioUnidade, snapshotRegrasConvenio } from '../../lib/operacao/prazosConvenio'
 import { calcularFaturamentoMinimoSolus } from '../../lib/conciliacao/pdfSolus'
 import ConciliacaoWebserviceAssist from '../../components/tiss/ConciliacaoWebserviceAssist'
 import ModalImportarPdfSolus from '../../components/conciliacao/ModalImportarPdfSolus'
@@ -44,6 +44,22 @@ import {
 const normalizarCNPJ = (cnpj) => {
   if (!cnpj) return ''
   return cnpj.replace(/[^0-9]/g, '')
+}
+
+
+const buscarRegraConvenioUnidade = async ({ tenantId, convenioId, unidadeId }) => {
+  if (!tenantId || !convenioId || !unidadeId) return null
+
+  const { data, error } = await supabase
+    .from('convenios_unidades')
+    .select('unidade_id, faturamento_minimo_mensal, procedimentos_fora_faturamento_minimo')
+    .eq('tenant_id', tenantId)
+    .eq('convenio_id', convenioId)
+    .eq('unidade_id', unidadeId)
+    .maybeSingle()
+
+  if (error) throw error
+  return data || null
 }
 
 // =============================================
@@ -1157,17 +1173,29 @@ export default function NovaConciliacao() {
         convenioCriado = Boolean(convenio)
       }
 
+      const associacaoUnidade = convenio?.id && unidade?.id
+        ? await buscarRegraConvenioUnidade({
+          tenantId: tenantAtual.id,
+          convenioId: convenio.id,
+          unidadeId: unidade.id,
+        })
+        : null
+      const convenioEfetivo = resolverRegrasConvenioUnidade(convenio, associacaoUnidade)
       const financeiroSolus = calcularFaturamentoMinimoSolus({
         producao: dados,
         complemento: importacao.complemento?.dados || null,
-        faturamentoMinimo: convenio?.faturamento_minimo_mensal || 0,
-        procedimentosForaMinimo: convenio?.procedimentos_fora_faturamento_minimo || [],
+        faturamentoMinimo: convenioEfetivo?.faturamento_minimo_mensal || 0,
+        procedimentosForaMinimo: convenioEfetivo?.procedimentos_fora_faturamento_minimo || [],
       })
       if (importacao.complemento && financeiroSolus && !financeiroSolus.complementoConfere) {
         throw new Error(`O complemento de faturamento garantido não fecha com a regra do convênio. Calculado: ${Number(financeiroSolus.complementoCalculado || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}; relatório: ${Number(financeiroSolus.complementoInformado || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}.`)
       }
 
-      const importacaoConsolidada = { ...importacao, financeiro: financeiroSolus }
+      const importacaoConsolidada = {
+        ...importacao,
+        financeiro: financeiroSolus,
+        regraConvenioUnidade: snapshotRegrasConvenio(convenioEfetivo),
+      }
       const [ano, mes] = String(dados.dataEmissao || '').split('-')
       const referencia = `SOLUS-${dados.nota || dados.lotes?.[0] || importacao.fingerprint.slice(0, 10)}`
       const observacaoImportacao = `Faturamento externo importado do PDF Solus. Lotes: ${(dados.lotes || []).join(' | ')}. Pagamento pendente: recebimento não preenchido no relatório.`
@@ -1628,7 +1656,14 @@ export default function NovaConciliacao() {
       }
 
       const convenioSelecionado = convenios.find((item) => item.id === formData.convenio_id) || null
-      const regrasConvenio = snapshotRegrasConvenio(convenioSelecionado)
+      const associacaoUnidadeSelecionada = await buscarRegraConvenioUnidade({
+        tenantId: tenantAtual.id,
+        convenioId: formData.convenio_id,
+        unidadeId: formData.unidade_id,
+      })
+      const convenioEfetivoSelecionado = resolverRegrasConvenioUnidade(convenioSelecionado, associacaoUnidadeSelecionada)
+      const regrasConvenio = pdfSolusImportacao?.regraConvenioUnidade
+        || snapshotRegrasConvenio(convenioEfetivoSelecionado)
 
       const conciliacaoData = {
         tenant_id: tenantAtual.id,

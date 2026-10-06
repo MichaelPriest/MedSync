@@ -92,6 +92,8 @@ const ModalVisualizarConvenio = ({ isOpen, onClose, convenio, associacaoInfo }) 
         .select(`
           unidade_id,
           codigo_prestador,
+          faturamento_minimo_mensal,
+          procedimentos_fora_faturamento_minimo,
           unidades:unidade_id (id, nome, cidade, uf, status)
         `)
         .eq('convenio_id', convenio.id)
@@ -103,7 +105,9 @@ const ModalVisualizarConvenio = ({ isOpen, onClose, convenio, associacaoInfo }) 
           cidade: item.unidades?.cidade,
           uf: item.unidades?.uf,
           status: item.unidades?.status,
-          codigo_prestador: item.codigo_prestador
+          codigo_prestador: item.codigo_prestador,
+          faturamento_minimo_mensal: item.faturamento_minimo_mensal,
+          procedimentos_fora_faturamento_minimo: item.procedimentos_fora_faturamento_minimo
         })))
       }
     } catch (error) {
@@ -282,7 +286,7 @@ const ModalVisualizarConvenio = ({ isOpen, onClose, convenio, associacaoInfo }) 
                   <div><p className="text-xs text-gray-500">Tolerância atraso</p><p className="font-semibold text-gray-900">{convenio.tolerancia_atraso_dias ?? 0} dias</p></div>
                   <div><p className="text-xs text-gray-500">Limite glosa</p><p className="font-semibold text-gray-900">{convenio.limite_glosa_percentual != null ? `${Number(convenio.limite_glosa_percentual).toFixed(2)}%` : '—'}</p></div>
                   <div><p className="text-xs text-gray-500">Diferença pagamento</p><p className="font-semibold text-gray-900">{convenio.limite_diferenca_pagamento_percentual != null ? `${Number(convenio.limite_diferenca_pagamento_percentual).toFixed(2)}%` : '—'}</p></div>
-                  <div><p className="text-xs text-gray-500">Faturamento mínimo mensal</p><p className="font-semibold text-gray-900">{convenio.faturamento_minimo_mensal != null ? Number(convenio.faturamento_minimo_mensal).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : '—'}</p></div>
+                  <div><p className="text-xs text-gray-500">Faturamento mínimo padrão</p><p className="font-semibold text-gray-900">{convenio.faturamento_minimo_mensal != null ? Number(convenio.faturamento_minimo_mensal).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : '—'}</p></div>
                   <div className="md:col-span-2"><p className="text-xs text-gray-500">Procedimentos fora do mínimo</p><p className="break-words font-mono text-sm font-semibold text-gray-900">{convenio.procedimentos_fora_faturamento_minimo?.length ? convenio.procedimentos_fora_faturamento_minimo.join(' · ') : '—'}</p></div>
                 </div>
               </div>
@@ -339,6 +343,18 @@ const ModalVisualizarConvenio = ({ isOpen, onClose, convenio, associacaoInfo }) 
                             <p className="text-xs text-blue-600 mt-1 flex items-center gap-1">
                               <Hash className="w-3 h-3" />
                               Códigos: {unidade.codigo_prestador}
+                            </p>
+                          )}
+                          <p className="mt-1 text-xs text-violet-700">
+                            Mínimo: <strong>{unidade.faturamento_minimo_mensal != null
+                              ? Number(unidade.faturamento_minimo_mensal).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+                              : 'herda o padrão do convênio'}</strong>
+                          </p>
+                          {unidade.procedimentos_fora_faturamento_minimo != null && (
+                            <p className="mt-1 break-words font-mono text-[11px] text-amber-700">
+                              Fora do mínimo: {unidade.procedimentos_fora_faturamento_minimo.length
+                                ? unidade.procedimentos_fora_faturamento_minimo.join(' · ')
+                                : 'nenhum'}
                             </p>
                           )}
                         </div>
@@ -527,14 +543,18 @@ const ModalAssociarUnidades = ({ isOpen, onClose, convenio, onSave }) => {
   const carregarAssociacoes = async () => {
     const { data } = await supabase
       .from('convenios_unidades')
-      .select('unidade_id, codigo_prestador')
+      .select('unidade_id, codigo_prestador, faturamento_minimo_mensal, procedimentos_fora_faturamento_minimo')
       .eq('convenio_id', convenio.id)
     
     const associacoesMap = {}
     ;(data || []).forEach(item => {
       associacoesMap[item.unidade_id] = {
         associada: true,
-        codigoPrestador: item.codigo_prestador || ''
+        codigoPrestador: item.codigo_prestador || '',
+        faturamentoMinimo: item.faturamento_minimo_mensal ?? '',
+        procedimentosForaMinimo: Array.isArray(item.procedimentos_fora_faturamento_minimo)
+          ? item.procedimentos_fora_faturamento_minimo.join(', ')
+          : ''
       }
     })
     setAssociacoes(associacoesMap)
@@ -546,7 +566,9 @@ const ModalAssociarUnidades = ({ isOpen, onClose, convenio, onSave }) => {
       [unidadeId]: {
         ...prev[unidadeId],
         associada: !prev[unidadeId]?.associada,
-        codigoPrestador: prev[unidadeId]?.codigoPrestador || ''
+        codigoPrestador: prev[unidadeId]?.codigoPrestador || '',
+        faturamentoMinimo: prev[unidadeId]?.faturamentoMinimo ?? '',
+        procedimentosForaMinimo: prev[unidadeId]?.procedimentosForaMinimo ?? ''
       }
     }))
   }
@@ -560,6 +582,27 @@ const ModalAssociarUnidades = ({ isOpen, onClose, convenio, onSave }) => {
       }
     }))
   }
+
+  const handleFaturamentoMinimoChange = (unidadeId, valor) => {
+    setAssociacoes(prev => ({
+      ...prev,
+      [unidadeId]: {
+        ...prev[unidadeId],
+        faturamentoMinimo: valor
+      }
+    }))
+  }
+
+  const handleProcedimentosForaMinimoChange = (unidadeId, valor) => {
+    setAssociacoes(prev => ({
+      ...prev,
+      [unidadeId]: {
+        ...prev[unidadeId],
+        procedimentosForaMinimo: valor
+      }
+    }))
+  }
+
 
   const salvarAssociacoes = async () => {
     setLoading(true)
@@ -576,7 +619,14 @@ const ModalAssociarUnidades = ({ isOpen, onClose, convenio, onSave }) => {
             tenant_id: tenantAtual.id,
             convenio_id: convenio.id,
             unidade_id: unidadeId,
-            codigo_prestador: dados.codigoPrestador || null
+            codigo_prestador: dados.codigoPrestador || null,
+            faturamento_minimo_mensal: dados.faturamentoMinimo === '' ? null : Number(dados.faturamentoMinimo),
+            procedimentos_fora_faturamento_minimo: dados.procedimentosForaMinimo === ''
+              ? null
+              : String(dados.procedimentosForaMinimo)
+                .split(/[\s,;|]+/)
+                .map((codigo) => codigo.trim())
+                .filter(Boolean)
           })
         }
       }
@@ -634,24 +684,31 @@ const ModalAssociarUnidades = ({ isOpen, onClose, convenio, onSave }) => {
             />
           </div>
 
-          <div className="max-h-96 overflow-y-auto border border-gray-100 rounded-xl">
+          <div className="max-h-96 overflow-auto border border-gray-100 rounded-xl">
             <table className="w-full text-sm">
               <thead className="bg-gray-50 sticky top-0">
                 <tr>
                   <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Unidade</th>
                   <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Localização</th>
                   <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Códigos Prestador</th>
+                  <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Faturamento mínimo (R$)</th>
+                  <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Procedimentos fora do mínimo</th>
                   <th className="text-center py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Associar</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {unidadesFiltradas.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="py-8 text-center text-gray-500">Nenhuma unidade encontrada</td>
+                    <td colSpan={6} className="py-8 text-center text-gray-500">Nenhuma unidade encontrada</td>
                   </tr>
                 ) : (
                   unidadesFiltradas.map((unidade) => {
-                    const dados = associacoes[unidade.id] || { associada: false, codigoPrestador: '' }
+                    const dados = associacoes[unidade.id] || {
+                      associada: false,
+                      codigoPrestador: '',
+                      faturamentoMinimo: '',
+                      procedimentosForaMinimo: '',
+                    }
                     return (
                       <tr key={unidade.id} className="hover:bg-gray-50 transition">
                         <td className="py-3 px-4 font-medium text-gray-900">{unidade.nome}</td>
@@ -666,6 +723,37 @@ const ModalAssociarUnidades = ({ isOpen, onClose, convenio, onSave }) => {
                             className={`w-40 px-3 py-1.5 border rounded-lg text-sm ${
                               !dados.associada 
                                 ? 'bg-gray-100 text-gray-400 border-gray-200' 
+                                : 'border-gray-300 bg-white focus:ring-2 focus:ring-purple-500 focus:border-purple-500'
+                            }`}
+                          />
+                        </td>
+                        <td className="py-3 px-4">
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={dados.faturamentoMinimo}
+                            onChange={(e) => handleFaturamentoMinimoChange(unidade.id, e.target.value)}
+                            disabled={!dados.associada}
+                            placeholder={convenio?.faturamento_minimo_mensal != null ? `Herdar ${Number(convenio.faturamento_minimo_mensal).toLocaleString('pt-BR')}` : 'Sem mínimo'}
+                            className={`w-44 px-3 py-1.5 border rounded-lg text-sm ${
+                              !dados.associada
+                                ? 'bg-gray-100 text-gray-400 border-gray-200'
+                                : 'border-gray-300 bg-white focus:ring-2 focus:ring-purple-500 focus:border-purple-500'
+                            }`}
+                          />
+                          <p className="mt-1 text-[10px] text-gray-400">Em branco = herdar padrão</p>
+                        </td>
+                        <td className="py-3 px-4">
+                          <input
+                            type="text"
+                            value={dados.procedimentosForaMinimo}
+                            onChange={(e) => handleProcedimentosForaMinimoChange(unidade.id, e.target.value)}
+                            disabled={!dados.associada}
+                            placeholder="Em branco = herdar padrão"
+                            className={`w-52 px-3 py-1.5 border rounded-lg text-sm font-mono ${
+                              !dados.associada
+                                ? 'bg-gray-100 text-gray-400 border-gray-200'
                                 : 'border-gray-300 bg-white focus:ring-2 focus:ring-purple-500 focus:border-purple-500'
                             }`}
                           />
@@ -1170,9 +1258,9 @@ const ModalConvenio = ({ isOpen, onClose, convenio, onSave }) => {
                   <input type="number" min="0" max="100" step="0.01" value={formData.limite_diferenca_pagamento_percentual} onChange={(e) => setFormData({...formData, limite_diferenca_pagamento_percentual: e.target.value})} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm" placeholder="Ex.: 2,00" />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">Faturamento mínimo mensal (R$)</label>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Faturamento mínimo padrão mensal (R$)</label>
                   <input type="number" min="0" step="0.01" value={formData.faturamento_minimo_mensal} onChange={(e) => setFormData({...formData, faturamento_minimo_mensal: e.target.value})} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm" placeholder="Ex.: 400000,00" />
-                  <p className="mt-1 text-[10px] text-gray-400">Valor mínimo contratual garantido no mês.</p>
+                  <p className="mt-1 text-[10px] text-gray-400">Padrão do convênio. Pode ser sobrescrito por unidade em “Associar Unidades”.</p>
                 </div>
                 <div className="sm:col-span-2 lg:col-span-3">
                   <label className="block text-xs font-medium text-gray-700 mb-1">Procedimentos fora do faturamento mínimo</label>
