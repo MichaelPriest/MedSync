@@ -1,4 +1,4 @@
-const SOLUS_PARSER_VERSION = '2026-10-06.2'
+const SOLUS_PARSER_VERSION = '2026-10-06.3'
 
 const normalizeSpaces = (value = '') => String(value || '').replace(/\s+/g, ' ').trim()
 const normalizeAscii = (value = '') => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -142,9 +142,9 @@ export const parseSolusReportText = (rawText = '') => {
   const lines = text.split('\n').map(normalizeSpaces).filter(Boolean)
   const asciiText = normalizeAscii(text)
 
-  const cnpjPrestador = firstMatch(text, /\bCNPJ:\s*([\d.\/-]{14,})/i)
-  const vencimento = dateBrToIso(firstMatch(text, /VENCIMENTO:\s*(\d{2}\/\d{2}\/\d{4})/i))
-  const dataEmissao = dateBrToIso(firstMatch(text, /DT\.\s*EMISS(?:A|Ã)O:\s*(\d{2}\/\d{2}\/\d{4})/i))
+  const cnpjPrestador = firstMatch(asciiText, /\bCNPJ:\s*([\d.\/-]{14,})/i)
+  const vencimento = dateBrToIso(firstMatch(asciiText, /VENCIMENTO:\s*(\d{2}\/\d{2}\/\d{4})/i))
+  const dataEmissao = dateBrToIso(firstMatch(asciiText, /DT\.\s*EMISSAO:\s*(\d{2}\/\d{2}\/\d{4})/i))
   const nota = firstMatch(text, /NOTA\s*S?\s*:\s*([^\n]+)/i).split(' ')[0]
   const loteText = firstMatch(text, /LOTE\s*S?\s*:\s*([0-9|\s]+)/i)
   const lotes = [...new Set(loteText.split('|').map((item) => item.trim()).filter(Boolean))]
@@ -186,9 +186,11 @@ export const parseSolusReportText = (rawText = '') => {
   })
 
   const guias = groupGuides(detalhes)
-  const linhaFaturamentoGarantido = lines.find((line) => /FATURAMENTO GARANTIDO/i.test(normalizeAscii(line))) || ''
-  const valorFaturamentoGarantido = parseBrMoney(linhaFaturamentoGarantido.match(/([\d.]+,\d{2})\s*$/)?.[1] || 0)
-  const tipoRelatorio = valorFaturamentoGarantido > 0 && detalhes.length === 0
+  const temFaturamentoGarantido = /FATURAMENTO\s+GARANTIDO/i.test(asciiText)
+  const linhaFaturamentoGarantido = lines.find((line) => /FATURAMENTO\s+GARANTIDO/i.test(normalizeAscii(line))) || ''
+  const valorFaturamentoGarantidoLinha = parseBrMoney(linhaFaturamentoGarantido.match(/([\d.]+,\d{2})\s*$/)?.[1] || 0)
+  const valorFaturamentoGarantido = roundMoney(valorFaturamentoGarantidoLinha || total || creditos)
+  const tipoRelatorio = temFaturamentoGarantido && detalhes.length === 0
     ? 'complemento_faturamento_garantido'
     : 'producao_atendimentos'
   const somaDetalhes = roundMoney(detalhes.reduce((sum, item) => sum + item.valor, 0))
@@ -199,7 +201,7 @@ export const parseSolusReportText = (rawText = '') => {
 
   const validacoes = tipoRelatorio === 'complemento_faturamento_garantido'
     ? [
-      { id: 'identificacao', label: 'CNPJ, emissão, vencimento e faturamento garantido identificados', ok: Boolean(cnpjPrestador && dataEmissao && vencimento && valorFaturamentoGarantido > 0), blocking: true },
+      { id: 'identificacao', label: 'CNPJ, emissão, vencimento e faturamento garantido identificados', ok: Boolean(cnpjPrestador && dataEmissao && vencimento && temFaturamentoGarantido && valorFaturamentoGarantido > 0), blocking: true },
       { id: 'faturamento_garantido_total', label: 'Faturamento garantido compatível com TOTAL', ok: moneyClose(valorFaturamentoGarantido, total), blocking: true, esperado: total, encontrado: valorFaturamentoGarantido },
       { id: 'creditos_total', label: 'CRÉDITOS compatíveis com TOTAL do complemento', ok: moneyClose(creditos, total), blocking: true, esperado: total, encontrado: creditos },
       { id: 'creditos_debitos', label: 'CRÉDITOS − DÉBITOS = LÍQUIDO', ok: moneyClose(creditos - debitos, liquido), blocking: true, esperado: roundMoney(creditos - debitos), encontrado: liquido },
@@ -236,6 +238,7 @@ export const parseSolusReportText = (rawText = '') => {
     recebimentoPreenchido,
     quantidadeAtendimentos,
     tipoRelatorio,
+    temFaturamentoGarantido,
     valorFaturamentoGarantido,
     total,
     creditos,
