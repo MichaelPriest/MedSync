@@ -971,7 +971,7 @@ export default function NovaConciliacao() {
       nome_beneficiario: guia.beneficiario || null,
       data_inicio_fat: guia.dataAtendimentoInicial || null,
       valor_informado_guia: Number(guia.valor || 0),
-      valor_glosa_guia: 0,
+      valor_glosa_guia: Number(guia.valorGlosaRelatorio || 0),
       valor_pago_guia: 0,
       procedimentos: guia.procedimentos || [],
       status_conciliacao: 'pendente',
@@ -992,12 +992,54 @@ export default function NovaConciliacao() {
     }))
 
     let inserted = 0
+    const insertedRows = []
     for (let index = 0; index < rows.length; index += 400) {
       const batch = rows.slice(index, index + 400)
-      const { error } = await supabase.from('guias_tiss').insert(batch)
+      const { data, error } = await supabase.from('guias_tiss')
+        .insert(batch)
+        .select('id, numero_guia_prestador, metadata')
       if (error) throw error
       inserted += batch.length
+      insertedRows.push(...(data || []))
     }
+
+    const sourceByConta = new Map(guias.map((guia) => [String(guia.conta || ''), guia]))
+    const glosas = insertedRows
+      .map((row) => {
+        const conta = String(row?.metadata?.numero_conta_solus || '')
+        const origem = sourceByConta.get(conta)
+        const valor = Number(origem?.valorGlosaRelatorio || 0)
+        if (!origem || valor <= 0) return null
+        const itensGlosa = (origem.procedimentos || []).filter((item) => item.glosaRelatorio)
+        return {
+          tenant_id: tenantAtual.id,
+          conciliacao_id: conciliacaoId,
+          unidade_id: formData.unidade_id,
+          convenio_id: formData.convenio_id,
+          guia_tiss_id: row.id,
+          codigo_glosa: 'SOLUS',
+          descricao: itensGlosa.map((item) => item.descricao).filter(Boolean).join(' | ') || 'Glosa identificada no PDF Solus',
+          motivo: 'Glosa importada de faturamento externo Solus',
+          valor,
+          status: 'pendente',
+          data_identificacao: pdfSolusImportacao?.dados?.dataEmissao || new Date().toISOString().slice(0, 10),
+          possui_recurso: false,
+          metadata: {
+            origem: 'pdf_solus',
+            numero_conta_solus: conta,
+            numero_guia_prestador: origem.guia || row.numero_guia_prestador || null,
+            fingerprint: pdfSolusImportacao?.fingerprint || null,
+            itens: itensGlosa,
+          },
+        }
+      })
+      .filter(Boolean)
+
+    for (let index = 0; index < glosas.length; index += 200) {
+      const { error } = await supabase.from('glosas').insert(glosas.slice(index, index + 200))
+      if (error) throw error
+    }
+
     return inserted
   }
 
@@ -1022,12 +1064,26 @@ export default function NovaConciliacao() {
 
       const unidade = await buscarUnidadePorIdentificador(null, dados.cnpjPrestador)
       const cnpjOperadora = normalizarCNPJ(dados.operadoraCnpj)
-      const nomeOperadora = String(dados.operadoraNome || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+      const normalizarNomeOperadora = (value) => String(value || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ')
+        .replace(/\b(cooperativa|medica|saude|s a|ltda|empresa)\b/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+      const nomeOperadora = normalizarNomeOperadora(dados.operadoraNome)
+      const tokensOperadora = new Set(nomeOperadora.split(' ').filter((token) => token.length >= 3))
       const convenio = convenios.find((item) => cnpjOperadora && normalizarCNPJ(item.cnpj) === cnpjOperadora)
-        || convenios.find((item) => {
-          const nome = String(item.nome || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-          return nomeOperadora && (nomeOperadora.includes(nome) || nome.includes('unimed salto') || nome.includes('unimed itu'))
-        })
+        || convenios
+          .map((item) => {
+            const nome = normalizarNomeOperadora(item.nome)
+            const tokens = nome.split(' ').filter((token) => token.length >= 3)
+            const intersecao = tokens.filter((token) => tokensOperadora.has(token)).length
+            return { item, score: intersecao, nome }
+          })
+          .filter(({ score, nome }) => nomeOperadora && (score >= 2 || nomeOperadora.includes(nome) || nome.includes(nomeOperadora)))
+          .sort((a, b) => b.score - a.score)[0]?.item
         || null
 
       const [ano, mes] = String(dados.dataEmissao || '').split('-')
@@ -1047,7 +1103,7 @@ export default function NovaConciliacao() {
         competencia_ano: ano || prev.competencia_ano,
         ano: ano || prev.ano,
         qtd_contas: String(dados.quantidadeAtendimentos || dados.detalhes?.length || dados.guias?.length || ''),
-        valor_apresentado: String(dados.total || ''),
+        valor_apresentado: String(dados.creditos || dados.total || ''),
         data_apresentacao: dados.dataEmissao || prev.data_apresentacao,
         data_previsao_pagamento: dados.vencimento || prev.data_previsao_pagamento,
         observacoes: prev.observacoes?.includes('Faturamento externo importado do PDF Solus')
@@ -1055,7 +1111,7 @@ export default function NovaConciliacao() {
           : [observacaoImportacao, prev.observacoes].filter(Boolean).join(' | '),
       }))
 
-      setValorFormatado(Number(dados.total || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }))
+      setValorFormatado(Number(dados.creditos || dados.total || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }))
       setPreviewData({
         tipo: 'pdf_solus',
         numeroLote: referencia,
@@ -1063,7 +1119,7 @@ export default function NovaConciliacao() {
         lotes: dados.lotes,
         liquido: dados.liquido,
       })
-      setTotalValor(Number(dados.total || 0))
+      setTotalValor(Number(dados.creditos || dados.total || 0))
       setGuiasPreviewCount(dados.guias?.length || 0)
 
       const avisos = []
@@ -1073,7 +1129,7 @@ export default function NovaConciliacao() {
 
       setAlert({
         type: avisos.length ? 'warning' : 'success',
-        message: `PDF Solus carregado: ${dados.quantidadeAtendimentos || dados.detalhes?.length || 0} atendimento(s), total ${Number(dados.total || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}, líquido ${Number(dados.liquido || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}. Pagamento permanece pendente.${avisos.length ? ' Revise: ' + avisos.join('; ') + '.' : ''}`,
+        message: `PDF Solus carregado: ${dados.quantidadeAtendimentos || dados.detalhes?.length || 0} atendimento(s), bruto/créditos ${Number(dados.creditos || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}, glosas ${Number(dados.glosasRelatorio || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}, total após glosas ${Number(dados.total || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} e líquido ${Number(dados.liquido || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}. Pagamento permanece pendente.${avisos.length ? ' Revise: ' + avisos.join('; ') + '.' : ''}`,
       })
     } catch (error) {
       console.error('Erro ao aplicar PDF Solus:', error)
@@ -1498,9 +1554,18 @@ export default function NovaConciliacao() {
         data_competencia: dataCompetencia,
         data_processamento: formData.data_apresentacao,
         data_pagamento: formData.data_previsao_pagamento || null,
-        valor_cobrado: parseFloat(formData.valor_apresentado) || 0,
+        valor_cobrado: pdfSolusImportacao
+          ? Number(pdfSolusImportacao.dados?.creditos || pdfSolusImportacao.dados?.total || 0)
+          : (parseFloat(formData.valor_apresentado) || 0),
         valor_pago: 0,
-        valor_glosa: 0,
+        valor_glosa: pdfSolusImportacao ? Number(pdfSolusImportacao.dados?.glosasRelatorio || 0) : 0,
+        valor_tributos: pdfSolusImportacao ? Number(pdfSolusImportacao.dados?.totalTributos || 0) : undefined,
+        valor_irrf: pdfSolusImportacao ? Number(pdfSolusImportacao.dados?.tributos?.irrf || 0) : undefined,
+        valor_iss: pdfSolusImportacao ? Number(pdfSolusImportacao.dados?.tributos?.iss || 0) : undefined,
+        valor_inss: pdfSolusImportacao ? Number((pdfSolusImportacao.dados?.tributos?.inssPatronal || 0) + (pdfSolusImportacao.dados?.tributos?.inssTrabalhador || 0)) : undefined,
+        valor_pis: pdfSolusImportacao ? Number(pdfSolusImportacao.dados?.tributos?.pis || 0) : undefined,
+        valor_cofins: pdfSolusImportacao ? Number(pdfSolusImportacao.dados?.tributos?.cofins || 0) : undefined,
+        valor_csll: pdfSolusImportacao ? Number(pdfSolusImportacao.dados?.tributos?.csll || 0) : undefined,
         valor_recurso: 0,
         status: 'pendente',
         observacoes: `Qtd Contas: ${formData.qtd_contas}${formData.protocolo ? ` | Protocolo: ${formData.protocolo}` : ''}${formData.nota_fiscal ? ` | Nota Fiscal: ${formData.nota_fiscal}` : ''}${formData.observacoes ? ' | ' + formData.observacoes : ''}`,
@@ -1591,6 +1656,7 @@ export default function NovaConciliacao() {
           await importarGuiasAposSalvar(conciliacaoId)
         }
       } catch (postCreateError) {
+        await supabase.from('glosas').delete().eq('tenant_id', tenantAtual.id).eq('conciliacao_id', conciliacaoId)
         await supabase.from('guias_tiss').delete().eq('tenant_id', tenantAtual.id).eq('conciliacao_id', conciliacaoId)
         await supabase.from('conciliacoes').delete().eq('tenant_id', tenantAtual.id).eq('id', conciliacaoId)
         throw new Error(`Falha ao persistir os detalhes/anexo da importação; a conciliação foi revertida. ${postCreateError.message}`)
@@ -1734,7 +1800,7 @@ export default function NovaConciliacao() {
         {buscandoConvenio && (
           <div className="mb-4 p-4 bg-sky-50 border border-sky-200 rounded-xl flex items-center gap-3">
             <div className="w-5 h-5 border-2 border-sky-600 border-t-transparent rounded-full animate-spin" />
-            <span className="text-sm text-sky-700">Processando XML e identificando convênio/unidade...</span>
+            <span className="text-sm text-sky-700">Processando importação e identificando convênio/unidade...</span>
           </div>
         )}
 
