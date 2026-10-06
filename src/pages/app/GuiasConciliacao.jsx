@@ -1,5 +1,5 @@
 import { swalConfirmText, swalInfo } from '../../lib/swal'
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { buscarTodasPaginas } from '../../lib/supabase/queryAllPages'
@@ -1465,7 +1465,7 @@ export default function GuiasConciliacao() {
   const todosFiltradosSelecionados = filteredGuias.length > 0
     && filteredGuias.every((guia) => selectedGuias.has(guia.id))
 
-  const columnsGuias = useMemo(() => [
+  const columnsGuias = [
     {
       id: 'selecao',
       header: () => (
@@ -1636,7 +1636,7 @@ export default function GuiasConciliacao() {
       enableSorting: false,
       meta: { align: 'center' },
     },
-  ], [filteredGuias, recursosInfo, selectedGuias, todosFiltradosSelecionados])
+  ]
 
   if (loading) {
     return (
