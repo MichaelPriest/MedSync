@@ -1025,8 +1025,8 @@ export default function GuiasConciliacao() {
       const recursosMap = {}
       const ids = (guiasList || []).map((guia) => guia.id).filter(Boolean)
 
-      for (let inicio = 0; inicio < ids.length; inicio += 200) {
-        const loteIds = ids.slice(inicio, inicio + 200)
+      for (let inicio = 0; inicio < ids.length; inicio += 100) {
+        const loteIds = ids.slice(inicio, inicio + 100)
         const { data: recursosLote, error } = await buscarTodasPaginas(() => supabase
           .from('recursos')
           .select('*')
