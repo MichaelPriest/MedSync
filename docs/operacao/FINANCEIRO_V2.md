@@ -95,6 +95,8 @@ Rota: `/conciliacao/dashboard-executivo`
 
 Consolida apresentado, glosa, recebido com evidência, saldo operacional, previsões vencidas, recursos abertos, valor recuperado e desempenho por convênio.
 
+A visão executiva oferece filtros por período, convênio e unidade; tendência mensal; concentração de receita; aging das previsões vencidas; prioridades acionáveis; tributos registrados; recuperação de recursos; cobertura por unidade e tabela comparativa de convênios. O painel permanece estritamente somente leitura e nunca trata `data_pagamento` ou `valor_pago` isolado como evidência de recebimento.
+
 ## Checklist antes de release
 
 - [ ] Quality Gate do head final concluído com sucesso.
