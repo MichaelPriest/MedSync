@@ -838,7 +838,7 @@ export default function NovaConciliacao() {
     try {
       const { data, error } = await supabase
         .from('convenios')
-        .select('id, nome, codigo_ans, registro_ans, cnpj, prazo_pagamento_dias, prazo_faturamento_dias, prazo_recurso_glosa_dias, tolerancia_atraso_dias, limite_glosa_percentual, limite_diferenca_pagamento_percentual')
+        .select('id, nome, codigo_ans, registro_ans, cnpj, prazo_pagamento_dias, prazo_faturamento_dias, prazo_recurso_glosa_dias, tolerancia_atraso_dias, limite_glosa_percentual, limite_diferenca_pagamento_percentual, faturamento_minimo_mensal, procedimentos_fora_faturamento_minimo')
         .eq('tenant_id', tenantAtual.id)
         .eq('status', 'ativo')
         .order('nome')
@@ -854,7 +854,7 @@ export default function NovaConciliacao() {
     try {
       const { data, error } = await supabase
         .from('convenios')
-        .select('id, nome, codigo_ans, registro_ans, cnpj, prazo_pagamento_dias, prazo_faturamento_dias, prazo_recurso_glosa_dias, tolerancia_atraso_dias, limite_glosa_percentual, limite_diferenca_pagamento_percentual')
+        .select('id, nome, codigo_ans, registro_ans, cnpj, prazo_pagamento_dias, prazo_faturamento_dias, prazo_recurso_glosa_dias, tolerancia_atraso_dias, limite_glosa_percentual, limite_diferenca_pagamento_percentual, faturamento_minimo_mensal, procedimentos_fora_faturamento_minimo')
         .eq('tenant_id', tenantAtual.id)
         .eq('registro_ans', String(registroANS))
         .eq('status', 'ativo')
