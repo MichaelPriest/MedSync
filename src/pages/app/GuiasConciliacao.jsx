@@ -1512,12 +1512,6 @@ export default function GuiasConciliacao() {
       ),
     },
     {
-      id: 'prestador_solus',
-      accessorFn: (row) => row.metadata?.prestador_solus || '',
-      header: 'Prestador',
-      cell: ({ row }) => row.original.metadata?.prestador_solus || '-',
-    },
-    {
       accessorKey: 'senha',
       header: 'Senha',
       cell: ({ row }) => row.original.senha || '-',
