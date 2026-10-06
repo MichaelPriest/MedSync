@@ -10,6 +10,7 @@ import {
 const convenios = fs.readFileSync(new URL('../src/pages/app/Convenios.jsx', import.meta.url), 'utf8')
 const nova = fs.readFileSync(new URL('../src/pages/app/NovaConciliacao.jsx', import.meta.url), 'utf8')
 const migration = fs.readFileSync(new URL('../supabase/migrations/20261002203000_convenios_prazos_limites_previsao_pagamento.sql', import.meta.url), 'utf8')
+const minimumMigration = fs.readFileSync(new URL('../supabase/migrations/20261006164500_convenios_faturamento_minimo_contratual.sql', import.meta.url), 'utf8')
 
 test('calcula previsão somando o prazo do convênio à apresentação', () => {
   assert.equal(adicionarDiasDataIso('2026-10-02', 45), '2026-11-16')
@@ -58,4 +59,11 @@ test('banco também garante previsão automática e snapshot das regras', () => 
   assert.match(migration, /regras_convenio_snapshot/)
   assert.match(migration, /security invoker/i)
   assert.match(migration, /revoke all on function public\.conciliacao_aplicar_regras_convenio/)
+})
+
+
+test('migration adiciona configuração de faturamento mínimo e códigos fora do mínimo', () => {
+  assert.match(minimumMigration, /faturamento_minimo_mensal numeric/)
+  assert.match(minimumMigration, /procedimentos_fora_faturamento_minimo text\[\]/)
+  assert.match(minimumMigration, /faturamento_minimo_mensal_check/)
 })
