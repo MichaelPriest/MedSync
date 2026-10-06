@@ -985,7 +985,7 @@ export default function NovaConciliacao() {
       unidade_id: formData.unidade_id,
       convenio_id: formData.convenio_id,
       numero_guia_prestador: guia.guia || null,
-      numero_guia_operadora: null,
+      numero_guia_operadora: guia.conta || null,
       nome_beneficiario: guia.beneficiario || null,
       data_inicio_fat: guia.dataAtendimentoInicial || null,
       valor_informado_guia: Number(guia.valor || 0),
