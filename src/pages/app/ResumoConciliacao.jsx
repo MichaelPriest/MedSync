@@ -2,6 +2,7 @@ import { swalInfo } from '../../lib/swal'
 import { useState, useEffect } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
+import { buscarTodasPaginas } from '../../lib/supabase/queryAllPages'
 import { consolidarRecursos } from '../../utils/recursoConsolidacao'
 import { 
   ChevronLeft, FileText, DollarSign, AlertCircle, 
@@ -370,10 +371,11 @@ export default function ResumoConciliacao() {
         .eq('id', id)
         .single()
       
-      const { data: guiasData } = await supabase
+      const { data: guiasData } = await buscarTodasPaginas(() => supabase
         .from('guias_tiss')
         .select('*')
         .eq('conciliacao_id', id)
+        .order('id', { ascending: true }))
       
       const { data: glosasData } = await supabase
         .from('glosas')
