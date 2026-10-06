@@ -284,3 +284,22 @@ test('comparação de origem continua bloqueando competência realmente diferent
   assert.equal(resultado.valido, false)
   assert.deepEqual(resultado.divergencias, ['data de emissão', 'vencimento'])
 })
+
+
+test('importação Solus usa lotes pequenos para respeitar statement_timeout do Data API', () => {
+  const nova = fs.readFileSync(new URL('../src/pages/app/NovaConciliacao.jsx', import.meta.url), 'utf8')
+  assert.match(nova, /const GUIAS_BATCH_SIZE = 50/)
+  assert.match(nova, /const GLOSAS_BATCH_SIZE = 5/)
+  assert.doesNotMatch(nova, /index \+= 400/)
+  assert.match(nova, /Guias Solus \$\{inicio\}-\$\{fim\} de \$\{rows\.length\}/)
+  assert.match(nova, /Glosas Solus \$\{inicio\}-\$\{fim\} de \$\{glosas\.length\}/)
+  assert.match(nova, /Importação das guias\/glosas:/)
+  assert.match(nova, /Anexo Solus/)
+})
+
+test('importação Solus limpa guias inseridas em lotes se uma etapa posterior falhar', () => {
+  const nova = fs.readFileSync(new URL('../src/pages/app/NovaConciliacao.jsx', import.meta.url), 'utf8')
+  assert.match(nova, /const CLEANUP_BATCH_SIZE = 100/)
+  assert.match(nova, /const limparGuiasInseridas = async/)
+  assert.match(nova, /\.in\('id', ids\.slice\(index, index \+ CLEANUP_BATCH_SIZE\)\)/)
+})
