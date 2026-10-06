@@ -8,7 +8,7 @@ import { abrirAnexoPrivado } from '../../services/anexosService'
 import { notify } from '../../lib/notify'
 import TimelineConciliacao from '../../components/conciliacao/TimelineConciliacao'
 import HistoricoObservacoes from '../../components/conciliacao/HistoricoObservacoes'
-import { calcularResumoFinanceiroConciliacao } from '../../utils/detalhesConciliacaoFinanceiro.js'
+import { calcularResumoFinanceiroConciliacao, extrairDemonstrativosSolusConciliacao } from '../../utils/detalhesConciliacaoFinanceiro.js'
 import * as XLSX from 'xlsx'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
@@ -1348,6 +1348,9 @@ const exportToPDF = () => {
     datasPagamentoReal,
   } = resumoFinanceiro
 
+  const demonstrativosSolus = extrairDemonstrativosSolusConciliacao(conciliacao || {})
+  const moeda = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+
   const notaFiscal = conciliacao?.metadata?.nota_fiscal
   const notaFiscalNumero = notaFiscal ? (typeof notaFiscal === 'string' ? notaFiscal : notaFiscal.numero) : null
 
@@ -1752,6 +1755,113 @@ const exportToPDF = () => {
           {activeTab === 'valores' && (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
               <div className="lg:col-span-2 space-y-5">
+                {demonstrativosSolus.aplicavel && demonstrativosSolus.regra?.minimo > 0 && (
+                  <div className="space-y-4">
+                    <div className="overflow-hidden rounded-2xl border border-violet-200 bg-white shadow-sm">
+                      <div className="border-b border-violet-100 bg-violet-50 px-5 py-4">
+                        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                          <div>
+                            <h2 className="flex items-center gap-2 font-semibold text-gray-900">
+                              <Shield className="h-4 w-4 text-violet-600" />
+                              Faturamento mínimo contratual
+                            </h2>
+                            <p className="mt-1 text-xs text-gray-500">Regra do convênio usada para calcular o complemento. Não substitui os valores reais dos demonstrativos.</p>
+                          </div>
+                          <span className="rounded-full bg-violet-100 px-3 py-1 text-xs font-semibold text-violet-700">Regra contratual</span>
+                        </div>
+                      </div>
+                      <div className="grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-5">
+                        <div className="rounded-xl bg-violet-50 p-4">
+                          <p className="text-xs text-violet-700">Mínimo mensal</p>
+                          <p className="mt-1 text-lg font-bold text-violet-900">{moeda(demonstrativosSolus.regra.minimo)}</p>
+                        </div>
+                        <div className="rounded-xl bg-sky-50 p-4">
+                          <p className="text-xs text-sky-700">Base elegível ao mínimo</p>
+                          <p className="mt-1 text-lg font-bold text-sky-900">{moeda(demonstrativosSolus.regra.baseElegivelMinimo)}</p>
+                        </div>
+                        <div className="rounded-xl bg-amber-50 p-4">
+                          <p className="text-xs text-amber-700">ATS fora do mínimo</p>
+                          <p className="mt-1 text-lg font-bold text-amber-900">{moeda(demonstrativosSolus.regra.valorForaMinimo)}</p>
+                          {demonstrativosSolus.regra.procedimentosForaMinimo.length > 0 && (
+                            <p className="mt-1 break-words font-mono text-[10px] text-amber-700">
+                              {demonstrativosSolus.regra.procedimentosForaMinimo.join(' · ')}
+                            </p>
+                          )}
+                        </div>
+                        <div className="rounded-xl bg-indigo-50 p-4">
+                          <p className="text-xs text-indigo-700">Complemento do mínimo</p>
+                          <p className="mt-1 text-lg font-bold text-indigo-900">{moeda(demonstrativosSolus.regra.complementoInformado || demonstrativosSolus.regra.complementoCalculado)}</p>
+                        </div>
+                        <div className="rounded-xl bg-emerald-50 p-4">
+                          <p className="text-xs text-emerald-700">Previsão contratual após glosa</p>
+                          <p className="mt-1 text-lg font-bold text-emerald-900">{moeda(demonstrativosSolus.regra.valorPrevistoContratual)}</p>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="overflow-hidden rounded-2xl border border-sky-200 bg-white shadow-sm">
+                      <div className="border-b border-sky-100 bg-sky-50 px-5 py-4">
+                        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                          <div>
+                            <h2 className="flex items-center gap-2 font-semibold text-gray-900">
+                              <Receipt className="h-4 w-4 text-sky-600" />
+                              Valores reais dos demonstrativos
+                            </h2>
+                            <p className="mt-1 text-xs text-gray-500">Informação documental original dos PDFs, exibida separadamente da regra de faturamento mínimo.</p>
+                          </div>
+                          <span className="rounded-full bg-sky-100 px-3 py-1 text-xs font-semibold text-sky-700">Fonte: demonstrativo</span>
+                        </div>
+                      </div>
+
+                      <div className="space-y-4 p-5">
+                        {[demonstrativosSolus.producao, demonstrativosSolus.complemento].filter(Boolean).map((demo) => (
+                          <div key={demo.titulo} className="rounded-xl border border-gray-200 bg-gray-50/50 p-4">
+                            <div className="mb-3 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                              <div>
+                                <h3 className="text-sm font-semibold text-gray-900">{demo.titulo}</h3>
+                                {demo.arquivo && <p className="mt-0.5 text-xs text-gray-500">{demo.arquivo}</p>}
+                              </div>
+                              {demo.quantidadeAtendimentos > 0 && (
+                                <span className="text-xs font-medium text-gray-500">{demo.quantidadeAtendimentos.toLocaleString('pt-BR')} atendimento(s)</span>
+                              )}
+                            </div>
+                            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+                              <div><p className="text-[11px] text-gray-500">Créditos / produção</p><p className="font-semibold text-gray-900">{moeda(demo.creditos)}</p></div>
+                              <div><p className="text-[11px] text-gray-500">Glosas</p><p className="font-semibold text-rose-600">{moeda(demo.glosas)}</p></div>
+                              <div><p className="text-[11px] text-gray-500">Total após glosa</p><p className="font-semibold text-gray-900">{moeda(demo.totalAposGlosas)}</p></div>
+                              <div><p className="text-[11px] text-gray-500">Tributos</p><p className="font-semibold text-amber-700">{moeda(demo.totalTributos)}</p></div>
+                              <div><p className="text-[11px] text-gray-500">Débitos</p><p className="font-semibold text-red-600">{moeda(demo.debitos)}</p></div>
+                              <div><p className="text-[11px] text-gray-500">Líquido</p><p className="font-semibold text-emerald-700">{moeda(demo.liquido)}</p></div>
+                            </div>
+                            {demo.totalTributos > 0 && (
+                              <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 border-t border-gray-200 pt-3 text-xs text-gray-600 sm:grid-cols-3 lg:grid-cols-6">
+                                <span>IRRF: <strong>{moeda(demo.tributos.irrf)}</strong></span>
+                                <span>CSLL: <strong>{moeda(demo.tributos.csll)}</strong></span>
+                                <span>PIS: <strong>{moeda(demo.tributos.pis)}</strong></span>
+                                <span>COFINS: <strong>{moeda(demo.tributos.cofins)}</strong></span>
+                                <span>ISS: <strong>{moeda(demo.tributos.iss)}</strong></span>
+                                <span>INSS: <strong>{moeda(demo.tributos.inss)}</strong></span>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+
+                        <div className="rounded-xl border-2 border-sky-200 bg-sky-50 p-4">
+                          <h3 className="mb-3 text-sm font-semibold text-sky-900">Consolidado real dos demonstrativos</h3>
+                          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+                            <div><p className="text-[11px] text-sky-700">Créditos</p><p className="font-bold text-sky-950">{moeda(demonstrativosSolus.consolidado.creditos)}</p></div>
+                            <div><p className="text-[11px] text-sky-700">Glosas</p><p className="font-bold text-rose-700">{moeda(demonstrativosSolus.consolidado.glosas)}</p></div>
+                            <div><p className="text-[11px] text-sky-700">Total após glosa</p><p className="font-bold text-sky-950">{moeda(demonstrativosSolus.consolidado.totalAposGlosas)}</p></div>
+                            <div><p className="text-[11px] text-sky-700">Tributos previstos</p><p className="font-bold text-amber-800">{moeda(demonstrativosSolus.consolidado.tributos)}</p></div>
+                            <div><p className="text-[11px] text-sky-700">Débitos</p><p className="font-bold text-red-700">{moeda(demonstrativosSolus.consolidado.debitos)}</p></div>
+                            <div><p className="text-[11px] text-sky-700">Líquido previsto</p><p className="font-bold text-emerald-800">{moeda(demonstrativosSolus.consolidado.liquido)}</p></div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 <div className="bg-white rounded-2xl shadow-sm border border-gray-100">
                   <div className="px-5 py-4 border-b bg-gradient-to-r from-gray-50 to-white rounded-t-2xl">
                     <h2 className="font-semibold text-gray-900 flex items-center gap-2">
