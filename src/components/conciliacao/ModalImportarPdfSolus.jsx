@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import * as pdfjsLib from 'pdfjs-dist'
 import { AlertCircle, CheckCircle2, FileSearch, ShieldCheck, Upload, X } from 'lucide-react'
-import { compararOrigemRelatoriosSolus, parseSolusReportText } from '../../lib/conciliacao/pdfSolus'
+import { compararOrigemRelatoriosSolus, dedupePdfTextItemsSolus, parseSolusReportText } from '../../lib/conciliacao/pdfSolus'
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
   'pdfjs-dist/build/pdf.worker.min.mjs',
@@ -23,11 +23,12 @@ const sha256File = async (file) => {
 
 const pageTextVariants = async (page) => {
   const content = await page.getTextContent()
+  const items = dedupePdfTextItemsSolus(content.items)
   const buckets = []
   const nativeLines = []
   let nativeCurrent = []
 
-  content.items.forEach((item) => {
+  items.forEach((item) => {
     const text = String(item?.str || '').trim()
     if (text) {
       const x = Number(item?.transform?.[4] || 0)
@@ -59,7 +60,9 @@ const pageTextVariants = async (page) => {
   return {
     visualLines,
     nativeLines: nativeLines.filter(Boolean),
-    itemCount: content.items.length,
+    itemCount: items.length,
+    originalItemCount: content.items.length,
+    duplicateItemCount: Math.max(0, content.items.length - items.length),
   }
 }
 
@@ -122,12 +125,14 @@ export default function ModalImportarPdfSolus({ isOpen, onClose, onConfirm }) {
     const visualLines = []
     const nativeLines = []
     let textItemCount = 0
+    let duplicateItemCount = 0
 
     for (let index = 1; index <= pdf.numPages; index += 1) {
       setProgress(`Lendo ${selected.name}: página ${index} de ${pdf.numPages}`)
       const page = await pdf.getPage(index)
       const variants = await pageTextVariants(page)
       textItemCount += variants.itemCount
+      duplicateItemCount += variants.duplicateItemCount || 0
       visualLines.push(...variants.visualLines)
       nativeLines.push(...variants.nativeLines)
     }
@@ -154,6 +159,7 @@ export default function ModalImportarPdfSolus({ isOpen, onClose, onConfirm }) {
     const parsed = {
       ...(best?.dados || candidates[0].dados),
       extractionMode: best?.mode || 'visual-coordinates',
+      duplicateTextItemsRemoved: duplicateItemCount,
       extractionCandidates: candidates.map((candidate) => ({
         mode: candidate.mode,
         valido: Boolean(candidate.dados?.valido),
