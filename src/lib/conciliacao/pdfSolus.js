@@ -1,4 +1,4 @@
-const SOLUS_PARSER_VERSION = '2026-10-06.4'
+const SOLUS_PARSER_VERSION = '2026-10-06.5'
 
 const normalizeSpaces = (value = '') => String(value || '').replace(/\s+/g, ' ').trim()
 const normalizeAscii = (value = '') => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
