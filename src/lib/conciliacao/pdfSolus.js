@@ -1,4 +1,4 @@
-const SOLUS_PARSER_VERSION = '2026-10-06.1'
+const SOLUS_PARSER_VERSION = '2026-10-06.2'
 
 const normalizeSpaces = (value = '') => String(value || '').replace(/\s+/g, ' ').trim()
 const normalizeAscii = (value = '') => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -186,28 +186,42 @@ export const parseSolusReportText = (rawText = '') => {
   })
 
   const guias = groupGuides(detalhes)
+  const linhaFaturamentoGarantido = lines.find((line) => /FATURAMENTO GARANTIDO/i.test(normalizeAscii(line))) || ''
+  const valorFaturamentoGarantido = parseBrMoney(linhaFaturamentoGarantido.match(/([\d.]+,\d{2})\s*$/)?.[1] || 0)
+  const tipoRelatorio = valorFaturamentoGarantido > 0 && detalhes.length === 0
+    ? 'complemento_faturamento_garantido'
+    : 'producao_atendimentos'
   const somaDetalhes = roundMoney(detalhes.reduce((sum, item) => sum + item.valor, 0))
   const glosasRelatorio = roundMoney(detalhes.filter((item) => item.glosa).reduce((sum, item) => sum + item.valor, 0))
   const honorarios = roundMoney(detalhes.filter((item) => item.honorario).reduce((sum, item) => sum + item.valor, 0))
   const tributos = { irrf, csll, pis, cofins, iss, inssBase, inssPatronal, inssTrabalhador }
   const totalTributos = roundMoney(irrf + csll + pis + cofins + iss + inssPatronal + inssTrabalhador)
 
-  const validacoes = [
-    { id: 'identificacao', label: 'CNPJ, emissão, vencimento e lotes identificados', ok: Boolean(cnpjPrestador && dataEmissao && vencimento && lotes.length), blocking: true },
-    { id: 'detalhes', label: 'Atendimentos/guias extraídos da camada de texto', ok: detalhes.length > 0 && guias.length > 0, blocking: true },
-    { id: 'detalhes_creditos', label: 'Soma dos atendimentos = CRÉDITOS', ok: moneyClose(somaDetalhes, creditos), blocking: true, esperado: creditos, encontrado: somaDetalhes },
-    { id: 'glosas_total', label: 'CRÉDITOS − glosas = TOTAL', ok: moneyClose(creditos - glosasRelatorio, total), blocking: true, esperado: total, encontrado: roundMoney(creditos - glosasRelatorio) },
-    { id: 'debitos_composicao', label: 'Glosas + tributos = DÉBITOS', ok: moneyClose(glosasRelatorio + totalTributos, debitos), blocking: true, esperado: debitos, encontrado: roundMoney(glosasRelatorio + totalTributos) },
-    { id: 'creditos_debitos', label: 'CRÉDITOS − DÉBITOS = LÍQUIDO', ok: moneyClose(creditos - debitos, liquido), blocking: true, esperado: roundMoney(creditos - debitos), encontrado: liquido },
-    { id: 'total_tributos', label: 'TOTAL − tributos = LÍQUIDO', ok: moneyClose(total - totalTributos, liquido), blocking: true, esperado: roundMoney(total - totalTributos), encontrado: liquido },
-    { id: 'quantidade', label: 'Quantidade detalhada compatível com atendimentos informados', ok: !quantidadeAtendimentos || detalhes.length === quantidadeAtendimentos, blocking: false, esperado: quantidadeAtendimentos, encontrado: detalhes.length },
-    { id: 'recebimento', label: 'Recebimento não preenchido; pagamento ficará pendente', ok: !recebimentoPreenchido, blocking: false },
-  ]
+  const validacoes = tipoRelatorio === 'complemento_faturamento_garantido'
+    ? [
+      { id: 'identificacao', label: 'CNPJ, emissão, vencimento e faturamento garantido identificados', ok: Boolean(cnpjPrestador && dataEmissao && vencimento && valorFaturamentoGarantido > 0), blocking: true },
+      { id: 'faturamento_garantido_total', label: 'Faturamento garantido compatível com TOTAL', ok: moneyClose(valorFaturamentoGarantido, total), blocking: true, esperado: total, encontrado: valorFaturamentoGarantido },
+      { id: 'creditos_total', label: 'CRÉDITOS compatíveis com TOTAL do complemento', ok: moneyClose(creditos, total), blocking: true, esperado: total, encontrado: creditos },
+      { id: 'creditos_debitos', label: 'CRÉDITOS − DÉBITOS = LÍQUIDO', ok: moneyClose(creditos - debitos, liquido), blocking: true, esperado: roundMoney(creditos - debitos), encontrado: liquido },
+      { id: 'total_tributos', label: 'TOTAL − tributos = LÍQUIDO', ok: moneyClose(total - totalTributos, liquido), blocking: true, esperado: roundMoney(total - totalTributos), encontrado: liquido },
+      { id: 'recebimento', label: 'Recebimento não preenchido; pagamento ficará pendente', ok: !recebimentoPreenchido, blocking: false },
+    ]
+    : [
+      { id: 'identificacao', label: 'CNPJ, emissão, vencimento e lotes identificados', ok: Boolean(cnpjPrestador && dataEmissao && vencimento && lotes.length), blocking: true },
+      { id: 'detalhes', label: 'Atendimentos/guias extraídos da camada de texto', ok: detalhes.length > 0 && guias.length > 0, blocking: true },
+      { id: 'detalhes_creditos', label: 'Soma dos atendimentos = CRÉDITOS', ok: moneyClose(somaDetalhes, creditos), blocking: true, esperado: creditos, encontrado: somaDetalhes },
+      { id: 'glosas_total', label: 'CRÉDITOS − glosas = TOTAL', ok: moneyClose(creditos - glosasRelatorio, total), blocking: true, esperado: total, encontrado: roundMoney(creditos - glosasRelatorio) },
+      { id: 'debitos_composicao', label: 'Glosas + tributos = DÉBITOS', ok: moneyClose(glosasRelatorio + totalTributos, debitos), blocking: true, esperado: debitos, encontrado: roundMoney(glosasRelatorio + totalTributos) },
+      { id: 'creditos_debitos', label: 'CRÉDITOS − DÉBITOS = LÍQUIDO', ok: moneyClose(creditos - debitos, liquido), blocking: true, esperado: roundMoney(creditos - debitos), encontrado: liquido },
+      { id: 'total_tributos', label: 'TOTAL − tributos = LÍQUIDO', ok: moneyClose(total - totalTributos, liquido), blocking: true, esperado: roundMoney(total - totalTributos), encontrado: liquido },
+      { id: 'quantidade', label: 'Quantidade detalhada compatível com atendimentos informados', ok: !quantidadeAtendimentos || detalhes.length === quantidadeAtendimentos, blocking: false, esperado: quantidadeAtendimentos, encontrado: detalhes.length },
+      { id: 'recebimento', label: 'Recebimento não preenchido; pagamento ficará pendente', ok: !recebimentoPreenchido, blocking: false },
+    ]
 
   const tiposEvento = [...new Set(detalhes.map((item) => normalizeAscii(item.evento).toUpperCase()))]
-  const tipoPreNotaSugerido = tiposEvento.length && tiposEvento.every((item) => /HONORARIOS|LABORAT|CONSULTA|SADT/.test(item))
+  const tipoPreNotaSugerido = tipoRelatorio === 'complemento_faturamento_garantido'
     ? 'AMB'
-    : ''
+    : (tiposEvento.length && tiposEvento.every((item) => /HONORARIOS|LABORAT|CONSULTA|SADT/.test(item)) ? 'AMB' : '')
 
   return {
     parserVersion: SOLUS_PARSER_VERSION,
@@ -221,6 +235,8 @@ export const parseSolusReportText = (rawText = '') => {
     recebimentoRaw,
     recebimentoPreenchido,
     quantidadeAtendimentos,
+    tipoRelatorio,
+    valorFaturamentoGarantido,
     total,
     creditos,
     debitos,
@@ -241,3 +257,61 @@ export const parseSolusReportText = (rawText = '') => {
 }
 
 export { SOLUS_PARSER_VERSION }
+
+
+export const calcularFaturamentoMinimoSolus = ({
+  producao,
+  complemento = null,
+  faturamentoMinimo = 0,
+  procedimentosForaMinimo = [],
+} = {}) => {
+  if (!producao || producao.tipoRelatorio !== 'producao_atendimentos') return null
+
+  const codigosFora = new Set((procedimentosForaMinimo || []).map((codigo) => String(codigo || '').trim()).filter(Boolean))
+  const valorForaMinimo = roundMoney((producao.detalhes || [])
+    .filter((item) => codigosFora.has(String(item.procedimento || '').trim()))
+    .reduce((sum, item) => sum + Number(item.valor || 0), 0))
+  const minimo = roundMoney(faturamentoMinimo)
+  const valorProducaoAposGlosa = roundMoney(producao.total || Math.max(0, Number(producao.creditos || 0) - Number(producao.glosasRelatorio || 0)))
+  const baseElegivelMinimo = roundMoney(Math.max(0, valorProducaoAposGlosa - valorForaMinimo))
+  const complementoCalculado = roundMoney(Math.max(0, minimo - baseElegivelMinimo))
+  const complementoInformado = roundMoney(complemento?.total || complemento?.creditos || 0)
+  const valorPrevistoContratual = roundMoney(Math.max(baseElegivelMinimo, minimo) + valorForaMinimo)
+
+  const somarTributo = (campo) => roundMoney(Number(producao?.tributos?.[campo] || 0) + Number(complemento?.tributos?.[campo] || 0))
+  const tributos = {
+    irrf: somarTributo('irrf'),
+    csll: somarTributo('csll'),
+    pis: somarTributo('pis'),
+    cofins: somarTributo('cofins'),
+    iss: somarTributo('iss'),
+    inssBase: somarTributo('inssBase'),
+    inssPatronal: somarTributo('inssPatronal'),
+    inssTrabalhador: somarTributo('inssTrabalhador'),
+  }
+  const totalTributos = roundMoney(tributos.irrf + tributos.csll + tributos.pis + tributos.cofins + tributos.iss + tributos.inssPatronal + tributos.inssTrabalhador)
+  const creditosConsolidados = roundMoney(Number(producao.creditos || 0) + Number(complemento?.creditos || 0))
+  const glosasConsolidadas = roundMoney(Number(producao.glosasRelatorio || 0) + Number(complemento?.glosasRelatorio || 0))
+  const totalAposGlosasConsolidado = roundMoney(Number(producao.total || 0) + Number(complemento?.total || 0))
+  const debitosConsolidados = roundMoney(Number(producao.debitos || 0) + Number(complemento?.debitos || 0))
+  const liquidoConsolidado = roundMoney(Number(producao.liquido || 0) + Number(complemento?.liquido || 0))
+
+  return {
+    faturamentoMinimo: minimo,
+    procedimentosForaMinimo: [...codigosFora],
+    valorForaMinimo,
+    baseElegivelMinimo,
+    complementoCalculado,
+    complementoInformado,
+    complementoPresente: Boolean(complemento),
+    complementoConfere: !complemento || moneyClose(complementoCalculado, complementoInformado),
+    valorPrevistoContratual,
+    creditosConsolidados,
+    glosasConsolidadas,
+    totalAposGlosasConsolidado,
+    debitosConsolidados,
+    liquidoConsolidado,
+    tributos,
+    totalTributos,
+  }
+}
