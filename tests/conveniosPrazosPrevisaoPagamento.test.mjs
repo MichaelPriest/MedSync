@@ -26,9 +26,13 @@ test('snapshot preserva prazos e limites usados pela conciliação', () => {
     tolerancia_atraso_dias: 2,
     limite_glosa_percentual: 5,
     limite_diferenca_pagamento_percentual: 2,
+    faturamento_minimo_mensal: 400000,
+    procedimentos_fora_faturamento_minimo: ['99900418', '99900419'],
   })
   assert.equal(snapshot.prazo_pagamento_dias, 45)
   assert.equal(snapshot.limite_glosa_percentual, 5)
+  assert.equal(snapshot.faturamento_minimo_mensal, 400000)
+  assert.deepEqual(snapshot.procedimentos_fora_faturamento_minimo, ['99900418', '99900419'])
 })
 
 test('cadastro geral do convênio permite editar prazos e limites', () => {
@@ -36,6 +40,9 @@ test('cadastro geral do convênio permite editar prazos e limites', () => {
   assert.match(convenios, /Prazo para recurso de glosa \(dias\)/)
   assert.match(convenios, /Limite de glosa \(%\)/)
   assert.match(convenios, /Limite diferença de pagamento \(%\)/)
+  assert.match(convenios, /Faturamento mínimo mensal \(R\$\)/)
+  assert.match(convenios, /Procedimentos fora do faturamento mínimo/)
+  assert.match(convenios, /procedimentos_fora_faturamento_minimo/)
 })
 
 test('nova conciliação carrega configuração e preenche previsão automaticamente', () => {
