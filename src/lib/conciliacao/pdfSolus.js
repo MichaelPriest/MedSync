@@ -1,4 +1,4 @@
-const SOLUS_PARSER_VERSION = '2026-10-06.3'
+const SOLUS_PARSER_VERSION = '2026-10-06.4'
 
 const normalizeSpaces = (value = '') => String(value || '').replace(/\s+/g, ' ').trim()
 const normalizeAscii = (value = '') => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -261,6 +261,66 @@ export const parseSolusReportText = (rawText = '') => {
 
 export { SOLUS_PARSER_VERSION }
 
+export const compararOrigemRelatoriosSolus = (producao = {}, complemento = {}) => {
+  const digits = (value) => String(value || '').replace(/\D/g, '')
+  const texto = (value) => normalizeSpaces(normalizeAscii(value)).toUpperCase().replace(/[^A-Z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim()
+
+  const cnpjPrestadorProducao = digits(producao?.cnpjPrestador)
+  const cnpjPrestadorComplemento = digits(complemento?.cnpjPrestador)
+  const mesmaUnidade = Boolean(
+    cnpjPrestadorProducao
+    && cnpjPrestadorComplemento
+    && cnpjPrestadorProducao === cnpjPrestadorComplemento
+  )
+
+  const cnpjOperadoraProducao = digits(producao?.operadoraCnpj)
+  const cnpjOperadoraComplemento = digits(complemento?.operadoraCnpj)
+  const nomeOperadoraProducao = texto(producao?.operadoraNome)
+  const nomeOperadoraComplemento = texto(complemento?.operadoraNome)
+
+  let mesmaOperadora = true
+  let operadoraComparadaPor = 'indisponivel'
+  if (cnpjOperadoraProducao && cnpjOperadoraComplemento) {
+    mesmaOperadora = cnpjOperadoraProducao === cnpjOperadoraComplemento
+    operadoraComparadaPor = 'cnpj'
+  } else if (nomeOperadoraProducao && nomeOperadoraComplemento) {
+    mesmaOperadora = nomeOperadoraProducao === nomeOperadoraComplemento
+      || nomeOperadoraProducao.includes(nomeOperadoraComplemento)
+      || nomeOperadoraComplemento.includes(nomeOperadoraProducao)
+    operadoraComparadaPor = 'nome'
+  }
+
+  const mesmaEmissao = Boolean(producao?.dataEmissao && complemento?.dataEmissao && producao.dataEmissao === complemento.dataEmissao)
+  const mesmoVencimento = Boolean(producao?.vencimento && complemento?.vencimento && producao.vencimento === complemento.vencimento)
+
+  const divergencias = []
+  if (!mesmaUnidade) divergencias.push('unidade/CNPJ do prestador')
+  if (!mesmaOperadora) divergencias.push('operadora')
+  if (!mesmaEmissao) divergencias.push('data de emissão')
+  if (!mesmoVencimento) divergencias.push('vencimento')
+
+  return {
+    valido: mesmaUnidade && mesmaOperadora && mesmaEmissao && mesmoVencimento,
+    mesmaUnidade,
+    mesmaOperadora,
+    mesmaEmissao,
+    mesmoVencimento,
+    operadoraComparadaPor,
+    divergencias,
+    valores: {
+      cnpjPrestadorProducao: producao?.cnpjPrestador || '',
+      cnpjPrestadorComplemento: complemento?.cnpjPrestador || '',
+      operadoraCnpjProducao: producao?.operadoraCnpj || '',
+      operadoraCnpjComplemento: complemento?.operadoraCnpj || '',
+      operadoraNomeProducao: producao?.operadoraNome || '',
+      operadoraNomeComplemento: complemento?.operadoraNome || '',
+      dataEmissaoProducao: producao?.dataEmissao || '',
+      dataEmissaoComplemento: complemento?.dataEmissao || '',
+      vencimentoProducao: producao?.vencimento || '',
+      vencimentoComplemento: complemento?.vencimento || '',
+    },
+  }
+}
 
 export const calcularFaturamentoMinimoSolus = ({
   producao,
