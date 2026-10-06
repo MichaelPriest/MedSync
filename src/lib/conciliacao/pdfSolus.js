@@ -155,7 +155,7 @@ export const parseSolusReportText = (rawText = '') => {
   const recebimentoPreenchido = /^\d{2}\/\d{2}\/\d{4}$/.test(recebimentoRaw)
 
   const quantidadeAtendimentos = Number(firstMatch(asciiText, /QUANTIDADE DE ATENDIMENTOS:\s*(\d+)/i) || 0)
-  const total = moneyAfter(asciiText, /\n\s*TOTAL:\s*([\d.]+,\d{2})/i)
+  const total = moneyAfter(asciiText, /\bTOTAL:\s*([\d.]+,\d{2})/i)
   const irrf = moneyAfter(asciiText, /I\.R\.R\.F\.:\s*([\d.]+,\d{2})/i)
   const inssBase = moneyAfter(asciiText, /BASE DE CALCULO DO I\.N\.S\.S\.:\s*([\d.]+,\d{2})/i)
   const inssPatronal = moneyAfter(asciiText, /I\.N\.S\.S PATRONAL:\s*([\d.]+,\d{2})/i)
