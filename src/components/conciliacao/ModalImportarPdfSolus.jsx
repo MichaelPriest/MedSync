@@ -50,6 +50,8 @@ export default function ModalImportarPdfSolus({ isOpen, onClose, onConfirm }) {
   const [preview, setPreview] = useState(null)
   const [fingerprint, setFingerprint] = useState('')
   const [pages, setPages] = useState(0)
+  const [arquivos, setArquivos] = useState([])
+  const [complementoPreview, setComplementoPreview] = useState(null)
   const [loading, setLoading] = useState(false)
   const [progress, setProgress] = useState('')
   const [error, setError] = useState('')
@@ -61,6 +63,8 @@ export default function ModalImportarPdfSolus({ isOpen, onClose, onConfirm }) {
     setPreview(null)
     setFingerprint('')
     setPages(0)
+    setArquivos([])
+    setComplementoPreview(null)
     setProgress('')
     setError('')
     if (inputRef.current) inputRef.current.value = ''
@@ -72,58 +76,107 @@ export default function ModalImportarPdfSolus({ isOpen, onClose, onConfirm }) {
   }
 
   const parsePdf = async (selected) => {
+    const bytes = new Uint8Array(await selected.arrayBuffer())
+    const pdf = await pdfjsLib.getDocument({ data: bytes }).promise
+    const lines = []
+    let textItemCount = 0
+
+    for (let index = 1; index <= pdf.numPages; index += 1) {
+      setProgress(`Lendo ${selected.name}: página ${index} de ${pdf.numPages}`)
+      const page = await pdf.getPage(index)
+      const currentLines = await pageLines(page)
+      textItemCount += currentLines.length
+      lines.push(...currentLines)
+    }
+
+    if (textItemCount < 10) {
+      throw new Error(`${selected.name}: o PDF não possui camada de texto suficiente. Este importador não executa OCR automaticamente.`)
+    }
+
+    const parsed = parseSolusReportText(lines.join('\n'))
+    const hash = await sha256File(selected)
+    return { file: selected, fingerprint: hash, pages: pdf.numPages, dados: parsed }
+  }
+
+  const changeFile = async (event) => {
+    const selectedFiles = Array.from(event.target.files || [])
+    if (!selectedFiles.length) return
+
+    const invalid = selectedFiles.find((selected) => selected.type !== 'application/pdf' && !selected.name.toLowerCase().endsWith('.pdf'))
+    if (invalid) {
+      setError(`${invalid.name}: selecione somente arquivos PDF válidos.`)
+      return
+    }
+
     setLoading(true)
     setError('')
     setPreview(null)
+    setComplementoPreview(null)
     try {
-      const bytes = new Uint8Array(await selected.arrayBuffer())
-      const pdf = await pdfjsLib.getDocument({ data: bytes }).promise
-      const lines = []
-      let textItemCount = 0
-
-      for (let index = 1; index <= pdf.numPages; index += 1) {
-        setProgress(`Lendo camada de texto: página ${index} de ${pdf.numPages}`)
-        const page = await pdf.getPage(index)
-        const currentLines = await pageLines(page)
-        textItemCount += currentLines.length
-        lines.push(...currentLines)
+      const parsedFiles = []
+      for (const selected of selectedFiles) {
+        parsedFiles.push(await parsePdf(selected))
       }
 
-      if (textItemCount < 10) {
-        throw new Error('O PDF não possui camada de texto suficiente. Este importador não executa OCR automaticamente.')
+      const producoes = parsedFiles.filter((item) => item.dados?.tipoRelatorio === 'producao_atendimentos')
+      const complementos = parsedFiles.filter((item) => item.dados?.tipoRelatorio === 'complemento_faturamento_garantido')
+
+      if (producoes.length !== 1) {
+        throw new Error(producoes.length === 0
+          ? 'Nenhum relatório de produção com atendimentos/guias foi identificado.'
+          : 'Mais de um relatório de produção foi identificado. Selecione apenas uma produção por conciliação.')
+      }
+      if (complementos.length > 1) {
+        throw new Error('Mais de um relatório de faturamento garantido foi identificado. Selecione apenas o complemento da mesma competência.')
+      }
+
+      const producao = producoes[0]
+      const complemento = complementos[0] || null
+      if (!producao.dados?.valido) {
+        throw new Error('O relatório de produção possui validações obrigatórias divergentes.')
+      }
+      if (complemento && !complemento.dados?.valido) {
+        throw new Error('O relatório de faturamento garantido possui validações obrigatórias divergentes.')
+      }
+      if (complemento) {
+        const mesmaUnidade = String(producao.dados.cnpjPrestador || '').replace(/\D/g, '') === String(complemento.dados.cnpjPrestador || '').replace(/\D/g, '')
+        const mesmaOperadora = String(producao.dados.operadoraCnpj || '').replace(/\D/g, '') === String(complemento.dados.operadoraCnpj || '').replace(/\D/g, '')
+        const mesmaEmissao = producao.dados.dataEmissao === complemento.dados.dataEmissao
+        const mesmoVencimento = producao.dados.vencimento === complemento.dados.vencimento
+        if (!mesmaUnidade || !mesmaOperadora || !mesmaEmissao || !mesmoVencimento) {
+          throw new Error('Os PDFs foram reconhecidos, mas não parecem pertencer à mesma unidade/operadora/competência.')
+        }
       }
 
       setProgress('Validando totais e estrutura Solus...')
-      const parsed = parseSolusReportText(lines.join('\n'))
-      const hash = await sha256File(selected)
-
-      setPages(pdf.numPages)
-      setFingerprint(hash)
-      setPreview(parsed)
-      if (!parsed.valido) setError('O PDF foi lido, mas há validações obrigatórias divergentes. Revise o preview antes de tentar salvar.')
+      setArquivos(parsedFiles)
+      setFile(producao.file)
+      setFingerprint(producao.fingerprint)
+      setPages(producao.pages)
+      setPreview(producao.dados)
+      setComplementoPreview(complemento?.dados || null)
     } catch (err) {
       console.error('Erro ao importar PDF Solus:', err)
-      setError(err?.message || 'Não foi possível processar o PDF Solus.')
+      setError(err?.message || 'Não foi possível processar os PDFs Solus.')
+      setArquivos([])
     } finally {
       setLoading(false)
       setProgress('')
     }
   }
 
-  const changeFile = async (event) => {
-    const selected = event.target.files?.[0]
-    if (!selected) return
-    if (selected.type !== 'application/pdf' && !selected.name.toLowerCase().endsWith('.pdf')) {
-      setError('Selecione um arquivo PDF válido.')
-      return
-    }
-    setFile(selected)
-    await parsePdf(selected)
-  }
-
   const confirm = () => {
     if (!preview?.valido || !file || !fingerprint) return
-    onConfirm?.({ file, fingerprint, pages, dados: preview })
+    const producao = arquivos.find((item) => item.dados?.tipoRelatorio === 'producao_atendimentos')
+    const complemento = arquivos.find((item) => item.dados?.tipoRelatorio === 'complemento_faturamento_garantido') || null
+    onConfirm?.({
+      file: producao?.file || file,
+      fingerprint: producao?.fingerprint || fingerprint,
+      pages: producao?.pages || pages,
+      dados: producao?.dados || preview,
+      arquivos,
+      complemento,
+    })
     close()
   }
 
@@ -149,12 +202,13 @@ export default function ModalImportarPdfSolus({ isOpen, onClose, onConfirm }) {
           {!preview && (
             <div className="mt-6">
               <div className="rounded-xl border border-violet-200 bg-violet-50 p-4 text-sm text-violet-900">
-                O importador usa primeiro a camada de texto do PDF com <strong>pdfjs-dist</strong>. OCR não é executado automaticamente.
+                Selecione o relatório de produção e, quando existir, o relatório de complemento do faturamento garantido. A classificação é feita pelo <strong>conteúdo</strong>, nunca pelo nome “01/02” do arquivo. O importador usa a camada de texto com <strong>pdfjs-dist</strong>; OCR não é executado automaticamente.
               </div>
-              <label className="mt-5 block text-sm font-semibold text-gray-700">Arquivo PDF Solus</label>
+              <label className="mt-5 block text-sm font-semibold text-gray-700">Relatórios PDF Solus</label>
               <input
                 ref={inputRef}
                 type="file"
+                multiple
                 accept=".pdf,application/pdf"
                 onChange={changeFile}
                 disabled={loading}
@@ -174,8 +228,19 @@ export default function ModalImportarPdfSolus({ isOpen, onClose, onConfirm }) {
               </div>
 
               <div className="rounded-xl border border-gray-200 p-4">
-                <p className="text-sm font-semibold text-gray-900">Lotes identificados</p>
-                <p className="mt-2 break-words font-mono text-sm text-gray-700">{preview.lotes.join(' | ') || '—'}</p>
+                <p className="text-sm font-semibold text-gray-900">Relatórios identificados pelo conteúdo</p>
+                <div className="mt-2 grid gap-2 md:grid-cols-2">
+                  <div className="rounded-lg bg-sky-50 p-3 text-sm text-sky-900">
+                    <strong>Produção / atendimentos</strong>
+                    <p className="mt-1">{arquivos.find((item) => item.dados?.tipoRelatorio === 'producao_atendimentos')?.file?.name || '—'}</p>
+                    <p className="mt-1 break-words font-mono text-xs">{preview.lotes.join(' | ') || 'Lotes não informados'}</p>
+                  </div>
+                  <div className={`rounded-lg p-3 text-sm ${complementoPreview ? 'bg-violet-50 text-violet-900' : 'bg-gray-50 text-gray-600'}`}>
+                    <strong>Complemento faturamento garantido</strong>
+                    <p className="mt-1">{arquivos.find((item) => item.dados?.tipoRelatorio === 'complemento_faturamento_garantido')?.file?.name || 'Não selecionado'}</p>
+                    {complementoPreview && <p className="mt-1 font-semibold">{money(complementoPreview.total)}</p>}
+                  </div>
+                </div>
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
