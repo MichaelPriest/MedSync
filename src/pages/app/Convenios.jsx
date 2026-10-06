@@ -267,11 +267,13 @@ const ModalVisualizarConvenio = ({ isOpen, onClose, convenio, associacaoInfo }) 
               || convenio?.prazo_faturamento_dias != null
               || convenio?.prazo_recurso_glosa_dias != null
               || convenio?.limite_glosa_percentual != null
-              || convenio?.limite_diferenca_pagamento_percentual != null) && (
+              || convenio?.limite_diferenca_pagamento_percentual != null
+              || convenio?.faturamento_minimo_mensal != null
+              || convenio?.procedimentos_fora_faturamento_minimo?.length > 0) && (
               <div>
                 <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
                   <Clock className="w-4 h-4 text-violet-600" />
-                  Prazos e limites da Conciliação
+                  Prazos, limites e regras contratuais
                 </h4>
                 <div className="grid grid-cols-2 gap-3 rounded-xl bg-violet-50/60 p-4 md:grid-cols-3">
                   <div><p className="text-xs text-gray-500">Pagamento</p><p className="font-semibold text-gray-900">{convenio.prazo_pagamento_dias ?? '—'} dias</p></div>
@@ -280,6 +282,8 @@ const ModalVisualizarConvenio = ({ isOpen, onClose, convenio, associacaoInfo }) 
                   <div><p className="text-xs text-gray-500">Tolerância atraso</p><p className="font-semibold text-gray-900">{convenio.tolerancia_atraso_dias ?? 0} dias</p></div>
                   <div><p className="text-xs text-gray-500">Limite glosa</p><p className="font-semibold text-gray-900">{convenio.limite_glosa_percentual != null ? `${Number(convenio.limite_glosa_percentual).toFixed(2)}%` : '—'}</p></div>
                   <div><p className="text-xs text-gray-500">Diferença pagamento</p><p className="font-semibold text-gray-900">{convenio.limite_diferenca_pagamento_percentual != null ? `${Number(convenio.limite_diferenca_pagamento_percentual).toFixed(2)}%` : '—'}</p></div>
+                  <div><p className="text-xs text-gray-500">Faturamento mínimo mensal</p><p className="font-semibold text-gray-900">{convenio.faturamento_minimo_mensal != null ? Number(convenio.faturamento_minimo_mensal).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : '—'}</p></div>
+                  <div className="md:col-span-2"><p className="text-xs text-gray-500">Procedimentos fora do mínimo</p><p className="break-words font-mono text-sm font-semibold text-gray-900">{convenio.procedimentos_fora_faturamento_minimo?.length ? convenio.procedimentos_fora_faturamento_minimo.join(' · ') : '—'}</p></div>
                 </div>
               </div>
             )}
@@ -732,7 +736,9 @@ const ModalConvenio = ({ isOpen, onClose, convenio, onSave }) => {
     prazo_recurso_glosa_dias: '',
     tolerancia_atraso_dias: '0',
     limite_glosa_percentual: '',
-    limite_diferenca_pagamento_percentual: ''
+    limite_diferenca_pagamento_percentual: '',
+    faturamento_minimo_mensal: '',
+    procedimentos_fora_faturamento_minimo: ''
   })
 
   const tipos = [
@@ -761,7 +767,11 @@ const ModalConvenio = ({ isOpen, onClose, convenio, onSave }) => {
         prazo_recurso_glosa_dias: convenio.prazo_recurso_glosa_dias ?? '',
         tolerancia_atraso_dias: convenio.tolerancia_atraso_dias ?? '0',
         limite_glosa_percentual: convenio.limite_glosa_percentual ?? '',
-        limite_diferenca_pagamento_percentual: convenio.limite_diferenca_pagamento_percentual ?? ''
+        limite_diferenca_pagamento_percentual: convenio.limite_diferenca_pagamento_percentual ?? '',
+        faturamento_minimo_mensal: convenio.faturamento_minimo_mensal ?? '',
+        procedimentos_fora_faturamento_minimo: Array.isArray(convenio.procedimentos_fora_faturamento_minimo)
+          ? convenio.procedimentos_fora_faturamento_minimo.join(', ')
+          : ''
       })
       setLogoPreview(convenio.logo_url || null)
       setLogoError(false)
@@ -770,7 +780,8 @@ const ModalConvenio = ({ isOpen, onClose, convenio, onSave }) => {
         nome: '', cnpj: '', codigo_ans: '', registro_ans: '',
         tipo: 'operadora', telefone: '', email: '', site: '', status: 'ativo', logo_url: '',
         prazo_pagamento_dias: '', prazo_faturamento_dias: '', prazo_recurso_glosa_dias: '',
-        tolerancia_atraso_dias: '0', limite_glosa_percentual: '', limite_diferenca_pagamento_percentual: ''
+        tolerancia_atraso_dias: '0', limite_glosa_percentual: '', limite_diferenca_pagamento_percentual: '',
+        faturamento_minimo_mensal: '', procedimentos_fora_faturamento_minimo: ''
       })
       setLogoPreview(null)
       setLogoError(false)
@@ -856,6 +867,11 @@ const ModalConvenio = ({ isOpen, onClose, convenio, onSave }) => {
         tolerancia_atraso_dias: Number(formData.tolerancia_atraso_dias || 0),
         limite_glosa_percentual: formData.limite_glosa_percentual === '' ? null : Number(formData.limite_glosa_percentual),
         limite_diferenca_pagamento_percentual: formData.limite_diferenca_pagamento_percentual === '' ? null : Number(formData.limite_diferenca_pagamento_percentual),
+        faturamento_minimo_mensal: formData.faturamento_minimo_mensal === '' ? null : Number(formData.faturamento_minimo_mensal),
+        procedimentos_fora_faturamento_minimo: String(formData.procedimentos_fora_faturamento_minimo || '')
+          .split(/[\s,;|]+/)
+          .map((codigo) => codigo.trim())
+          .filter(Boolean),
         tenant_id: tenantAtual.id,
         updated_at: new Date().toISOString()
       }
@@ -1125,7 +1141,7 @@ const ModalConvenio = ({ isOpen, onClose, convenio, onSave }) => {
                 Prazos e limites da Conciliação
               </h3>
               <p className="mb-4 text-xs text-gray-500">
-                Regras contratuais usadas para previsão automática de pagamento e alertas operacionais deste convênio.
+                Regras contratuais usadas para previsão automática de pagamento, faturamento mínimo e alertas operacionais deste convênio.
               </p>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <div>
@@ -1152,6 +1168,16 @@ const ModalConvenio = ({ isOpen, onClose, convenio, onSave }) => {
                 <div>
                   <label className="block text-xs font-medium text-gray-700 mb-1">Limite diferença de pagamento (%)</label>
                   <input type="number" min="0" max="100" step="0.01" value={formData.limite_diferenca_pagamento_percentual} onChange={(e) => setFormData({...formData, limite_diferenca_pagamento_percentual: e.target.value})} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm" placeholder="Ex.: 2,00" />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Faturamento mínimo mensal (R$)</label>
+                  <input type="number" min="0" step="0.01" value={formData.faturamento_minimo_mensal} onChange={(e) => setFormData({...formData, faturamento_minimo_mensal: e.target.value})} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm" placeholder="Ex.: 400000,00" />
+                  <p className="mt-1 text-[10px] text-gray-400">Valor mínimo contratual garantido no mês.</p>
+                </div>
+                <div className="sm:col-span-2 lg:col-span-3">
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Procedimentos fora do faturamento mínimo</label>
+                  <input type="text" value={formData.procedimentos_fora_faturamento_minimo} onChange={(e) => setFormData({...formData, procedimentos_fora_faturamento_minimo: e.target.value})} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm font-mono" placeholder="Ex.: 99900418, 99900419" />
+                  <p className="mt-1 text-[10px] text-gray-400">Separe por vírgula, espaço ou ponto e vírgula. Esses códigos são faturados por fora e não atingem o mínimo.</p>
                 </div>
               </div>
             </div>
