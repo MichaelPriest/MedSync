@@ -20,6 +20,7 @@ test('páginas operacionais prioritárias usam o DataTable compartilhado', () =>
     'src/pages/app/CentralPendencias.jsx',
     'src/pages/app/CentralGlosasRecursos.jsx',
     'src/pages/app/RetornosTiss.jsx',
+    'src/pages/app/GuiasConciliacao.jsx',
   ]
 
   for (const page of pages) {
@@ -36,6 +37,7 @@ test('telas convertidas não mantêm tabela HTML paralela', () => {
     'src/pages/app/CentralPendencias.jsx',
     'src/pages/app/CentralGlosasRecursos.jsx',
     'src/pages/app/RetornosTiss.jsx',
+    'src/pages/app/GuiasConciliacao.jsx',
   ]
 
   for (const page of pages) {
@@ -48,4 +50,17 @@ test('Central de Pendências usa somente evidência real para reconhecer pagamen
   assert.match(source, /temEvidenciaPagamento/)
   assert.match(source, /valorPagoEvidenciado/)
   assert.doesNotMatch(source, /valor_pago\s*\|\|\s*0\)\s*>\s*0/)
+})
+
+
+test('Guias da Conciliação usa DataTable paginado e preserva dados Solus', () => {
+  const source = read('src/pages/app/GuiasConciliacao.jsx')
+  assert.match(source, /<DataTable/)
+  assert.match(source, /pageSize=\{50\}/)
+  assert.match(source, /pageSizeOptions=\{\[25, 50, 100, 250\]\}/)
+  assert.match(source, /numero_conta_solus/)
+  assert.match(source, /plano_solus/)
+  assert.match(source, /prestador_solus/)
+  assert.match(source, /buscarTodasPaginas/)
+  assert.doesNotMatch(source, /for \(const guia of guiasList\)[\s\S]*\.eq\('guia_tiss_id', guia\.id\)/)
 })
