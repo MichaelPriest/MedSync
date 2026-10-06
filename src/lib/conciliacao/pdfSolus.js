@@ -186,6 +186,7 @@ export const parseSolusReportText = (rawText = '') => {
   })
 
   const guias = groupGuides(detalhes)
+  const somaDetalhes = roundMoney(detalhes.reduce((sum, item) => sum + item.valor, 0))
   const glosasRelatorio = roundMoney(detalhes.filter((item) => item.glosa).reduce((sum, item) => sum + item.valor, 0))
   const honorarios = roundMoney(detalhes.filter((item) => item.honorario).reduce((sum, item) => sum + item.valor, 0))
   const tributos = { irrf, csll, pis, cofins, iss, inssBase, inssPatronal, inssTrabalhador }
@@ -194,6 +195,9 @@ export const parseSolusReportText = (rawText = '') => {
   const validacoes = [
     { id: 'identificacao', label: 'CNPJ, emissão, vencimento e lotes identificados', ok: Boolean(cnpjPrestador && dataEmissao && vencimento && lotes.length), blocking: true },
     { id: 'detalhes', label: 'Atendimentos/guias extraídos da camada de texto', ok: detalhes.length > 0 && guias.length > 0, blocking: true },
+    { id: 'detalhes_creditos', label: 'Soma dos atendimentos = CRÉDITOS', ok: moneyClose(somaDetalhes, creditos), blocking: true, esperado: creditos, encontrado: somaDetalhes },
+    { id: 'glosas_total', label: 'CRÉDITOS − glosas = TOTAL', ok: moneyClose(creditos - glosasRelatorio, total), blocking: true, esperado: total, encontrado: roundMoney(creditos - glosasRelatorio) },
+    { id: 'debitos_composicao', label: 'Glosas + tributos = DÉBITOS', ok: moneyClose(glosasRelatorio + totalTributos, debitos), blocking: true, esperado: debitos, encontrado: roundMoney(glosasRelatorio + totalTributos) },
     { id: 'creditos_debitos', label: 'CRÉDITOS − DÉBITOS = LÍQUIDO', ok: moneyClose(creditos - debitos, liquido), blocking: true, esperado: roundMoney(creditos - debitos), encontrado: liquido },
     { id: 'total_tributos', label: 'TOTAL − tributos = LÍQUIDO', ok: moneyClose(total - totalTributos, liquido), blocking: true, esperado: roundMoney(total - totalTributos), encontrado: liquido },
     { id: 'quantidade', label: 'Quantidade detalhada compatível com atendimentos informados', ok: !quantidadeAtendimentos || detalhes.length === quantidadeAtendimentos, blocking: false, esperado: quantidadeAtendimentos, encontrado: detalhes.length },
@@ -223,6 +227,7 @@ export const parseSolusReportText = (rawText = '') => {
     liquido,
     tributos,
     totalTributos,
+    somaDetalhes,
     glosasRelatorio,
     honorarios,
     totaisPrestador,
