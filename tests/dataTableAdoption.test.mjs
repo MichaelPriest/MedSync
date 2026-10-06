@@ -64,3 +64,12 @@ test('Guias da Conciliação usa DataTable paginado e preserva dados Solus', () 
   assert.match(source, /buscarTodasPaginas/)
   assert.doesNotMatch(source, /for \(const guia of guiasList\)[\s\S]*\.eq\('guia_tiss_id', guia\.id\)/)
 })
+
+
+test('PDF Solus mapeia conta diretamente para Guia Operadora', () => {
+  const nova = read('src/pages/app/NovaConciliacao.jsx')
+  const guias = read('src/pages/app/GuiasConciliacao.jsx')
+  assert.match(nova, /numero_guia_operadora: guia\.conta \|\| null/)
+  assert.doesNotMatch(guias, /header: 'Conta'/)
+  assert.match(guias, /header: 'Guia Operadora'/)
+})
