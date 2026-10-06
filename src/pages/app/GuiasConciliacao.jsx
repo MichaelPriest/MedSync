@@ -2,6 +2,7 @@ import { swalConfirmText, swalInfo } from '../../lib/swal'
 import { useState, useEffect } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
+import { buscarTodasPaginas } from '../../lib/supabase/queryAllPages'
 import { notify } from '../../lib/notify'
 import { recalcularFinanceiroConciliacao, recalcularRecursosConciliacao } from '../../services/conciliacaoFinanceiroService'
 import { 
@@ -1054,11 +1055,12 @@ export default function GuiasConciliacao() {
       if (concError) throw concError
       setConciliacao(conc)
 
-      const { data: guiasData, error: guiasError } = await supabase
+      const { data: guiasData, error: guiasError } = await buscarTodasPaginas(() => supabase
         .from('guias_tiss')
         .select('*')
         .eq('conciliacao_id', id)
         .order('created_at', { ascending: false })
+        .order('id', { ascending: false }))
 
       if (guiasError) throw guiasError
       
