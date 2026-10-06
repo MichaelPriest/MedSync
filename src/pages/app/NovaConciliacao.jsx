@@ -980,6 +980,12 @@ export default function NovaConciliacao() {
     const guias = pdfSolusImportacao?.dados?.guias || []
     if (!conciliacaoId || !guias.length) return 0
 
+    // O papel authenticated possui statement_timeout curto no Data API.
+    // As guias acionam regras TISS por procedimento; lotes grandes podem exceder esse limite.
+    const GUIAS_BATCH_SIZE = 50
+    const GLOSAS_BATCH_SIZE = 5
+    const CLEANUP_BATCH_SIZE = 100
+
     const rows = guias.map((guia) => ({
       tenant_id: tenantAtual.id,
       conciliacao_id: conciliacaoId,
@@ -1012,54 +1018,95 @@ export default function NovaConciliacao() {
 
     let inserted = 0
     const insertedRows = []
-    for (let index = 0; index < rows.length; index += 400) {
-      const batch = rows.slice(index, index + 400)
-      const { data, error } = await supabase.from('guias_tiss')
-        .insert(batch)
-        .select('id, numero_guia_prestador, metadata')
-      if (error) throw error
-      inserted += batch.length
-      insertedRows.push(...(data || []))
-    }
 
-    const sourceByConta = new Map(guias.map((guia) => [String(guia.conta || ''), guia]))
-    const glosas = insertedRows
-      .map((row) => {
-        const conta = String(row?.metadata?.numero_conta_solus || '')
-        const origem = sourceByConta.get(conta)
-        const valor = Number(origem?.valorGlosaRelatorio || 0)
-        if (!origem || valor <= 0) return null
-        const itensGlosa = (origem.procedimentos || []).filter((item) => item.glosaRelatorio)
-        return {
-          tenant_id: tenantAtual.id,
-          conciliacao_id: conciliacaoId,
-          unidade_id: formData.unidade_id,
-          convenio_id: formData.convenio_id,
-          guia_tiss_id: row.id,
-          codigo_glosa: 'SOLUS',
-          descricao: itensGlosa.map((item) => item.descricao).filter(Boolean).join(' | ') || 'Glosa identificada no PDF Solus',
-          motivo: 'Glosa importada de faturamento externo Solus',
-          valor,
-          status: 'pendente',
-          data_identificacao: pdfSolusImportacao?.dados?.dataEmissao || new Date().toISOString().slice(0, 10),
-          possui_recurso: false,
-          metadata: {
-            origem: 'pdf_solus',
-            numero_conta_solus: conta,
-            numero_guia_prestador: origem.guia || row.numero_guia_prestador || null,
-            fingerprint: pdfSolusImportacao?.fingerprint || null,
-            itens: itensGlosa,
-          },
+    const limparGuiasInseridas = async () => {
+      try {
+        await supabase.from('glosas')
+          .delete()
+          .eq('tenant_id', tenantAtual.id)
+          .eq('conciliacao_id', conciliacaoId)
+      } catch (cleanupGlosaError) {
+        console.warn('Falha ao limpar glosas após erro na importação Solus:', cleanupGlosaError)
+      }
+
+      const ids = insertedRows.map((row) => row?.id).filter(Boolean)
+      for (let index = 0; index < ids.length; index += CLEANUP_BATCH_SIZE) {
+        try {
+          await supabase.from('guias_tiss')
+            .delete()
+            .eq('tenant_id', tenantAtual.id)
+            .in('id', ids.slice(index, index + CLEANUP_BATCH_SIZE))
+        } catch (cleanupGuiaError) {
+          console.warn('Falha ao limpar lote de guias após erro na importação Solus:', cleanupGuiaError)
         }
-      })
-      .filter(Boolean)
-
-    for (let index = 0; index < glosas.length; index += 200) {
-      const { error } = await supabase.from('glosas').insert(glosas.slice(index, index + 200))
-      if (error) throw error
+      }
     }
 
-    return inserted
+    try {
+      for (let index = 0; index < rows.length; index += GUIAS_BATCH_SIZE) {
+        const batch = rows.slice(index, index + GUIAS_BATCH_SIZE)
+        const inicio = index + 1
+        const fim = Math.min(index + batch.length, rows.length)
+
+        const { data, error } = await supabase.from('guias_tiss')
+          .insert(batch)
+          .select('id, numero_guia_prestador, metadata')
+
+        if (error) {
+          throw new Error(`Guias Solus ${inicio}-${fim} de ${rows.length}: ${error.message}`)
+        }
+
+        inserted += batch.length
+        insertedRows.push(...(data || []))
+      }
+
+      const sourceByConta = new Map(guias.map((guia) => [String(guia.conta || ''), guia]))
+      const glosas = insertedRows
+        .map((row) => {
+          const conta = String(row?.metadata?.numero_conta_solus || '')
+          const origem = sourceByConta.get(conta)
+          const valor = Number(origem?.valorGlosaRelatorio || 0)
+          if (!origem || valor <= 0) return null
+          const itensGlosa = (origem.procedimentos || []).filter((item) => item.glosaRelatorio)
+          return {
+            tenant_id: tenantAtual.id,
+            conciliacao_id: conciliacaoId,
+            unidade_id: formData.unidade_id,
+            convenio_id: formData.convenio_id,
+            guia_tiss_id: row.id,
+            codigo_glosa: 'SOLUS',
+            descricao: itensGlosa.map((item) => item.descricao).filter(Boolean).join(' | ') || 'Glosa identificada no PDF Solus',
+            motivo: 'Glosa importada de faturamento externo Solus',
+            valor,
+            status: 'pendente',
+            data_identificacao: pdfSolusImportacao?.dados?.dataEmissao || new Date().toISOString().slice(0, 10),
+            possui_recurso: false,
+            metadata: {
+              origem: 'pdf_solus',
+              numero_conta_solus: conta,
+              numero_guia_prestador: origem.guia || row.numero_guia_prestador || null,
+              fingerprint: pdfSolusImportacao?.fingerprint || null,
+              itens: itensGlosa,
+            },
+          }
+        })
+        .filter(Boolean)
+
+      for (let index = 0; index < glosas.length; index += GLOSAS_BATCH_SIZE) {
+        const batch = glosas.slice(index, index + GLOSAS_BATCH_SIZE)
+        const inicio = index + 1
+        const fim = Math.min(index + batch.length, glosas.length)
+        const { error } = await supabase.from('glosas').insert(batch)
+        if (error) {
+          throw new Error(`Glosas Solus ${inicio}-${fim} de ${glosas.length}: ${error.message}`)
+        }
+      }
+
+      return inserted
+    } catch (error) {
+      await limparGuiasInseridas()
+      throw error
+    }
   }
 
   const handlePreviewPdfSolus = async (importacao) => {
@@ -1697,7 +1744,12 @@ export default function NovaConciliacao() {
       const conciliacaoId = data[0].id
       try {
         if (pdfSolusImportacao) {
-          await importarGuiasPdfSolusAposSalvar(conciliacaoId)
+          try {
+            await importarGuiasPdfSolusAposSalvar(conciliacaoId)
+          } catch (importError) {
+            throw new Error(`Importação das guias/glosas: ${importError.message}`)
+          }
+
           const arquivosSolus = pdfSolusImportacao.arquivos?.length ? pdfSolusImportacao.arquivos : [{
             file: pdfSolusImportacao.file,
             fingerprint: pdfSolusImportacao.fingerprint,
@@ -1705,24 +1757,28 @@ export default function NovaConciliacao() {
             dados: pdfSolusImportacao.dados,
           }]
           for (const item of arquivosSolus) {
-            await uploadAnexoPrivado({
-              tenantId: tenantAtual.id,
-              conciliacaoId,
-              categoria: 'faturamento_externo_solus',
-              file: item.file,
-              descricao: item.dados?.tipoRelatorio === 'complemento_faturamento_garantido'
-                ? 'PDF Solus de complemento do faturamento mínimo garantido'
-                : 'PDF Solus de produção/atendimentos usado como origem da conciliação',
-              metadata: {
-                origem: 'pdf_solus',
-                tipo_relatorio: item.dados?.tipoRelatorio,
-                fingerprint: item.fingerprint,
-                parser_version: item.dados?.parserVersion,
-                lotes: item.dados?.lotes || [],
-                nota: item.dados?.nota || null,
-                pagamento_evidenciado: false,
-              },
-            })
+            try {
+              await uploadAnexoPrivado({
+                tenantId: tenantAtual.id,
+                conciliacaoId,
+                categoria: 'faturamento_externo_solus',
+                file: item.file,
+                descricao: item.dados?.tipoRelatorio === 'complemento_faturamento_garantido'
+                  ? 'PDF Solus de complemento do faturamento mínimo garantido'
+                  : 'PDF Solus de produção/atendimentos usado como origem da conciliação',
+                metadata: {
+                  origem: 'pdf_solus',
+                  tipo_relatorio: item.dados?.tipoRelatorio,
+                  fingerprint: item.fingerprint,
+                  parser_version: item.dados?.parserVersion,
+                  lotes: item.dados?.lotes || [],
+                  nota: item.dados?.nota || null,
+                  pagamento_evidenciado: false,
+                },
+              })
+            } catch (uploadError) {
+              throw new Error(`Anexo Solus ${item.file?.name || 'PDF'}: ${uploadError.message}`)
+            }
           }
         } else if (guiasParaImportar) {
           await importarGuiasAposSalvar(conciliacaoId)
