@@ -37,6 +37,7 @@ export default function DataTable({
   getRowId,
   toolbar,
   className = '',
+  getRowClassName,
 }) {
   const [sorting, setSorting] = useState([])
   const [globalFilter, setGlobalFilter] = useState('')
@@ -134,7 +135,7 @@ export default function DataTable({
             ) : table.getRowModel().rows.length === 0 ? (
               <tr><td colSpan={Math.max(1, safeColumns.length)} className="px-4 py-12 text-center text-sm text-gray-500">{emptyMessage}</td></tr>
             ) : table.getRowModel().rows.map((row) => (
-              <tr key={row.id} className="transition hover:bg-gray-50/80">
+              <tr key={row.id} className={`transition hover:bg-gray-50/80 ${getRowClassName?.(row.original) || ''}`}>
                 {row.getVisibleCells().map((cell) => {
                   const align = cell.column.columnDef.meta?.align
                   return (
