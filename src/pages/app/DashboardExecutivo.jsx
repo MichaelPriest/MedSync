@@ -10,7 +10,7 @@ import {
   Clock3,
   Filter,
   Landmark,
-  ReceiptText,
+  FileText,
   RefreshCw,
   ShieldCheck,
   TrendingUp,
@@ -267,7 +267,7 @@ export default function DashboardExecutivo() {
           <CardKpi label="Valor apresentado" value={dinheiro(resumo.valor_apresentado)} helper={`Ticket médio ${dinheiro(resumo.ticket_medio)}`} icon={CircleDollarSign} />
           <CardKpi label="Recebido com evidência" value={dinheiro(resumo.valor_pago_evidenciado)} helper={`${percentual(resumo.taxa_recebimento_evidenciado)} do apresentado`} icon={WalletCards} tone="emerald" />
           <CardKpi label="Saldo operacional" value={dinheiro(resumo.saldo_operacional)} helper="Apresentado − glosa − recebido" icon={Landmark} tone="amber" />
-          <CardKpi label="Glosa" value={dinheiro(resumo.valor_glosa)} helper={`${percentual(resumo.taxa_glosa)} do apresentado`} icon={ReceiptText} tone="rose" />
+          <CardKpi label="Glosa" value={dinheiro(resumo.valor_glosa)} helper={`${percentual(resumo.taxa_glosa)} do apresentado`} icon={FileText} tone="rose" />
           <CardKpi label="Tributos registrados" value={dinheiro(resumo.valor_tributos)} helper="Informação financeira, não baixa" icon={ShieldCheck} tone="sky" />
           <CardKpi label="Recuperado em recursos" value={dinheiro(resumo.valor_recuperado_recursos)} helper={`${percentual(resumo.taxa_recuperacao_recursos)} do solicitado`} icon={TrendingUp} tone="indigo" />
         </section>
