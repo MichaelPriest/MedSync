@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import fs from 'node:fs'
-import { calcularFaturamentoMinimoSolus, parseSolusReportText } from '../src/lib/conciliacao/pdfSolus.js'
+import { calcularFaturamentoMinimoSolus, compararOrigemRelatoriosSolus, parseSolusReportText } from '../src/lib/conciliacao/pdfSolus.js'
 
 const exemplo = `
 ENDEREÇO : RUA ROD. JOSE NELSON SCHINCARIOL, 2.500
@@ -241,4 +241,46 @@ RECEBI EMOS EM __/__/____ DO A UNIMED SALTO / ITU - COOPERATIVA MEDICA, EMPRESA 
   assert.equal(complemento.total, 73237.05)
   assert.equal(complemento.valorFaturamentoGarantido, 73237.05)
   assert.equal(complemento.valido, true)
+})
+
+
+test('comparação de origem aceita CNPJ da operadora ausente em um PDF quando nome, unidade e competência coincidem', () => {
+  const resultado = compararOrigemRelatoriosSolus(
+    {
+      cnpjPrestador: '20.384.928/0003-96',
+      operadoraCnpj: '58.837.188/0001-07',
+      operadoraNome: 'UNIMED SALTO / ITU - COOPERATIVA MEDICA',
+      dataEmissao: '2026-09-15',
+      vencimento: '2026-10-30',
+    },
+    {
+      cnpjPrestador: '20.384.928/0003-96',
+      operadoraCnpj: '',
+      operadoraNome: 'UNIMED SALTO / ITU - COOPERATIVA MEDICA',
+      dataEmissao: '2026-09-15',
+      vencimento: '2026-10-30',
+    },
+  )
+  assert.equal(resultado.valido, true)
+  assert.equal(resultado.mesmaOperadora, true)
+  assert.equal(resultado.operadoraComparadaPor, 'nome')
+})
+
+test('comparação de origem continua bloqueando competência realmente diferente', () => {
+  const resultado = compararOrigemRelatoriosSolus(
+    {
+      cnpjPrestador: '20.384.928/0003-96',
+      operadoraCnpj: '58.837.188/0001-07',
+      dataEmissao: '2026-09-15',
+      vencimento: '2026-10-30',
+    },
+    {
+      cnpjPrestador: '20.384.928/0003-96',
+      operadoraCnpj: '58.837.188/0001-07',
+      dataEmissao: '2026-08-15',
+      vencimento: '2026-09-30',
+    },
+  )
+  assert.equal(resultado.valido, false)
+  assert.deepEqual(resultado.divergencias, ['data de emissão', 'vencimento'])
 })
