@@ -1491,12 +1491,6 @@ export default function GuiasConciliacao() {
       cell: ({ row }) => <span className="font-mono font-semibold">{row.original.numero_guia_prestador || '-'}</span>,
     },
     {
-      id: 'conta_solus',
-      accessorFn: (row) => row.metadata?.numero_conta_solus || '',
-      header: 'Conta',
-      cell: ({ row }) => <span className="font-mono">{row.original.metadata?.numero_conta_solus || '-'}</span>,
-    },
-    {
       accessorKey: 'numero_guia_operadora',
       header: 'Guia Operadora',
       cell: ({ row }) => row.original.numero_guia_operadora || '-',
