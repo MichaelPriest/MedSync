@@ -132,11 +132,21 @@ export default function ModalImportarPdfSolus({ isOpen, onClose, onConfirm }) {
 
       const producao = producoes[0]
       const complemento = complementos[0] || null
+      const descreverFalhas = (dados) => (dados?.validacoes || [])
+        .filter((item) => item.blocking && !item.ok)
+        .map((item) => {
+          const valores = item.esperado !== undefined || item.encontrado !== undefined
+            ? ` (esperado: ${item.esperado ?? '—'}; encontrado: ${item.encontrado ?? '—'})`
+            : ''
+          return `${item.label}${valores}`
+        })
+        .join('; ')
+
       if (!producao.dados?.valido) {
-        throw new Error('O relatório de produção possui validações obrigatórias divergentes.')
+        throw new Error(`O relatório de produção possui validações obrigatórias divergentes: ${descreverFalhas(producao.dados) || 'falha não identificada'}.`)
       }
       if (complemento && !complemento.dados?.valido) {
-        throw new Error('O relatório de faturamento garantido possui validações obrigatórias divergentes.')
+        throw new Error(`O relatório de faturamento garantido possui validações obrigatórias divergentes: ${descreverFalhas(complemento.dados) || 'falha não identificada'}.`)
       }
       if (complemento) {
         const mesmaUnidade = String(producao.dados.cnpjPrestador || '').replace(/\D/g, '') === String(complemento.dados.cnpjPrestador || '').replace(/\D/g, '')
