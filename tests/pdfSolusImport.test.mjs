@@ -229,3 +229,16 @@ test('modal informa qual validação obrigatória divergiu', () => {
   assert.match(modal, /esperado:/)
   assert.match(modal, /encontrado:/)
 })
+
+
+test('complemento reconhece TOTAL quando pdfjs concatena o rodapé na mesma linha', () => {
+  const complemento = parseSolusReportText(`
+CNPJ: 20.384.928/0003-96 VENCIMENTO: 30/10/2026 DT. EMISSÃO: 15/09/2026 NOTA S : 01683584
+BLOOMY LTDA ITU ACERTO DE PRODUÇÃO G VALOR DE PRODUÇÃO FATURAMENTO GARANTIDO PERIODO 20260 1 73.237,05
+QUANTIDADE DE ATENDIMENTOS: 0 TOTAL: 73.237,05 I.R.R.F.: 1.098,55 BASE DE CALCULO DO I.N.S.S.: 0,00 I.N.S.S PATRONAL: 0,00 I.N.S.S TRABALHADOR: 0,00 I.S.S.: 0,00 C.S.L.L.: 732,37 PIS: 476,04 COFINS: 2.197,11 CREDITOS: 73.237,05 DEBITOS: 4.504,07 LIQUIDO: 68.732,98
+RECEBI EMOS EM __/__/____ DO A UNIMED SALTO / ITU - COOPERATIVA MEDICA, EMPRESA REGISTRADA CONFORME CNPJ 58.837.188/0001-07
+`)
+  assert.equal(complemento.total, 73237.05)
+  assert.equal(complemento.valorFaturamentoGarantido, 73237.05)
+  assert.equal(complemento.valido, true)
+})
