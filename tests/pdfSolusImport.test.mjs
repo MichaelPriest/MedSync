@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { parseSolusReportText } from '../src/lib/conciliacao/pdfSolus.js'
+
+const exemplo = `
+ENDEREÇO : RUA ROD. JOSE NELSON SCHINCARIOL, 2.500
+NOME: BLOOMY LTDA ITU TELEFONE: DT.NASC.:
+CNPJ: 20.384.928/0003-96 PIS/INSS:
+VENCIMENTO: 30/10/2026 LOTE S : 394392|392923|395854|396256|397103|398413|397228|396461
+DT. EMISSÃO: 15/09/2026 NOTA S : 398413
+ANA BEATRIZ CARVALHO
+HONORARIOS / LABORAT 21009069 24171186 25/08/26 GSA ANA VITORIA TOMIELLO - HONORARIO PRINC. 50005189 1 167,10
+HONORARIOS / LABORAT 21144064 24207705 04/09/26 GSPF PEC HEYTOR CONTI SILVA - GLOSA DE PROCEDIMENTO 50005189 1 167,10
+TOTAL DO PRESTADOR 4.652,67
+QUANTIDADE DE ATENDIMENTOS: 2171
+TOTAL: 369.750,45
+I.R.R.F.: 5.546,26
+BASE DE CALCULO DO I.N.S.S.: 0,00
+I.N.S.S PATRONAL: 0,00
+I.N.S.S TRABALHADOR: 0,00
+I.S.S.: 0,00
+C.S.L.L.: 3.697,50
+PIS: 2.403,38
+COFINS: 11.092,51
+CREDITOS: 372.836,58
+DEBITOS: 25.825,78
+LIQUIDO: 347.010,80
+RECEBI EMOS EM __/__/____ DO A UNIMED SALTO / ITU - COOPERATIVA
+MEDICA, EMPRESA REGISTRADA CONFORME CNPJ 58.837.188/0001-07, SITUADO A RUA ROD.
+`
+
+test('parser Solus extrai cabeçalho, lotes e operadora do relatório', () => {
+  const parsed = parseSolusReportText(exemplo)
+  assert.equal(parsed.cnpjPrestador, '20.384.928/0003-96')
+  assert.equal(parsed.dataEmissao, '2026-09-15')
+  assert.equal(parsed.vencimento, '2026-10-30')
+  assert.equal(parsed.nota, '398413')
+  assert.deepEqual(parsed.lotes, ['394392','392923','395854','396256','397103','398413','397228','396461'])
+  assert.match(parsed.operadoraNome, /UNIMED SALTO \/ ITU/i)
+  assert.equal(parsed.operadoraCnpj, '58.837.188/0001-07')
+})
+
+test('parser Solus valida os totais financeiros do PDF de referência', () => {
+  const parsed = parseSolusReportText(exemplo)
+  assert.equal(parsed.total, 369750.45)
+  assert.equal(parsed.creditos, 372836.58)
+  assert.equal(parsed.debitos, 25825.78)
+  assert.equal(parsed.liquido, 347010.80)
+  assert.equal(parsed.totalTributos, 22739.65)
+  assert.equal(parsed.validacoes.find((item) => item.id === 'creditos_debitos')?.ok, true)
+  assert.equal(parsed.validacoes.find((item) => item.id === 'total_tributos')?.ok, true)
+})
+
+test('parser Solus preserva detalhe e não interpreta vencimento como recebimento', () => {
+  const parsed = parseSolusReportText(exemplo)
+  assert.equal(parsed.recebimentoPreenchido, false)
+  assert.equal(parsed.detalhes.length, 2)
+  assert.equal(parsed.guias.length, 2)
+  assert.equal(parsed.detalhes[0].plano, 'GSA')
+  assert.equal(parsed.detalhes[0].beneficiario, 'ANA VITORIA TOMIELLO')
+  assert.equal(parsed.detalhes[1].glosa, true)
+  assert.equal(parsed.tipoPreNotaSugerido, 'AMB')
+})
