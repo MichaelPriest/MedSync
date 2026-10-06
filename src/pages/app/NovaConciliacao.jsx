@@ -7,6 +7,7 @@ import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import { atendimentoFromPreNotaType, buildConciliationLot, canonicalConciliationLot, inferPreNotaTypeFromXml, parseConciliationReference } from '../../utils/conciliacaoIdentity'
 import { calcularPrevisaoPagamentoConvenio, snapshotRegrasConvenio } from '../../lib/operacao/prazosConvenio'
+import { calcularFaturamentoMinimoSolus } from '../../lib/conciliacao/pdfSolus'
 import ConciliacaoWebserviceAssist from '../../components/tiss/ConciliacaoWebserviceAssist'
 import ModalImportarPdfSolus from '../../components/conciliacao/ModalImportarPdfSolus'
 import { uploadAnexoPrivado } from '../../services/anexosService'
@@ -1109,11 +1110,22 @@ export default function NovaConciliacao() {
         convenioCriado = Boolean(convenio)
       }
 
+      const financeiroSolus = calcularFaturamentoMinimoSolus({
+        producao: dados,
+        complemento: importacao.complemento?.dados || null,
+        faturamentoMinimo: convenio?.faturamento_minimo_mensal || 0,
+        procedimentosForaMinimo: convenio?.procedimentos_fora_faturamento_minimo || [],
+      })
+      if (importacao.complemento && financeiroSolus && !financeiroSolus.complementoConfere) {
+        throw new Error(`O complemento de faturamento garantido não fecha com a regra do convênio. Calculado: ${Number(financeiroSolus.complementoCalculado || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}; relatório: ${Number(financeiroSolus.complementoInformado || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}.`)
+      }
+
+      const importacaoConsolidada = { ...importacao, financeiro: financeiroSolus }
       const [ano, mes] = String(dados.dataEmissao || '').split('-')
       const referencia = `SOLUS-${dados.nota || dados.lotes?.[0] || importacao.fingerprint.slice(0, 10)}`
       const observacaoImportacao = `Faturamento externo importado do PDF Solus. Lotes: ${(dados.lotes || []).join(' | ')}. Pagamento pendente: recebimento não preenchido no relatório.`
 
-      setPdfSolusImportacao(importacao)
+      setPdfSolusImportacao(importacaoConsolidada)
       setGuiasParaImportar(null)
       setFormData((prev) => ({
         ...prev,
@@ -1126,7 +1138,7 @@ export default function NovaConciliacao() {
         competencia_ano: ano || prev.competencia_ano,
         ano: ano || prev.ano,
         qtd_contas: String(dados.quantidadeAtendimentos || dados.detalhes?.length || dados.guias?.length || ''),
-        valor_apresentado: String(dados.creditos || dados.total || ''),
+        valor_apresentado: String(financeiroSolus?.creditosConsolidados || dados.creditos || dados.total || ''),
         data_apresentacao: dados.dataEmissao || prev.data_apresentacao,
         data_previsao_pagamento: dados.vencimento || prev.data_previsao_pagamento,
         observacoes: prev.observacoes?.includes('Faturamento externo importado do PDF Solus')
@@ -1134,25 +1146,29 @@ export default function NovaConciliacao() {
           : [observacaoImportacao, prev.observacoes].filter(Boolean).join(' | '),
       }))
 
-      setValorFormatado(Number(dados.creditos || dados.total || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }))
+      setValorFormatado(Number(financeiroSolus?.creditosConsolidados || dados.creditos || dados.total || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }))
       setPreviewData({
         tipo: 'pdf_solus',
         numeroLote: referencia,
         dataTransacao: dados.dataEmissao,
         lotes: dados.lotes,
-        liquido: dados.liquido,
+        liquido: financeiroSolus?.liquidoConsolidado ?? dados.liquido,
+        faturamentoMinimo: financeiroSolus,
       })
-      setTotalValor(Number(dados.creditos || dados.total || 0))
+      setTotalValor(Number(financeiroSolus?.creditosConsolidados || dados.creditos || dados.total || 0))
       setGuiasPreviewCount(dados.guias?.length || 0)
 
       const avisos = []
       if (!unidade) avisos.push(`unidade não localizada pelo CNPJ ${dados.cnpjPrestador || 'do PDF'}`)
       if (!convenio) avisos.push(`operadora ${dados.operadoraNome || 'do PDF'} não localizada nem criada automaticamente`)
       if (!dados.tipoPreNotaSugerido) avisos.push('selecione o tipo da pré-nota')
+      if (financeiroSolus?.faturamentoMinimo > 0 && financeiroSolus.complementoCalculado > 0 && !financeiroSolus.complementoPresente) {
+        avisos.push(`falta o relatório de complemento do faturamento mínimo (${Number(financeiroSolus.complementoCalculado).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })})`)
+      }
 
       setAlert({
         type: avisos.length ? 'warning' : 'success',
-        message: `PDF Solus carregado: ${dados.quantidadeAtendimentos || dados.detalhes?.length || 0} atendimento(s), bruto/créditos ${Number(dados.creditos || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}, glosas ${Number(dados.glosasRelatorio || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}, total após glosas ${Number(dados.total || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} e líquido ${Number(dados.liquido || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}. Pagamento permanece pendente.${convenioCriado ? ' Operadora criada automaticamente a partir do relatório.' : ''}${avisos.length ? ' Revise: ' + avisos.join('; ') + '.' : ''}`,
+        message: `PDF Solus carregado: ${dados.quantidadeAtendimentos || dados.detalhes?.length || 0} atendimento(s), glosas ${Number(financeiroSolus?.glosasConsolidadas ?? dados.glosasRelatorio ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}, tributos previstos ${Number(financeiroSolus?.totalTributos ?? dados.totalTributos ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}${financeiroSolus?.faturamentoMinimo > 0 ? `, mínimo ${Number(financeiroSolus.faturamentoMinimo).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}, fora do mínimo ${Number(financeiroSolus.valorForaMinimo).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}, complemento ${Number(financeiroSolus.complementoInformado || financeiroSolus.complementoCalculado).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}, previsão após glosas ${Number(financeiroSolus.totalAposGlosasConsolidado || financeiroSolus.valorPrevistoContratual).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}` : ''}. Pagamento permanece pendente.${convenioCriado ? ' Operadora criada automaticamente a partir do relatório.' : ''}${avisos.length ? ' Revise: ' + avisos.join('; ') + '.' : ''}`,
       })
     } catch (error) {
       console.error('Erro ao aplicar PDF Solus:', error)
@@ -1578,17 +1594,18 @@ export default function NovaConciliacao() {
         data_processamento: formData.data_apresentacao,
         data_pagamento: formData.data_previsao_pagamento || null,
         valor_cobrado: pdfSolusImportacao
-          ? Number(pdfSolusImportacao.dados?.creditos || pdfSolusImportacao.dados?.total || 0)
+          ? Number(pdfSolusImportacao.financeiro?.creditosConsolidados || pdfSolusImportacao.dados?.creditos || pdfSolusImportacao.dados?.total || 0)
           : (parseFloat(formData.valor_apresentado) || 0),
         valor_pago: 0,
-        valor_glosa: pdfSolusImportacao ? Number(pdfSolusImportacao.dados?.glosasRelatorio || 0) : 0,
-        valor_tributos: pdfSolusImportacao ? Number(pdfSolusImportacao.dados?.totalTributos || 0) : undefined,
-        valor_irrf: pdfSolusImportacao ? Number(pdfSolusImportacao.dados?.tributos?.irrf || 0) : undefined,
-        valor_iss: pdfSolusImportacao ? Number(pdfSolusImportacao.dados?.tributos?.iss || 0) : undefined,
-        valor_inss: pdfSolusImportacao ? Number((pdfSolusImportacao.dados?.tributos?.inssPatronal || 0) + (pdfSolusImportacao.dados?.tributos?.inssTrabalhador || 0)) : undefined,
-        valor_pis: pdfSolusImportacao ? Number(pdfSolusImportacao.dados?.tributos?.pis || 0) : undefined,
-        valor_cofins: pdfSolusImportacao ? Number(pdfSolusImportacao.dados?.tributos?.cofins || 0) : undefined,
-        valor_csll: pdfSolusImportacao ? Number(pdfSolusImportacao.dados?.tributos?.csll || 0) : undefined,
+        valor_glosa: pdfSolusImportacao ? Number(pdfSolusImportacao.financeiro?.glosasConsolidadas ?? pdfSolusImportacao.dados?.glosasRelatorio ?? 0) : 0,
+        valor_glosa_original: pdfSolusImportacao ? Number(pdfSolusImportacao.financeiro?.glosasConsolidadas ?? pdfSolusImportacao.dados?.glosasRelatorio ?? 0) : undefined,
+        valor_tributos: pdfSolusImportacao ? Number(pdfSolusImportacao.financeiro?.totalTributos ?? pdfSolusImportacao.dados?.totalTributos ?? 0) : undefined,
+        valor_irrf: pdfSolusImportacao ? Number(pdfSolusImportacao.financeiro?.tributos?.irrf ?? pdfSolusImportacao.dados?.tributos?.irrf ?? 0) : undefined,
+        valor_iss: pdfSolusImportacao ? Number(pdfSolusImportacao.financeiro?.tributos?.iss ?? pdfSolusImportacao.dados?.tributos?.iss ?? 0) : undefined,
+        valor_inss: pdfSolusImportacao ? Number((pdfSolusImportacao.financeiro?.tributos?.inssPatronal ?? pdfSolusImportacao.dados?.tributos?.inssPatronal ?? 0) + (pdfSolusImportacao.financeiro?.tributos?.inssTrabalhador ?? pdfSolusImportacao.dados?.tributos?.inssTrabalhador ?? 0)) : undefined,
+        valor_pis: pdfSolusImportacao ? Number(pdfSolusImportacao.financeiro?.tributos?.pis ?? pdfSolusImportacao.dados?.tributos?.pis ?? 0) : undefined,
+        valor_cofins: pdfSolusImportacao ? Number(pdfSolusImportacao.financeiro?.tributos?.cofins ?? pdfSolusImportacao.dados?.tributos?.cofins ?? 0) : undefined,
+        valor_csll: pdfSolusImportacao ? Number(pdfSolusImportacao.financeiro?.tributos?.csll ?? pdfSolusImportacao.dados?.tributos?.csll ?? 0) : undefined,
         valor_recurso: 0,
         status: 'pendente',
         observacoes: `Qtd Contas: ${formData.qtd_contas}${formData.protocolo ? ` | Protocolo: ${formData.protocolo}` : ''}${formData.nota_fiscal ? ` | Nota Fiscal: ${formData.nota_fiscal}` : ''}${formData.observacoes ? ' | ' + formData.observacoes : ''}`,
@@ -1607,12 +1624,32 @@ export default function NovaConciliacao() {
           origem: pdfSolusImportacao ? 'faturamento_externo_pdf_solus' : undefined,
           faturamento_externo: Boolean(pdfSolusImportacao),
           pagamento_evidenciado: pdfSolusImportacao ? false : undefined,
+          tributos_previstos: pdfSolusImportacao ? true : undefined,
+          faturamento_minimo_contratual: pdfSolusImportacao?.financeiro || undefined,
           importacao_pdf_solus: pdfSolusImportacao ? {
             fingerprint: pdfSolusImportacao.fingerprint,
             parser_version: pdfSolusImportacao.dados?.parserVersion,
             arquivo: pdfSolusImportacao.file?.name,
             tamanho_bytes: pdfSolusImportacao.file?.size,
             paginas: pdfSolusImportacao.pages,
+            arquivos: (pdfSolusImportacao.arquivos?.length ? pdfSolusImportacao.arquivos : [{
+              file: pdfSolusImportacao.file,
+              fingerprint: pdfSolusImportacao.fingerprint,
+              pages: pdfSolusImportacao.pages,
+              dados: pdfSolusImportacao.dados,
+            }]).map((item) => ({
+              arquivo: item.file?.name,
+              tamanho_bytes: item.file?.size,
+              fingerprint: item.fingerprint,
+              paginas: item.pages,
+              tipo_relatorio: item.dados?.tipoRelatorio,
+              nota: item.dados?.nota || null,
+              total: item.dados?.total || 0,
+              creditos: item.dados?.creditos || 0,
+              debitos: item.dados?.debitos || 0,
+              liquido: item.dados?.liquido || 0,
+              tributos: item.dados?.tributos || {},
+            })),
             importado_em: new Date().toISOString(),
             importado_por: profile?.id || null,
             cnpj_prestador: pdfSolusImportacao.dados?.cnpjPrestador,
@@ -1634,6 +1671,7 @@ export default function NovaConciliacao() {
             totais_prestador: pdfSolusImportacao.dados?.totaisPrestador || [],
             recebimento_preenchido: Boolean(pdfSolusImportacao.dados?.recebimentoPreenchido),
             validacoes: pdfSolusImportacao.dados?.validacoes || [],
+            consolidado: pdfSolusImportacao.financeiro || null,
           } : null,
           pre_cadastro_webservice: webserviceAplicado ? {
             origem: webserviceAplicado.origem,
@@ -1660,21 +1698,32 @@ export default function NovaConciliacao() {
       try {
         if (pdfSolusImportacao) {
           await importarGuiasPdfSolusAposSalvar(conciliacaoId)
-          await uploadAnexoPrivado({
-            tenantId: tenantAtual.id,
-            conciliacaoId,
-            categoria: 'faturamento_externo_solus',
+          const arquivosSolus = pdfSolusImportacao.arquivos?.length ? pdfSolusImportacao.arquivos : [{
             file: pdfSolusImportacao.file,
-            descricao: 'PDF Solus original usado como origem da conciliação',
-            metadata: {
-              origem: 'pdf_solus',
-              fingerprint: pdfSolusImportacao.fingerprint,
-              parser_version: pdfSolusImportacao.dados?.parserVersion,
-              lotes: pdfSolusImportacao.dados?.lotes || [],
-              nota: pdfSolusImportacao.dados?.nota || null,
-              pagamento_evidenciado: false,
-            },
-          })
+            fingerprint: pdfSolusImportacao.fingerprint,
+            pages: pdfSolusImportacao.pages,
+            dados: pdfSolusImportacao.dados,
+          }]
+          for (const item of arquivosSolus) {
+            await uploadAnexoPrivado({
+              tenantId: tenantAtual.id,
+              conciliacaoId,
+              categoria: 'faturamento_externo_solus',
+              file: item.file,
+              descricao: item.dados?.tipoRelatorio === 'complemento_faturamento_garantido'
+                ? 'PDF Solus de complemento do faturamento mínimo garantido'
+                : 'PDF Solus de produção/atendimentos usado como origem da conciliação',
+              metadata: {
+                origem: 'pdf_solus',
+                tipo_relatorio: item.dados?.tipoRelatorio,
+                fingerprint: item.fingerprint,
+                parser_version: item.dados?.parserVersion,
+                lotes: item.dados?.lotes || [],
+                nota: item.dados?.nota || null,
+                pagamento_evidenciado: false,
+              },
+            })
+          }
         } else if (guiasParaImportar) {
           await importarGuiasAposSalvar(conciliacaoId)
         }
