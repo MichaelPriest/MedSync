@@ -1,4 +1,4 @@
-const SOLUS_PARSER_VERSION = '2026-10-06.5'
+const SOLUS_PARSER_VERSION = '2026-10-06.6'
 
 const normalizeSpaces = (value = '') => String(value || '').replace(/\s+/g, ' ').trim()
 const normalizeAscii = (value = '') => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -21,6 +21,33 @@ export const dateBrToIso = (value = '') => {
 }
 
 export const normalizeCnpjSolus = (value = '') => String(value || '').replace(/\D/g, '')
+
+
+export const dedupePdfTextItemsSolus = (items = []) => {
+  const unique = []
+  const byPosition = new Map()
+
+  ;(items || []).forEach((item) => {
+    const text = String(item?.str || '').trim()
+    if (!text) return
+
+    const x = Number(item?.transform?.[4] || 0)
+    const y = Number(item?.transform?.[5] || 0)
+    const key = `${text}|${Math.round(x * 2)}|${Math.round(y * 2)}`
+    const existing = byPosition.get(key)
+
+    if (existing) {
+      if (item?.hasEOL) existing.hasEOL = true
+      return
+    }
+
+    const normalized = { ...item, str: text }
+    byPosition.set(key, normalized)
+    unique.push(normalized)
+  })
+
+  return unique
+}
 
 const PLAN_PATTERNS = [
   /^(NOVO\s+U\s+M)\s+/i,
