@@ -3,6 +3,7 @@ import { swalConfirmText, swalInfo } from '../../lib/swal'
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
+import { buscarTodasPaginas } from '../../lib/supabase/queryAllPages'
 import { abrirAnexoPrivado } from '../../services/anexosService'
 import { notify } from '../../lib/notify'
 import TimelineConciliacao from '../../components/conciliacao/TimelineConciliacao'
@@ -849,7 +850,7 @@ export default function DetalhesConciliacao() {
         supabase.from('glosas').select('*').eq('conciliacao_id', id).order('created_at', { ascending: false }),
         supabase.from('recursos').select('*, glosas(descricao, valor)').eq('conciliacao_id', id).order('created_at', { ascending: false }),
         supabase.from('anexos').select('*').eq('conciliacao_id', id).order('created_at', { ascending: false }),
-        supabase.from('guias_tiss').select('*').eq('conciliacao_id', id).order('created_at', { ascending: false }),
+        buscarTodasPaginas(() => supabase.from('guias_tiss').select('*').eq('conciliacao_id', id).order('created_at', { ascending: false }).order('id', { ascending: false })),
       ])
 
       const falhas = [
