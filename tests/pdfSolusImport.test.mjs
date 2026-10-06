@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import fs from 'node:fs'
 import { parseSolusReportText } from '../src/lib/conciliacao/pdfSolus.js'
 
 const exemplo = `
@@ -60,4 +61,53 @@ test('parser Solus preserva detalhe e não interpreta vencimento como recebiment
   assert.equal(parsed.detalhes[0].beneficiario, 'ANA VITORIA TOMIELLO')
   assert.equal(parsed.detalhes[1].glosa, true)
   assert.equal(parsed.tipoPreNotaSugerido, 'AMB')
+})
+
+
+test('composição financeira Solus fecha bruto, glosa, tributos e líquido', () => {
+  const mini = `
+CNPJ: 20.384.928/0003-96
+VENCIMENTO: 30/10/2026 LOTE S : 1|2
+DT. EMISSÃO: 15/09/2026 NOTA S : 99
+PRESTADOR TESTE
+HONORARIOS / LABORAT 100001 200001 01/09/26 GSA PACIENTE UM - HONORARIO PRINC. 50000001 1 200,00
+HONORARIOS / LABORAT 100002 200002 02/09/26 GSA PACIENTE DOIS - GLOSA DE PROCEDIMENTO 50000002 1 50,00
+QUANTIDADE DE ATENDIMENTOS: 2
+TOTAL: 200,00
+I.R.R.F.: 10,00
+BASE DE CALCULO DO I.N.S.S.: 0,00
+I.N.S.S PATRONAL: 0,00
+I.N.S.S TRABALHADOR: 0,00
+I.S.S.: 0,00
+C.S.L.L.: 5,00
+PIS: 2,00
+COFINS: 3,00
+CREDITOS: 250,00
+DEBITOS: 70,00
+LIQUIDO: 180,00
+RECEBI EMOS EM __/__/____ DO A OPERADORA TESTE, EMPRESA REGISTRADA CONFORME CNPJ 11.111.111/0001-11
+`
+  const parsed = parseSolusReportText(mini)
+  assert.equal(parsed.somaDetalhes, 250)
+  assert.equal(parsed.glosasRelatorio, 50)
+  assert.equal(parsed.totalTributos, 20)
+  assert.equal(parsed.valido, true)
+  for (const id of ['detalhes_creditos','glosas_total','debitos_composicao','creditos_debitos','total_tributos']) {
+    assert.equal(parsed.validacoes.find((item) => item.id === id)?.ok, true)
+  }
+})
+
+test('Nova Conciliação mantém PDF Solus como faturamento externo e pagamento pendente', () => {
+  const nova = fs.readFileSync(new URL('../src/pages/app/NovaConciliacao.jsx', import.meta.url), 'utf8')
+  const modal = fs.readFileSync(new URL('../src/components/conciliacao/ModalImportarPdfSolus.jsx', import.meta.url), 'utf8')
+  assert.match(nova, /Importar PDF Solus/)
+  assert.match(nova, /faturamento_externo_pdf_solus/)
+  assert.match(nova, /pagamento_evidenciado: pdfSolusImportacao \? false/)
+  assert.match(nova, /valor_pago: 0/)
+  assert.match(nova, /valor_tributos:/)
+  assert.match(nova, /\.from\('glosas'\)\.insert/)
+  assert.match(nova, /uploadAnexoPrivado/)
+  assert.match(nova, /\.contains\('metadata', \{ importacao_pdf_solus: \{ fingerprint:/)
+  assert.match(modal, /pdfjs-dist/)
+  assert.match(modal, /não executa OCR automaticamente/i)
 })
