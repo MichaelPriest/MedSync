@@ -524,9 +524,19 @@ async function logIntegration(admin: any, tenantId: string, convenioId: string, 
 }
 
 const requireSoapSuccessOrFault = (response: Response, text: string) => {
+  const htmlBlock = /Unauthorized Request Blocked|Unauthorized Activity Detected|<html\b|<body\b/i.test(text)
+  if (htmlBlock) {
+    throw new HttpError(
+      502,
+      `A operadora respondeu HTTP ${response.status} com uma página HTML de bloqueio de segurança, não com SOAP/TISS. Verifique liberação de origem/IP junto à operadora.`,
+    )
+  }
+
   const isSoap = /<[^>]*(Envelope|Fault|mensagemTISS|demonstrativo|situacao|protocolo|elegibilidade|autorizacao)[^>]*>/i.test(text)
-  if (!response.ok && !isSoap) throw new HttpError(502, `Operadora respondeu HTTP ${response.status} sem mensagem SOAP/TISS reconhecível.`)
-  return isSoap
+  if (!isSoap) {
+    throw new HttpError(502, `Operadora respondeu HTTP ${response.status} sem mensagem SOAP/TISS reconhecível.`)
+  }
+  return true
 }
 
 async function updateResourceProtocol(admin: any, tenantId: string, conciliacaoId: string, protocol: string, resourceIds: string[] = []) {
