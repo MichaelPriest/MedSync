@@ -172,6 +172,7 @@ export default function ConfiguracoesIntegracao() {
   const [testProviderCode, setTestProviderCode] = useState('')
   const [testReference, setTestReference] = useState(null)
   const [testResult, setTestResult] = useState(null)
+  const [loadedScopeKey, setLoadedScopeKey] = useState('')
   const [dirty, setDirty] = useState(false)
 
   const convenioSelecionado = useMemo(() => convenios.find((item) => String(item.id) === String(convenioId)) || null, [convenios, convenioId])
@@ -181,7 +182,8 @@ export default function ConfiguracoesIntegracao() {
   const orizonEnvironment = config.integration_environment || orizonProvider?.integration_environment || 'HOMOLOG'
   const sulAmericaEnvironment = config.integration_environment || 'HOMOLOG'
   const versoesDisponiveis = isOrizon ? ORIZON_VERSOES : (isSulAmerica ? SULAMERICA_VERSOES : TISS_VERSOES_SUPORTADAS)
-  const canTest = Boolean(config.url_status_protocolo || config.url_base)
+  const currentScopeKey = convenioId ? `${convenioId}:${unidadeId || 'DEFAULT'}` : ''
+  const canTest = Boolean(config.url_status_protocolo || config.url_base) && loadedScopeKey === currentScopeKey && !loading
   const unitPayload = unidadeId ? { unidade_id: unidadeId } : {}
   const scopeLabel = unidadeId
     ? (config.configuracao_especifica ? `Configuração própria · ${unidadeSelecionada?.nome || 'Unidade'}` : `Usando padrão · ${unidadeSelecionada?.nome || 'Unidade'}`)
@@ -218,11 +220,13 @@ export default function ConfiguracoesIntegracao() {
     let active = true
     const loadConfig = async () => {
       if (!convenioId) { setConfig(CONFIG_VAZIA); setOrizonProvider(null); return }
+      const requestedScopeKey = `${convenioId}:${unidadeId || 'DEFAULT'}`
       setLoading(true)
+      setLoadedScopeKey('')
       setTestResult(null)
       try {
         const data = await invokeIntegracao({ acao: 'obter_configuracao', convenio_id: convenioId, ...unitPayload })
-        if (active) { setConfig(normalizarConfig(data)); setDirty(false) }
+        if (active) { setConfig(normalizarConfig(data)); setLoadedScopeKey(requestedScopeKey); setDirty(false) }
       } catch (error) {
         if (!active) return
         const message = String(error?.message || '')
@@ -280,10 +284,14 @@ export default function ConfiguracoesIntegracao() {
       if (!confirmed) return
     }
     const mudouConvenio = String(nextConvenioId) !== String(convenioId)
+    setLoadedScopeKey('')
+    setTestProtocol('')
+    setTestProviderCode('')
+    setTestReference(null)
+    setTestResult(null)
     setConvenioId(nextConvenioId)
     setUnidadeId(nextUnidadeId)
     if (mudouConvenio) setOrizonProvider(null)
-    setTestResult(null)
     setDirty(false)
   }
 
