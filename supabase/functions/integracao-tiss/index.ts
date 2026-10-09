@@ -19,6 +19,7 @@ import {
   withProviderCode,
 } from '../_shared/tiss.ts'
 import { endpointFor, fetchTiss, assertHttpsOrRelative } from '../_shared/tissTransport.ts'
+import { isSulAmericaProvider } from '../_shared/tissProviders/sulamerica.ts'
 import {
   requestDemonstrative,
   requestEligibility,
