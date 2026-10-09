@@ -5,7 +5,7 @@ import { ArrowLeft, CheckCircle2, FileSpreadsheet, FileText, Plus, Save, Trash2,
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
-import { calcularPrevisaoPagamentoConvenio, snapshotRegrasConvenio } from '../../lib/operacao/prazosConvenio'
+import { calcularPrevisaoPagamentoConvenio, resolverRegrasConvenioUnidade, snapshotRegrasConvenio } from '../../lib/operacao/prazosConvenio'
 import { lerLinhasContas, MAX_CONTAS_SEM_XML, novaContaVazia, parseValorConta, validarContasSemXml } from '../../lib/operacao/contasSemXml'
 import { buildConciliationLot, canonicalConciliationLot } from '../../utils/conciliacaoIdentity'
 import { uploadAnexoPrivado } from '../../services/anexosService'
@@ -27,6 +27,7 @@ export default function ContasSemXml() {
   const { profile } = useAuth()
   const { tenantAtual, unidadeAtual, unidades = [] } = useTenant()
   const [convenios, setConvenios] = useState([])
+  const [regraUnidade, setRegraUnidade] = useState(null)
   const [carregando, setCarregando] = useState(true)
   const [salvando, setSalvando] = useState(false)
   const bloqueioSalvar = useRef(false)
@@ -42,7 +43,8 @@ export default function ContasSemXml() {
   })
 
   const conferencia = useMemo(() => validarContasSemXml(contas), [contas])
-  const convenio = convenios.find((item) => item.id === form.convenio_id) || null
+  const convenioBase = convenios.find((item) => item.id === form.convenio_id) || null
+  const convenio = resolverRegrasConvenioUnidade(convenioBase, regraUnidade)
   const unidadesDisponiveis = unidades.filter((item) => item.status !== 'inativo' && (!tenantAtual?.id || item.tenant_id === tenantAtual.id || !item.tenant_id))
   const previsaoAutomatica = calcularPrevisaoPagamentoConvenio(convenio, form.data_apresentacao)
 
@@ -52,7 +54,7 @@ export default function ContasSemXml() {
       if (!tenantAtual?.id) return
       setCarregando(true)
       const { data, error } = await supabase.from('convenios')
-        .select('id, nome, prazo_pagamento_dias, prazo_faturamento_dias, prazo_recurso_glosa_dias, tolerancia_atraso_dias, limite_glosa_percentual, limite_diferenca_pagamento_percentual')
+        .select('id, nome, prazo_pagamento_dias, prazo_faturamento_dias, prazo_recurso_glosa_dias, tolerancia_atraso_dias, limite_glosa_percentual, limite_diferenca_pagamento_percentual, faturamento_minimo_mensal, procedimentos_fora_faturamento_minimo')
         .eq('tenant_id', tenantAtual.id).eq('status', 'ativo').order('nome')
       if (!active) return
       if (error) setAlerta({ tipo: 'erro', texto: error.message })
@@ -62,6 +64,22 @@ export default function ContasSemXml() {
     carregar()
     return () => { active = false }
   }, [tenantAtual?.id])
+
+  useEffect(() => {
+    let active = true
+    setRegraUnidade(null)
+    if (tenantAtual?.id && form.convenio_id && form.unidade_id) {
+      supabase.from('convenios_unidades')
+        .select('unidade_id, faturamento_minimo_mensal, procedimentos_fora_faturamento_minimo')
+        .eq('tenant_id', tenantAtual.id).eq('convenio_id', form.convenio_id).eq('unidade_id', form.unidade_id)
+        .maybeSingle().then(({ data, error }) => {
+          if (!active) return
+          if (error) setAlerta({ tipo: 'erro', texto: 'Não foi possível consultar a regra da unidade: ' + error.message })
+          else setRegraUnidade(data)
+        })
+    }
+    return () => { active = false }
+  }, [tenantAtual?.id, form.convenio_id, form.unidade_id])
 
   useEffect(() => {
     if (unidadeAtual?.id) setForm((anterior) => anterior.unidade_id ? anterior : { ...anterior, unidade_id: unidadeAtual.id })
@@ -125,7 +143,7 @@ export default function ContasSemXml() {
       setAlerta({ tipo: 'erro', texto: conferencia.erros.slice(0, 4).join(' ') })
       return
     }
-    if (documento && (documento.size > 20 * 1024 * 1024 || documento.type !== 'application/pdf')) {
+    if (documento && (documento.size > 20 * 1024 * 1024 || (!/\.pdf$/i.test(documento.name) || (documento.type && documento.type !== 'application/pdf')))) {
       setAlerta({ tipo: 'erro', texto: 'O comprovante deve ser um PDF de até 20 MB.' })
       return
     }
@@ -252,10 +270,10 @@ export default function ContasSemXml() {
                 <button type="button" disabled={contas.length >= MAX_CONTAS_SEM_XML} onClick={() => setContas((anterior) => [...anterior, novaContaVazia()])} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"><Plus size={16} /> Adicionar conta</button>
               </div>
             </div>
-            <div className="mb-3 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">Modelo de planilha: <strong>Guia Operadora</strong> ou <strong>Guia Prestador</strong>, <strong>Valor</strong>, e opcionalmente Carteira, Paciente, Data Atendimento e Observações. A importação substitui as linhas que estiverem na tela.</div>
+            <div className="mb-3 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">Modelo de planilha: <strong>Conta</strong>, <strong>Guia Operadora</strong> ou <strong>Guia Prestador</strong>, <strong>Valor</strong>, e opcionalmente Carteira, Paciente, Data Atendimento e Observações. A importação substitui as linhas que estiverem na tela.</div>
             <div className="max-h-[540px] overflow-auto rounded-xl border border-slate-200">
               <table className="min-w-[1200px] w-full text-left text-sm">
-                <thead className="sticky top-0 bg-slate-100 text-xs uppercase tracking-wide text-slate-600"><tr><th className="p-3">#</th><th className="p-3">Guia operadora</th><th className="p-3">Guia prestador</th><th className="p-3">Carteira</th><th className="p-3">Paciente (opcional)</th><th className="p-3">Atendimento</th><th className="p-3">Valor cobrado *</th><th className="p-3">Observações</th><th className="p-3">Ações</th></tr></thead>
+                <thead className="sticky top-0 bg-slate-100 text-xs uppercase tracking-wide text-slate-600"><tr><th className="p-3">#</th><th className="p-3">Conta / Guia operadora</th><th className="p-3">Guia prestador</th><th className="p-3">Carteira</th><th className="p-3">Paciente (opcional)</th><th className="p-3">Atendimento</th><th className="p-3">Valor cobrado *</th><th className="p-3">Observações</th><th className="p-3">Ações</th></tr></thead>
                 <tbody>{contas.map((conta, i) => <tr key={i} className="border-t border-slate-100 align-top">
                   <td className="p-2 text-slate-500">{i + 1}</td>
                   {['numero_guia_operadora', 'numero_guia_prestador', 'numero_carteira', 'nome_beneficiario', 'data_inicio_fat', 'valor', 'observacoes'].map((chave) => <td key={chave} className="p-1.5"><input type={chave === 'data_inicio_fat' ? 'date' : 'text'} aria-label={chave.replaceAll('_', ' ') + ' conta ' + (i + 1)} inputMode={chave === 'valor' ? 'decimal' : undefined} value={conta[chave] ?? ''} onChange={(e) => atualizarConta(i, chave, e.target.value)} className="w-full min-w-[112px] rounded-lg border border-slate-200 p-2 text-sm focus:border-sky-500 focus:outline-none" /></td>)}
