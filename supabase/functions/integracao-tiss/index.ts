@@ -174,7 +174,7 @@ const sanitizeConfig = (config: any) => ({
   url_status_recurso_glosa: config.url_status_recurso_glosa || '',
   auth_type: config.auth_type || 'NONE',
   basic_auth_mode: config.basic_auth_mode || 'HTTP_BASIC',
-  login: '',
+  login: config.login || '',
   login_configurado: Boolean(config.login),
   credencial_compartilhada_configurada: Boolean(config.credential_source_integration_id),
   senha: '',
