@@ -185,6 +185,7 @@ export default function AppSidebar() {
       label: 'Operação',
       items: [
         { href: '/conciliacao', label: 'Conciliações', icon: FileText, color: 'text-indigo-600', description: 'Gerenciar conciliações', feature: 'conciliacoes' },
+        { href: '/conciliacao/sem-xml', label: 'Faturamento sem XML', icon: FileSpreadsheet, color: 'text-emerald-600', description: 'Cadastrar e importar contas de convênios sem arquivo XML', feature: 'conciliacoes' },
         { href: '/conciliacao/pendencias', label: 'Central de Pendências', icon: ListTodo, color: 'text-rose-600', description: 'Priorizar pendências operacionais', feature: 'conciliacoes' },
         { href: '/conciliacao/importar-demonstrativo', label: 'Importar Demonstrativo', icon: FileSpreadsheet, color: 'text-cyan-600', description: 'Importar arquivos de demonstrativo', feature: 'importar_demonstrativo' }
       ]
@@ -259,6 +260,7 @@ export default function AppSidebar() {
 
     { group: 'TISS e financeiro', href: '/clinica/autorizacoes', label: 'Autorizações', icon: ShieldCheck, feature: 'clinica_autorizacoes' },
     { group: 'TISS e financeiro', href: '/clinica/faturamento-tiss', label: 'Faturamento TISS', icon: FileText, feature: 'clinica_faturamento_tiss' },
+    { group: 'TISS e financeiro', href: '/conciliacao/sem-xml', label: 'Faturamento sem XML', icon: FileSpreadsheet, feature: 'conciliacoes' },
     { group: 'TISS e financeiro', href: '/clinica/lotes-tiss', label: 'Lotes TISS', icon: Layers3, feature: 'clinica_lotes_tiss' },
     { group: 'TISS e financeiro', href: '/clinica/glosas-recursos', label: 'Glosas e recursos', icon: FileWarning, feature: 'clinica_faturamento_tiss' },
     { group: 'TISS e financeiro', href: '/clinica/financeiro', label: 'Financeiro', icon: WalletCards, feature: 'clinica_faturamento_tiss' },
