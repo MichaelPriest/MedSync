@@ -3,6 +3,8 @@ import { HttpError } from '../_shared/auth.ts'
 import {
   assertTissVersion,
   configuredProviderCodes,
+  detectTissMessageType,
+  extractXmlTag,
   TISS_DEFAULT_VERSION,
   withProviderCode,
 } from '../_shared/tiss.ts'
@@ -173,6 +175,60 @@ async function diagnoseStatusProtocols(admin: any, config: any, convenio: any, u
     unidade_id: unidadeId,
     protocolos_solicitados: requestedProtocols,
     respostas: results,
+  }
+}
+
+
+async function diagnoseDemonstrativeOnStatusEndpoint(admin: any, config: any, convenio: any, unidadeId: string) {
+  const requestedProtocols = [...new Set(asArray(config?._requested_protocols).map(trim).filter(Boolean))].slice(0, 30)
+  if (!requestedProtocols.length) throw new HttpError(400, 'Informe ao menos um protocolo para o diagnóstico de demonstrativo.')
+
+  const { data, error } = await admin.from('conciliacoes')
+    .select('protocolo, codigo_prestador_operadora')
+    .eq('tenant_id', convenio.tenant_id)
+    .eq('convenio_id', convenio.id)
+    .eq('unidade_id', unidadeId)
+    .in('protocolo', requestedProtocols)
+    .limit(30)
+  if (error) throw error
+  if (!data?.length) throw new HttpError(404, 'Nenhum dos protocolos informados pertence à unidade/convênio selecionados.')
+
+  const mappings = configuredProviderCodes(config)
+  const canonicalByKey = new Map(mappings.map((item) => [providerKey(item.codigo), item.codigo]))
+  const first = data[0]
+  const rawCode = trim(first.codigo_prestador_operadora)
+  const code = providerKey(rawCode) ? (canonicalByKey.get(providerKey(rawCode)) || rawCode) : (mappings.length === 1 ? mappings[0].codigo : '')
+  const scopedConfig = configForCode(config, code)
+  const protocols = [...new Set((data || []).map((row: any) => trim(row.protocolo)).filter(Boolean))]
+  const request = requestDemonstrative(scopedConfig, digits(convenio.registro_ans || convenio.codigo_ans), {
+    tipo: 'ANALISE_CONTA',
+    protocolos,
+  })
+  const endpoint = endpointFor(scopedConfig, 'status_protocolo')
+  const response = await fetchTiss(endpoint, scopedConfig, request.xml)
+  const text = await response.text()
+
+  const html = /^\s*<!?html\b|<html\b/i.test(text)
+  const soap = /<(?:[\w.-]+:)?Envelope\b|<(?:[\w.-]+:)?Fault\b/i.test(text)
+  const messageType = detectTissMessageType(text)
+
+  return {
+    unidade_id: unidadeId,
+    endpoint_testado: endpoint,
+    protocolos_solicitados: protocols,
+    http_status: response.status,
+    content_type: response.headers.get('content-type') || null,
+    resposta_html: html,
+    resposta_soap: soap,
+    tipo_mensagem_detectado: messageType,
+    fault: trim(extractXmlTag(text, 'faultstring') || extractXmlTag(text, 'faultcode')).slice(0, 500) || null,
+    mensagem_erro: trim(extractXmlTag(text, 'mensagemErro') || extractXmlTag(text, 'descricaoGlosa')).slice(0, 500) || null,
+    situacao_demonstrativo: trim(extractXmlTag(text, 'situacaoDemonstrativoRetorno')).slice(0, 200) || null,
+    numero_protocolo_retorno: trim(extractXmlTag(text, 'numeroProtocolo')).slice(0, 100) || null,
+    contem_demonstrativo_analise: /demonstrativoAnaliseConta|demonstrativoAnalise\b/i.test(text),
+    contem_demonstrativo_pagamento: /demonstrativoPagamento\b/i.test(text),
+    corpo_bytes: new TextEncoder().encode(text).length,
+    persistido: false,
   }
 }
 
@@ -550,6 +606,7 @@ Deno.serve(async (req: Request) => {
     }
     const scopedForce = body?.force === true && requestedConvenios.length > 0
     const protocolStatusDiagnostic = scopedForce && body?.diagnostico_status_protocolo === true
+    const demonstrativeStatusEndpointDiagnostic = scopedForce && body?.diagnostico_demonstrativo_no_status === true
     const allowedScopedTypes = new Set(['ANALISE_CONTA', 'PAGAMENTO', 'PAGAMENTO_ODONTOLOGICO', 'RETORNO_RECURSO_GLOSA'])
     const requestedTypes = [...new Set(asArray(body?.tipos_demonstrativos).map((value) => trim(value).toUpperCase()).filter((value) => allowedScopedTypes.has(value)))]
     const requestedPaymentType = trim(body?.tipo_demonstrativo_pagamento_auto)
@@ -593,7 +650,15 @@ Deno.serve(async (req: Request) => {
     const results: any[] = []
     for (const candidate of candidates.slice(0, 100)) {
       try {
-        if (protocolStatusDiagnostic) {
+        if (demonstrativeStatusEndpointDiagnostic) {
+          results.push({
+            convenio_id: candidate.convenio.id,
+            unidade_id: candidate.unidadeId,
+            nome: candidate.convenio.nome,
+            status: 'diagnostico',
+            detalhes: await diagnoseDemonstrativeOnStatusEndpoint(admin, candidate.config, candidate.convenio, candidate.unidadeId),
+          })
+        } else if (protocolStatusDiagnostic) {
           results.push({
             convenio_id: candidate.convenio.id,
             unidade_id: candidate.unidadeId,
@@ -632,6 +697,7 @@ Deno.serve(async (req: Request) => {
       competencias_pagamento_solicitadas: scopedForce ? requestedPaymentCompetencies : [],
       datas_pagamento_solicitadas: scopedForce ? requestedPaymentDates : [],
       diagnostico_status_protocolo: protocolStatusDiagnostic,
+      diagnostico_demonstrativo_no_status: demonstrativeStatusEndpointDiagnostic,
       elegiveis: candidates.length,
       processados: results.length,
       resultados: results,
