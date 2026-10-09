@@ -202,7 +202,7 @@ async function diagnoseDemonstrativeOnStatusEndpoint(admin: any, config: any, co
   const protocols = [...new Set((data || []).map((row: any) => trim(row.protocolo)).filter(Boolean))]
   const request = requestDemonstrative(scopedConfig, digits(convenio.registro_ans || convenio.codigo_ans), {
     tipo: 'ANALISE_CONTA',
-    protocolos,
+    protocolos: protocols,
   })
   const endpoint = endpointFor(scopedConfig, 'status_protocolo')
   const response = await fetchTiss(endpoint, scopedConfig, request.xml)
