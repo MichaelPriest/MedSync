@@ -12,7 +12,10 @@ import { uploadAnexoPrivado } from '../../services/anexosService'
 
 const campo = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100'
 const moeda = (valor) => Number(valor || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
-const hoje = () => new Date().toLocaleDateString('en-CA')
+const hoje = () => {
+  const agora = new Date()
+  return new Date(agora.getTime() - agora.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+}
 
 const obterErro = (error) => {
   if (error?.code === '23505') return 'Este lote já está cadastrado para o convênio e unidade selecionados.'
