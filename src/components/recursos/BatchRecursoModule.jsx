@@ -10,6 +10,7 @@ import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
 import { integracaoTissService } from '../../services/integracaoTissService'
 import { filtrarRecursosPendentesEnvioTiss } from '../../utils/recursoEnvioTiss'
+import { resolverProtocoloGlosa } from '../../utils/protocoloGlosa'
 
 const escapeXml = (value = '') => String(value || '')
   .replace(/&/g, '&amp;')
@@ -798,19 +799,13 @@ const handleBaixarXml = async (enviarWebservice = false) => {
   }
   
   try {
-    // O lote pode guardar o protocolo da glosa nos metadados mesmo quando
-    // a linha de glosa importada não o possui. Não usar conciliacao.protocolo
-    // como fallback: ele pode ser o protocolo do demonstrativo de pagamento.
-    const protocolosMetadataLote = [
-      conciliacao?.metadata?.protocolo,
-      ...(Array.isArray(conciliacao?.metadata?.protocolos)
-        ? conciliacao.metadata.protocolos.map(item => item?.numero)
-        : [])
-    ].map(valor => String(valor ?? '').trim()).filter(Boolean)
-    const protocolosUnicosLote = [...new Set(protocolosMetadataLote)]
-    const protocoloGlosaDoLote = protocolosUnicosLote.length === 1
-      ? protocolosUnicosLote[0]
-      : ''
+    const protocolosResolvidos = recursosSalvos.map(recurso =>
+      resolverProtocoloGlosa(recurso, conciliacao)
+    )
+    if (protocolosResolvidos.some(resultado => resultado.conflito)) {
+      throw new Error('O lote contém mais de um protocolo de glosa possível. Confira os protocolos cadastrados antes de gerar o XML.')
+    }
+    const protocoloGlosaDoLote = protocolosResolvidos.find(resultado => resultado.protocolo)?.protocolo || ''
 
     // Preparar dados para download manual
     const recursosData = recursosSalvos.map(recurso => ({
@@ -826,13 +821,7 @@ const handleBaixarXml = async (enviarWebservice = false) => {
       justificativa: recurso.justificativa || '',
       codigo_tabela: recurso.metadata?.codigo_tabela || '00',
       grau_participacao: recurso.metadata?.grau_participacao || '00',
-      // Preferir o protocolo explícito da glosa/recurso; usar o protocolo
-      // do lote apenas quando seus metadados apontarem para um único número.
-      protocoloGlosa: recurso.glosas?.metadata?.numero_protocolo
-        || recurso.glosas?.metadata?.protocolo
-        || recurso.metadata?.numero_protocolo_glosa
-        || recurso.metadata?.protocolo_glosa
-        || protocoloGlosaDoLote,
+      protocoloGlosa: resolverProtocoloGlosa(recurso, conciliacao).protocolo || protocoloGlosaDoLote,
       codigoPrestadorOperadora: recurso.glosas?.metadata?.codigo_prestador_operadora
         || recurso.glosas?.codigo_prestador_operadora
         || recurso.codigo_prestador_operadora
