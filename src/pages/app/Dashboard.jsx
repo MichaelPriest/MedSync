@@ -2102,7 +2102,7 @@ export default function Dashboard() {
     try {
       let queryGlosas = supabase
         .from('glosas')
-        .select('id, valor', { count: 'exact' })
+        .select('id, valor, convenio_id, conciliacao_id', { count: 'exact' })
         .eq('tenant_id', tenantId)
         .eq('status', 'pendente')
       
