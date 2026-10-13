@@ -10,6 +10,7 @@ import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
 import { integracaoTissService } from '../../services/integracaoTissService'
 import { filtrarRecursosPendentesEnvioTiss } from '../../utils/recursoEnvioTiss'
+import { resolverProtocoloGlosa } from '../../utils/protocoloGlosa'
 
 const escapeXml = (value = '') => String(value || '')
   .replace(/&/g, '&amp;')
@@ -798,12 +799,22 @@ const handleBaixarXml = async (enviarWebservice = false) => {
   }
   
   try {
+    const protocolosResolvidos = recursosSalvos.map(recurso =>
+      resolverProtocoloGlosa(recurso, conciliacao)
+    )
+    if (protocolosResolvidos.some(resultado => resultado.conflito)) {
+      throw new Error('O lote contém mais de um protocolo de glosa possível. Confira os protocolos cadastrados antes de gerar o XML.')
+    }
+    if (protocolosResolvidos.some(resultado => !resultado.protocolo)) {
+      throw new Error('O protocolo da glosa não foi encontrado. Confira o protocolo cadastrado no lote ou na glosa.')
+    }
+
     // Preparar dados para download manual
     const recursosData = recursosSalvos.map(recurso => ({
       numeroGuia: getGuiaVinculadaAoRecurso(recurso).numeroPrestador,
       numeroGuiaOperadora: getGuiaVinculadaAoRecurso(recurso).numeroOperadora,
       senha: recurso.metadata?.senha || '',
-      sequencial: recurso.metadata?.sequencial_item || '1',
+      sequencial: recurso.metadata?.sequencial_item ?? '',
       codigo_procedimento: recurso.metadata?.codigo_procedimento || '',
       descricao_procedimento: recurso.metadata?.descricao_procedimento || recurso.descricao || '',
       data_realizacao: recurso.metadata?.data_realizacao || new Date().toISOString().split('T')[0],
@@ -812,8 +823,11 @@ const handleBaixarXml = async (enviarWebservice = false) => {
       justificativa: recurso.justificativa || '',
       codigo_tabela: recurso.metadata?.codigo_tabela || '00',
       grau_participacao: recurso.metadata?.grau_participacao || '00',
-      protocoloGlosa: recurso.glosas?.metadata?.protocolo || recurso.glosas?.metadata?.numero_protocolo || '',
-      codigoPrestadorOperadora: recurso.glosas?.metadata?.codigo_prestador_operadora || ''
+      protocoloGlosa: resolverProtocoloGlosa(recurso, conciliacao).protocolo,
+      codigoPrestadorOperadora: recurso.glosas?.metadata?.codigo_prestador_operadora
+        || recurso.glosas?.codigo_prestador_operadora
+        || recurso.codigo_prestador_operadora
+        || ''
     }))
     
     if (recursosData.length === 0) {
@@ -844,9 +858,15 @@ const handleBaixarXml = async (enviarWebservice = false) => {
 
     // Dados do XML
     const agora = new Date()
-    const data = agora.toISOString().slice(0, 10)
-    const sequencial = String(Date.now()).slice(-8)
-    const hora = agora.toTimeString().slice(0, 8)
+    const dois = (valor) => String(valor).padStart(2, '0')
+    const data = `${agora.getFullYear()}-${dois(agora.getMonth() + 1)}-${dois(agora.getDate())}`
+    const hora = `${dois(agora.getHours())}:${dois(agora.getMinutes())}:${dois(agora.getSeconds())}`
+    const dataCompacta = `${agora.getFullYear()}${dois(agora.getMonth() + 1)}${dois(agora.getDate())}`
+    const horaCompacta = `${dois(agora.getHours())}${dois(agora.getMinutes())}${dois(agora.getSeconds())}`
+    const sufixo = () => String(Math.floor(Math.random() * 1000)).padStart(3, '0')
+    const sequencial = String(Math.floor(1000000 + Math.random() * 9000000))
+    const numeroGuiaRecurso = `${dataCompacta}${horaCompacta}${sufixo()}`
+    const numeroLoteRecurso = `${dataCompacta}${sufixo()}`
     
     const valorTotal = recursosData.reduce((sum, i) => sum + (i.valor_recursado || 0), 0).toFixed(2)
     let codigoPrestadorCadastro = ''
@@ -875,11 +895,13 @@ const handleBaixarXml = async (enviarWebservice = false) => {
     const codigoPrestador = codigosPrestador[0]
     const registroANS = conciliacao?.convenios?.registro_ans || '0000000'
     const nomeOperadora = conciliacao?.convenios?.nome || ''
-    const protocoloGlosa = protocolosGlosa[0]
+    // No layout de recurso de glosa, numeroProtocolo é o protocolo recebido
+    // pela conciliação (ex.: 340226822186), não o identificador curto do metadata.
+    const protocoloGlosa = String(conciliacao?.protocolo || protocolosGlosa[0])
     
     // Construir XML manualmente para evitar problemas
     let xml = '<?xml version="1.0" encoding="ISO-8859-1"?>\n'
-    xml += '<mensagemTISS xmlns:ans="http://www.ans.gov.br/padroes/tiss/schemas">\n'
+    xml += '<mensagemTISS xmlns:ans="http://www.ans.gov.br/padroes/tiss/schemas" xmlns:ns2="http://www.w3.org/2000/09/xmldsig#">\n'
     xml += '  <cabecalho>\n'
     xml += '    <identificacaoTransacao>\n'
     xml += '      <tipoTransacao>RECURSO_GLOSA</tipoTransacao>\n'
@@ -901,13 +923,13 @@ const handleBaixarXml = async (enviarWebservice = false) => {
     xml += '    <recursoGlosa>\n'
     xml += '      <guiaRecursoGlosa>\n'
     xml += '        <registroANS>' + escapeXml(registroANS) + '</registroANS>\n'
-    xml += '        <numeroGuiaRecGlosaPrestador>' + escapeXml(sequencial) + '</numeroGuiaRecGlosaPrestador>\n'
+    xml += '        <numeroGuiaRecGlosaPrestador>' + escapeXml(numeroGuiaRecurso) + '</numeroGuiaRecGlosaPrestador>\n'
     xml += '        <nomeOperadora>' + escapeXml(nomeOperadora) + '</nomeOperadora>\n'
     xml += '        <objetoRecurso>2</objetoRecurso>\n'
     xml += '        <dadosContratado>\n'
     xml += '          <codigoPrestadorNaOperadora>' + escapeXml(codigoPrestador) + '</codigoPrestadorNaOperadora>\n'
     xml += '        </dadosContratado>\n'
-    xml += '        <numeroLote>' + escapeXml(sequencial) + '</numeroLote>\n'
+    xml += '        <numeroLote>' + escapeXml(numeroLoteRecurso) + '</numeroLote>\n'
     xml += '        <numeroProtocolo>' + escapeXml(protocoloGlosa) + '</numeroProtocolo>\n'
     xml += '        <opcaoRecurso>\n'
     
@@ -922,7 +944,9 @@ const handleBaixarXml = async (enviarWebservice = false) => {
       }
       xml += '            <opcaoRecursoGuia>\n'
       xml += '              <itensGuia>\n'
-      xml += '                <sequencialItem>' + escapeXml(item.sequencial) + '</sequencialItem>\n'
+      xml += item.sequencial !== '' && item.sequencial != null
+        ? '                <sequencialItem>' + escapeXml(item.sequencial) + '</sequencialItem>\n'
+        : '                <sequencialItem/>\n'
       xml += '                <dataInicio>' + item.data_realizacao + '</dataInicio>\n'
       xml += '                <procRecurso>\n'
       xml += '                  <codigoTabela>' + escapeXml(item.codigo_tabela || '00') + '</codigoTabela>\n'
