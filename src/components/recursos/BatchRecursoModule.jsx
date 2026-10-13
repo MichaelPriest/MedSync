@@ -944,7 +944,9 @@ const handleBaixarXml = async (enviarWebservice = false) => {
       }
       xml += '            <opcaoRecursoGuia>\n'
       xml += '              <itensGuia>\n'
-      xml += item.sequencial !== '' && item.sequencial != null\n        ? '                <sequencialItem>' + escapeXml(item.sequencial) + '</sequencialItem>\n'\n        : '                <sequencialItem/>\n'
+      xml += item.sequencial !== '' && item.sequencial != null
+        ? '                <sequencialItem>' + escapeXml(item.sequencial) + '</sequencialItem>\\n'
+        : '                <sequencialItem/>\\n'
       xml += '                <dataInicio>' + item.data_realizacao + '</dataInicio>\n'
       xml += '                <procRecurso>\n'
       xml += '                  <codigoTabela>' + escapeXml(item.codigo_tabela || '00') + '</codigoTabela>\n'
