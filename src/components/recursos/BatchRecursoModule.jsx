@@ -864,7 +864,7 @@ const handleBaixarXml = async (enviarWebservice = false) => {
     const dataCompacta = `${agora.getFullYear()}${dois(agora.getMonth() + 1)}${dois(agora.getDate())}`
     const horaCompacta = `${dois(agora.getHours())}${dois(agora.getMinutes())}${dois(agora.getSeconds())}`
     const sufixo = () => String(Math.floor(Math.random() * 1000)).padStart(3, '0')
-    const sequencial = `${horaCompacta}${sufixo()}`
+    const sequencial = String(Math.floor(1000000 + Math.random() * 9000000))
     const numeroGuiaRecurso = `${dataCompacta}${horaCompacta}${sufixo()}`
     const numeroLoteRecurso = `${dataCompacta}${sufixo()}`
     
