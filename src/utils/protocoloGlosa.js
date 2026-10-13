@@ -15,6 +15,10 @@ export function resolverProtocoloGlosa(recurso = {}, conciliacao = {}) {
     recursoMeta.numero_protocolo_glosa,
     recursoMeta.protocolo_glosa,
     recursoMeta.numero_protocolo_origem,
+    // Recursos importados especificamente de lote de glosas carregam o protocolo
+    // original em protocolo_geral. Não usar esse campo em recursos de outras
+    // origens, pois pode representar apenas o protocolo da conciliação.
+    recursoMeta.origem === 'LOTE_GLOSA' ? recursoMeta.protocolo_geral : '',
   ].map(texto).find(Boolean)
 
   if (protocoloExplicito) {
