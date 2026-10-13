@@ -945,34 +945,34 @@ const handleBaixarXml = async (enviarWebservice = false) => {
     }
 
     for (const guia of guiasRecurso.values()) {
-      xml += '          <recursoGuia>\\n'
-      xml += '            <numeroGuiaOrigem>' + escapeXml(guia.numeroGuia) + '</numeroGuiaOrigem>\\n'
-      xml += '            <numeroGuiaOperadora>' + escapeXml(guia.numeroGuiaOperadora) + '</numeroGuiaOperadora>\\n'
+      xml += '          <recursoGuia>\n'
+      xml += '            <numeroGuiaOrigem>' + escapeXml(guia.numeroGuia) + '</numeroGuiaOrigem>\n'
+      xml += '            <numeroGuiaOperadora>' + escapeXml(guia.numeroGuiaOperadora) + '</numeroGuiaOperadora>\n'
       if (guia.senha) {
-        xml += '            <senha>' + escapeXml(guia.senha) + '</senha>\\n'
+        xml += '            <senha>' + escapeXml(guia.senha) + '</senha>\n'
       }
-      xml += '            <opcaoRecursoGuia>\\n'
+      xml += '            <opcaoRecursoGuia>\n'
 
       for (const item of guia.itens) {
-        xml += '              <itensGuia>\\n'
+        xml += '              <itensGuia>\n'
         xml += item.sequencial !== '' && item.sequencial != null
-          ? '                <sequencialItem>' + escapeXml(item.sequencial) + '</sequencialItem>\\n'
-          : '                <sequencialItem/>\\n'
-        xml += '                <dataInicio>' + item.data_realizacao + '</dataInicio>\\n'
-        xml += '                <procRecurso>\\n'
-        xml += '                  <codigoTabela>' + escapeXml(item.codigo_tabela || '00') + '</codigoTabela>\\n'
-        xml += '                  <codigoProcedimento>' + escapeXml(item.codigo_procedimento || '00000000') + '</codigoProcedimento>\\n'
-        xml += '                  <descricaoProcedimento>' + escapeXml(item.descricao_procedimento) + '</descricaoProcedimento>\\n'
-        xml += '                </procRecurso>\\n'
-        xml += '                <grauParticipacao>' + escapeXml(item.grau_participacao || '00') + '</grauParticipacao>\\n'
-        xml += '                <codGlosaItem>' + escapeXml(item.codigo_glosa) + '</codGlosaItem>\\n'
-        xml += '                <valorRecursado>' + Number(item.valor_recursado).toFixed(2) + '</valorRecursado>\\n'
-        xml += '                <justificativaItem>' + escapeXml(item.justificativa) + '</justificativaItem>\\n'
-        xml += '              </itensGuia>\\n'
+          ? '                <sequencialItem>' + escapeXml(item.sequencial) + '</sequencialItem>\n'
+          : '                <sequencialItem/>\n'
+        xml += '                <dataInicio>' + item.data_realizacao + '</dataInicio>\n'
+        xml += '                <procRecurso>\n'
+        xml += '                  <codigoTabela>' + escapeXml(item.codigo_tabela || '00') + '</codigoTabela>\n'
+        xml += '                  <codigoProcedimento>' + escapeXml(item.codigo_procedimento || '00000000') + '</codigoProcedimento>\n'
+        xml += '                  <descricaoProcedimento>' + escapeXml(item.descricao_procedimento) + '</descricaoProcedimento>\n'
+        xml += '                </procRecurso>\n'
+        xml += '                <grauParticipacao>' + escapeXml(item.grau_participacao || '00') + '</grauParticipacao>\n'
+        xml += '                <codGlosaItem>' + escapeXml(item.codigo_glosa) + '</codGlosaItem>\n'
+        xml += '                <valorRecursado>' + Number(item.valor_recursado).toFixed(2) + '</valorRecursado>\n'
+        xml += '                <justificativaItem>' + escapeXml(item.justificativa) + '</justificativaItem>\n'
+        xml += '              </itensGuia>\n'
       }
 
-      xml += '            </opcaoRecursoGuia>\\n'
-      xml += '          </recursoGuia>\\n'
+      xml += '            </opcaoRecursoGuia>\n'
+      xml += '          </recursoGuia>\n'
     }
 
     xml += '        </opcaoRecurso>\n'
