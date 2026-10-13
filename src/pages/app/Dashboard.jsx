@@ -709,7 +709,8 @@ const UltimasConciliacoes = ({ data, onView }) => {
 // COMPONENTE: GlosasRecentes
 // =============================================
 const GlosasRecentes = ({ data, onViewGlosa }) => {
-  if (!data || data.length === 0) {
+  const grupos = agruparGlosasPorLoteConvenio(data || [])
+  if (grupos.length === 0) {
     return (
       <div className="text-center py-8">
         <p className="text-gray-500">Nenhuma glosa encontrada</p>
@@ -725,7 +726,6 @@ const GlosasRecentes = ({ data, onViewGlosa }) => {
       indeferida: { bg: 'bg-rose-100', text: 'text-rose-700' },
       cancelada: { bg: 'bg-gray-100', text: 'text-gray-700' }
     }
-    
     const labels = {
       pendente: 'Pendente',
       em_recurso: 'Em Recurso',
@@ -733,49 +733,37 @@ const GlosasRecentes = ({ data, onViewGlosa }) => {
       indeferida: 'Indeferida',
       cancelada: 'Cancelada'
     }
-    
     const style = config[status] || { bg: 'bg-gray-100', text: 'text-gray-700' }
-    
-    return (
-      <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${style.bg} ${style.text}`}>
-        {labels[status] || status}
-      </span>
-    )
+    return <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${style.bg} ${style.text}`}>{labels[status] || status}</span>
   }
 
   return (
     <div className="space-y-3 max-h-[400px] overflow-y-auto">
-      {data.slice(0, 10).map((glosa) => (
-        <div 
-          key={glosa.id} 
+      {grupos.slice(0, 10).map((grupo) => (
+        <div
+          key={grupo.id}
           className="flex items-start justify-between p-3 border border-gray-100 rounded-xl hover:bg-gray-50 cursor-pointer transition"
-          onClick={() => onViewGlosa && onViewGlosa(glosa)}
+          onClick={() => onViewGlosa && onViewGlosa(grupo.glosaPrincipal)}
         >
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="font-medium text-gray-900 text-sm">{glosa.unidades?.nome || 'N/A'}</span>
+              <span className="font-medium text-gray-900 text-sm">{grupo.unidades?.nome || 'N/A'}</span>
               <span className="text-xs text-gray-400">•</span>
-              <span className="text-xs text-gray-500">{glosa.convenios?.nome || 'N/A'}</span>
+              <span className="text-xs text-gray-500">{grupo.convenios?.nome || 'N/A'}</span>
             </div>
-            <p className="text-xs text-gray-600 mt-1 line-clamp-1">Lote: {glosa.numero_lote || glosa.conciliacoes?.numero_lote || 'N/A'} • {glosa.descricao || glosa.motivo || 'Sem descrição'}</p>
-            {glosa.codigo_glosa && (
-              <span className="inline-block mt-1 text-xs bg-red-100 text-red-700 px-1.5 py-0.5 rounded-full">
-                Cód: {glosa.codigo_glosa}
-              </span>
-            )}
+            <p className="text-xs text-gray-700 mt-1 font-medium">Lote: {grupo.numero_lote || 'N/A'}</p>
+            <p className="text-xs text-gray-500 mt-1">{grupo.quantidade_glosas} glosa(s) em aberto reunidas neste lote</p>
           </div>
           <div className="text-right ml-3 flex-shrink-0">
             <p className="font-semibold text-rose-600 text-sm">
-              R$ {(glosa.valor || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+              R$ {(grupo.valor || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
             </p>
-            {getStatusBadge(glosa.status)}
+            {getStatusBadge(grupo.status)}
           </div>
         </div>
       ))}
-      {data.length > 10 && (
-        <div className="text-center text-xs text-gray-400 pt-2">
-          + {data.length - 10} glosa(s) a mais
-        </div>
+      {grupos.length > 10 && (
+        <div className="text-center text-xs text-gray-400 pt-2">+ {grupos.length - 10} lote(s) a mais</div>
       )}
     </div>
   )
@@ -1346,6 +1334,36 @@ const ModalDetalhesGlosa = ({ isOpen, onClose, glosa, navigate, tenantAtual, uni
   )
 }
 
+
+// No dashboard, as glosas são apresentadas por lote + convênio, não por guia/item.
+const agruparGlosasPorLoteConvenio = (glosas = []) => {
+  const grupos = new Map()
+  for (const glosa of glosas || []) {
+    const numeroLote = String(glosa.numero_lote || glosa.conciliacoes?.numero_lote || '').trim()
+    const convenioId = String(glosa.convenio_id || glosa.convenios?.id || '')
+    // Sem lote identificado, manter registros separados para não unir dados diferentes por engano.
+    const chave = numeroLote ? JSON.stringify([numeroLote.toLocaleUpperCase('pt-BR'), convenioId]) : `sem-lote:${glosa.id}`
+    if (!grupos.has(chave)) {
+      grupos.set(chave, {
+        ...glosa,
+        id: `lote-convenio:${chave}`,
+        numero_lote: numeroLote || 'Lote não identificado',
+        valor: 0,
+        quantidade_glosas: 0,
+        glosas: [],
+        glosaPrincipal: glosa
+      })
+    }
+    const grupo = grupos.get(chave)
+    grupo.valor += normalizarNumeroDashboard(glosa.valor)
+    grupo.quantidade_glosas += 1
+    grupo.glosas.push(glosa)
+    // Mantém a unidade e o convênio disponíveis no resumo, sem dividir o grupo por guia.
+    if (!grupo.unidades && glosa.unidades) grupo.unidades = glosa.unidades
+    if (!grupo.convenios && glosa.convenios) grupo.convenios = glosa.convenios
+  }
+  return [...grupos.values()].sort((a, b) => b.valor - a.valor)
+}
 
 const enriquecerGlosasComConciliacoes = async (glosas = []) => {
   const conciliacaoIds = [...new Set((glosas || []).map(g => g.conciliacao_id).filter(Boolean))]
@@ -2097,9 +2115,9 @@ export default function Dashboard() {
       
       const { data: glosas, error: glosasError } = await queryGlosas
       if (glosasError) throw glosasError
-      
-      const totalGlosas = glosas?.length || 0
-      const valorTotalGlosas = glosas?.reduce((sum, g) => sum + (g.valor || 0), 0) || 0
+      const glosasComLotes = await enriquecerGlosasComConciliacoes(glosas || [])
+      const totalGlosas = agruparGlosasPorLoteConvenio(glosasComLotes).length
+      const valorTotalGlosas = (glosas || []).reduce((sum, g) => sum + normalizarNumeroDashboard(g.valor), 0)
       
       let queryPagamentos = supabase
         .from('conciliacoes')
@@ -2485,10 +2503,11 @@ export default function Dashboard() {
     
     switch(type) {
       case 'glosas': {
+        const glosasAgrupadas = agruparGlosasPorLoteConvenio(dadosModais.glosas)
         const printButton = (
           <PrintPDFButton
             template="glosas"
-            data={dadosModais.glosas}
+            data={glosasAgrupadas}
             periodo={periodo}
             tenant={tenantAtual}
             unidade={unidadeAtual}
@@ -2496,7 +2515,7 @@ export default function Dashboard() {
           />
         )
         
-        setModalTitle(`Glosas em Aberto (${dadosModais.glosas.length})`)
+        setModalTitle(`Glosas em Aberto por Lote e Convênio (${glosasAgrupadas.length})`)
         setModalNavigateTo('/conciliacao')
         setModalPrintButton(printButton)
         setModalContent(
