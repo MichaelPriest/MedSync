@@ -812,8 +812,17 @@ const handleBaixarXml = async (enviarWebservice = false) => {
       justificativa: recurso.justificativa || '',
       codigo_tabela: recurso.metadata?.codigo_tabela || '00',
       grau_participacao: recurso.metadata?.grau_participacao || '00',
-      protocoloGlosa: recurso.glosas?.metadata?.protocolo || recurso.glosas?.metadata?.numero_protocolo || '',
-      codigoPrestadorOperadora: recurso.glosas?.metadata?.codigo_prestador_operadora || ''
+      // O protocolo oficial costuma estar na coluna numero_protocolo da glosa;
+      // metadata é mantido como fallback para registros importados de versões antigas.
+      protocoloGlosa: recurso.glosas?.numero_protocolo
+        || recurso.glosas?.metadata?.numero_protocolo
+        || recurso.glosas?.metadata?.protocolo
+        || recurso.metadata?.numero_protocolo_glosa
+        || recurso.metadata?.protocolo_glosa
+        || '',
+      codigoPrestadorOperadora: recurso.glosas?.metadata?.codigo_prestador_operadora
+        || recurso.glosas?.codigo_prestador_operadora
+        || ''
     }))
     
     if (recursosData.length === 0) {
