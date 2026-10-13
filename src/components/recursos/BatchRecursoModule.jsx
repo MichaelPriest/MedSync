@@ -805,7 +805,9 @@ const handleBaixarXml = async (enviarWebservice = false) => {
     if (protocolosResolvidos.some(resultado => resultado.conflito)) {
       throw new Error('O lote contém mais de um protocolo de glosa possível. Confira os protocolos cadastrados antes de gerar o XML.')
     }
-    const protocoloGlosaDoLote = protocolosResolvidos.find(resultado => resultado.protocolo)?.protocolo || ''
+    if (protocolosResolvidos.some(resultado => !resultado.protocolo)) {
+      throw new Error('O protocolo da glosa não foi encontrado. Confira o protocolo cadastrado no lote ou na glosa.')
+    }
 
     // Preparar dados para download manual
     const recursosData = recursosSalvos.map(recurso => ({
@@ -821,7 +823,7 @@ const handleBaixarXml = async (enviarWebservice = false) => {
       justificativa: recurso.justificativa || '',
       codigo_tabela: recurso.metadata?.codigo_tabela || '00',
       grau_participacao: recurso.metadata?.grau_participacao || '00',
-      protocoloGlosa: resolverProtocoloGlosa(recurso, conciliacao).protocolo || protocoloGlosaDoLote,
+      protocoloGlosa: resolverProtocoloGlosa(recurso, conciliacao).protocolo,
       codigoPrestadorOperadora: recurso.glosas?.metadata?.codigo_prestador_operadora
         || recurso.glosas?.codigo_prestador_operadora
         || recurso.codigo_prestador_operadora
