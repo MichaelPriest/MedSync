@@ -798,6 +798,20 @@ const handleBaixarXml = async (enviarWebservice = false) => {
   }
   
   try {
+    // O lote pode guardar o protocolo da glosa nos metadados mesmo quando
+    // a linha de glosa importada não o possui. Não usar conciliacao.protocolo
+    // como fallback: ele pode ser o protocolo do demonstrativo de pagamento.
+    const protocolosMetadataLote = [
+      conciliacao?.metadata?.protocolo,
+      ...(Array.isArray(conciliacao?.metadata?.protocolos)
+        ? conciliacao.metadata.protocolos.map(item => item?.numero)
+        : [])
+    ].map(valor => String(valor ?? '').trim()).filter(Boolean)
+    const protocolosUnicosLote = [...new Set(protocolosMetadataLote)]
+    const protocoloGlosaDoLote = protocolosUnicosLote.length === 1
+      ? protocolosUnicosLote[0]
+      : ''
+
     // Preparar dados para download manual
     const recursosData = recursosSalvos.map(recurso => ({
       numeroGuia: getGuiaVinculadaAoRecurso(recurso).numeroPrestador,
@@ -812,16 +826,16 @@ const handleBaixarXml = async (enviarWebservice = false) => {
       justificativa: recurso.justificativa || '',
       codigo_tabela: recurso.metadata?.codigo_tabela || '00',
       grau_participacao: recurso.metadata?.grau_participacao || '00',
-      // O protocolo oficial costuma estar na coluna numero_protocolo da glosa;
-      // metadata é mantido como fallback para registros importados de versões antigas.
-      protocoloGlosa: recurso.glosas?.numero_protocolo
-        || recurso.glosas?.metadata?.numero_protocolo
+      // Preferir o protocolo explícito da glosa/recurso; usar o protocolo
+      // do lote apenas quando seus metadados apontarem para um único número.
+      protocoloGlosa: recurso.glosas?.metadata?.numero_protocolo
         || recurso.glosas?.metadata?.protocolo
         || recurso.metadata?.numero_protocolo_glosa
         || recurso.metadata?.protocolo_glosa
-        || '',
+        || protocoloGlosaDoLote,
       codigoPrestadorOperadora: recurso.glosas?.metadata?.codigo_prestador_operadora
         || recurso.glosas?.codigo_prestador_operadora
+        || recurso.codigo_prestador_operadora
         || ''
     }))
     
