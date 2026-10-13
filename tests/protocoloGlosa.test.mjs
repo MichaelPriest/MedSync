@@ -37,6 +37,18 @@ test('não usa protocolo da conciliação como substituto do protocolo da glosa'
   ), { protocolo: '', conflito: false })
 })
 
+
+test('resolve protocolo_geral quando o recurso veio de lote de glosas', () => {
+  assert.deepEqual(resolverProtocoloGlosa(
+    { metadata: { origem: 'LOTE_GLOSA', protocolo_geral: '340226805420' } },
+    {
+      numero_lote: 'AMB/417',
+      protocolo: '340226805420',
+      metadata: { xml_processado: { numero_protocolo: '340226805420' } },
+    },
+  ), { protocolo: '340226805420', conflito: false })
+})
+
 test('informa conflito quando o lote tem mais de um protocolo de glosa possível', () => {
   assert.deepEqual(resolverProtocoloGlosa({}, {
     metadata: { protocolo: 'P-1', protocolos: [{ numero: 'P-2' }] },
