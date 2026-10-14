@@ -295,5 +295,5 @@ test('recurso continua sem vínculo quando lote e guias apontam para conciliaç�
     indices,
   })
   assert.equal(resultado.conciliacao, null)
-  assert.equal(resultado.criterio, 'recurso_nao_localizado')
+  assert.equal(resultado.criterio, 'lote_guia_conflitantes')
 })
