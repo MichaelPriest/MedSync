@@ -43,6 +43,16 @@ test('status financeiro terminal da guia sem demonstrativo é bloqueado', () => 
   assert.equal(result.action, 'block')
 })
 
+test('recalculo administrativo não deve reenviar status terminal sem evidência', () => {
+  const result = guardPaymentMutation('conciliacoes', 'update', {
+    valor_glosa_original: 120,
+    valor_recurso: 0,
+    updated_at: '2026-10-14T12:00:00Z',
+  })
+
+  assert.equal(result.action, 'allow')
+})
+
 test('fechamento liberado sem mutação de pagamento passa sem aviso financeiro', () => {
   const values = {
     status: 'conciliada',
