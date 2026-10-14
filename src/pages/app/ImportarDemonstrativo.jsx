@@ -1544,7 +1544,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
       .eq('id', conciliacaoId);
 
     // Recursos e glosa original são consolidados por uma única regra canônica.
-    await recalcularFinanceiroConciliacao(supabase, conciliacaoId);
+    await recalcularFinanceiroConciliacao(supabase, conciliacaoId, { recalcularPagamento: false });
   }
 
   addLog(`   ✅ Processamento concluído: ${guiasSalvas.length} guias salvas`);
