@@ -335,3 +335,40 @@ test('recurso continua sem vínculo quando lote e guias apontam para conciliaç�
   assert.equal(resultado.conciliacao, null)
   assert.equal(resultado.criterio, 'lote_guia_conflitantes')
 })
+
+
+test('recurso Bradesco usa lote global único quando o ANS do demonstrativo diverge', () => {
+  const conciliacoes = [
+    { id: 'amb477', convenio_id: 'bradesco-421715', unidade_id: 'u1', numero_lote: 'AMB/477', protocolo: '341228372017' },
+    { id: 'amb470', convenio_id: 'bradesco-005711', unidade_id: 'u1', numero_lote: 'AMB/470', protocolo: '340228386764' },
+  ]
+  const indices = criarIndicesPagamentoTiss(conciliacoes, [])
+  const resultado = localizarConciliacaoPagamentoTiss({
+    tipoPagamento: TIPO_PAGAMENTO_TISS.RECURSO_GLOSA,
+    numeroProtocolo: '740117555449',
+    numeroLote: 'AMB/477',
+    convenioId: 'bradesco-005711',
+    codigoPrestador: '00000000975249',
+    indices,
+  })
+  assert.equal(resultado.conciliacao?.id, 'amb477')
+  assert.equal(resultado.criterio, 'recurso_lote_global_unico')
+  assert.equal(resultado.alerta, 'convenio_divergente')
+})
+
+test('recurso Bradesco não escolhe lote global duplicado entre dois convênios sem guia desambiguadora', () => {
+  const conciliacoes = [
+    { id: 'amb477-a', convenio_id: 'bradesco-421715', unidade_id: 'u1', numero_lote: 'AMB/477' },
+    { id: 'amb477-b', convenio_id: 'bradesco-005711', unidade_id: 'u2', numero_lote: 'AMB/477' },
+  ]
+  const indices = criarIndicesPagamentoTiss(conciliacoes, [])
+  const resultado = localizarConciliacaoPagamentoTiss({
+    tipoPagamento: TIPO_PAGAMENTO_TISS.RECURSO_GLOSA,
+    numeroProtocolo: '740117555449',
+    numeroLote: 'AMB/477',
+    convenioId: 'bradesco-005711',
+    indices,
+  })
+  assert.equal(resultado.conciliacao, null)
+  assert.equal(resultado.criterio, 'recurso_lote_global_ambiguo')
+})
