@@ -315,31 +315,29 @@ export const localizarConciliacaoPagamentoTiss = ({
       return { conciliacao: porLotePrestador, criterio: 'lote_convenio_prestador', tipo }
     }
 
+    // Protocolo + lote no mesmo convênio são suficientes quando o demonstrativo
+    // de recurso não traz números de guia que já estejam indexados na conciliação.
+    // Não aplica esse fallback entre convênios nem quando há mais de um candidato.
+    if (porLoteConvenio.length && porProtocolo.length) {
+      const confirmadosPorProtocoloLote = intersectarCandidatos(porLoteConvenio, porProtocolo)
+      const confirmadoPorProtocoloLote = unico(confirmadosPorProtocoloLote)
+      if (confirmadoPorProtocoloLote) {
+        return {
+          conciliacao: confirmadoPorProtocoloLote,
+          criterio: 'recurso_protocolo_lote_convenio',
+          tipo,
+        }
+      }
+      if (confirmadosPorProtocoloLote.length > 1) {
+        return resultadoSemVinculo('recurso_protocolo_lote_ambiguo', tipo, { candidatos })
+      }
+    }
+
     if (porLoteConvenio.length && porGuia.length) {
       const confirmados = intersectarCandidatos(porLoteConvenio, porGuia)
       const confirmado = unico(confirmados)
       if (confirmado) return { conciliacao: confirmado, criterio: 'lote_convenio_guia', tipo }
       if (confirmados.length === 0) return resultadoSemVinculo('lote_guia_conflitantes', tipo, { candidatos })
-    }
-
-    // Alguns demonstrativos identificam todas as guias como recurso, mas não trazem
-    // o protocolo de recurso no histórico da conciliação. Só recuperamos o vínculo
-    // quando lote tipado + convênio + identificadores das guias convergem para uma
-    // única conciliação. Não há fallback por lote isolado nem cruzamento entre convênios.
-    if (porLoteConvenio.length && porGuia.length) {
-      const confirmadosPorLoteEGuia = intersectarCandidatos(porLoteConvenio, porGuia)
-      const confirmadoPorLoteEGuia = unico(confirmadosPorLoteEGuia)
-      if (confirmadoPorLoteEGuia) {
-        return {
-          conciliacao: confirmadoPorLoteEGuia,
-          criterio: 'recurso_lote_convenio_guia_sem_protocolo_historico',
-          tipo,
-          alerta: 'protocolo_recurso_nao_consta_no_historico',
-        }
-      }
-      if (confirmadosPorLoteEGuia.length > 1) {
-        return resultadoSemVinculo('recurso_lote_guia_ambiguo', tipo, { candidatos })
-      }
     }
 
     return resultadoSemVinculo('recurso_nao_localizado', tipo, { candidatos })
