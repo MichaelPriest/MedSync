@@ -233,6 +233,46 @@ export const localizarConciliacaoPagamentoTiss = ({
     }
   }
 
+  // Recurso: o ANS/código do demonstrativo pode representar apenas uma das operadoras,
+  // embora o arquivo contenha lotes dos dois cadastros Bradesco. Quando o lote identifica
+  // uma única conciliação globalmente, use-a sem exigir igualdade do convenioId do arquivo.
+  // Se as guias identificarem outra conciliação, bloqueie o vínculo; nunca escolha por suposição.
+  if (tipo.ehRecurso && porLoteGlobal.length) {
+    const candidatoGlobalPorLote = unico(porLoteGlobal)
+    if (candidatoGlobalPorLote) {
+      if (porGuiaGlobal.length && !porGuiaGlobal.some(item => String(item.id) === String(candidatoGlobalPorLote.id))) {
+        return resultadoSemVinculo('lote_guia_conflitantes', tipo, { candidatos })
+      }
+      const alertas = []
+      if (convenioId && String(candidatoGlobalPorLote?.convenio_id || '') !== String(convenioId)) alertas.push('convenio_divergente')
+      if (divergenciaPrestador(candidatoGlobalPorLote, codigoPrestador, indices)) alertas.push('codigo_prestador_divergente')
+      return {
+        conciliacao: candidatoGlobalPorLote,
+        criterio: 'recurso_lote_global_unico',
+        tipo,
+        ...(alertas.length ? { alerta: alertas[0], alertas } : {}),
+      }
+    }
+
+    // Se o mesmo lote existir em mais de uma conciliação, só as guias podem desambiguar.
+    const confirmadosPorGuiaGlobal = intersectarCandidatos(porLoteGlobal, porGuiaGlobal)
+    const confirmadoPorGuiaGlobal = unico(confirmadosPorGuiaGlobal)
+    if (confirmadoPorGuiaGlobal) {
+      const alertas = []
+      if (convenioId && String(confirmadoPorGuiaGlobal?.convenio_id || '') !== String(convenioId)) alertas.push('convenio_divergente')
+      if (divergenciaPrestador(confirmadoPorGuiaGlobal, codigoPrestador, indices)) alertas.push('codigo_prestador_divergente')
+      return {
+        conciliacao: confirmadoPorGuiaGlobal,
+        criterio: 'recurso_lote_guia_global',
+        tipo,
+        ...(alertas.length ? { alerta: alertas[0], alertas } : {}),
+      }
+    }
+    if (porLoteGlobal.length > 1) {
+      return resultadoSemVinculo('recurso_lote_global_ambiguo', tipo, { candidatos })
+    }
+  }
+
   if (loteResult.ambiguo) {
     return resultadoSemVinculo('lote_sem_prefixo_ambiguo', tipo, { candidatos })
   }
