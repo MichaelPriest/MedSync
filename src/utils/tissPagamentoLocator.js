@@ -312,7 +312,9 @@ export const localizarConciliacaoPagamentoTiss = ({
     if (divergenciaPrestador(candidatoLoteConvenio, codigoPrestador, indices)) alertas.push('codigo_prestador_divergente')
     return {
       conciliacao: candidatoLoteConvenio,
-      criterio: 'recurso_lote_convenio',
+      criterio: porProtocolo.some(item => String(item.id) === String(candidatoLoteConvenio.id))
+        ? 'recurso_protocolo_lote_convenio'
+        : 'recurso_lote_convenio',
       tipo,
       ...(alertas.length ? { alerta: alertas[0], alertas } : {}),
     }
