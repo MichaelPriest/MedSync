@@ -246,3 +246,64 @@ test('produção global continua bloqueada se código do prestador não eliminar
   assert.equal(resultado.conciliacao, null)
   assert.equal(resultado.criterio, 'protocolo_lote_global_ambiguo')
 })
+
+
+test('recurso recupera vínculo único por lote tipado e guias quando protocolo não consta no histórico', () => {
+  const conciliacao = {
+    id: 'amb477',
+    convenio_id: 'bradesco',
+    unidade_id: 'u1',
+    numero_lote: 'AMB/477',
+    protocolo: 'PROTOCOLO-ORIGINAL',
+  }
+  const indices = criarIndicesPagamentoTiss(
+    [conciliacao],
+    [{
+      conciliacao_id: 'amb477',
+      numero_guia_prestador: '32865236530607185430',
+      numero_guia_operadora: '14000000000117445872',
+    }],
+  )
+  const resultado = localizarConciliacaoPagamentoTiss({
+    tipoPagamento: TIPO_PAGAMENTO_TISS.RECURSO_GLOSA,
+    numeroProtocolo: '740117555449',
+    numeroLote: 'AMB/477',
+    convenioId: 'bradesco',
+    guias: [{
+      numeroGuiaPrestador: '32865236530607185430',
+      numeroGuiaOperadora: '14000000000117445872',
+    }],
+    indices,
+  })
+  assert.equal(resultado.conciliacao?.id, 'amb477')
+  assert.equal(resultado.criterio, 'recurso_lote_convenio_guia_sem_protocolo_historico')
+  assert.equal(resultado.alerta, 'protocolo_recurso_nao_consta_no_historico')
+})
+
+test('recurso continua sem vínculo quando lote e guias apontam para conciliações diferentes', () => {
+  const conciliacoes = [
+    { id: 'alvo-lote', convenio_id: 'bradesco', unidade_id: 'u1', numero_lote: 'AMB/477' },
+    { id: 'alvo-guia', convenio_id: 'bradesco', unidade_id: 'u1', numero_lote: 'AMB/478' },
+  ]
+  const indices = criarIndicesPagamentoTiss(
+    conciliacoes,
+    [{
+      conciliacao_id: 'alvo-guia',
+      numero_guia_prestador: '32865236530607185430',
+      numero_guia_operadora: '14000000000117445872',
+    }],
+  )
+  const resultado = localizarConciliacaoPagamentoTiss({
+    tipoPagamento: TIPO_PAGAMENTO_TISS.RECURSO_GLOSA,
+    numeroProtocolo: '740117555449',
+    numeroLote: 'AMB/477',
+    convenioId: 'bradesco',
+    guias: [{
+      numeroGuiaPrestador: '32865236530607185430',
+      numeroGuiaOperadora: '14000000000117445872',
+    }],
+    indices,
+  })
+  assert.equal(resultado.conciliacao, null)
+  assert.equal(resultado.criterio, 'recurso_nao_localizado')
+})
