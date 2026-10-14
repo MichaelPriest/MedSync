@@ -270,6 +270,44 @@ test('recurso recupera vínculo único por protocolo e lote no mesmo convênio s
   assert.equal(resultado.criterio, 'recurso_protocolo_lote_convenio')
 })
 
+
+test('recurso Bradesco associa por lote + convênio mesmo com protocolo diferente do faturamento', () => {
+  const conciliacao = {
+    id: 'amb477',
+    convenio_id: 'bradesco',
+    unidade_id: 'u1',
+    numero_lote: 'AMB/477',
+    protocolo: '341228372017',
+  }
+  const indices = criarIndicesPagamentoTiss([conciliacao], [])
+  const resultado = localizarConciliacaoPagamentoTiss({
+    tipoPagamento: TIPO_PAGAMENTO_TISS.RECURSO_GLOSA,
+    numeroProtocolo: '740117555449',
+    numeroLote: 'AMB/477',
+    convenioId: 'bradesco',
+    indices,
+  })
+  assert.equal(resultado.conciliacao?.id, 'amb477')
+  assert.equal(resultado.criterio, 'recurso_lote_convenio')
+})
+
+test('recurso não associa automaticamente quando lote + convênio encontra mais de uma conciliação', () => {
+  const conciliacoes = [
+    { id: 'amb477-a', convenio_id: 'bradesco', unidade_id: 'u1', numero_lote: 'AMB/477', protocolo: '341228372017' },
+    { id: 'amb477-b', convenio_id: 'bradesco', unidade_id: 'u2', numero_lote: 'AMB/477', protocolo: '341228372018' },
+  ]
+  const indices = criarIndicesPagamentoTiss(conciliacoes, [])
+  const resultado = localizarConciliacaoPagamentoTiss({
+    tipoPagamento: TIPO_PAGAMENTO_TISS.RECURSO_GLOSA,
+    numeroProtocolo: '740117555449',
+    numeroLote: 'AMB/477',
+    convenioId: 'bradesco',
+    indices,
+  })
+  assert.equal(resultado.conciliacao, null)
+  assert.equal(resultado.criterio, 'recurso_lote_convenio_ambiguo')
+})
+
 test('recurso continua sem vínculo quando lote e guias apontam para conciliações diferentes', () => {
   const conciliacoes = [
     { id: 'alvo-lote', convenio_id: 'bradesco', unidade_id: 'u1', numero_lote: 'AMB/477' },
