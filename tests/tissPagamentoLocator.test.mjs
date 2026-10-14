@@ -248,36 +248,26 @@ test('produção global continua bloqueada se código do prestador não eliminar
 })
 
 
-test('recurso recupera vínculo único por lote tipado e guias quando protocolo não consta no histórico', () => {
+test('recurso recupera vínculo único por protocolo e lote no mesmo convênio sem guia indexada', () => {
   const conciliacao = {
     id: 'amb477',
     convenio_id: 'bradesco',
     unidade_id: 'u1',
     numero_lote: 'AMB/477',
-    protocolo: 'PROTOCOLO-ORIGINAL',
+    metadata: {
+      demonstrativos_pagamento: [{ numero_protocolo: '740117555449', numero_lote: 'AMB/477' }],
+    },
   }
-  const indices = criarIndicesPagamentoTiss(
-    [conciliacao],
-    [{
-      conciliacao_id: 'amb477',
-      numero_guia_prestador: '32865236530607185430',
-      numero_guia_operadora: '14000000000117445872',
-    }],
-  )
+  const indices = criarIndicesPagamentoTiss([conciliacao], [])
   const resultado = localizarConciliacaoPagamentoTiss({
     tipoPagamento: TIPO_PAGAMENTO_TISS.RECURSO_GLOSA,
     numeroProtocolo: '740117555449',
     numeroLote: 'AMB/477',
     convenioId: 'bradesco',
-    guias: [{
-      numeroGuiaPrestador: '32865236530607185430',
-      numeroGuiaOperadora: '14000000000117445872',
-    }],
     indices,
   })
   assert.equal(resultado.conciliacao?.id, 'amb477')
-  assert.equal(resultado.criterio, 'recurso_lote_convenio_guia_sem_protocolo_historico')
-  assert.equal(resultado.alerta, 'protocolo_recurso_nao_consta_no_historico')
+  assert.equal(resultado.criterio, 'recurso_protocolo_lote_convenio')
 })
 
 test('recurso continua sem vínculo quando lote e guias apontam para conciliações diferentes', () => {
