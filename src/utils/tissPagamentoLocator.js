@@ -297,6 +297,29 @@ export const localizarConciliacaoPagamentoTiss = ({
     }
   }
 
+  // Recurso Bradesco: o protocolo do XML é o protocolo do recurso, não o protocolo de faturamento.
+  // A associação principal é lote + convênio; o protocolo do recurso não precisa existir na conciliação.
+  // Se o lote não for único no convênio, ou se as guias apontarem para outra conciliação, não vincular.
+  if (tipo.ehRecurso && porLoteConvenio.length) {
+    if (porLoteConvenio.length > 1) {
+      return resultadoSemVinculo('recurso_lote_convenio_ambiguo', tipo, { candidatos })
+    }
+    const candidatoLoteConvenio = porLoteConvenio[0]
+    if (porGuia.length && !porGuia.some(item => String(item.id) === String(candidatoLoteConvenio.id))) {
+      return resultadoSemVinculo('lote_guia_conflitantes', tipo, { candidatos })
+    }
+    const alertas = []
+    if (divergenciaPrestador(candidatoLoteConvenio, codigoPrestador, indices)) alertas.push('codigo_prestador_divergente')
+    return {
+      conciliacao: candidatoLoteConvenio,
+      criterio: porProtocolo.some(item => String(item.id) === String(candidatoLoteConvenio.id))
+        ? 'recurso_protocolo_lote_convenio'
+        : 'recurso_lote_convenio',
+      tipo,
+      ...(alertas.length ? { alerta: alertas[0], alertas } : {}),
+    }
+  }
+
   if (prestador.codigo && prestador.comCadastro.length > 0 && prestador.compativeis.length === 0) {
     return resultadoSemVinculo('codigo_prestador_divergente', tipo, {
       candidatos,
@@ -313,6 +336,24 @@ export const localizarConciliacaoPagamentoTiss = ({
         if (confirmados.length === 0) return resultadoSemVinculo('lote_prestador_guia_conflitantes', tipo, { candidatos })
       }
       return { conciliacao: porLotePrestador, criterio: 'lote_convenio_prestador', tipo }
+    }
+
+    // Protocolo + lote no mesmo convênio são suficientes quando o demonstrativo
+    // de recurso não traz números de guia que já estejam indexados na conciliação.
+    // Não aplica esse fallback entre convênios nem quando há mais de um candidato.
+    if (porLoteConvenio.length && porProtocolo.length) {
+      const confirmadosPorProtocoloLote = intersectarCandidatos(porLoteConvenio, porProtocolo)
+      const confirmadoPorProtocoloLote = unico(confirmadosPorProtocoloLote)
+      if (confirmadoPorProtocoloLote) {
+        return {
+          conciliacao: confirmadoPorProtocoloLote,
+          criterio: 'recurso_protocolo_lote_convenio',
+          tipo,
+        }
+      }
+      if (confirmadosPorProtocoloLote.length > 1) {
+        return resultadoSemVinculo('recurso_protocolo_lote_ambiguo', tipo, { candidatos })
+      }
     }
 
     if (porLoteConvenio.length && porGuia.length) {
