@@ -237,7 +237,7 @@ export const localizarConciliacaoPagamentoTiss = ({
   // embora o arquivo contenha lotes dos dois cadastros Bradesco. Quando o lote identifica
   // uma única conciliação globalmente, use-a sem exigir igualdade do convenioId do arquivo.
   // Se as guias identificarem outra conciliação, bloqueie o vínculo; nunca escolha por suposição.
-  if (tipo.ehRecurso && porLoteGlobal.length) {
+  if (tipo.ehRecurso && porLoteGlobal.length && porLoteConvenio.length === 0) {
     const candidatoGlobalPorLote = unico(porLoteGlobal)
     if (candidatoGlobalPorLote) {
       if (porGuiaGlobal.length && !porGuiaGlobal.some(item => String(item.id) === String(candidatoGlobalPorLote.id))) {
