@@ -322,6 +322,26 @@ export const localizarConciliacaoPagamentoTiss = ({
       if (confirmados.length === 0) return resultadoSemVinculo('lote_guia_conflitantes', tipo, { candidatos })
     }
 
+    // Alguns demonstrativos identificam todas as guias como recurso, mas não trazem
+    // o protocolo de recurso no histórico da conciliação. Só recuperamos o vínculo
+    // quando lote tipado + convênio + identificadores das guias convergem para uma
+    // única conciliação. Não há fallback por lote isolado nem cruzamento entre convênios.
+    if (porLoteConvenio.length && porGuia.length) {
+      const confirmadosPorLoteEGuia = intersectarCandidatos(porLoteConvenio, porGuia)
+      const confirmadoPorLoteEGuia = unico(confirmadosPorLoteEGuia)
+      if (confirmadoPorLoteEGuia) {
+        return {
+          conciliacao: confirmadoPorLoteEGuia,
+          criterio: 'recurso_lote_convenio_guia_sem_protocolo_historico',
+          tipo,
+          alerta: 'protocolo_recurso_nao_consta_no_historico',
+        }
+      }
+      if (confirmadosPorLoteEGuia.length > 1) {
+        return resultadoSemVinculo('recurso_lote_guia_ambiguo', tipo, { candidatos })
+      }
+    }
+
     return resultadoSemVinculo('recurso_nao_localizado', tipo, { candidatos })
   }
 
