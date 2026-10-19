@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Boxes, ClipboardList, PackagePlus, RefreshCw, ShoppingCart, Truck, Users } from 'lucide-react'
+import { Boxes, ClipboardList, PackagePlus, RefreshCw, Users } from 'lucide-react'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
 import { ClinicLoading, ClinicPage, ClinicPageHeader, ClinicStatusBadge, clinicPrimaryButtonClass, clinicSecondaryButtonClass } from '../../../components/clinica/ClinicUI'
