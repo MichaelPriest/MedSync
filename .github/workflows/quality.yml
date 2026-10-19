@@ -1,0 +1,196 @@
+name: Quality Gate
+
+on:
+  push:
+    branches:
+      - preview/system-hardening-2026-09
+      - preview/tiss-integration-config
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install dependencies from package.json
+        run: npm install --legacy-peer-deps --ignore-scripts --package-lock=false --no-audit --no-fund
+
+      - name: Runtime lint on preview-critical files
+        run: >-
+          npx eslint
+          src/pages/app/Relatorios.jsx
+          src/components/layout/AppSidebar.jsx
+          src/components/notificacoes/NotificationDropdown.jsx
+          src/components/integracoes/OrizonProviderPanel.jsx
+          src/components/tiss/ConciliacaoWebserviceAssist.jsx
+          src/pages/app/NovaConciliacao.jsx
+          src/contexts/NotificationContext.jsx
+          src/layouts/AppLayout.jsx
+          src/pages/app/UploadNotaFiscal.jsx
+          src/pages/app/ImportarDemonstrativo.jsx
+          src/pages/app/Convenios.jsx
+          src/pages/app/ConfiguracoesIntegracao.jsx
+          src/pages/app/RetornosTiss.jsx
+          src/pages/app/DetalheRetornoTiss.jsx
+          src/contexts/AuthContext.jsx
+          src/lib/supabase/client.js
+          src/services/anexosService.js
+          src/services/integracaoTissService.js
+          src/services/tissMensagensService.js
+          src/utils/tissVersionRegistry.js
+          src/utils/tissRetornoNormalizer.js
+          src/utils/demonstrativoFinanceiro.js
+          src/utils/tissPagamento.js
+          src/utils/tissTributos.js
+          tests/anexosService.test.mjs
+          tests/tissVersionRegistry.test.mjs
+          tests/tissRetornoNormalizer.test.mjs
+          tests/demonstrativoFinanceiro.test.mjs
+          tests/tissPagamento.test.mjs
+          tests/tissPagamentoLocator.test.mjs
+          tests/tissTributos.test.mjs
+          tests/tissConciliationPrefill.test.mjs
+          --rule 'no-unused-vars: off'
+          --rule 'no-useless-escape: off'
+          --rule 'react-hooks/exhaustive-deps: off'
+          --rule 'react-refresh/only-export-components: off'
+
+      - name: Edge Functions syntax bundle
+        run: |
+          node node_modules/esbuild/bin/esbuild \
+            supabase/functions/processar-tiss-retorno/index.ts \
+            --bundle --platform=neutral --format=esm '--external:https://*' \
+            --outfile=/tmp/processar-tiss-retorno.js
+          node node_modules/esbuild/bin/esbuild \
+            supabase/functions/integracao-convenio/index.ts \
+            --bundle --platform=neutral --format=esm '--external:https://*' \
+            --outfile=/tmp/integracao-convenio.js
+          node node_modules/esbuild/bin/esbuild \
+            supabase/functions/integracao-tiss/index.ts \
+            --bundle --platform=neutral --format=esm '--external:https://*' '--external:npm:*' \
+            --outfile=/tmp/integracao-tiss.js
+          node node_modules/esbuild/bin/esbuild \
+            supabase/functions/integracao-orizon/index.ts \
+            --bundle --platform=neutral --format=esm '--external:https://*' '--external:npm:*' \
+            --outfile=/tmp/integracao-orizon.js
+          node node_modules/esbuild/bin/esbuild \
+            supabase/functions/tiss-conciliation-prefill/index.ts \
+            --bundle --platform=neutral --format=esm '--external:https://*' '--external:npm:*' \
+            --outfile=/tmp/tiss-conciliation-prefill.js
+          node node_modules/esbuild/bin/esbuild \
+            supabase/functions/tiss-sync-worker/index.ts \
+            --bundle --platform=neutral --format=esm '--external:https://*' '--external:npm:*' \
+            --outfile=/tmp/tiss-sync-worker.js
+          node node_modules/esbuild/bin/esbuild \
+            supabase/functions/_shared/tiss.ts \
+            --bundle --platform=node --format=esm \
+            --outfile=/tmp/tiss-shared.mjs
+          node node_modules/esbuild/bin/esbuild \
+            supabase/functions/_shared/tissProviders/orizon.ts \
+            --bundle --platform=node --format=esm \
+            --outfile=/tmp/orizon-provider.mjs
+
+      - name: TISS ISO-8859-1 MD5 regression
+        run: >-
+          node --input-type=module -e "
+          const { md5 } = await import('file:///tmp/tiss-shared.mjs');
+          const actual = md5('Clínica São José');
+          const expected = '5f0e58db44ce5c00a3899a9725f47826';
+          if (actual !== expected) throw new Error('MD5 TISS ISO-8859-1 divergente: ' + actual);
+          let rejected = false;
+          try { md5('MedSync 🚑'); } catch { rejected = true; }
+          if (!rejected) throw new Error('Caractere fora de ISO-8859-1 deveria ser rejeitado.');
+          console.log('MD5 TISS ISO-8859-1 validado.');"
+
+      - name: Orizon provider regression
+        run: >-
+          node --input-type=module -e "
+          const tiss = await import('file:///tmp/tiss-shared.mjs');
+          const orizon = await import('file:///tmp/orizon-provider.mjs');
+          const cfg = { integration_provider: 'ORIZON', integration_environment: 'HOMOLOG', versao_padrao: '4.03.00', auth_type: 'BASIC', login: 'Login001', senha: 'segredo', codigo_prestador_operadora: '9999' };
+          const header = tiss.buildTissHeader(cfg, '999999', 'SOLIC_STATUS_PROTOCOLO');
+          const keyHash = tiss.md5('segredo');
+          if (!header.xml.includes('<tiss:loginPrestador>Login001</tiss:loginPrestador>')) throw new Error('Login Orizon ausente do cabeçalho TISS.');
+          if (!header.xml.includes('<tiss:senhaPrestador>' + keyHash + '</tiss:senhaPrestador>')) throw new Error('Chave Orizon não foi convertida para MD5.');
+          if (header.xml.includes('>segredo<')) throw new Error('Chave Orizon em texto puro vazou no XML.');
+          if (!orizon.orizonEndpointPreset('4.02.00', 'HOMOLOG', 'lote_guias').includes('/v40200/tissLoteGuias')) throw new Error('Preset Orizon 4.02 incorreto.');
+          if (!orizon.orizonEndpointPreset('4.03.00', 'PRODUCTION', 'recurso_glosa').includes('/v40300/tissEnviaRecursoGlosa')) throw new Error('Preset Orizon 4.03 incorreto.');
+          if (orizon.orizonEndpointPreset('4.02.00', 'PRODUCTION', 'solicitacao_demonstrativo') !== 'https://wsp.orizonbrasil.com.br:6281/tiss/v40200/tissSolicitaDemonstrativo') throw new Error('Endpoint de demonstrativos Orizon 4.02 produção incorreto.');
+          if (orizon.orizonEndpointPreset('4.03.00', 'PRODUCTION', 'solicitacao_demonstrativo') !== 'https://wsp.orizonbrasil.com.br:6281/tiss/v40300/tissSolicitaDemonstrativo') throw new Error('Endpoint de demonstrativos Orizon 4.03 produção incorreto.');
+          if (orizon.orizonEndpointPreset('4.03.00', 'PRODUCTION', 'documentos') !== 'https://tiss-documentos.orizon.com.br/EnvioDocumentosV40300.asmx') throw new Error('Endpoint de documentos Orizon 4.03 incorreto.');
+          if (!orizon.orizonRequiresGzip(cfg)) throw new Error('Provider Orizon deve usar gzip por padrão.');
+          if (orizon.orizonRequiresGzip({ integration_provider: 'DIRECT', url_base: 'https://operadora.example/tiss' })) throw new Error('Provider direto não deve herdar gzip Orizon.');
+          const status4 = orizon.normalizeOrizonProtocolStatus('4');
+          if (status4.label !== 'Encerrado sem pagamento' || !status4.terminal || status4.success) throw new Error('Status Orizon 4 não normalizado corretamente.');
+          const criticaXml = '<motivoGlosa><codigoGlosa>9999</codigoGlosa><descricaoGlosa>ORZ123|PROTOCOLO REJEITADO PELA ORIZON</descricaoGlosa></motivoGlosa>';
+          const criticas = orizon.extractOrizonGlosaReasons(criticaXml);
+          if (criticas[0]?.descricao_glosa !== 'ORZ123|PROTOCOLO REJEITADO PELA ORIZON') throw new Error('Descrição de glosa Orizon foi truncada.');
+          if (criticas[0]?.mensagem_orizon !== 'PROTOCOLO REJEITADO PELA ORIZON') throw new Error('Mensagem posterior ao pipe não foi preservada.');
+          const lote100 = '<numeroLote>L1</numeroLote>' + '<recursoGuia></recursoGuia>'.repeat(100);
+          const batch100 = orizon.assertOrizonResourceBatch(lote100);
+          if (batch100.resource_count !== 100 || !batch100.mesmo_lote) throw new Error('Lote Orizon com 100 recursos deveria ser válido.');
+          let rejected101 = false;
+          try { orizon.assertOrizonResourceBatch('<numeroLote>L1</numeroLote>' + '<recursoGuia></recursoGuia>'.repeat(101)); } catch { rejected101 = true; }
+          if (!rejected101) throw new Error('Lote Orizon com 101 recursos deveria ser rejeitado.');
+          let rejectedMixed = false;
+          try { orizon.assertOrizonResourceBatch('<numeroLote>L1</numeroLote><recursoGuia></recursoGuia><numeroLote>L2</numeroLote><recursoGuia></recursoGuia>'); } catch { rejectedMixed = true; }
+          if (!rejectedMixed) throw new Error('Recursos de lotes distintos deveriam ser rejeitados.');
+          console.log('Adapter Orizon 4.02/4.03 validado.');"
+
+      - name: TISS multi-provider identity regression
+        run: >-
+          node --input-type=module -e "
+          const tiss = await import('file:///tmp/tiss-shared.mjs');
+          const cfg = { integration_provider: 'ORIZON', versao_padrao: '4.02.00', auth_type: 'BASIC', login: 'Login001', senha: 'segredo', prestador_codigos: [
+            { codigo: '56509', escopo: 'CONSULTA', descricao: 'Consultas', ativo: true },
+            { codigo: '975249', escopo: 'TERAPIA', descricao: 'Terapias', ativo: true }
+          ] };
+          let ambiguous = false;
+          try { tiss.providerIdentityXml(cfg); } catch (error) { ambiguous = /múltiplos códigos/i.test(String(error?.message || '')); }
+          if (!ambiguous) throw new Error('Configuração com dois códigos deveria exigir contexto.');
+          const consulta = tiss.resolveProviderCodeByScope(cfg, 'CONSULTA');
+          const terapia = tiss.resolveProviderCodeByScope(cfg, 'TERAPIA');
+          if (consulta !== '56509' || terapia !== '975249') throw new Error('Escopos consulta/terapia não resolveram corretamente.');
+          const padded = tiss.withProviderCode(cfg, '00000000975249');
+          const identity = tiss.providerIdentityXml(padded);
+          if (!identity.xml.includes('>975249<')) throw new Error('Código com zeros à esquerda não foi normalizado para o cadastro canônico.');
+          let invalid = false;
+          try { tiss.withProviderCode(cfg, '965249'); } catch { invalid = true; }
+          if (!invalid) throw new Error('Código não configurado deveria ser rejeitado.');
+          const direct = { integration_provider: 'DIRECT', versao_padrao: '4.01.00', auth_type: 'BASIC', basic_auth_mode: 'TISS_HEADER', login: 'usuario', senha: 'hash-fornecido', codigo_prestador_operadora: '975249' };
+          const directHeader = tiss.buildTissHeader(direct, '005711', 'ENVIO_LOTE_GUIAS');
+          if (!directHeader.xml.includes('<tiss:senhaPrestador>hash-fornecido</tiss:senhaPrestador>')) throw new Error('Credencial DIRECT no cabeçalho TISS não foi preservada.');
+          console.log('Identidades múltiplas de prestador validadas.');"
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Legacy full lint inventory
+        continue-on-error: true
+        run: npm run lint
+
+      - name: Lockfile drift report
+        if: always()
+        run: |
+          node -e "const p=require('./package.json'); const l=require('./package-lock.json'); const root=l.packages?.['']||{}; const mismatches=[]; for (const [name,v] of Object.entries(p.dependencies||{})) if (root.dependencies?.[name]!==v) mismatches.push(name); for (const [name,v] of Object.entries(p.devDependencies||{})) if (root.devDependencies?.[name]!==v) mismatches.push(name); if (mismatches.length) { console.log('LOCKFILE_DRIFT=' + mismatches.join(',')); console.log('Aviso: package-lock.json será regenerado de forma controlada antes da PR final.'); } else { console.log('Lockfile root synchronized.'); }"

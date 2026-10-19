@@ -1,0 +1,740 @@
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.102.1'
+import {
+  assertAllowedOrigin,
+  corsHeadersForRequest,
+  errorResponse,
+  HttpError,
+  jsonResponse,
+  requireActiveProfile,
+  requireRole,
+} from '../_shared/auth.ts'
+import { normalizeTissReturnXml, TISS_RETURN_TYPES } from '../_shared/tiss-return.ts'
+import {
+  guideIdForGlosa,
+  guideLookupKeys,
+  materializeAnalysisGuides,
+  semanticAnalysisKey,
+} from '../_shared/tissAnalysisApplication.ts'
+import { applyResourceReturnGroups } from '../_shared/tissResourceApplication.ts'
+
+const ADMIN_ROLES = ['admin_grupo']
+const STORAGE_BUCKET = 'anexos'
+const PROCESSOR_VERSION = '2026-09-30.2'
+const nowIso = () => new Date().toISOString()
+const asNumber = (value: unknown) => Number.isFinite(Number(value)) ? Number(value) : 0
+const asObject = (value: unknown): Record<string, any> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, any> : {}
+const asArray = (value: unknown): any[] => Array.isArray(value) ? value : []
+
+const normalizeIdentifier = (value: unknown) => {
+  const text = String(value ?? '').trim().toUpperCase()
+  if (!text) return ''
+  if (/^\d+$/.test(text)) return text.replace(/^0+(?=\d)/, '')
+  return text.replace(/\s+/g, ' ')
+}
+
+const LOT_TYPE_ALIASES = [
+  { type: 'PS', aliases: ['PRONTOSOCORRO', 'PS'] },
+  { type: 'INT', aliases: ['INTERNACAO', 'INT'] },
+  { type: 'AMB', aliases: ['AMBULATORIAL', 'AMB'] },
+  { type: 'EXA', aliases: ['EXAMES', 'EXAME', 'EXA'] },
+]
+
+const compactLot = (value: unknown) => String(value ?? '').trim()
+  .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+const normalizeLotReference = (value: unknown) => {
+  const source = compactLot(value)
+  return /^\d+$/.test(source) ? source.replace(/^0+(?=\d)/, '') : source
+}
+const parseLotIdentity = (value: unknown) => {
+  const source = compactLot(value)
+  if (!source) return { type: '', reference: '', canonical: '' }
+  for (const entry of LOT_TYPE_ALIASES) {
+    for (const alias of [...entry.aliases].sort((a, b) => b.length - a.length)) {
+      if (!source.startsWith(alias) || source.length === alias.length) continue
+      const reference = normalizeLotReference(source.slice(alias.length))
+      if (reference) return { type: entry.type, reference, canonical: `${entry.type}:${reference}` }
+    }
+  }
+  const reference = normalizeLotReference(source)
+  return { type: '', reference, canonical: reference ? `REF:${reference}` : '' }
+}
+const validDate = (value: unknown) => {
+  const text = String(value ?? '').trim()
+  if (!text) return null
+  const candidate = /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : text.slice(0, 10)
+  return /^\d{4}-\d{2}-\d{2}$/.test(candidate) ? candidate : null
+}
+
+const appendUnique = (current: any[], incoming: any[], keyOf: (item: any) => string) => {
+  const map = new Map<string, any>()
+  for (const item of [...current, ...incoming]) {
+    const key = keyOf(item)
+    if (key) map.set(key, item)
+  }
+  return [...map.values()]
+}
+
+const semanticPaymentKey = (item: Record<string, any>) => [
+  normalizeIdentifier(item.numero_protocolo),
+  parseLotIdentity(item.numero_lote).canonical,
+  String(item.data_pagamento || ''),
+  String(item.tipo_pagamento_tiss || ''),
+  asNumber(item.valor_liberado ?? item.valor_pago).toFixed(2),
+].join('|')
+
+const protocolsFromConciliation = (row: Record<string, any>) => {
+  const metadata = asObject(row.metadata)
+  const metadataProtocols = asArray(metadata.protocolos).map((item) => typeof item === 'object' ? item?.numero : item)
+  return [row.protocolo, metadata.protocolo, metadata.numero_protocolo, asObject(metadata.xml_processado).numero_protocolo, ...metadataProtocols]
+    .map(normalizeIdentifier).filter(Boolean)
+}
+const lotIdentitiesFromConciliation = (row: Record<string, any>) => {
+  const metadata = asObject(row.metadata)
+  return [row.numero_lote, metadata.numero_lote, metadata.lote, metadata.pre_nota, metadata.preNota, asObject(metadata.xml_processado).numero_lote]
+    .map(parseLotIdentity).filter((item) => item.reference)
+}
+const lotMatchesConciliation = (row: Record<string, any>, lot: unknown) => {
+  const incoming = parseLotIdentity(lot)
+  if (!incoming.reference) return false
+  return lotIdentitiesFromConciliation(row).some((candidate) => candidate.reference === incoming.reference && (!incoming.type || candidate.type === incoming.type))
+}
+
+async function loadConciliationCandidates(admin: any, tenantId: string, convenioId: string) {
+  const { data, error } = await admin.from('conciliacoes')
+    .select('id, tenant_id, unidade_id, convenio_id, numero_lote, protocolo, codigo_prestador_operadora, data_pagamento, valor_cobrado, valor_pago, valor_glosa, valor_recurso, valor_recurso_deferido, valor_recurso_indeferido, valor_recurso_em_aberto, valor_glosa_original, valor_pago_sem_recurso, status, metadata, historico_pagamentos')
+    .eq('tenant_id', tenantId).eq('convenio_id', convenioId).limit(2000)
+  if (error) throw error
+  return data || []
+}
+
+function resolveConciliation({ candidates, explicitId, protocol, lot }: { candidates: Record<string, any>[]; explicitId?: string | null; protocol?: unknown; lot?: unknown }) {
+  const normalizedProtocol = normalizeIdentifier(protocol)
+  const incomingLot = parseLotIdentity(lot)
+  if (explicitId) {
+    const row = candidates.find((item) => String(item.id) === String(explicitId))
+    if (row) {
+      if (normalizedProtocol && !protocolsFromConciliation(row).includes(normalizedProtocol)) throw new Error('Conciliação vinculada não corresponde ao protocolo informado no retorno TISS.')
+      if (incomingLot.reference && !lotMatchesConciliation(row, lot)) throw new Error('Conciliação vinculada não corresponde ao lote/pré-nota informado no retorno TISS.')
+      return { row, criterion: 'conciliacao_id' }
+    }
+  }
+  let matches = candidates
+  const criteria: string[] = []
+  if (normalizedProtocol) {
+    matches = matches.filter((row) => protocolsFromConciliation(row).includes(normalizedProtocol))
+    criteria.push('protocolo')
+  }
+  if (incomingLot.reference) {
+    matches = matches.filter((row) => lotMatchesConciliation(row, lot))
+    criteria.push('lote')
+  }
+  if (matches.length === 1 && criteria.length) return { row: matches[0], criterion: criteria.join('+') }
+  if (matches.length > 1 && criteria.length) throw new Error(`Retorno TISS ambíguo: ${matches.length} conciliações atendem ao critério ${criteria.join('+')}.`)
+  throw new Error('Não foi possível localizar uma conciliação única para o retorno TISS.')
+}
+
+async function ensureImportedDemonstrative({ admin, queue, conciliation, normalized }: any) {
+  const number = String(normalized.numero_demonstrativo || `TISS-${String(queue.hash_sha256).slice(0, 16)}`)
+  const { data: existing, error: existingError } = await admin.from('demonstrativos_importados')
+    .select('id, metadata').eq('tenant_id', queue.tenant_id).eq('conciliacao_id', conciliation.id).eq('numero_demonstrativo', number).limit(20)
+  if (existingError) throw existingError
+  const byMessage = (existing || []).find((row: any) => asObject(row.metadata).tiss_mensagem_id === queue.id)
+  if (byMessage) return { id: byMessage.id, duplicate: true }
+  const payload = asObject(normalized.payload)
+  const totals = asObject(payload.totais)
+  const { data, error } = await admin.from('demonstrativos_importados').insert({
+    tenant_id: queue.tenant_id,
+    conciliacao_id: conciliation.id,
+    numero_demonstrativo: number,
+    data_emissao: validDate(payload.data_emissao),
+    data_pagamento: validDate(payload.data_pagamento),
+    total_lotes: [TISS_RETURN_TYPES.PAGAMENTO, TISS_RETURN_TYPES.PAGAMENTO_ODONTOLOGICO].includes(normalized.tipo_mensagem) ? Math.max(1, asArray(payload.movimentos).length) : 1,
+    total_guias: asArray(payload.guias).length,
+    valor_total: asNumber(totals.valor_liberado || totals.valor_recebido || totals.valor_informado),
+    xml_original: null,
+    metadata: {
+      origem: 'webservice_tiss', tiss_mensagem_id: queue.id, tiss_hash_sha256: queue.hash_sha256,
+      tiss_storage_path: queue.storage_path, versao_tiss: normalized.versao_tiss,
+      tipo_mensagem: normalized.tipo_mensagem, tipo_demonstrativo_ans: payload.tipo_demonstrativo_ans || null,
+      numero_protocolo: normalized.numero_protocolo || null, numero_lote: payload.numero_lote || null,
+      totais: totals, xml_preservado_storage_privado: true,
+    },
+  }).select('id').single()
+  if (error) throw error
+  return { id: data.id, duplicate: false }
+}
+
+const semanticGlosaKey = (item: Record<string, any>, protocol: unknown) => [
+  normalizeIdentifier(protocol), normalizeIdentifier(item.numero_guia_prestador), normalizeIdentifier(item.numero_guia_operadora),
+  String(item.sequencial_item || ''), String(item.codigo_glosa || ''), String(item.codigo_procedimento || ''), asNumber(item.valor_glosa).toFixed(2),
+].join('|')
+
+async function applyAnalysisReturn(admin: any, queue: any, normalized: any, options: { source?: string; createDemonstrative?: boolean } = {}) {
+  const source = String(options.source || 'webservice_tiss')
+  const statusFallback = source === 'status_protocolo_tiss'
+  const candidates = await loadConciliationCandidates(admin, queue.tenant_id, queue.convenio_id)
+  const payload = asObject(normalized.payload)
+  const totals = asObject(payload.totais)
+  const resolved = resolveConciliation({ candidates, explicitId: queue.conciliacao_id, protocol: normalized.numero_protocolo || payload.numero_protocolo, lot: payload.numero_lote })
+  const conciliation = resolved.row
+  const metadata = asObject(conciliation.metadata)
+  const totalGlosa = Math.max(0, asNumber(totals.valor_glosa))
+  const analysisEntry: Record<string, any> = {
+    origem: source, tiss_mensagem_id: queue.id, numero_demonstrativo: normalized.numero_demonstrativo || null,
+    numero_protocolo: normalized.numero_protocolo || null, numero_lote: payload.numero_lote || conciliation.numero_lote || null,
+    versao_tiss: normalized.versao_tiss, data_emissao: payload.data_emissao || null,
+    valor_informado: asNumber(totals.valor_informado), valor_processado: asNumber(totals.valor_processado),
+    valor_liberado: asNumber(totals.valor_liberado), valor_glosa: totalGlosa, quantidade_guias: asArray(payload.guias).length,
+    storage_path: queue.storage_path,
+  }
+  analysisEntry.chave_movimento = semanticAnalysisKey(analysisEntry)
+  const historyField = statusFallback ? 'status_protocolos_tiss' : 'demonstrativos_analise_tiss'
+  const analysisHistory = appendUnique(asArray(metadata[historyField]), [analysisEntry], (item) => semanticAnalysisKey(item))
+  const protocolStatus = String(payload.situacao_protocolo || payload.status || '').trim()
+  const paymentConfirmedByStatus = statusFallback && protocolStatus === '6' && analysisEntry.valor_liberado > 0
+  const currentPaid = Math.max(0, asNumber(conciliation.valor_pago))
+  const nextPaid = paymentConfirmedByStatus ? Math.max(currentPaid, analysisEntry.valor_liberado) : currentPaid
+  const hasPayment = nextPaid > 0
+  const currentStatus = String(conciliation.status || '')
+  const nextStatus = totalGlosa > 0
+    ? (hasPayment ? 'conciliada_com_glosa' : 'com_glosa')
+    : statusFallback
+      ? (paymentConfirmedByStatus ? 'conciliada' : currentStatus)
+      : (hasPayment ? 'conciliada' : (['com_glosa', 'conciliada_com_glosa'].includes(currentStatus) ? 'pendente' : currentStatus))
+  const informed = Math.max(0, asNumber(totals.valor_informado))
+  const statusPaymentEntry = paymentConfirmedByStatus ? {
+    origem: 'status_protocolo_tiss',
+    tiss_mensagem_id: queue.id,
+    numero_protocolo: normalized.numero_protocolo || null,
+    numero_lote: payload.numero_lote || conciliation.numero_lote || null,
+    tipo_pagamento_tiss: 'STATUS_6',
+    data_pagamento: null,
+    valor_informado: analysisEntry.valor_informado,
+    valor_processado: analysisEntry.valor_processado,
+    valor_liberado: analysisEntry.valor_liberado,
+    valor_pago: analysisEntry.valor_liberado,
+    valor_glosa: totalGlosa,
+    versao_tiss: normalized.versao_tiss,
+    storage_path: queue.storage_path,
+    status_protocolo: protocolStatus,
+    data_pagamento_indisponivel: true,
+  } : null
+  if (statusPaymentEntry) statusPaymentEntry.chave_movimento = semanticPaymentKey(statusPaymentEntry)
+  const paymentHistory = statusPaymentEntry
+    ? appendUnique(asArray(conciliation.historico_pagamentos), [statusPaymentEntry], (item) => semanticPaymentKey(asObject(item)))
+    : asArray(conciliation.historico_pagamentos)
+
+  const { error: updateError } = await admin.from('conciliacoes').update({
+    valor_cobrado: asNumber(conciliation.valor_cobrado) > 0 ? conciliation.valor_cobrado : informed,
+    valor_pago: nextPaid,
+    valor_pago_sem_recurso: paymentConfirmedByStatus
+      ? Math.max(asNumber(conciliation.valor_pago_sem_recurso), analysisEntry.valor_liberado)
+      : asNumber(conciliation.valor_pago_sem_recurso),
+    valor_glosa: totalGlosa,
+    valor_glosa_original: Math.max(asNumber(conciliation.valor_glosa_original), asNumber(conciliation.valor_glosa), totalGlosa),
+    historico_pagamentos: paymentHistory,
+    status: nextStatus,
+    metadata: {
+      ...metadata,
+      ...(statusFallback ? {
+        status_protocolos_tiss: analysisHistory,
+        ultimo_status_protocolo_tiss: analysisEntry,
+        resumo_status_protocolo_tiss: {
+          valor_processado: analysisEntry.valor_processado,
+          valor_liberado: analysisEntry.valor_liberado,
+          valor_glosa: analysisEntry.valor_glosa,
+          quantidade_guias: analysisEntry.quantidade_guias,
+          status_protocolo: protocolStatus || null,
+        },
+        ...(paymentConfirmedByStatus ? {
+          pagamento_confirmado_status_protocolo: {
+            tiss_mensagem_id: queue.id,
+            numero_protocolo: normalized.numero_protocolo || null,
+            numero_lote: payload.numero_lote || conciliation.numero_lote || null,
+            valor_pago: analysisEntry.valor_liberado,
+            valor_glosa: totalGlosa,
+            status_protocolo: protocolStatus,
+            data_pagamento: null,
+            data_pagamento_indisponivel: true,
+            confirmado_em: nowIso(),
+          },
+        } : {}),
+      } : {
+        demonstrativos_analise_tiss: analysisHistory,
+        ultimo_demonstrativo_analise_tiss: analysisEntry,
+        resumo_analise_tiss: {
+          valor_informado: analysisEntry.valor_informado, valor_processado: analysisEntry.valor_processado,
+          valor_liberado: analysisEntry.valor_liberado, valor_glosa: analysisEntry.valor_glosa,
+          quantidade_guias: analysisEntry.quantidade_guias,
+        },
+      }),
+      ultimo_retorno_tiss_em: nowIso(),
+    },
+    updated_at: nowIso(),
+  }).eq('id', conciliation.id).eq('tenant_id', queue.tenant_id)
+  if (updateError) throw updateError
+
+  const guideResult = await materializeAnalysisGuides({ admin, queue, conciliation, normalized })
+  const statusPaymentGuides = paymentConfirmedByStatus
+    ? await applyPaymentGuides(admin, queue, conciliation, { guias: asArray(payload.guias) }, null)
+    : { atualizadas: 0 }
+  const { data: existingGlosas, error: glosaLoadError } = await admin.from('glosas')
+    .select('id, codigo_glosa, valor, metadata').eq('tenant_id', queue.tenant_id).eq('conciliacao_id', conciliation.id).limit(5000)
+  if (glosaLoadError) throw glosaLoadError
+  const existingKeys = new Set((existingGlosas || []).map((row: any) => {
+    const m = asObject(row.metadata)
+    return m.tiss_semantic_key || semanticGlosaKey({ ...m, codigo_glosa: row.codigo_glosa, valor_glosa: row.valor }, m.numero_protocolo || normalized.numero_protocolo)
+  }).filter(Boolean))
+
+  let glosaItems = asArray(payload.glosas).filter((item) => asNumber(item?.valor_glosa) > 0)
+  if (!glosaItems.length && totalGlosa > 0) glosaItems = [{ sequencial_item: 'TOTAL', valor_glosa: totalGlosa, sem_detalhamento: true }]
+  const inserts: any[] = []
+  for (const raw of glosaItems) {
+    const item = asObject(raw)
+    const key = semanticGlosaKey(item, normalized.numero_protocolo)
+    if (!key || existingKeys.has(key)) continue
+    existingKeys.add(key)
+    inserts.push({
+      tenant_id: queue.tenant_id, conciliacao_id: conciliation.id, unidade_id: conciliation.unidade_id,
+      convenio_id: queue.convenio_id, guia_tiss_id: guideIdForGlosa(guideResult.idsByKey, item),
+      codigo_glosa: item.codigo_glosa || null, descricao: item.descricao_procedimento || null,
+      motivo: item.codigo_glosa ? `Glosa TISS ${item.codigo_glosa}` : 'Glosa informada no demonstrativo TISS',
+      valor: Math.max(0, asNumber(item.valor_glosa)), status: 'pendente',
+      data_identificacao: validDate(payload.data_emissao) || new Date().toISOString().slice(0, 10),
+      metadata: {
+        origem: 'webservice_tiss', tiss_mensagem_id: queue.id, tiss_semantic_key: key,
+        numero_demonstrativo: normalized.numero_demonstrativo || null, numero_protocolo: normalized.numero_protocolo || null,
+        versao_tiss: normalized.versao_tiss, sequencial_item: item.sequencial_item || null,
+        numero_guia_prestador: item.numero_guia_prestador || null, numero_guia_operadora: item.numero_guia_operadora || null,
+        codigo_tabela: item.codigo_tabela || null, codigo_procedimento: item.codigo_procedimento || null,
+        valor_informado: asNumber(item.valor_informado), valor_processado: asNumber(item.valor_processado),
+        valor_liberado: asNumber(item.valor_liberado), sem_detalhamento: Boolean(item.sem_detalhamento),
+      },
+    })
+  }
+  if (inserts.length) {
+    const { error } = await admin.from('glosas').insert(inserts)
+    if (error) {
+      const detail = [error?.message, error?.details, error?.hint, error?.code].filter(Boolean).join(' | ')
+      throw new Error(`Falha ao inserir glosas TISS: ${detail || 'erro sem detalhe'}`)
+    }
+  }
+
+  const demonstrative = options.createDemonstrative === false
+    ? null
+    : await ensureImportedDemonstrative({ admin, queue, conciliation, normalized })
+  return {
+    tipo: statusFallback ? 'status_protocolo' : 'analise_conta', fonte: source,
+    conciliacoes: [conciliation.id], criterio_vinculo: resolved.criterion,
+    demonstrativo_importado_id: demonstrative?.id || null, guias_encontradas: guideResult.total,
+    guias_inseridas: guideResult.inserted, guias_atualizadas: guideResult.updated,
+    glosas_inseridas: inserts.length, valor_glosa: totalGlosa, valor_liberado: asNumber(totals.valor_liberado),
+    pagamento_confirmado_status_protocolo: paymentConfirmedByStatus,
+    valor_pago_status_protocolo: paymentConfirmedByStatus ? analysisEntry.valor_liberado : 0,
+    guias_pagamento_status_atualizadas: statusPaymentGuides.atualizadas,
+  }
+}
+
+async function applyPaymentGuides(
+  admin: any,
+  queue: any,
+  conciliation: any,
+  payload: any,
+  paymentDate: string | null,
+  replaceProvisional = false,
+) {
+  const guides = asArray(payload.guias).filter((guide) => guideLookupKeys(asObject(guide)).length)
+  if (!guides.length) return { atualizadas: 0 }
+  const { data: rows, error } = await admin.from('guias_tiss')
+    .select('id, numero_guia_prestador, numero_guia_operadora, valor_pago_guia, metadata')
+    .eq('tenant_id', queue.tenant_id).eq('conciliacao_id', conciliation.id).limit(5000)
+  if (error) throw error
+  const byKey = new Map<string, any>()
+  for (const row of rows || []) for (const key of guideLookupKeys(row)) byKey.set(key, row)
+  let updated = 0
+  for (const raw of guides) {
+    const guide = asObject(raw)
+    const matches = [...new Set(guideLookupKeys(guide).map((key) => byKey.get(key)?.id).filter(Boolean))]
+    if (matches.length !== 1) continue
+    const row = (rows || []).find((item: any) => item.id === matches[0])
+    const rowMetadata = asObject(row?.metadata)
+    const provisionalGuide = Boolean(rowMetadata.pagamento_confirmado_usuario_provisorio)
+    const paid = (replaceProvisional || provisionalGuide)
+      ? Math.max(0, asNumber(guide.valor_liberado))
+      : Math.max(asNumber(row?.valor_pago_guia), asNumber(guide.valor_liberado))
+    const { error: updateError } = await admin.from('guias_tiss').update({
+      valor_pago_guia: paid,
+      data_pagamento: paymentDate || undefined,
+      data_pagamento_realizada: paymentDate || undefined,
+      metadata: {
+        ...rowMetadata,
+        ultimo_pagamento_tiss_mensagem_id: queue.id,
+        pagamento_tiss_atualizado_em: nowIso(),
+        ...((replaceProvisional || provisionalGuide) ? {
+          pagamento_confirmado_usuario_provisorio: false,
+          pagamento_provisorio_substituido_em: nowIso(),
+        } : {}),
+      },
+      updated_at: nowIso(),
+    }).eq('id', matches[0]).eq('tenant_id', queue.tenant_id)
+    if (updateError) throw updateError
+    updated += 1
+  }
+  return { atualizadas: updated }
+}
+
+const paymentGroupPayload = (payload: Record<string, any>, movements: any[], paymentDate: string | null) => {
+  const guias = movements.flatMap((movement) => asArray(movement?.guias))
+  const totals = {
+    valor_informado: movements.reduce((sum, item) => sum + Math.max(0, asNumber(item?.valor_informado)), 0),
+    valor_processado: movements.reduce((sum, item) => sum + Math.max(0, asNumber(item?.valor_processado)), 0),
+    valor_liberado: movements.reduce((sum, item) => sum + Math.max(0, asNumber(item?.valor_liberado)), 0),
+    valor_glosa: movements.reduce((sum, item) => sum + Math.max(0, asNumber(item?.valor_glosa)), 0),
+  }
+  return {
+    ...payload,
+    numero_protocolo: movements[0]?.numero_protocolo || payload.numero_protocolo || null,
+    numero_lote: movements[0]?.numero_lote || payload.numero_lote || null,
+    data_pagamento: paymentDate || movements[0]?.data_pagamento || payload.data_pagamento || null,
+    tipo_pagamento_tiss: movements[0]?.tipo_pagamento_tiss || payload.tipo_pagamento_tiss || null,
+    totais,
+    movimentos,
+    guias,
+  }
+}
+
+async function applyPaymentReturn(admin: any, queue: any, normalized: any, allowedConciliationIds: string[] = []) {
+  const allowedSet = new Set(allowedConciliationIds.map((value) => String(value || '').trim()).filter(Boolean))
+  const allCandidates = await loadConciliationCandidates(admin, queue.tenant_id, queue.convenio_id)
+  const candidates = allowedSet.size ? allCandidates.filter((item) => allowedSet.has(String(item.id))) : allCandidates
+  const payload = asObject(normalized.payload)
+  const isDental = normalized.tipo_mensagem === TISS_RETURN_TYPES.PAGAMENTO_ODONTOLOGICO
+  const rawMovements = asArray(payload.movimentos)
+  const movements = rawMovements.length ? rawMovements : [{
+    numero_protocolo: normalized.numero_protocolo || payload.numero_protocolo, numero_lote: payload.numero_lote,
+    tipo_pagamento_tiss: payload.tipo_pagamento_tiss || (isDental ? '3' : ''), data_pagamento: payload.data_pagamento,
+    valor_informado: asNumber(payload?.totais?.valor_informado), valor_processado: asNumber(payload?.totais?.valor_processado),
+    valor_liberado: asNumber(payload?.totais?.valor_liberado || payload?.totais?.valor_recebido), valor_glosa: asNumber(payload?.totais?.valor_glosa),
+    guias: asArray(payload.guias),
+  }]
+  const groups = new Map<string, { conciliation: any; criterion: string; movements: any[] }>()
+  let skippedOutsideScope = 0
+  for (const movement of movements) {
+    const movementProtocol = movement.numero_protocolo || normalized.numero_protocolo
+    const normalizedProtocol = normalizeIdentifier(movementProtocol)
+    const incomingLot = parseLotIdentity(movement.numero_lote)
+    if (allowedSet.size) {
+      const compatible = candidates.some((row) =>
+        (!normalizedProtocol || protocolsFromConciliation(row).includes(normalizedProtocol)) &&
+        (!incomingLot.reference || lotMatchesConciliation(row, movement.numero_lote))
+      )
+      if (!compatible) {
+        skippedOutsideScope += 1
+        continue
+      }
+    }
+    const resolved = resolveConciliation({ candidates, explicitId: movements.length === 1 ? queue.conciliacao_id : null, protocol: movementProtocol, lot: movement.numero_lote })
+    const current = groups.get(resolved.row.id) || { conciliation: resolved.row, criterion: resolved.criterion, movements: [] }
+    current.movements.push(movement)
+    groups.set(resolved.row.id, current)
+  }
+
+  const applied: any[] = []
+  for (const group of groups.values()) {
+    const conciliation = group.conciliation
+    const metadata = asObject(conciliation.metadata)
+    const incoming = group.movements.map((movement) => ({
+      origem: 'webservice_tiss', tiss_mensagem_id: queue.id, numero_demonstrativo: movement.numero_demonstrativo || normalized.numero_demonstrativo || null,
+      numero_protocolo: movement.numero_protocolo || normalized.numero_protocolo || null, numero_lote: movement.numero_lote || null,
+      tipo_pagamento_tiss: String(movement.tipo_pagamento_tiss || payload.tipo_pagamento_tiss || (isDental ? '3' : '')),
+      tipo_demonstrativo_ans: payload.tipo_demonstrativo_ans || (isDental ? '3' : '1'),
+      data_pagamento: movement.data_pagamento || payload.data_pagamento || null,
+      valor_informado: asNumber(movement.valor_informado), valor_processado: asNumber(movement.valor_processado),
+      valor_liberado: asNumber(movement.valor_liberado), valor_pago: asNumber(movement.valor_liberado), valor_glosa: asNumber(movement.valor_glosa),
+      versao_tiss: normalized.versao_tiss, storage_path: queue.storage_path,
+    })).map((item) => ({ ...item, chave_movimento: semanticPaymentKey(item) }))
+
+    const provisionalPayment = Boolean(metadata?.pagamento_confirmado_usuario?.aguardando_demonstrativo)
+    const previous = [...asArray(metadata.demonstrativos_pagamento), ...asArray(conciliation.historico_pagamentos)]
+    const existingKeys = new Set(previous.map((item) => semanticPaymentKey(asObject(item))).filter(Boolean))
+    const trulyNew = incoming.filter((item) => !existingKeys.has(semanticPaymentKey(item)))
+    const demonstratives = appendUnique(asArray(metadata.demonstrativos_pagamento), incoming, (item) => semanticPaymentKey(asObject(item)))
+    const history = appendUnique(asArray(conciliation.historico_pagamentos), incoming, (item) => semanticPaymentKey(asObject(item)))
+    const newPaid = trulyNew.reduce((sum, item) => sum + Math.max(0, asNumber(item.valor_pago)), 0)
+    const newProductionPaid = trulyNew.filter((item) => String(item.tipo_pagamento_tiss || '') !== '2').reduce((sum, item) => sum + Math.max(0, asNumber(item.valor_pago)), 0)
+    const incomingPaid = incoming.reduce((sum, item) => sum + Math.max(0, asNumber(item.valor_pago)), 0)
+    const incomingProductionPaid = incoming.filter((item) => String(item.tipo_pagamento_tiss || '') !== '2').reduce((sum, item) => sum + Math.max(0, asNumber(item.valor_pago)), 0)
+    const paymentDate = [...incoming.map((item) => validDate(item.data_pagamento)).filter(Boolean)].sort().at(-1) || null
+    const returnedGlosa = incoming.reduce((sum, item) => sum + Math.max(0, asNumber(item.valor_glosa)), 0)
+    const hasFinancialDetail = incoming.some((item) =>
+      asNumber(item.valor_processado) > 0 || asNumber(item.valor_pago) > 0 || asNumber(item.valor_glosa) > 0
+    )
+    const replaceProvisional = provisionalPayment && hasFinancialDetail
+    const nextPaid = replaceProvisional ? incomingPaid : asNumber(conciliation.valor_pago) + newPaid
+    const nextProductionPaid = replaceProvisional ? incomingProductionPaid : asNumber(conciliation.valor_pago_sem_recurso) + newProductionPaid
+    const nextGlosa = Math.max(asNumber(conciliation.valor_glosa), returnedGlosa)
+
+    const { error: updateError } = await admin.from('conciliacoes').update({
+      valor_pago: nextPaid,
+      valor_pago_sem_recurso: nextProductionPaid,
+      valor_glosa: nextGlosa,
+      valor_glosa_original: Math.max(asNumber(conciliation.valor_glosa_original), nextGlosa),
+      data_pagamento: paymentDate || conciliation.data_pagamento,
+      data_pagamento_realizada: paymentDate || undefined,
+      historico_pagamentos: history,
+      status: nextGlosa > 0 ? 'conciliada_com_glosa' : (nextPaid > 0 ? 'conciliada' : conciliation.status),
+      metadata: {
+        ...metadata,
+        demonstrativos_pagamento: demonstratives,
+        ...(isDental ? { demonstrativos_pagamento_odontologico: appendUnique(asArray(metadata.demonstrativos_pagamento_odontologico), incoming, (item) => semanticPaymentKey(asObject(item))) } : {}),
+        ...(replaceProvisional ? {
+          pagamento_confirmado_usuario: {
+            ...asObject(metadata.pagamento_confirmado_usuario),
+            aguardando_demonstrativo: false,
+            substituido_por_tiss_em: nowIso(),
+            tiss_mensagem_id: queue.id,
+            numero_demonstrativo: normalized.numero_demonstrativo || null,
+            valor_pago_tiss: nextPaid,
+            valor_glosa_tiss: nextGlosa,
+          },
+        } : {}),
+        ultimo_retorno_tiss_em: nowIso(), ultimo_demonstrativo_pagamento_tiss: normalized.numero_demonstrativo || null,
+      },
+      updated_at: nowIso(),
+    }).eq('id', conciliation.id).eq('tenant_id', queue.tenant_id)
+    if (updateError) throw updateError
+
+    const scopedPayload = paymentGroupPayload(payload, group.movements, paymentDate)
+    const guidePayment = await applyPaymentGuides(admin, queue, conciliation, scopedPayload, paymentDate, replaceProvisional)
+    const scopedNormalized = { ...normalized, numero_protocolo: scopedPayload.numero_protocolo, payload: scopedPayload }
+    const demonstrative = await ensureImportedDemonstrative({ admin, queue, conciliation, normalized: scopedNormalized })
+    applied.push({
+      conciliacao_id: conciliation.id,
+      criterio_vinculo: group.criterion,
+      movimentos_novos: trulyNew.length,
+      pagamento_provisorio_substituido: replaceProvisional,
+      valor_pago_adicionado: replaceProvisional ? nextPaid - asNumber(conciliation.valor_pago) : newPaid,
+      valor_pago_aplicado: nextPaid,
+      valor_glosa_retorno: returnedGlosa,
+      guias_pagamento_atualizadas: guidePayment.atualizadas,
+      demonstrativo_importado_id: demonstrative.id,
+    })
+  }
+  return {
+    tipo: isDental ? 'pagamento_odontologico' : 'pagamento',
+    conciliacoes: applied.map((item) => item.conciliacao_id),
+    aplicacoes: applied,
+    movimentos_ignorados_fora_escopo: skippedOutsideScope,
+    escopo_conciliacoes: allowedSet.size ? [...allowedSet] : [],
+  }
+}
+
+async function applyDemonstrativeSituation(admin: any, queue: any, normalized: any) {
+  const payload = asObject(normalized.payload)
+  const candidates = await loadConciliationCandidates(admin, queue.tenant_id, queue.convenio_id)
+  let resolved: any = null
+  try {
+    resolved = resolveConciliation({ candidates, explicitId: queue.conciliacao_id, protocol: normalized.numero_protocolo || payload.numero_protocolo })
+  } catch {
+    resolved = null
+  }
+  const entry = {
+    origem: 'webservice_tiss', tiss_mensagem_id: queue.id, versao_tiss: normalized.versao_tiss,
+    tipo_demonstrativo_ans: payload.tipo_demonstrativo_ans || null, tipo_demonstrativo: payload.tipo_demonstrativo || null,
+    tipo_demonstrativo_label: payload.tipo_demonstrativo_label || null, numero_protocolo: normalized.numero_protocolo || payload.numero_protocolo || null,
+    protocolo_solicitacao_demonstrativo: payload.protocolo_solicitacao_demonstrativo || null, data_situacao: payload.data_situacao || null,
+    status: payload.status || null, status_label: payload.status_label || null, terminal: Boolean(payload.terminal), sucesso: Boolean(payload.sucesso), storage_path: queue.storage_path,
+  }
+  if (!resolved) return { tipo: 'situacao_demonstrativo', conciliacoes: [], vinculado: false, status: entry.status, status_label: entry.status_label, tipo_demonstrativo: entry.tipo_demonstrativo, detalhe: 'Situação preservada na fila TISS; não houve conciliação única para vínculo automático.' }
+  const metadata = asObject(resolved.row.metadata)
+  const history = appendUnique(asArray(metadata.situacoes_demonstrativos_tiss), [entry], (item) => String(item?.tiss_mensagem_id || `${item?.protocolo_solicitacao_demonstrativo || ''}|${item?.numero_protocolo || ''}|${item?.status || ''}`))
+  const { error } = await admin.from('conciliacoes').update({ metadata: { ...metadata, situacoes_demonstrativos_tiss: history, ultimo_status_demonstrativo_tiss: entry, ultimo_retorno_tiss_em: nowIso() }, updated_at: nowIso() }).eq('id', resolved.row.id).eq('tenant_id', queue.tenant_id)
+  if (error) throw error
+  return { tipo: 'situacao_demonstrativo', conciliacoes: [resolved.row.id], criterio_vinculo: resolved.criterion, vinculado: true, status: entry.status, status_label: entry.status_label, tipo_demonstrativo: entry.tipo_demonstrativo }
+}
+
+async function claimMessage(admin: any, tenantId: string, messageId: string) {
+  const { data: current, error } = await admin.from('tiss_mensagens_recebidas')
+    .select('id, tenant_id, convenio_id, conciliacao_id, tipo_mensagem, versao_tiss, numero_protocolo, numero_demonstrativo, hash_sha256, storage_path, status_processamento, tentativas, metadata')
+    .eq('id', messageId).eq('tenant_id', tenantId).maybeSingle()
+  if (error) throw error
+  if (!current) throw new HttpError(404, 'Mensagem TISS não encontrada nesta organização.')
+  if (current.status_processamento === 'processado') throw new HttpError(409, 'Mensagem TISS já processada.')
+  if (current.status_processamento === 'ignorado') throw new HttpError(409, 'Mensagem TISS ignorada. Reative-a antes de processar.')
+  if (current.status_processamento === 'processando') throw new HttpError(409, 'Mensagem TISS já está em processamento.')
+  const { data: claimed, error: claimError } = await admin.from('tiss_mensagens_recebidas').update({
+    status_processamento: 'processando', tentativas: asNumber(current.tentativas) + 1, erro_processamento: null,
+    updated_at: nowIso(), metadata: { ...asObject(current.metadata), processamento_iniciado_em: nowIso(), processador_versao: PROCESSOR_VERSION },
+  }).eq('id', messageId).eq('tenant_id', tenantId).in('status_processamento', ['pendente', 'erro'])
+    .select('id, tenant_id, convenio_id, conciliacao_id, tipo_mensagem, versao_tiss, numero_protocolo, numero_demonstrativo, hash_sha256, storage_path, status_processamento, tentativas, metadata').maybeSingle()
+  if (claimError) throw claimError
+  if (!claimed) throw new HttpError(409, 'A mensagem TISS foi capturada por outro processamento.')
+  return claimed
+}
+
+async function readPrivateXml(admin: any, storagePath: string) {
+  if (!storagePath) throw new Error('Mensagem TISS sem caminho do XML no Storage.')
+  const { data, error } = await admin.storage.from(STORAGE_BUCKET).download(storagePath)
+  if (error) throw error
+  const xml = await data.text()
+  if (!xml.trim()) throw new Error('XML armazenado está vazio.')
+  return xml
+}
+
+async function processMessage(admin: any, tenantId: string, messageId: string, allowedConciliationIds: string[] = []) {
+  const queue = await claimMessage(admin, tenantId, messageId)
+  try {
+    const xml = await readPrivateXml(admin, queue.storage_path)
+    const expectedType = String(asObject(queue.metadata).tipo_esperado || '').trim()
+    const supported = Object.values(TISS_RETURN_TYPES)
+    const queueType = supported.includes(queue.tipo_mensagem) ? queue.tipo_mensagem : supported.includes(expectedType) ? expectedType : undefined
+    const normalized = normalizeTissReturnXml(xml, { version: queue.versao_tiss || undefined, type: queueType })
+    let application: any
+    if (normalized.tipo_mensagem === TISS_RETURN_TYPES.ANALISE_CONTA) {
+      const payload = asObject(normalized.payload)
+      const analysisGroups = asArray(payload.analises)
+      if (analysisGroups.length > 1) {
+        const applications: any[] = []
+        const multiQueue = { ...queue, conciliacao_id: null }
+        for (const rawGroup of analysisGroups) {
+          const group = asObject(rawGroup)
+          const scopedPayload = {
+            ...payload,
+            numero_protocolo: group.numero_protocolo || null,
+            numero_lote: group.numero_lote || null,
+            totais: asObject(group.totais),
+            guias: asArray(group.guias),
+            glosas: asArray(group.glosas),
+            analises: [group],
+          }
+          const scopedNormalized = { ...normalized, numero_protocolo: group.numero_protocolo || null, payload: scopedPayload }
+          applications.push(await applyAnalysisReturn(admin, multiQueue, scopedNormalized))
+        }
+        application = {
+          tipo: 'analise_conta',
+          conciliacoes: [...new Set(applications.flatMap((item) => asArray(item?.conciliacoes)))],
+          aplicacoes: applications,
+        }
+      } else {
+        application = await applyAnalysisReturn(admin, queue, normalized)
+      }
+    }
+    else if (normalized.tipo_mensagem === TISS_RETURN_TYPES.STATUS_PROTOCOLO) {
+      const payload = asObject(normalized.payload)
+      const groups = asArray(payload.analises)
+      const applications: any[] = []
+      const scopedGroups = groups.length ? groups : [payload]
+      for (const rawGroup of scopedGroups) {
+        const group = asObject(rawGroup)
+        const scopedPayload = {
+          ...payload,
+          numero_protocolo: group.numero_protocolo || payload.numero_protocolo || null,
+          numero_lote: group.numero_lote || payload.numero_lote || null,
+          situacao_protocolo: group.situacao_protocolo || payload.status || null,
+          totais: asObject(group.totais || payload.totais),
+          guias: asArray(group.guias || payload.guias),
+          glosas: asArray(group.glosas || payload.glosas),
+          analises: [group],
+        }
+        const scopedNormalized = {
+          ...normalized,
+          numero_protocolo: scopedPayload.numero_protocolo,
+          payload: scopedPayload,
+        }
+        applications.push(await applyAnalysisReturn(admin, { ...queue, conciliacao_id: null }, scopedNormalized, {
+          source: 'status_protocolo_tiss',
+          createDemonstrative: false,
+        }))
+      }
+      application = {
+        tipo: 'status_protocolo',
+        conciliacoes: [...new Set(applications.flatMap((item) => asArray(item?.conciliacoes)))],
+        aplicacoes: applications,
+      }
+    }
+        else if ([TISS_RETURN_TYPES.PAGAMENTO, TISS_RETURN_TYPES.PAGAMENTO_ODONTOLOGICO].includes(normalized.tipo_mensagem)) application = await applyPaymentReturn(admin, queue, normalized, allowedConciliationIds)
+    else if (normalized.tipo_mensagem === TISS_RETURN_TYPES.SITUACAO_DEMONSTRATIVO_RETORNO) application = await applyDemonstrativeSituation(admin, queue, normalized)
+    else if ([TISS_RETURN_TYPES.RETORNO_RECURSO_GLOSA, TISS_RETURN_TYPES.STATUS_RECURSO_GLOSA].includes(normalized.tipo_mensagem)) application = await applyResourceReturnGroups({ admin, queue, normalized, xml })
+    else throw new Error(`Tipo TISS ainda não aplicável pelo processador: ${normalized.tipo_mensagem}.`)
+
+    const completedAt = nowIso()
+    const summary = {
+      versao_tiss: normalized.versao_tiss, tipo_mensagem: normalized.tipo_mensagem,
+      numero_protocolo: normalized.numero_protocolo || null, numero_demonstrativo: normalized.numero_demonstrativo || null,
+      totais: asObject(normalized.payload?.totais), quantidade_guias: asArray(normalized.payload?.guias).length,
+      quantidade_glosas: asArray(normalized.payload?.glosas).length, quantidade_movimentos: asArray(normalized.payload?.movimentos).length,
+      quantidade_analises: asArray(normalized.payload?.analises).length,
+      quantidade_grupos_recurso: Number(application?.grupos_processados || 0),
+      quantidade_itens_recurso: asArray(normalized.payload?.itens).length, status_demonstrativo: normalized.payload?.status || null,
+      status_demonstrativo_label: normalized.payload?.status_label || null, tipo_demonstrativo_ans: normalized.payload?.tipo_demonstrativo_ans || null,
+    }
+    const { data, error } = await admin.from('tiss_mensagens_recebidas').update({
+      status_processamento: 'processado', versao_tiss: normalized.versao_tiss, tipo_mensagem: normalized.tipo_mensagem,
+      numero_protocolo: normalized.numero_protocolo || queue.numero_protocolo || null,
+      numero_demonstrativo: normalized.numero_demonstrativo || queue.numero_demonstrativo || null,
+      processado_em: completedAt, erro_processamento: null, updated_at: completedAt,
+      metadata: { ...asObject(queue.metadata), processador_versao: PROCESSOR_VERSION, processamento_concluido_em: completedAt, resumo_normalizado: summary, aplicacao: application },
+    }).eq('id', queue.id).eq('tenant_id', queue.tenant_id).eq('status_processamento', 'processando')
+      .select('id, status_processamento, tentativas, processado_em, tipo_mensagem, versao_tiss, numero_protocolo, numero_demonstrativo, metadata').single()
+    if (error) throw error
+    return data
+  } catch (error) {
+    const rawMessage = error instanceof Error
+      ? error.message
+      : error && typeof error === 'object'
+        ? [error?.message, error?.details, error?.hint, error?.code].filter(Boolean).join(' | ')
+        : String(error || '')
+    const message = (rawMessage || 'Falha ao processar retorno TISS.').slice(0, 2000)
+    await admin.from('tiss_mensagens_recebidas').update({
+      status_processamento: 'erro', erro_processamento: message, updated_at: nowIso(),
+      metadata: { ...asObject(queue.metadata), processamento_falhou_em: nowIso(), processador_versao: PROCESSOR_VERSION },
+    }).eq('id', queue.id).eq('tenant_id', queue.tenant_id)
+    throw error instanceof HttpError ? error : new HttpError(422, message)
+  }
+}
+
+async function verifyInternalSyncKey(admin: any, req: Request) {
+  const key = String(req.headers.get('x-medsync-sync-key') || '').trim()
+  if (!key) return false
+  const { data, error } = await admin.rpc('verify_tiss_sync_key', { p_key: key })
+  if (error || data !== true) throw new HttpError(403, 'Chave interna de sincronização inválida.')
+  return true
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === 'OPTIONS') {
+    try { assertAllowedOrigin(req); return new Response(null, { status: 204, headers: corsHeadersForRequest(req) }) }
+    catch (error) { return errorResponse(error, req) }
+  }
+  if (req.method !== 'POST') return jsonResponse({ success: false, error: 'Método não permitido.' }, 405, req)
+  try {
+    assertAllowedOrigin(req)
+    const supabaseUrl = Deno.env.get('SUPABASE_URL') || ''
+    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || ''
+    if (!supabaseUrl || !serviceRoleKey) throw new HttpError(500, 'Configuração interna do Supabase indisponível.')
+    const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } })
+    const body = await req.json().catch(() => ({}))
+    const messageId = String(body?.mensagem_id || '').trim()
+    if (!messageId) throw new HttpError(400, 'mensagem_id é obrigatório.')
+    const internal = await verifyInternalSyncKey(admin, req)
+    const allowedConciliationIds = asArray(body?.conciliacao_ids_permitidas)
+      .map((value) => String(value || '').trim())
+      .filter((value) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value))
+      .slice(0, 200)
+    if (allowedConciliationIds.length && !internal) throw new HttpError(403, 'Escopo seletivo de pagamento é permitido apenas no processamento interno.')
+    let tenantId = ''
+    if (internal) {
+      const { data, error } = await admin.from('tiss_mensagens_recebidas').select('tenant_id').eq('id', messageId).maybeSingle()
+      if (error) throw error
+      if (!data?.tenant_id) throw new HttpError(404, 'Mensagem TISS não encontrada para processamento interno.')
+      tenantId = String(data.tenant_id)
+    } else {
+      const { profile } = await requireActiveProfile(req, admin)
+      requireRole(profile, ADMIN_ROLES)
+      tenantId = profile.tenant_id
+    }
+    return jsonResponse({ success: true, data: await processMessage(admin, tenantId, messageId, allowedConciliationIds) }, 200, req)
+  } catch (error) {
+    return errorResponse(error, req)
+  }
+})

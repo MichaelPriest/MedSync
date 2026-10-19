@@ -1,0 +1,221 @@
+import {
+  XmlDocument,
+  XsdValidator,
+  xmlRegisterInputProvider,
+} from 'npm:libxml2-wasm@0.7.1'
+import type { XmlInputProvider } from 'npm:libxml2-wasm@0.7.1'
+import { ungzip } from 'npm:pako@2.1.0'
+import { HttpError } from './auth.ts'
+import {
+  TISS_XSD_401_GZIP_BASE64_CHUNKS,
+  TISS_XSD_401_MAIN,
+  TISS_XSD_401_SOURCE_MANIFEST_SHA256,
+  TISS_XSD_401_VERSION,
+  type TissXsd401Filename,
+} from './tissSchemas401.generated.ts'
+
+const TISS_NAMESPACE = 'http://www.ans.gov.br/padroes/tiss/schemas'
+const trim = (value: unknown) => String(value ?? '').trim()
+const schemaNames = new Set<string>(Object.keys(TISS_XSD_401_GZIP_BASE64_CHUNKS))
+const schemaBytes = new Map<string, Uint8Array>()
+const fileDescriptors = new Map<number, { bytes: Uint8Array; offset: number }>()
+let nextDescriptor = 1
+let inputProviderReady = false
+const TISS_XSD_401_MESSAGE_MAIN = 'tissV4_01_00.xsd'
+const validators401 = new Map<string, XsdValidator>()
+
+const decodeBase64 = (value: string) => Uint8Array.from(atob(value), (char) => char.charCodeAt(0))
+
+const basename = (value: string) => {
+  const clean = String(value || '').split(/[?#]/, 1)[0].replaceAll('\\', '/')
+  const encoded = clean.slice(clean.lastIndexOf('/') + 1)
+  try { return decodeURIComponent(encoded) } catch { return encoded }
+}
+
+const bytesForSchema = (name: string) => {
+  const file = basename(name)
+  if (!schemaNames.has(file)) return null
+  const cached = schemaBytes.get(file)
+  if (cached) return cached
+  const encoded = TISS_XSD_401_GZIP_BASE64_CHUNKS[file as TissXsd401Filename].join('')
+  const bytes = ungzip(decodeBase64(encoded))
+  schemaBytes.set(file, bytes)
+  return bytes
+}
+
+const ensureInputProvider = () => {
+  if (inputProviderReady) return
+  const provider: XmlInputProvider = {
+    match: (filename: string) => Boolean(bytesForSchema(filename)),
+    open: (filename: string) => {
+      const bytes = bytesForSchema(filename)
+      if (!bytes) return undefined
+      const descriptor = nextDescriptor++
+      fileDescriptors.set(descriptor, { bytes, offset: 0 })
+      return descriptor
+    },
+    read: (descriptor: number, buffer: Uint8Array) => {
+      const state = fileDescriptors.get(descriptor)
+      if (!state) return -1
+      if (state.offset >= state.bytes.byteLength) return 0
+      const length = Math.min(buffer.byteLength, state.bytes.byteLength - state.offset)
+      buffer.set(state.bytes.subarray(state.offset, state.offset + length))
+      state.offset += length
+      return length
+    },
+    close: (descriptor: number) => fileDescriptors.delete(descriptor),
+  }
+  if (!xmlRegisterInputProvider(provider)) {
+    throw new Error('Não foi possível registrar o provedor local dos schemas TISS 4.01.00.')
+  }
+  inputProviderReady = true
+}
+
+const getValidator401 = (mainSchema: string) => {
+  const cached = validators401.get(mainSchema)
+  if (cached) return cached
+  ensureInputProvider()
+  const main = bytesForSchema(mainSchema)
+  if (!main) throw new Error(`Schema principal TISS 4.01.00 não disponível no bundle runtime: ${mainSchema}.`)
+  const schemaDocument = XmlDocument.fromBuffer(main, {
+    url: `tiss://medsync/${TISS_XSD_401_VERSION}/${mainSchema}`,
+  })
+  try {
+    const validator = XsdValidator.fromDoc(schemaDocument)
+    validators401.set(mainSchema, validator)
+    return validator
+  } finally {
+    schemaDocument.dispose()
+  }
+}
+
+const normalizeVersion = (value: unknown) => {
+  const raw = trim(value).replace(/^v/i, '').replaceAll('_', '.')
+  const match = raw.match(/^0?([34])\.(\d{2})\.(\d{2})$/)
+  return match ? `${Number(match[1])}.${match[2]}.${match[3]}` : ''
+}
+
+const detectPayloadVersion = (xml: string) => {
+  const padrao = xml.match(/<(?:[\w.-]+:)?Padrao\b[^>]*>\s*([^<]+?)\s*<\/(?:[\w.-]+:)?Padrao>/i)?.[1]
+  return normalizeVersion(padrao)
+}
+
+const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+const ensureTissNamespaceOnRoot = (xml: string) => {
+  const open = xml.match(/^\s*(?:<\?xml[^>]*>\s*)?<([\w.-]+):([\w.-]+)\b[^>]*>/i)
+  if (!open) return xml
+  const [tag, prefix] = open
+  if (new RegExp(`\\bxmlns:${escapeRegex(prefix)}\\s*=`, 'i').test(tag)) return xml
+  const position = tag.indexOf('>')
+  if (position < 0) return xml
+  const replacement = `${tag.slice(0, position)} xmlns:${prefix}="${TISS_NAMESPACE}"${tag.slice(position)}`
+  return xml.replace(tag, replacement)
+}
+
+const extractSoapPayload = (xml: string) => {
+  const bodyMatch = xml.match(/<(?:[\w.-]+:)?Body\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?Body\s*>/i)
+  if (!bodyMatch) return xml.trim()
+  let content = bodyMatch[1].trim()
+  content = content.replace(/^<!--[^]*?-->\s*/, '').trim()
+  const open = content.match(/^<((?:[\w.-]+:)?[\w.-]+)\b[^>]*>/)
+  if (!open) throw new HttpError(400, 'Envelope SOAP TISS sem payload XML no Body.')
+  const qualifiedName = open[1]
+  const closing = new RegExp(`<\/${escapeRegex(qualifiedName)}\s*>`, 'ig')
+  let last: RegExpExecArray | null = null
+  for (let match = closing.exec(content); match; match = closing.exec(content)) last = match
+  if (!last) throw new HttpError(400, 'Payload TISS no SOAP Body não possui fechamento XML válido.')
+  const payload = content.slice(0, last.index + last[0].length)
+  return ensureTissNamespaceOnRoot(payload)
+}
+
+const firstValidationDetail = (error: any) => {
+  const details = Array.isArray(error?.details) ? error.details : []
+  return details[0] || {}
+}
+
+const validationLocation = (error: any) => {
+  const first = firstValidationDetail(error)
+  const line = Number(first?.line || 0)
+  const xpath = trim(first?.xpath)
+  if (line > 0 && xpath) return ` (linha ${line}, elemento ${xpath})`
+  if (line > 0) return ` (linha ${line})`
+  if (xpath) return ` (elemento ${xpath})`
+  return ''
+}
+
+// O libxml pode incluir o conteúdo inválido no texto do erro. Redigimos somente
+// o valor rejeitado, preservando nome do elemento, facet e pattern para diagnóstico.
+// Assim nenhum login/senha TISS é devolvido mesmo quando a falha ocorre no cabeçalho.
+const validationHint = (error: any) => {
+  const first = firstValidationDetail(error)
+  const raw = trim(first?.message || first?.msg || '')
+  if (!raw) return ''
+  const sanitized = raw
+    .replace(/(The value\s+)'[^']*'/gi, "$1'[valor]'")
+    .replace(/(The value\s+)"[^"]*"/gi, '$1"[valor]"')
+    .replace(/(value\s+)'[^']*'/gi, "$1'[valor]'")
+    .replace(/(value\s+)"[^"]*"/gi, '$1"[valor]"')
+    .replace(/\s+/g, ' ')
+    .slice(0, 400)
+  return sanitized ? ` Motivo XSD: ${sanitized}` : ''
+}
+
+export type TissSchemaValidationResult = {
+  validated: boolean
+  version: string
+  schema: string | null
+  source_manifest_sha256: string | null
+  root: string | null
+}
+
+export const validateTiss401Payload = (xml: string): TissSchemaValidationResult => {
+  const raw = trim(xml)
+  if (!raw.startsWith('<')) throw new HttpError(400, 'Payload TISS não é um XML válido para validação XSD.')
+  const payload = extractSoapPayload(raw)
+  const root = payload.match(/^\s*(?:<\?xml[^>]*>\s*)?<((?:[\w.-]+:)?[\w.-]+)/i)?.[1] || null
+  const localRoot = String(root || '').split(':').pop() || ''
+  const mainSchema = localRoot === 'mensagemTISS' ? TISS_XSD_401_MESSAGE_MAIN : TISS_XSD_401_MAIN
+  const document = XmlDocument.fromString(payload)
+  try {
+    getValidator401(mainSchema).validate(document)
+  } catch (error) {
+    const location = validationLocation(error)
+    const hint = validationHint(error)
+    throw new HttpError(
+      400,
+      `XML TISS 4.01.00 inválido conforme o XSD oficial da ANS${location}.${hint} Corrija a estrutura antes do envio.`,
+    )
+  } finally {
+    document.dispose()
+  }
+  return {
+    validated: true,
+    version: TISS_XSD_401_VERSION,
+    schema: mainSchema,
+    source_manifest_sha256: TISS_XSD_401_SOURCE_MANIFEST_SHA256,
+    root,
+  }
+}
+
+export const assertTissPayloadBeforeTransport = (config: any, xml: string): TissSchemaValidationResult => {
+  const configuredVersion = normalizeVersion(config?.versao_padrao)
+  const detectedVersion = detectPayloadVersion(xml)
+  if (configuredVersion && detectedVersion && configuredVersion !== detectedVersion) {
+    throw new HttpError(
+      400,
+      `XML TISS ${detectedVersion} incompatível com a integração configurada em ${configuredVersion}.`,
+    )
+  }
+  const effectiveVersion = detectedVersion || configuredVersion
+  if (effectiveVersion !== TISS_XSD_401_VERSION) {
+    return {
+      validated: false,
+      version: effectiveVersion,
+      schema: null,
+      source_manifest_sha256: null,
+      root: null,
+    }
+  }
+  return validateTiss401Payload(xml)
+}

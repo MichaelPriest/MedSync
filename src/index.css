@@ -1,0 +1,738 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* =============================================
+   RESET E ESTILOS GLOBAIS
+   ============================================= */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
+    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background: var(--surface-muted);
+  color: var(--text-strong);
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+/* =============================================
+   TEMA CLARO (PADRÃO)
+   ============================================= */
+:root {
+  /* Cores de superfície */
+  --surface: #ffffff;
+  --surface-muted: #f8fafc;
+  --surface-soft: #f3f4f6;
+  --surface-hover: #e5e7eb;
+  --surface-active: #d1d5db;
+  
+  /* Bordas */
+  --border: #e5e7eb;
+  --border-soft: #f3f4f6;
+  --border-strong: #d1d5db;
+  
+  /* Textos */
+  --text-strong: #111827;
+  --text-default: #374151;
+  --text-muted: #6b7280;
+  --text-disabled: #9ca3af;
+  
+  /* Cores de destaque */
+  --primary: #3b82f6;
+  --primary-hover: #2563eb;
+  --primary-active: #1d4ed8;
+  --primary-soft: #eff6ff;
+  
+  --success: #22c55e;
+  --success-soft: #f0fdf4;
+  --warning: #f59e0b;
+  --warning-soft: #fffbeb;
+  --danger: #ef4444;
+  --danger-soft: #fef2f2;
+  --info: #8b5cf6;
+  --info-soft: #f5f3ff;
+  
+  /* Sombras */
+  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  --shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+  
+  /* Scrollbar */
+  --scrollbar-track: #f1f1f1;
+  --scrollbar-thumb: #c1c1c1;
+  --scrollbar-thumb-hover: #a8a8a8;
+}
+
+/* =============================================
+   TEMA ESCURO
+   ============================================= */
+html[data-theme-mode='dark'] {
+  color-scheme: dark;
+  
+  /* Cores de superfície */
+  --surface: #111827;
+  --surface-muted: #0f172a;
+  --surface-soft: #1f2937;
+  --surface-hover: #374151;
+  --surface-active: #4b5563;
+  
+  /* Bordas */
+  --border: #334155;
+  --border-soft: #1f2937;
+  --border-strong: #4b5563;
+  
+  /* Textos */
+  --text-strong: #f3f4f6;
+  --text-default: #e5e7eb;
+  --text-muted: #9ca3af;
+  --text-disabled: #6b7280;
+  
+  /* Cores de destaque */
+  --primary: #60a5fa;
+  --primary-hover: #93c5fd;
+  --primary-active: #bfdbfe;
+  --primary-soft: #1e293b;
+  
+  --success: #4ade80;
+  --success-soft: #14532d;
+  --warning: #fbbf24;
+  --warning-soft: #451a03;
+  --danger: #f87171;
+  --danger-soft: #7f1d1d;
+  --info: #a78bfa;
+  --info-soft: #2e1065;
+  
+  /* Sombras */
+  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.3);
+  --shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.4), 0 1px 2px 0 rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.4), 0 2px 4px -1px rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.4), 0 4px 6px -2px rgba(0, 0, 0, 0.3);
+  
+  /* Scrollbar */
+  --scrollbar-track: #1f2937;
+  --scrollbar-thumb: #4b5563;
+  --scrollbar-thumb-hover: #6b7280;
+}
+
+/* =============================================
+   TEMAS PERSONALIZADOS
+   ============================================= */
+/* Oceano */
+html[data-theme='ocean'] {
+  --surface: #f0f9ff;
+  --surface-muted: #e0f2fe;
+  --surface-soft: #bae6fd;
+  --border: #7dd3fc;
+  --primary: #0284c7;
+  --primary-soft: #e0f2fe;
+}
+
+html[data-theme='ocean'][data-theme-mode='dark'] {
+  --surface: #082f49;
+  --surface-muted: #0c4a6e;
+  --surface-soft: #0369a1;
+  --border: #0284c7;
+  --primary: #38bdf8;
+}
+
+/* Floresta */
+html[data-theme='forest'] {
+  --surface: #f0fdf4;
+  --surface-muted: #dcfce7;
+  --surface-soft: #bbf7d0;
+  --border: #86efac;
+  --primary: #16a34a;
+  --primary-soft: #dcfce7;
+}
+
+html[data-theme='forest'][data-theme-mode='dark'] {
+  --surface: #14532d;
+  --surface-muted: #166534;
+  --surface-soft: #15803d;
+  --border: #22c55e;
+  --primary: #4ade80;
+}
+
+/* Alto Contraste */
+html[data-theme='high_contrast'] {
+  --surface: #000000;
+  --surface-muted: #0a0a0a;
+  --surface-soft: #171717;
+  --border: #facc15;
+  --text-strong: #ffffff;
+  --text-default: #f5f5f5;
+  --text-muted: #fde047;
+  --primary: #facc15;
+  --primary-soft: #1a1a1a;
+}
+
+/* =============================================
+   ANIMAÇÕES
+   ============================================= */
+@keyframes slideIn {
+  from {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes scaleIn {
+  from {
+    transform: scale(0.95);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-slideIn {
+  animation: slideIn 0.3s ease-out;
+}
+
+.animate-fadeIn {
+  animation: fadeIn 0.2s ease-out;
+}
+
+.animate-scaleIn {
+  animation: scaleIn 0.2s ease-out;
+}
+
+/* =============================================
+   SCROLLBAR PERSONALIZADA
+   ============================================= */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}
+
+/* =============================================
+   TIPOGRAFIA RESPONSIVA
+   ============================================= */
+html[data-font-size='small'] body {
+  font-size: 14px;
+}
+
+html[data-font-size='medium'] body {
+  font-size: 16px;
+}
+
+html[data-font-size='large'] body {
+  font-size: 18px;
+}
+
+html[data-font-size='xlarge'] body {
+  font-size: 20px;
+}
+
+/* =============================================
+   ANIMAÇÕES DESLIGADAS (ACESSIBILIDADE)
+   ============================================= */
+html[data-animations='off'] *,
+html[data-animations='off'] *::before,
+html[data-animations='off'] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* =============================================
+   CLASSES DE UTILIDADE PARA TEMAS
+   ============================================= */
+/* Cores de superfície */
+.bg-surface {
+  background-color: var(--surface) !important;
+}
+.bg-surface-muted {
+  background-color: var(--surface-muted) !important;
+}
+.bg-surface-soft {
+  background-color: var(--surface-soft) !important;
+}
+.bg-surface-hover {
+  background-color: var(--surface-hover) !important;
+}
+
+/* Cores de texto */
+.text-strong {
+  color: var(--text-strong) !important;
+}
+.text-default {
+  color: var(--text-default) !important;
+}
+.text-muted {
+  color: var(--text-muted) !important;
+}
+
+/* Cores de borda */
+.border-primary {
+  border-color: var(--primary) !important;
+}
+.border-success {
+  border-color: var(--success) !important;
+}
+.border-warning {
+  border-color: var(--warning) !important;
+}
+.border-danger {
+  border-color: var(--danger) !important;
+}
+
+/* Cores de fundo das tags */
+.bg-primary-soft {
+  background-color: var(--primary-soft) !important;
+}
+.bg-success-soft {
+  background-color: var(--success-soft) !important;
+}
+.bg-warning-soft {
+  background-color: var(--warning-soft) !important;
+}
+.bg-danger-soft {
+  background-color: var(--danger-soft) !important;
+}
+
+/* =============================================
+   OVERRIDES DOS COMPONENTES DO TAILWIND
+   ============================================= */
+.bg-white {
+  background-color: var(--surface) !important;
+}
+
+.bg-gray-50 {
+  background-color: var(--surface-muted) !important;
+}
+
+.bg-gray-100 {
+  background-color: var(--surface-soft) !important;
+}
+
+.border,
+.border-gray-100,
+.border-gray-200 {
+  border-color: var(--border) !important;
+}
+
+.text-gray-900 {
+  color: var(--text-strong) !important;
+}
+
+.text-gray-800,
+.text-gray-700 {
+  color: var(--text-default) !important;
+}
+
+.text-gray-600,
+.text-gray-500 {
+  color: var(--text-muted) !important;
+}
+
+.text-gray-400,
+.text-gray-300 {
+  color: var(--text-disabled) !important;
+}
+
+/* Cores de destaque */
+.text-blue-600,
+.text-blue-500 {
+  color: var(--primary) !important;
+}
+
+.bg-blue-50 {
+  background-color: var(--primary-soft) !important;
+}
+
+.text-green-600 {
+  color: var(--success) !important;
+}
+
+.bg-green-50 {
+  background-color: var(--success-soft) !important;
+}
+
+.text-yellow-600 {
+  color: var(--warning) !important;
+}
+
+.bg-yellow-50 {
+  background-color: var(--warning-soft) !important;
+}
+
+.text-red-600 {
+  color: var(--danger) !important;
+}
+
+.bg-red-50 {
+  background-color: var(--danger-soft) !important;
+}
+
+.text-purple-600 {
+  color: var(--info) !important;
+}
+
+.bg-purple-50 {
+  background-color: var(--info-soft) !important;
+}
+
+/* Sombras */
+.shadow-sm {
+  box-shadow: var(--shadow-sm) !important;
+}
+.shadow {
+  box-shadow: var(--shadow) !important;
+}
+.shadow-md {
+  box-shadow: var(--shadow-md) !important;
+}
+.shadow-lg {
+  box-shadow: var(--shadow-lg) !important;
+}
+
+/* =============================================
+   COMPATIBILIDADE GLOBAL COM MODO ESCURO
+   As telas antigas usam utilitários Tailwind claros diretamente.
+   Esta camada converte superfícies, textos, bordas, tabelas e formulários
+   para os tokens do tema sem exigir reescrever cada página.
+   ============================================= */
+html[data-theme-mode='dark'] body,
+html[data-theme-mode='dark'] #root {
+  background-color: var(--surface-muted);
+  color: var(--text-default);
+}
+
+html[data-theme-mode='dark'] .bg-gray-200,
+html[data-theme-mode='dark'] .bg-slate-100,
+html[data-theme-mode='dark'] .bg-slate-200,
+html[data-theme-mode='dark'] .bg-zinc-100,
+html[data-theme-mode='dark'] .bg-neutral-100 {
+  background-color: var(--surface-hover) !important;
+}
+
+html[data-theme-mode='dark'] .bg-gray-300,
+html[data-theme-mode='dark'] .bg-slate-300,
+html[data-theme-mode='dark'] .bg-zinc-200,
+html[data-theme-mode='dark'] .bg-neutral-200 {
+  background-color: var(--surface-active) !important;
+}
+
+html[data-theme-mode='dark'] .bg-slate-50,
+html[data-theme-mode='dark'] .bg-zinc-50,
+html[data-theme-mode='dark'] .bg-neutral-50 {
+  background-color: var(--surface-muted) !important;
+}
+
+html[data-theme-mode='dark'] .text-slate-950,
+html[data-theme-mode='dark'] .text-slate-900,
+html[data-theme-mode='dark'] .text-zinc-900,
+html[data-theme-mode='dark'] .text-neutral-900,
+html[data-theme-mode='dark'] .text-black {
+  color: var(--text-strong) !important;
+}
+
+html[data-theme-mode='dark'] .text-slate-800,
+html[data-theme-mode='dark'] .text-slate-700,
+html[data-theme-mode='dark'] .text-zinc-800,
+html[data-theme-mode='dark'] .text-zinc-700,
+html[data-theme-mode='dark'] .text-neutral-800,
+html[data-theme-mode='dark'] .text-neutral-700 {
+  color: var(--text-default) !important;
+}
+
+html[data-theme-mode='dark'] .text-slate-600,
+html[data-theme-mode='dark'] .text-slate-500,
+html[data-theme-mode='dark'] .text-zinc-600,
+html[data-theme-mode='dark'] .text-zinc-500,
+html[data-theme-mode='dark'] .text-neutral-600,
+html[data-theme-mode='dark'] .text-neutral-500 {
+  color: var(--text-muted) !important;
+}
+
+html[data-theme-mode='dark'] .text-slate-400,
+html[data-theme-mode='dark'] .text-slate-300,
+html[data-theme-mode='dark'] .text-zinc-400,
+html[data-theme-mode='dark'] .text-neutral-400 {
+  color: var(--text-disabled) !important;
+}
+
+html[data-theme-mode='dark'] .border-gray-300,
+html[data-theme-mode='dark'] .border-gray-400,
+html[data-theme-mode='dark'] .border-slate-200,
+html[data-theme-mode='dark'] .border-slate-300,
+html[data-theme-mode='dark'] .border-zinc-200,
+html[data-theme-mode='dark'] .border-neutral-200 {
+  border-color: var(--border-strong) !important;
+}
+
+html[data-theme-mode='dark'] .divide-gray-100 > :not([hidden]) ~ :not([hidden]),
+html[data-theme-mode='dark'] .divide-gray-200 > :not([hidden]) ~ :not([hidden]),
+html[data-theme-mode='dark'] .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--border) !important;
+}
+
+html[data-theme-mode='dark'] .hover\:bg-gray-50:hover,
+html[data-theme-mode='dark'] .hover\:bg-gray-100:hover,
+html[data-theme-mode='dark'] .hover\:bg-slate-50:hover,
+html[data-theme-mode='dark'] .hover\:bg-slate-100:hover {
+  background-color: var(--surface-hover) !important;
+}
+
+html[data-theme-mode='dark'] .focus\:bg-white:focus,
+html[data-theme-mode='dark'] .focus\:bg-gray-50:focus {
+  background-color: var(--surface) !important;
+}
+
+html[data-theme-mode='dark'] input:not([type='checkbox']):not([type='radio']):not([type='range']),
+html[data-theme-mode='dark'] textarea,
+html[data-theme-mode='dark'] select {
+  background-color: var(--surface) !important;
+  color: var(--text-default) !important;
+  border-color: var(--border-strong) !important;
+}
+
+html[data-theme-mode='dark'] input::placeholder,
+html[data-theme-mode='dark'] textarea::placeholder {
+  color: var(--text-disabled) !important;
+  opacity: 1;
+}
+
+html[data-theme-mode='dark'] input:disabled,
+html[data-theme-mode='dark'] textarea:disabled,
+html[data-theme-mode='dark'] select:disabled,
+html[data-theme-mode='dark'] button:disabled {
+  background-color: var(--surface-soft) !important;
+  color: var(--text-disabled) !important;
+  border-color: var(--border) !important;
+}
+
+html[data-theme-mode='dark'] option,
+html[data-theme-mode='dark'] optgroup {
+  background-color: var(--surface);
+  color: var(--text-default);
+}
+
+html[data-theme-mode='dark'] table {
+  color: var(--text-default);
+}
+
+html[data-theme-mode='dark'] thead.bg-gray-50,
+html[data-theme-mode='dark'] thead.bg-gray-100,
+html[data-theme-mode='dark'] thead .bg-gray-50,
+html[data-theme-mode='dark'] thead .bg-gray-100 {
+  background-color: var(--surface-soft) !important;
+}
+
+html[data-theme-mode='dark'] tbody tr {
+  border-color: var(--border);
+}
+
+html[data-theme-mode='dark'] tbody tr:hover {
+  background-color: color-mix(in srgb, var(--surface-hover) 55%, transparent);
+}
+
+/* Badges e alertas claros precisam manter contraste no tema escuro. */
+html[data-theme-mode='dark'] .bg-blue-100 {
+  background-color: #1e3a5f !important;
+}
+html[data-theme-mode='dark'] .bg-green-100,
+html[data-theme-mode='dark'] .bg-emerald-100 {
+  background-color: #14532d !important;
+}
+html[data-theme-mode='dark'] .bg-yellow-100,
+html[data-theme-mode='dark'] .bg-amber-100 {
+  background-color: #4a2c0a !important;
+}
+html[data-theme-mode='dark'] .bg-red-100,
+html[data-theme-mode='dark'] .bg-rose-100 {
+  background-color: #5f1d25 !important;
+}
+html[data-theme-mode='dark'] .bg-purple-100,
+html[data-theme-mode='dark'] .bg-violet-100 {
+  background-color: #34205d !important;
+}
+html[data-theme-mode='dark'] .bg-orange-50,
+html[data-theme-mode='dark'] .bg-orange-100 {
+  background-color: #4a220f !important;
+}
+html[data-theme-mode='dark'] .bg-cyan-50,
+html[data-theme-mode='dark'] .bg-cyan-100,
+html[data-theme-mode='dark'] .bg-sky-50,
+html[data-theme-mode='dark'] .bg-sky-100 {
+  background-color: #123a4a !important;
+}
+
+html[data-theme-mode='dark'] .text-blue-900,
+html[data-theme-mode='dark'] .text-blue-800,
+html[data-theme-mode='dark'] .text-blue-700 {
+  color: #93c5fd !important;
+}
+html[data-theme-mode='dark'] .text-green-900,
+html[data-theme-mode='dark'] .text-green-800,
+html[data-theme-mode='dark'] .text-green-700,
+html[data-theme-mode='dark'] .text-emerald-800,
+html[data-theme-mode='dark'] .text-emerald-700 {
+  color: #86efac !important;
+}
+html[data-theme-mode='dark'] .text-yellow-900,
+html[data-theme-mode='dark'] .text-yellow-800,
+html[data-theme-mode='dark'] .text-yellow-700,
+html[data-theme-mode='dark'] .text-amber-800,
+html[data-theme-mode='dark'] .text-amber-700 {
+  color: #fde68a !important;
+}
+html[data-theme-mode='dark'] .text-red-900,
+html[data-theme-mode='dark'] .text-red-800,
+html[data-theme-mode='dark'] .text-red-700,
+html[data-theme-mode='dark'] .text-rose-800,
+html[data-theme-mode='dark'] .text-rose-700 {
+  color: #fca5a5 !important;
+}
+html[data-theme-mode='dark'] .text-purple-900,
+html[data-theme-mode='dark'] .text-purple-800,
+html[data-theme-mode='dark'] .text-purple-700,
+html[data-theme-mode='dark'] .text-violet-800,
+html[data-theme-mode='dark'] .text-violet-700 {
+  color: #c4b5fd !important;
+}
+html[data-theme-mode='dark'] .text-orange-900,
+html[data-theme-mode='dark'] .text-orange-800,
+html[data-theme-mode='dark'] .text-orange-700 {
+  color: #fdba74 !important;
+}
+html[data-theme-mode='dark'] .text-cyan-900,
+html[data-theme-mode='dark'] .text-cyan-800,
+html[data-theme-mode='dark'] .text-sky-900,
+html[data-theme-mode='dark'] .text-sky-800 {
+  color: #7dd3fc !important;
+}
+
+/* =============================================
+   SUPERFÍCIES TRANSLÚCIDAS NO MODO ESCURO
+   Cards e headers usam bg-white/xx em diversas páginas.
+   Mantemos a sensação de vidro sem voltar para fundo claro.
+   ============================================= */
+html[data-theme-mode='dark'] .bg-white\/50 {
+  background-color: color-mix(in srgb, var(--surface) 70%, transparent) !important;
+}
+html[data-theme-mode='dark'] .bg-white\/60 {
+  background-color: color-mix(in srgb, var(--surface) 76%, transparent) !important;
+}
+html[data-theme-mode='dark'] .bg-white\/70 {
+  background-color: color-mix(in srgb, var(--surface) 82%, transparent) !important;
+}
+html[data-theme-mode='dark'] .bg-white\/80 {
+  background-color: color-mix(in srgb, var(--surface) 88%, transparent) !important;
+}
+html[data-theme-mode='dark'] .bg-white\/90 {
+  background-color: color-mix(in srgb, var(--surface) 93%, transparent) !important;
+}
+html[data-theme-mode='dark'] .bg-white\/95 {
+  background-color: color-mix(in srgb, var(--surface) 96%, transparent) !important;
+}
+
+html[data-theme-mode='dark'] .bg-gray-50\/50,
+html[data-theme-mode='dark'] .bg-gray-50\/60,
+html[data-theme-mode='dark'] .bg-gray-50\/70,
+html[data-theme-mode='dark'] .bg-gray-50\/80,
+html[data-theme-mode='dark'] .bg-gray-50\/90,
+html[data-theme-mode='dark'] .bg-gray-50\/95,
+html[data-theme-mode='dark'] .bg-slate-50\/50,
+html[data-theme-mode='dark'] .bg-slate-50\/80 {
+  background-color: color-mix(in srgb, var(--surface-muted) 88%, transparent) !important;
+}
+
+/* SweetAlert2 é usado em fluxos críticos e precisa acompanhar o tema. */
+html[data-theme-mode='dark'] .swal2-popup,
+html[data-theme-mode='dark'] .swal2-modal {
+  background: var(--surface) !important;
+  color: var(--text-default) !important;
+}
+
+html[data-theme-mode='dark'] .swal2-title,
+html[data-theme-mode='dark'] .swal2-html-container {
+  color: var(--text-strong) !important;
+}
+
+html[data-theme-mode='dark'] .swal2-input,
+html[data-theme-mode='dark'] .swal2-textarea,
+html[data-theme-mode='dark'] .swal2-select {
+  background: var(--surface-soft) !important;
+  color: var(--text-default) !important;
+  border-color: var(--border-strong) !important;
+}
+
+/* =============================================
+   MEDIA QUERIES
+   ============================================= */
+@media (max-width: 768px) {
+  .hide-on-mobile {
+    display: none !important;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  
+  body {
+    background: white !important;
+    color: black !important;
+  }
+}
+
+/* =============================================
+   FOCUS VISIBLE (ACESSIBILIDADE)
+   ============================================= */
+*:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}

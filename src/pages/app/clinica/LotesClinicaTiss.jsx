@@ -1,0 +1,856 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import {
+  CalendarDays, CheckCircle2, CircleDollarSign, Download, ExternalLink, FileCheck2, Layers3, Loader2,
+  PackagePlus, Plus, RefreshCw, Send, Upload
+} from 'lucide-react'
+import {
+  ClinicCombobox,
+  ClinicEmptyState,
+  ClinicFormField,
+  ClinicFormGrid,
+  ClinicFormHint,
+  ClinicFormSection,
+  ClinicLoading,
+  ClinicMetricCard,
+  ClinicPage,
+  ClinicPageHeader,
+  ClinicStatusBadge,
+  clinicFieldClass,
+  clinicPrimaryButtonClass,
+  clinicSecondaryButtonClass,
+} from '../../../components/clinica/ClinicUI'
+import { ClinicModal, ClinicStepper, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
+import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
+import { useTenant } from '../../../contexts/TenantContext'
+import { notify } from '../../../lib/notify'
+import { clinicConfirm, clinicSuccess, clinicWarning } from '../../../lib/clinicFeedback'
+import {
+  cancelarLoteClinica,
+  criarLotesClinica,
+  consultarStatusProtocoloLoteClinica,
+  enviarLoteWebserviceClinica,
+  gerarXmlLoteClinica,
+  importarRetornoPortalClinica,
+  listarGuiasClinica,
+  listarLotesClinica,
+  registrarEnvioPortalLoteClinica
+} from '../../../services/clinicaTissRuntimeService'
+import { planejarLotesTiss } from '../../../lib/clinica/tissLotePlanner'
+
+const money = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+
+const encodeIso88591Xml = (xml) => {
+  const safeXml = String(xml || '').replace(/[^\x00-\xFF]/gu, (char) => {
+    const codePoint = char.codePointAt(0)
+    return `&#x${codePoint.toString(16).toUpperCase()};`
+  })
+  return Uint8Array.from(safeXml, (char) => char.charCodeAt(0))
+}
+
+const competenciaAtual = () => {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+}
+
+const competenciaLabel = (value) => {
+  const match = /^([0-9]{4})-(0[1-9]|1[0-2])$/.exec(String(value || ''))
+  if (!match) return value || '—'
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, 1, 12, 0, 0)
+  return date.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
+}
+
+const statusTone = {
+  rascunho: 'sky',
+  pronto_envio: 'emerald',
+  enviado: 'emerald',
+  protocolado: 'violet',
+  processado: 'emerald',
+  rejeitado: 'rose',
+  cancelado: 'slate',
+}
+
+const conciliacaoTone = {
+  pendente: 'slate',
+  aguardando_processamento: 'violet',
+  com_glosa: 'amber',
+  conciliada_com_glosa: 'amber',
+  conciliada: 'emerald',
+  processada: 'sky',
+}
+
+const dateBr = (value) => {
+  if (!value) return '—'
+  const raw = String(value).slice(0, 10)
+  const [ano, mes, dia] = raw.split('-')
+  return ano && mes && dia ? `${dia}/${mes}/${ano}` : String(value)
+}
+
+const steps = [
+  { id: 'dados', label: 'Dados do lote', description: 'Convênio e competência' },
+  { id: 'selecao', label: 'Seleção', description: 'Escolha das guias' },
+  { id: 'revisao', label: 'Revisão', description: 'Conferência final' },
+  { id: 'confirmacao', label: 'Confirmação', description: 'Criação do lote' },
+]
+
+export default function LotesClinicaTiss() {
+  const { tenantAtual, unidadeAtual } = useTenant()
+  const [guias, setGuias] = useState([])
+  const [lotes, setLotes] = useState([])
+  const [selecionadas, setSelecionadas] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [criando, setCriando] = useState(false)
+  const [modalOpen, setModalOpen] = useState(false)
+  const [step, setStep] = useState(0)
+  const [tab, setTab] = useState('elaboracao')
+  const [descricao, setDescricao] = useState('')
+  const [competencia, setCompetencia] = useState(() => competenciaAtual())
+  const [convenioId, setConvenioId] = useState('')
+  const [loteSelecionado, setLoteSelecionado] = useState(null)
+  const [transmitindo, setTransmitindo] = useState(false)
+  const [portalModal, setPortalModal] = useState(false)
+  const [portalForm, setPortalForm] = useState({
+    protocolo: '',
+    dataEnvio: new Date().toISOString().slice(0, 16),
+  })
+
+  const carregar = useCallback(async () => {
+    if (!tenantAtual?.id) return
+    setLoading(true)
+    try {
+      const [g, l] = await Promise.all([
+        listarGuiasClinica({
+          tenantId: tenantAtual.id,
+          unidadeId: unidadeAtual?.id || null,
+          somenteDisponiveisParaLote: true,
+        }),
+        listarLotesClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null }),
+      ])
+      setGuias(g.filter((item) => item.status === 'pronta_envio'))
+      setLotes(l)
+      setLoteSelecionado((current) => l.find((x) => x.id === current?.id) || l[0] || null)
+    } catch (error) {
+      notify.error(error.message || 'Falha ao carregar lotes TISS.')
+    } finally {
+      setLoading(false)
+    }
+  }, [tenantAtual?.id, unidadeAtual?.id])
+
+  useEffect(() => { void carregar() }, [carregar])
+
+  const conveniosDisponiveis = useMemo(() => {
+    const map = new Map()
+    for (const guia of guias) {
+      if (!guia?.convenio_id || map.has(guia.convenio_id)) continue
+      map.set(guia.convenio_id, {
+        id: guia.convenio_id,
+        nome: guia.convenio_nome || 'Convênio sem nome',
+      })
+    }
+    return [...map.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
+  }, [guias])
+
+  const guiasConvenio = useMemo(
+    () => convenioId ? guias.filter((guia) => guia.convenio_id === convenioId) : [],
+    [guias, convenioId]
+  )
+
+  const convenioSelecionado = useMemo(
+    () => conveniosDisponiveis.find((item) => item.id === convenioId) || null,
+    [conveniosDisponiveis, convenioId]
+  )
+
+  const alternar = (guia) => {
+    setSelecionadas((atual) => atual.includes(guia.id)
+      ? atual.filter((id) => id !== guia.id)
+      : [...atual, guia.id])
+  }
+
+  const selecionarTodas = () => {
+    setSelecionadas((atual) => atual.length === guiasConvenio.length ? [] : guiasConvenio.map((guia) => guia.id))
+  }
+
+  const selecionadasRows = useMemo(
+    () => guiasConvenio.filter((g) => selecionadas.includes(g.id)),
+    [guiasConvenio, selecionadas]
+  )
+
+  const valorSelecionado = useMemo(
+    () => selecionadasRows.reduce((sum, g) => sum + Number(g.valor_total || 0), 0),
+    [selecionadasRows]
+  )
+
+  const planoLotes = useMemo(
+    () => planejarLotesTiss(selecionadasRows),
+    [selecionadasRows]
+  )
+
+  const valorLotes = useMemo(
+    () => lotes.reduce((sum, l) => sum + Number(l.valor_total || 0), 0),
+    [lotes]
+  )
+
+  const retornoConciliacao = loteSelecionado?.resposta_tiss?.conciliacao || null
+  const resumoGuiasConciliacao = retornoConciliacao?.guias || {}
+  const resumoAnaliseConciliacao = retornoConciliacao?.resumo_analise || {}
+
+  const lotesVisiveis = useMemo(() => lotes.filter((l) => {
+    if (tab === 'enviados') return ['enviado', 'protocolado', 'processado'].includes(l.status)
+    if (tab === 'rejeitados') return l.status === 'rejeitado'
+    if (tab === 'cancelados') return l.status === 'cancelado'
+    return ['rascunho', 'pronto_envio'].includes(l.status)
+  }), [lotes, tab])
+
+  const abrirModal = () => {
+    setSelecionadas([])
+    setDescricao('')
+    setCompetencia(competenciaAtual())
+    setConvenioId('')
+    setStep(0)
+    setModalOpen(true)
+  }
+
+  const avancar = async () => {
+    if (step === 0 && !convenioId) {
+      await clinicWarning('Selecione o convênio', 'Escolha primeiro o convênio para carregar somente as guias correspondentes.')
+      return
+    }
+
+    if (step === 0 && !/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(competencia)) {
+      await clinicWarning('Informe a competência', 'Selecione o mês e o ano de competência deste lote.')
+      return
+    }
+
+    if (step === 1 && !selecionadas.length) {
+      await clinicWarning('Selecione ao menos uma guia', 'O lote precisa conter pelo menos uma guia liberada.')
+      return
+    }
+    if (step < 3) {
+      setStep((current) => current + 1)
+      return
+    }
+
+    setCriando(true)
+    try {
+      const lotesCriados = await criarLotesClinica({
+        guias: selecionadasRows,
+        guiaIds: selecionadas,
+        competencia,
+        descricao,
+      })
+
+      const falhasXml = []
+      let xmlGerados = 0
+      for (const lote of lotesCriados) {
+        try {
+          await gerarXmlLoteClinica({ lote })
+          xmlGerados += 1
+        } catch (xmlError) {
+          falhasXml.push({
+            lote: lote.numero_lote,
+            erro: xmlError?.message || 'Existem dados TISS pendentes para gerar o XML.',
+          })
+        }
+      }
+
+      setModalOpen(false)
+      setSelecionadas([])
+      setStep(0)
+      await carregar()
+
+      if (!falhasXml.length) {
+        await clinicSuccess(
+          'Lotes TISS criados e XMLs gerados!',
+          `${lotesCriados.length} lote(s) criado(s) para ${selecionadasRows.length} guia(s). Cada XML respeita o limite de 100 guias e contém somente um tipo de guia.`,
+        )
+      } else {
+        await clinicWarning(
+          'Lotes criados; alguns XMLs ficaram pendentes',
+          `${xmlGerados} de ${lotesCriados.length} XML(s) foram gerados. Pendências: ${falhasXml.map((item) => `lote ${item.lote}: ${item.erro}`).join(' · ')}`,
+        )
+      }
+    } catch (error) {
+      notify.error(error.message || 'Falha ao criar lote TISS.')
+    } finally {
+      setCriando(false)
+    }
+  }
+
+  const configTransmissao = (lote) => {
+    const raw = lote?.convenios?.clinica_convenio_configuracoes
+    const config = Array.isArray(raw) ? raw[0] : raw
+    return {
+      modo: config?.tiss_modo_envio || lote?.modo_envio || 'webservice',
+      portalUrl: config?.portal_tiss_url || '',
+      importarRetornoXml: config?.tiss_importar_retorno_xml !== false,
+      exigirValidacaoXml: config?.tiss_exigir_validacao_xml !== false,
+    }
+  }
+
+  const gerarXml = async () => {
+    if (!loteSelecionado) return
+    setTransmitindo(true)
+    try {
+      const resposta = await gerarXmlLoteClinica({ lote: loteSelecionado })
+      await carregar()
+      await clinicSuccess(
+        'XML TISS gerado!',
+        resposta?.validacao_xsd === 'validado'
+          ? 'O XML foi gerado a partir das guias do lote e validado contra o XSD disponível para esta versão.'
+          : 'O XML foi gerado a partir das guias do lote e conferido com a versão TISS vigente do convênio.',
+      )
+    } catch (error) {
+      notify.error(error.message || 'Falha ao gerar o XML TISS do lote.')
+    } finally {
+      setTransmitindo(false)
+    }
+  }
+
+  const importarRetornoPortal = async (event) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file || !loteSelecionado) return
+
+    setTransmitindo(true)
+    try {
+      const xml = await file.text()
+      const resposta = await importarRetornoPortalClinica({ lote: loteSelecionado, xmlContent: xml })
+      await carregar()
+      const status = resposta?.mensagem?.status_processamento || resposta?.processamento
+      await clinicSuccess(
+        'Retorno TISS importado!',
+        status === 'pendente'
+          ? 'O XML foi preservado e entrou na fila de processamento TISS.'
+          : 'O XML de retorno foi preservado para auditoria e processamento conforme a classificação recebida.',
+      )
+    } catch (error) {
+      notify.error(error.message || 'Falha ao importar o XML de retorno do portal.')
+    } finally {
+      setTransmitindo(false)
+    }
+  }
+
+  const baixarXml = () => {
+    if (!loteSelecionado?.xml_enviado) {
+      notify.error('O lote ainda não possui XML preparado.')
+      return
+    }
+    const blob = new Blob([encodeIso88591Xml(loteSelecionado.xml_enviado)], { type: 'application/xml;charset=iso-8859-1' })
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = `TISS_${loteSelecionado.numero_lote}_v${loteSelecionado.versao_tiss}.xml`
+    document.body.appendChild(anchor)
+    anchor.click()
+    anchor.remove()
+    URL.revokeObjectURL(url)
+  }
+
+  const enviarWebservice = async () => {
+    if (!loteSelecionado) return
+    if (!loteSelecionado.xml_enviado) {
+      await clinicWarning('XML obrigatório', 'Gere o XML TISS do lote antes de transmitir pelo WebService.')
+      return
+    }
+    setTransmitindo(true)
+    try {
+      const resposta = await enviarLoteWebserviceClinica({ lote: loteSelecionado })
+      await carregar()
+      await clinicSuccess(
+        'Lote transmitido!',
+        resposta?.protocolo
+          ? `Protocolo ${resposta.protocolo} recebido da operadora.`
+          : 'O lote foi enviado e está aguardando protocolo.',
+      )
+    } catch (error) {
+      notify.error(error.message || 'Falha ao transmitir o lote pelo WebService.')
+    } finally {
+      setTransmitindo(false)
+    }
+  }
+
+  const consultarStatusWebservice = async () => {
+    if (!loteSelecionado?.protocolo) {
+      await clinicWarning('Protocolo obrigatório', 'Transmita o lote e aguarde o protocolo da operadora antes de consultar o status.')
+      return
+    }
+    setTransmitindo(true)
+    try {
+      const resposta = await consultarStatusProtocoloLoteClinica({ lote: loteSelecionado })
+      await carregar()
+      await clinicSuccess(
+        'Status consultado',
+        `Protocolo ${resposta?.protocolo || loteSelecionado.protocolo}: ${resposta?.situacao || 'resposta recebida'}. O XML de retorno foi encaminhado ao motor da Conciliação para aplicar valores e glosas.`,
+      )
+    } catch (error) {
+      notify.error(error.message || 'Falha ao consultar o status do protocolo.')
+    } finally {
+      setTransmitindo(false)
+    }
+  }
+
+  const cancelarLote = async () => {
+    if (!loteSelecionado || !['rascunho', 'pronto_envio'].includes(loteSelecionado.status)) return
+    const confirmado = await clinicConfirm({
+      title: 'Cancelar este lote TISS?',
+      text: 'O lote será preservado no histórico como cancelado e as guias voltarão a ficar disponíveis para um novo lote.',
+      confirmText: 'Cancelar lote',
+      cancelText: 'Manter lote',
+      danger: true,
+      icon: 'warning',
+    })
+    if (!confirmado) return
+
+    setTransmitindo(true)
+    try {
+      await cancelarLoteClinica({
+        loteId: loteSelecionado.id,
+        motivo: 'Cancelado manualmente no módulo Lotes TISS.',
+      })
+      setTab('cancelados')
+      await carregar()
+      await clinicSuccess(
+        'Lote cancelado',
+        'As guias foram devolvidas para a fila de faturamento/lote e o lote foi preservado no histórico.',
+      )
+    } catch (error) {
+      notify.error(error.message || 'Falha ao cancelar o lote TISS.')
+    } finally {
+      setTransmitindo(false)
+    }
+  }
+
+  const abrirRegistroPortal = () => {
+    setPortalForm({
+      protocolo: loteSelecionado?.protocolo || '',
+      dataEnvio: new Date().toISOString().slice(0, 16),
+    })
+    setPortalModal(true)
+  }
+
+  const registrarPortal = async (event) => {
+    event.preventDefault()
+    if (!loteSelecionado) return
+    setTransmitindo(true)
+    try {
+      await registrarEnvioPortalLoteClinica({
+        tenantId: tenantAtual.id,
+        loteId: loteSelecionado.id,
+        protocolo: portalForm.protocolo,
+        dataEnvio: portalForm.dataEnvio ? new Date(portalForm.dataEnvio).toISOString() : null,
+      })
+      setPortalModal(false)
+      await carregar()
+      await clinicSuccess('Protocolo registrado!', 'O lote e suas guias foram marcados como protocolados no portal da operadora.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao registrar o protocolo do portal.')
+    } finally {
+      setTransmitindo(false)
+    }
+  }
+
+  return (
+    <ClinicPage className="md:p-4">
+      <ClinicPageHeader
+        title="Lotes TISS"
+        description="Monte, revise e acompanhe lotes de guias compatíveis por operadora e versão TISS."
+        icon={Layers3}
+        eyebrow="Faturamento TISS › Lotes TISS"
+        actions={<button type="button" onClick={abrirModal} className={clinicPrimaryButtonClass}><PackagePlus className="h-4 w-4" />Novo lote TISS</button>}
+      />
+
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <ClinicMetricCard label="Guias prontas" value={guias.length} hint="disponíveis para lote" icon={FileCheck2} tone="emerald" />
+        <ClinicMetricCard label="Lotes em elaboração" value={lotes.filter((l) => ['rascunho','pronto_envio'].includes(l.status)).length} hint="em preparação" icon={Layers3} tone="sky" />
+        <ClinicMetricCard label="Lotes enviados" value={lotes.filter((l) => ['enviado','protocolado','processado'].includes(l.status)).length} hint="histórico de envio" icon={Send} tone="violet" />
+        <ClinicMetricCard label="Valor em lotes" value={money(valorLotes)} hint="somatório dos lotes" icon={CircleDollarSign} tone="emerald" />
+      </section>
+
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_400px] xl:items-start">
+        <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_10px_30px_rgba(15,23,42,0.05)]">
+          <div className="flex items-center justify-between border-b border-slate-100 p-4">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">Lotes TISS</h2>
+              <p className="mt-0.5 text-[11px] text-slate-500">Acompanhe os agrupamentos clínicos por status.</p>
+            </div>
+            <button type="button" onClick={abrirModal} className={clinicPrimaryButtonClass}><Plus className="h-4 w-4" />Novo lote</button>
+          </div>
+
+          <div className="px-3 pt-3">
+            <ClinicTabs
+              value={tab}
+              onChange={setTab}
+              items={[
+                { value:'elaboracao', label:'Em elaboração', count:lotes.filter((l)=>['rascunho','pronto_envio'].includes(l.status)).length },
+                { value:'enviados', label:'Enviados', count:lotes.filter((l)=>['enviado','protocolado','processado'].includes(l.status)).length },
+                { value:'rejeitados', label:'Rejeitados', count:lotes.filter((l)=>l.status==='rejeitado').length },
+                { value:'cancelados', label:'Cancelados', count:lotes.filter((l)=>l.status==='cancelado').length },
+              ]}
+            />
+          </div>
+
+          <div className="p-3">
+            <ClinicDataTable
+              data={lotesVisiveis}
+              loading={loading}
+              loadingLabel="Carregando lotes TISS..."
+              emptyTitle="Nenhum lote encontrado"
+              emptyDescription="Crie um lote ou altere a aba de status."
+              emptyIcon={Layers3}
+              minWidth="680px"
+              pageSize={10}
+              initialSort={{ key:'created_at', direction:'desc' }}
+              onRowClick={setLoteSelecionado}
+              rowClassName={(lote)=>loteSelecionado?.id===lote.id?'bg-blue-50/60':''}
+              columns={[
+                { key:'numero_lote', header:'Lote', className:'text-xs font-bold text-slate-900', cell:(lote)=>`#${lote.numero_lote}` },
+                { key:'operadora', header:'Operadora', sortValue:(lote)=>lote.convenios?.nome||'', className:'text-xs text-slate-600', cell:(lote)=>lote.convenios?.nome||'Operadora' },
+                { key:'guias', header:'Guias', sortValue:(lote)=>lote.quantidade_guias||lote.clinica_lote_guias?.length||0, className:'text-xs text-slate-600', cell:(lote)=>lote.quantidade_guias||lote.clinica_lote_guias?.length||0 },
+                { key:'valor_total', header:'Valor', className:'text-xs font-semibold text-slate-800', cell:(lote)=>money(lote.valor_total) },
+                { key:'status', header:'Status', cell:(lote)=><ClinicStatusBadge tone={statusTone[lote.status]||'slate'}>{lote.status}</ClinicStatusBadge> },
+              ]}
+            />
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_10px_30px_rgba(15,23,42,0.05)] xl:sticky xl:top-[88px]">
+          <h2 className="text-sm font-bold text-slate-900">Resumo do lote selecionado</h2>
+          {loteSelecionado ? (
+            <div className="mt-4 space-y-4">
+              <div className="rounded-xl bg-slate-50 p-4">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Lote</p>
+                <div className="mt-2 flex items-center justify-between gap-2"><p className="text-lg font-extrabold text-slate-950">#{loteSelecionado.numero_lote}</p><ClinicStatusBadge tone={statusTone[loteSelecionado.status] || 'slate'}>{loteSelecionado.status}</ClinicStatusBadge></div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-lg border border-slate-200 p-3"><p className="text-[10px] text-slate-400">Operadora</p><p className="mt-1 text-xs font-bold text-slate-800">{loteSelecionado.convenios?.nome || '—'}</p></div>
+                <div className="rounded-lg border border-slate-200 p-3"><p className="text-[10px] text-slate-400">Versão TISS</p><p className="mt-1 text-xs font-bold text-slate-800">{loteSelecionado.versao_tiss || '—'}</p></div>
+                <div className="rounded-lg border border-slate-200 p-3"><p className="text-[10px] text-slate-400">Guias</p><p className="mt-1 text-xs font-bold text-slate-800">{loteSelecionado.quantidade_guias || loteSelecionado.clinica_lote_guias?.length || 0}</p></div>
+                <div className="rounded-lg border border-slate-200 p-3"><p className="text-[10px] text-slate-400">Valor total</p><p className="mt-1 text-xs font-bold text-slate-800">{money(loteSelecionado.valor_total)}</p></div>
+              </div>
+
+              {retornoConciliacao && (
+                <div className="overflow-hidden rounded-xl border border-emerald-200 bg-emerald-50/40">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-100 px-3 py-2.5">
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Retorno TISS integrado</p>
+                      <p className="mt-0.5 text-[11px] text-slate-600">Conciliação e Clínica sincronizadas automaticamente.</p>
+                    </div>
+                    <ClinicStatusBadge tone={conciliacaoTone[retornoConciliacao.status] || 'slate'}>
+                      {retornoConciliacao.status || 'processado'}
+                    </ClinicStatusBadge>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-px bg-emerald-100 sm:grid-cols-3">
+                    <div className="bg-white/90 p-3"><p className="text-[9px] uppercase tracking-wide text-slate-400">Cobrado</p><p className="mt-1 text-xs font-extrabold text-slate-800">{money(retornoConciliacao.valor_cobrado ?? loteSelecionado.valor_total)}</p></div>
+                    <div className="bg-white/90 p-3"><p className="text-[9px] uppercase tracking-wide text-slate-400">Processado</p><p className="mt-1 text-xs font-extrabold text-slate-800">{money(resumoGuiasConciliacao.valor_processado ?? resumoAnaliseConciliacao.valor_processado)}</p></div>
+                    <div className="bg-white/90 p-3"><p className="text-[9px] uppercase tracking-wide text-slate-400">Liberado</p><p className="mt-1 text-xs font-extrabold text-emerald-700">{money(resumoGuiasConciliacao.valor_liberado ?? resumoAnaliseConciliacao.valor_liberado)}</p></div>
+                    <div className="bg-white/90 p-3"><p className="text-[9px] uppercase tracking-wide text-slate-400">Glosa</p><p className="mt-1 text-xs font-extrabold text-amber-700">{money(retornoConciliacao.valor_glosa ?? resumoGuiasConciliacao.valor_glosa)}</p></div>
+                    <div className="bg-white/90 p-3"><p className="text-[9px] uppercase tracking-wide text-slate-400">Pago</p><p className="mt-1 text-xs font-extrabold text-emerald-700">{money(retornoConciliacao.valor_pago ?? resumoGuiasConciliacao.valor_pago)}</p></div>
+                    <div className="bg-white/90 p-3"><p className="text-[9px] uppercase tracking-wide text-slate-400">Data pagamento</p><p className="mt-1 text-xs font-extrabold text-slate-800">{dateBr(retornoConciliacao.data_pagamento)}</p></div>
+                  </div>
+
+                  {(Number(retornoConciliacao.valor_recurso || 0) > 0
+                    || Number(retornoConciliacao.valor_recurso_deferido || 0) > 0
+                    || Number(retornoConciliacao.valor_recurso_indeferido || 0) > 0
+                    || Number(retornoConciliacao.valor_recurso_em_aberto || 0) > 0) && (
+                    <div className="grid grid-cols-2 gap-2 border-t border-emerald-100 p-3">
+                      <div><p className="text-[9px] text-slate-400">Recurso em aberto</p><p className="text-xs font-bold text-slate-800">{money(retornoConciliacao.valor_recurso_em_aberto)}</p></div>
+                      <div><p className="text-[9px] text-slate-400">Recurso deferido</p><p className="text-xs font-bold text-emerald-700">{money(retornoConciliacao.valor_recurso_deferido)}</p></div>
+                      <div><p className="text-[9px] text-slate-400">Recurso indeferido</p><p className="text-xs font-bold text-rose-700">{money(retornoConciliacao.valor_recurso_indeferido)}</p></div>
+                      <div><p className="text-[9px] text-slate-400">Total recursado</p><p className="text-xs font-bold text-slate-800">{money(retornoConciliacao.valor_recurso)}</p></div>
+                    </div>
+                  )}
+
+                  {retornoConciliacao.conciliacao_id && (
+                    <div className="flex flex-wrap gap-2 border-t border-emerald-100 p-3">
+                      <Link
+                        to={`/clinica/conciliacao/${retornoConciliacao.conciliacao_id}/glosas`}
+                        className={clinicSecondaryButtonClass}
+                      >
+                        Ver glosas
+                      </Link>
+                      <Link
+                        to={`/clinica/conciliacao/${retornoConciliacao.conciliacao_id}/recursos`}
+                        className={clinicSecondaryButtonClass}
+                      >
+                        Ver recursos
+                      </Link>
+                    </div>
+                  )}
+                </div>
+              )}
+              {(() => {
+                const canal = configTransmissao(loteSelecionado)
+                const portal = canal.modo === 'portal_xml'
+                return (
+                  <div className="space-y-3">
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Canal de envio do convênio</p>
+                          <p className="mt-1 text-xs font-bold text-slate-800">{portal ? 'Portal da operadora via XML' : 'WebService TISS'}</p>
+                        </div>
+                        <ClinicStatusBadge tone={portal ? 'amber' : 'sky'}>{portal ? 'Portal / XML' : 'WebService'}</ClinicStatusBadge>
+                      </div>
+                      <p className="mt-2 text-[11px] leading-5 text-slate-500">
+                        Versão usada: TISS {loteSelecionado.versao_tiss}. O lote não pode ser transmitido com uma versão diferente da vigência do convênio.
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={transmitindo || ['enviado','protocolado','processado'].includes(loteSelecionado.status)}
+                      onClick={gerarXml}
+                      className={`${clinicSecondaryButtonClass} w-full`}
+                    >
+                      {transmitindo ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileCheck2 className="h-4 w-4" />}
+                      {loteSelecionado.xml_enviado ? 'Regenerar XML TISS' : 'Gerar XML TISS'}
+                    </button>
+
+                    {loteSelecionado.xml_enviado && (
+                      <button type="button" onClick={baixarXml} className={`${clinicSecondaryButtonClass} w-full`}>
+                        <Download className="h-4 w-4" />Baixar XML TISS
+                      </button>
+                    )}
+
+                    {['rascunho', 'pronto_envio'].includes(loteSelecionado.status) && (
+                      <button
+                        type="button"
+                        disabled={transmitindo}
+                        onClick={cancelarLote}
+                        className="inline-flex w-full items-center justify-center rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm font-semibold text-rose-700 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        Cancelar lote
+                      </button>
+                    )}
+
+                    {portal ? (
+                      <>
+                        {canal.portalUrl && (
+                          <a href={canal.portalUrl} target="_blank" rel="noreferrer" className={`${clinicSecondaryButtonClass} w-full`}>
+                            <ExternalLink className="h-4 w-4" />Abrir portal TISS da operadora
+                          </a>
+                        )}
+                        <button
+                          type="button"
+                          disabled={transmitindo || !loteSelecionado.xml_enviado}
+                          onClick={abrirRegistroPortal}
+                          className={`${clinicPrimaryButtonClass} w-full`}
+                        >
+                          <CheckCircle2 className="h-4 w-4" />Registrar protocolo do portal
+                        </button>
+                        {canal.importarRetornoXml && loteSelecionado.protocolo && (
+                          <label className={`${clinicSecondaryButtonClass} w-full cursor-pointer`}>
+                            {transmitindo ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                            Importar XML de retorno do portal
+                            <input
+                              disabled={transmitindo}
+                              type="file"
+                              accept=".xml,text/xml,application/xml"
+                              onChange={importarRetornoPortal}
+                              className="hidden"
+                            />
+                          </label>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        {!loteSelecionado.protocolo && (
+                          <button
+                            type="button"
+                            disabled={transmitindo || !loteSelecionado.xml_enviado}
+                            onClick={enviarWebservice}
+                            className={`${clinicPrimaryButtonClass} w-full`}
+                          >
+                            {transmitindo ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                            Transmitir pelo WebService
+                          </button>
+                        )}
+                        {loteSelecionado.protocolo && (
+                          <button
+                            type="button"
+                            disabled={transmitindo}
+                            onClick={consultarStatusWebservice}
+                            className={`${clinicSecondaryButtonClass} w-full`}
+                          >
+                            {transmitindo ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                            Consultar status na operadora
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )
+              })()}
+            </div>
+          ) : <ClinicEmptyState title="Selecione um lote" description="Os dados do lote aparecerão neste painel." icon={Layers3} />}
+        </section>
+      </div>
+
+      <ClinicModal
+        open={portalModal}
+        onOpenChange={setPortalModal}
+        title="Registrar envio pelo portal"
+        description="Depois de enviar o XML no portal da operadora, registre o protocolo para manter lote, guias e acompanhamento sincronizados."
+        size="sm"
+        footer={
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setPortalModal(false)} className={clinicSecondaryButtonClass}>Cancelar</button>
+            <button type="submit" form="portal-tiss-form" disabled={transmitindo} className={clinicPrimaryButtonClass}>
+              {transmitindo && <Loader2 className="h-4 w-4 animate-spin" />}Registrar protocolo
+            </button>
+          </div>
+        }
+      >
+        <form id="portal-tiss-form" onSubmit={registrarPortal} className="space-y-4">
+          <ClinicFormHint>
+            Use os dados devolvidos pelo portal da operadora para manter rastreabilidade entre o XML exportado e o protocolo de envio.
+          </ClinicFormHint>
+          <ClinicFormSection title="Envio pelo portal" description="Protocolo e data/hora informados pela operadora." icon={Send} tone="blue">
+            <ClinicFormGrid>
+              <ClinicFormField label="Protocolo da operadora" required className="md:col-span-2">
+                <input required autoFocus className={clinicFieldClass} value={portalForm.protocolo} onChange={(e) => setPortalForm({ ...portalForm, protocolo: e.target.value })} placeholder="Número/protocolo retornado pelo portal" />
+              </ClinicFormField>
+              <ClinicFormField label="Data e hora do envio" className="md:col-span-2">
+                <input type="datetime-local" className={clinicFieldClass} value={portalForm.dataEnvio} onChange={(e) => setPortalForm({ ...portalForm, dataEnvio: e.target.value })} />
+              </ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
+        </form>
+      </ClinicModal>
+
+      <ClinicModal
+        open={modalOpen}
+        onOpenChange={setModalOpen}
+        title="Novo lote TISS"
+        description="Fluxo passo a passo para formar um lote consistente."
+        size="xl"
+        footer={
+          <div className="flex items-center justify-between gap-2">
+            <button type="button" onClick={() => step > 0 ? setStep(step - 1) : setModalOpen(false)} className={clinicSecondaryButtonClass}>{step > 0 ? 'Voltar' : 'Cancelar'}</button>
+            <button type="button" disabled={criando} onClick={avancar} className={clinicPrimaryButtonClass}>
+              {criando && <Loader2 className="h-4 w-4 animate-spin" />}
+              {step < 3 ? 'Avançar →' : `Criar ${planoLotes.length || 1} lote(s)`}
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-6">
+          <ClinicStepper steps={steps} current={step} onChange={(index) => index < step && setStep(index)} />
+
+          {step === 0 && (
+            <div className="grid gap-3 md:grid-cols-2">
+              <label className="space-y-1.5">
+                <span className="text-xs font-semibold text-slate-600">Convênio *</span>
+                <ClinicCombobox
+                  required
+                  value={convenioId}
+                  onChange={(value) => {
+                    setConvenioId(value)
+                    setSelecionadas([])
+                  }}
+                  placeholder="Selecione o convênio"
+                  searchPlaceholder="Digite o nome do convênio..."
+                  options={conveniosDisponiveis.map((convenio) => ({
+                    value: convenio.id,
+                    label: convenio.nome,
+                  }))}
+                />
+                <span className="block text-[10px] text-slate-400">
+                  {convenioSelecionado
+                    ? `${guiasConvenio.length} guia(s) pronta(s) para ${convenioSelecionado.nome}`
+                    : 'Após selecionar, serão exibidas somente as guias deste convênio.'}
+                </span>
+              </label>
+              <label className="space-y-1.5">
+                <span className="text-xs font-semibold text-slate-600">Competência *</span>
+                <div className="relative">
+                  <CalendarDays className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    required
+                    type="month"
+                    value={competencia}
+                    onChange={(e) => setCompetencia(e.target.value)}
+                    className={`${clinicFieldClass} pl-9`}
+                  />
+                </div>
+                <span className="block text-[10px] capitalize text-slate-400">{competenciaLabel(competencia)}</span>
+              </label>
+              <label className="space-y-1.5 md:col-span-2">
+                <span className="text-xs font-semibold text-slate-600">Descrição</span>
+                <input value={descricao} onChange={(e)=>setDescricao(e.target.value)} className={clinicFieldClass} placeholder="Ex.: Lote de consultas e exames..." />
+              </label>
+              <ClinicFormHint className="md:col-span-2">
+                Depois de selecionar o convênio, o MedSync mostra apenas as guias prontas dele. Na criação, a separação continua automática por unidade, versão TISS e tipo de guia, com no máximo 100 guias em cada XML.
+              </ClinicFormHint>
+            </div>
+          )}
+
+          {step === 1 && (
+            <div>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-bold text-slate-900">Selecione as guias que serão enviadas</p>
+                  <p className="mt-0.5 text-[10px] text-slate-400">O MedSync separa automaticamente em lotes de até 100 guias e nunca mistura tipos de guia no mesmo XML.</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <ClinicStatusBadge tone="sky">{selecionadas.length} selecionada(s)</ClinicStatusBadge>
+                  {selecionadas.length > 0 && <ClinicStatusBadge tone="violet">{planoLotes.length} lote(s)/XML(s)</ClinicStatusBadge>}
+                  {!!guiasConvenio.length && (
+                    <button type="button" onClick={selecionarTodas} className={clinicSecondaryButtonClass}>
+                      {selecionadas.length === guiasConvenio.length ? 'Limpar seleção' : 'Selecionar todas'}
+                    </button>
+                  )}
+                </div>
+              </div>
+              {guiasConvenio.length ? (
+                <div className="max-h-[390px] overflow-y-auto rounded-xl border border-slate-200">
+                  {guiasConvenio.map((g) => {
+                    return (
+                      <label key={g.id} className="grid cursor-pointer grid-cols-[32px_minmax(0,1fr)_140px_100px] items-center gap-3 border-b border-slate-100 bg-white px-4 py-3 last:border-0 hover:bg-blue-50/30">
+                        <input type="checkbox" checked={selecionadas.includes(g.id)} onChange={() => alternar(g)} className="h-4 w-4 rounded border-slate-300 text-[#0757f2]" />
+                        <div><p className="text-xs font-semibold text-slate-900">{g.paciente_nome}</p><p className="mt-0.5 text-[10px] text-slate-400">Guia {g.numero_guia_prestador || 'pendente'}</p></div>
+                        <p className="text-xs text-slate-600">{g.convenio_nome}</p>
+                        <p className="text-right text-xs font-semibold text-slate-800">{money(g.valor_total)}</p>
+                      </label>
+                    )
+                  })}
+                </div>
+              ) : <ClinicEmptyState title="Nenhuma guia liberada para este convênio" description="Libere as guias no Faturamento TISS ou volte e escolha outro convênio." icon={FileCheck2} />}
+            </div>
+          )}
+
+          {step === 2 && (
+            <div>
+              <h3 className="text-base font-bold text-slate-950">Revisão das guias</h3>
+              <p className="mt-1 text-xs text-slate-500">Confira as guias e a quebra automática dos XMLs.</p>
+              <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                {planoLotes.map((plano, index) => (
+                  <div key={`${plano.grupo}-${index}`} className="rounded-xl border border-violet-100 bg-violet-50/50 p-3">
+                    <p className="text-[10px] font-extrabold uppercase tracking-wider text-violet-600">XML {index + 1}</p>
+                    <p className="mt-1 text-xs font-bold text-slate-900">{plano.quantidadeGuias} guia(s) · {plano.tipoGuia}</p>
+                    <p className="mt-1 text-[10px] text-slate-500">{plano.convenioNome || 'Operadora'} · TISS {plano.versaoTiss}</p>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-4 max-h-[330px] overflow-y-auto rounded-xl border border-slate-200">
+                {selecionadasRows.map((g) => <div key={g.id} className="grid grid-cols-[minmax(0,1fr)_130px_100px] gap-3 border-b border-slate-100 px-4 py-3 text-xs last:border-0"><div><p className="font-semibold text-slate-900">{g.paciente_nome}</p><p className="text-[10px] text-slate-400">{g.numero_guia_prestador || 'Guia pendente'}</p></div><p className="text-slate-600">{g.convenio_nome}</p><p className="text-right font-semibold">{money(g.valor_total)}</p></div>)}
+              </div>
+            </div>
+          )}
+
+          {step === 3 && (
+            <div className="mx-auto max-w-xl rounded-xl border border-blue-100 bg-blue-50/50 p-5 text-center">
+              <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-500" />
+              <h3 className="mt-3 text-lg font-extrabold text-slate-950">Confirmar criação dos lotes?</h3>
+              <p className="mt-2 text-sm text-slate-600">{convenioSelecionado?.nome || 'Convênio'} · {selecionadas.length} guia(s) serão distribuídas em {planoLotes.length} lote(s)/XML(s) · valor total {money(valorSelecionado)}</p>
+              <p className="mt-2 text-xs font-semibold text-violet-700">Limite automático: até 100 guias por XML e um único tipo de guia por lote.</p>
+              <p className="mt-2 text-xs capitalize text-slate-500">Competência: {competenciaLabel(competencia)}</p>
+              {descricao && <p className="mt-2 text-xs text-slate-500">{descricao}</p>}
+            </div>
+          )}
+        </div>
+      </ClinicModal>
+    </ClinicPage>
+  )
+}
