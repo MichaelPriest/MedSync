@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Boxes, ClipboardList, PackagePlus, RefreshCw, Users } from 'lucide-react'
+import { Boxes, ClipboardList, PackagePlus, RefreshCw, Users, ShoppingCart, CheckCircle2, Truck, Plus } from 'lucide-react'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
 import { ClinicLoading, ClinicPage, ClinicPageHeader, ClinicStatusBadge, clinicPrimaryButtonClass, clinicSecondaryButtonClass } from '../../../components/clinica/ClinicUI'
 import { ClinicTabs } from '../../../components/clinica/ClinicOverlay'
 import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
-import { carregarComprasEstoqueClinica, criarFornecedorClinica, criarProdutoEstoqueClinica } from '../../../services/clinicaComprasEstoqueService'
+import { carregarComprasEstoqueClinica, criarFornecedorClinica, criarProdutoEstoqueClinica, criarSolicitacaoCompraClinica, transicionarCompraClinica, registrarCotacaoCompraClinica, receberCompraClinica } from '../../../services/clinicaComprasEstoqueService'
 
 const money = value => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const date = value => value ? new Date(value).toLocaleDateString('pt-BR') : '—'
@@ -20,6 +20,12 @@ export default function ComprasEstoqueClinica() {
   const [showProduto, setShowProduto] = useState(false)
   const [fornecedor, setFornecedor] = useState({ razaoSocial: '', nomeFantasia: '', documento: '', email: '', telefone: '', contato: '' })
   const [produto, setProduto] = useState({ sku: '', nome: '', categoria: 'material clínico', unidadeMedida: 'un', estoqueMinimo: '0', controlaLote: true, controlaValidade: false })
+  const [showSolicitacao, setShowSolicitacao] = useState(false)
+  const [solicitacao, setSolicitacao] = useState({ justificativa: '', centroCusto: '', previstaPara: '' })
+  const [itensSolicitacao, setItensSolicitacao] = useState([{ produtoId: '', quantidade: '1', custoUnitario: '0' }])
+  const [acaoCompraId, setAcaoCompraId] = useState(null)
+  const [cotacao, setCotacao] = useState({ fornecedorId: '', subtotal: '0', frete: '0', tributos: '0', prazoDias: '7', condicaoPagamento: '', validadeProposta: '', observacoes: '' })
+  const [recebimento, setRecebimento] = useState({ notaFiscal: '', chaveNfe: '', itens: [] })
 
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) { setDados(null); setLoading(false); return }
@@ -60,6 +66,55 @@ export default function ComprasEstoqueClinica() {
       setShowProduto(false)
       await carregar()
     } catch (error) { notify.error(error.message || 'Falha ao cadastrar produto.') }
+    finally { setSaving(false) }
+  }
+
+
+  async function salvarSolicitacao(event) {
+    event.preventDefault()
+    if (!tenantAtual?.id || !unidadeAtual?.id) { notify.error('Selecione a unidade da clínica antes de solicitar.'); return }
+    setSaving(true)
+    try {
+      await criarSolicitacaoCompraClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual.id, itens: itensSolicitacao, justificativa: solicitacao.justificativa, centroCusto: solicitacao.centroCusto, previstaPara: solicitacao.previstaPara })
+      notify.success('Solicitação criada.')
+      setSolicitacao({ justificativa: '', centroCusto: '', previstaPara: '' })
+      setItensSolicitacao([{ produtoId: '', quantidade: '1', custoUnitario: '0' }])
+      setShowSolicitacao(false)
+      await carregar()
+    } catch (error) { notify.error(error.message || 'Não foi possível criar a solicitação.') }
+    finally { setSaving(false) }
+  }
+  async function executarTransicao(compra, status, fornecedorId = null) {
+    setSaving(true)
+    try {
+      await transicionarCompraClinica({ compraId: compra.id, novoStatus: status, fornecedorId, detalhes: { origem: 'tela_compras_clinica' } })
+      notify.success('Etapa da compra atualizada.')
+      setAcaoCompraId(null)
+      await carregar()
+    } catch (error) { notify.error(error.message || 'Não foi possível avançar a compra.') }
+    finally { setSaving(false) }
+  }
+  async function salvarCotacao(event, compra) {
+    event.preventDefault(); setSaving(true)
+    try {
+      await registrarCotacaoCompraClinica({ compraId: compra.id, ...cotacao })
+      notify.success('Cotação registrada.')
+      setCotacao({ fornecedorId: '', subtotal: '0', frete: '0', tributos: '0', prazoDias: '7', condicaoPagamento: '', validadeProposta: '', observacoes: '' })
+      await carregar()
+    } catch (error) { notify.error(error.message || 'Não foi possível registrar a cotação.') }
+    finally { setSaving(false) }
+  }
+  function abrirRecebimento(compra) {
+    setAcaoCompraId(compra.id)
+    setRecebimento({ notaFiscal: compra.nota_fiscal || '', chaveNfe: '', itens: (compra.itens || []).filter(i => Number(i.quantidade) > Number(i.quantidade_recebida)).map(i => ({ itemId: i.id, descricao: i.descricao, quantidade: String(Number(i.quantidade) - Number(i.quantidade_recebida)), lote: i.lote || '', validade: i.validade || '' })) })
+  }
+  async function salvarRecebimento(event, compra) {
+    event.preventDefault(); setSaving(true)
+    try {
+      await receberCompraClinica({ compraId: compra.id, ...recebimento })
+      notify.success('Recebimento registrado e processado pelo banco.')
+      setAcaoCompraId(null); await carregar()
+    } catch (error) { notify.error(error.message || 'Não foi possível registrar o recebimento.') }
     finally { setSaving(false) }
   }
 
@@ -147,14 +202,34 @@ export default function ComprasEstoqueClinica() {
       {key:'quantidade',header:'Quantidade',cell:r=><span className={Number(r.quantidade)<=Number(r.clinica_estoque_produtos?.estoque_minimo||0)?'font-bold text-rose-700':'font-semibold text-slate-800'}>{r.quantidade}</span>},
       {key:'custo_unitario',header:'Custo unitário',cell:r=>money(r.custo_unitario)},
     ]} /></div>}
-    {tab === 'compras' && <div className="overflow-hidden rounded-xl border border-slate-200 bg-white"><ClinicDataTable data={dados?.compras || []} loading={loading} emptyTitle="Nenhuma compra registrada" emptyDescription="O fluxo de solicitação, cotação, aprovação e recebimento será habilitado com RPC transacional." columns={[
-      {key:'numero',header:'Pedido',cell:r=><span className="font-mono text-xs">{r.numero}</span>},
-      {key:'fornecedor',header:'Fornecedor',cell:r=>r.clinica_fornecedores?.razao_social || 'A definir'},
-      {key:'unidade',header:'Unidade',cell:r=>r.unidades?.nome || 'Central'},
-      {key:'solicitada_em',header:'Solicitada em',cell:r=>date(r.solicitada_em)},
-      {key:'total',header:'Total',cell:r=>money(r.total)},
-      {key:'status',header:'Status',cell:r=><ClinicStatusBadge tone={statusTone[r.status]||'slate'}>{r.status}</ClinicStatusBadge>},
-    ]} /></div>}
+    {tab === 'compras' && <section className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-bold text-slate-900">Fluxo de compras</h2><p className="text-sm text-slate-600">Solicitação → cotação → aprovação → pedido → recebimento → estoque e contas a pagar.</p></div><button type="button" onClick={() => setShowSolicitacao(v => !v)} className={clinicPrimaryButtonClass}><ShoppingCart className="h-4 w-4"/>{showSolicitacao ? 'Fechar' : 'Nova solicitação'}</button></div>
+      {showSolicitacao && <form onSubmit={salvarSolicitacao} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+        <div className="grid gap-3 md:grid-cols-3"><label><span className={labelClass}>Justificativa *</span><input required maxLength={500} className={fieldClass} value={solicitacao.justificativa} onChange={e=>setSolicitacao(v=>({...v,justificativa:e.target.value}))}/></label><label><span className={labelClass}>Centro de custo</span><input maxLength={120} className={fieldClass} value={solicitacao.centroCusto} onChange={e=>setSolicitacao(v=>({...v,centroCusto:e.target.value}))}/></label><label><span className={labelClass}>Previsão desejada</span><input type="date" className={fieldClass} value={solicitacao.previstaPara} onChange={e=>setSolicitacao(v=>({...v,previstaPara:e.target.value}))}/></label></div>
+        <div className="flex items-center justify-between"><h3 className="text-sm font-bold">Itens</h3><button type="button" className={clinicSecondaryButtonClass} onClick={()=>setItensSolicitacao(v=>[...v,{produtoId:'',quantidade:'1',custoUnitario:'0'}])}><Plus className="h-4 w-4"/>Adicionar item</button></div>
+        {itensSolicitacao.map((item,index)=><div key={index} className="grid gap-2 rounded-lg border border-slate-200 p-3 md:grid-cols-[2fr_1fr_1fr_auto]"><label><span className={labelClass}>Produto *</span><select required className={fieldClass} value={item.produtoId} onChange={e=>setItensSolicitacao(v=>v.map((x,i)=>i===index?{...x,produtoId:e.target.value}:x))}><option value="">Selecione</option>{(dados?.produtos||[]).filter(p=>p.ativo).map(p=><option key={p.id} value={p.id}>{p.sku} — {p.nome}</option>)}</select></label><label><span className={labelClass}>Quantidade *</span><input required type="number" min="0.001" step="0.001" className={fieldClass} value={item.quantidade} onChange={e=>setItensSolicitacao(v=>v.map((x,i)=>i===index?{...x,quantidade:e.target.value}:x))}/></label><label><span className={labelClass}>Custo estimado</span><input type="number" min="0" step="0.01" className={fieldClass} value={item.custoUnitario} onChange={e=>setItensSolicitacao(v=>v.map((x,i)=>i===index?{...x,custoUnitario:e.target.value}:x))}/></label><button type="button" disabled={itensSolicitacao.length===1} onClick={()=>setItensSolicitacao(v=>v.filter((_,i)=>i!==index))} className="self-end rounded-lg border p-2 disabled:opacity-40">Remover</button></div>)}
+        <div className="flex justify-end"><button disabled={saving} className={clinicPrimaryButtonClass}>{saving?'Salvando...':'Criar solicitação'}</button></div></form>}
+      <div className="space-y-3">{(dados?.compras||[]).map(compra=><article key={compra.id} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="flex flex-wrap items-start justify-between gap-3"><div><div className="flex flex-wrap items-center gap-2"><span className="font-mono text-sm font-bold">{compra.numero}</span><ClinicStatusBadge tone={statusTone[compra.status]||'slate'}>{compra.status.replaceAll('_',' ')}</ClinicStatusBadge></div><p className="mt-1 text-sm text-slate-600">{compra.unidades?.nome||'Unidade'} · {date(compra.solicitada_em)} · {money(compra.total)}</p><p className="mt-1 text-sm">{compra.observacoes||'Sem justificativa'}{compra.clinica_fornecedores?.razao_social ? ' · Fornecedor: '+compra.clinica_fornecedores.razao_social : ''}</p></div><div className="flex flex-wrap gap-2">
+          {compra.status==='rascunho'&&<button disabled={saving} onClick={()=>void executarTransicao(compra,'solicitada')} className={clinicPrimaryButtonClass}>Enviar solicitação</button>}
+          {compra.status==='solicitada'&&<button disabled={saving} onClick={()=>void executarTransicao(compra,'em_cotacao')} className={clinicPrimaryButtonClass}>Iniciar cotação</button>}
+          {compra.status==='em_cotacao'&&<button onClick={()=>{setAcaoCompraId(acaoCompraId===compra.id?null:compra.id);setCotacao({fornecedorId:'',subtotal:String(compra.subtotal||0),frete:'0',tributos:'0',prazoDias:'7',condicaoPagamento:'',validadeProposta:'',observacoes:''})}} className={clinicSecondaryButtonClass}>Registrar cotação</button>}
+          {compra.status==='em_cotacao'&&(compra.cotacoes||[]).length>0&&<button disabled={saving} onClick={()=>void executarTransicao(compra,'aguardando_aprovacao')} className={clinicPrimaryButtonClass}>Enviar para aprovação</button>}
+          {compra.status==='aguardando_aprovacao'&&<><select aria-label="Fornecedor cotado" className={fieldClass} value={cotacao.fornecedorId} onChange={e=>setCotacao(v=>({...v,fornecedorId:e.target.value}))}><option value="">Fornecedor da cotação</option>{(compra.cotacoes||[]).map(q=><option key={q.id} value={q.fornecedor_id}>{q.clinica_fornecedores?.razao_social} — {money(q.total)}</option>)}</select><button disabled={saving||!cotacao.fornecedorId} onClick={()=>void executarTransicao(compra,'aprovada',cotacao.fornecedorId)} className={clinicPrimaryButtonClass}><CheckCircle2 className="h-4 w-4"/>Aprovar</button></>}
+          {compra.status==='aprovada'&&<button disabled={saving} onClick={()=>void executarTransicao(compra,'pedido_emitido')} className={clinicPrimaryButtonClass}>Emitir pedido</button>}
+          {['pedido_emitido','recebimento_parcial'].includes(compra.status)&&<button onClick={()=>abrirRecebimento(compra)} className={clinicPrimaryButtonClass}><Truck className="h-4 w-4"/>Receber</button>}
+          {['rascunho','solicitada','em_cotacao','aguardando_aprovacao','aprovada','pedido_emitido'].includes(compra.status)&&<button disabled={saving} onClick={()=>void executarTransicao(compra,'cancelada')} className={clinicSecondaryButtonClass}>Cancelar</button>}
+        </div></div><div className="mt-3 flex gap-2 text-xs text-slate-600"><span>{compra.itens?.length||0} item(ns)</span><span>•</span><span>{compra.cotacoes?.length||0} cotação(ões)</span>{compra.financeiro_titulo_id&&<span className="text-emerald-700">• Conta a pagar vinculada</span>}</div>
+        {compra.itens?.length>0&&<div className="mt-3 overflow-x-auto"><table className="w-full text-left text-xs"><thead><tr className="border-b text-slate-500"><th className="py-2 pr-3">Item</th><th className="py-2 pr-3">Pedido</th><th className="py-2 pr-3">Recebido</th><th className="py-2 pr-3">Custo</th><th className="py-2">Total</th></tr></thead><tbody>{compra.itens.map(i=><tr key={i.id} className="border-b last:border-0"><td className="py-2 pr-3">{i.descricao}</td><td className="py-2 pr-3">{i.quantidade}</td><td className="py-2 pr-3">{i.quantidade_recebida}</td><td className="py-2 pr-3">{money(i.custo_unitario)}</td><td className="py-2">{money(i.total)}</td></tr>)}</tbody></table></div>}
+        {(compra.cotacoes||[]).length>0&&<details className="mt-3"><summary className="cursor-pointer text-sm font-semibold text-blue-700">Comparar cotações ({compra.cotacoes.length})</summary>{compra.cotacoes.map(q=><div key={q.id} className="flex justify-between gap-2 rounded bg-slate-50 p-2 text-sm"><span>{q.clinica_fornecedores?.razao_social||'Fornecedor'} · {q.prazo_dias??'—'} dias</span><strong>{money(q.total)}</strong></div>)}</details>}
+        {acaoCompraId===compra.id&&compra.status==='em_cotacao'&&<form onSubmit={e=>void salvarCotacao(e,compra)} className="mt-4 grid gap-3 rounded-lg border border-violet-200 bg-violet-50/40 p-3 md:grid-cols-3">
+          <label><span className={labelClass}>Fornecedor *</span><select required className={fieldClass} value={cotacao.fornecedorId} onChange={e=>setCotacao(v=>({...v,fornecedorId:e.target.value}))}><option value="">Selecione</option>{(dados?.fornecedores||[]).filter(f=>f.ativo).map(f=><option key={f.id} value={f.id}>{f.razao_social}</option>)}</select></label>
+          <label><span className={labelClass}>Subtotal *</span><input required type="number" min="0" step="0.01" className={fieldClass} value={cotacao.subtotal} onChange={e=>setCotacao(v=>({...v,subtotal:e.target.value}))}/></label><label><span className={labelClass}>Frete</span><input type="number" min="0" step="0.01" className={fieldClass} value={cotacao.frete} onChange={e=>setCotacao(v=>({...v,frete:e.target.value}))}/></label><label><span className={labelClass}>Tributos</span><input type="number" min="0" step="0.01" className={fieldClass} value={cotacao.tributos} onChange={e=>setCotacao(v=>({...v,tributos:e.target.value}))}/></label><label><span className={labelClass}>Prazo (dias)</span><input type="number" min="0" className={fieldClass} value={cotacao.prazoDias} onChange={e=>setCotacao(v=>({...v,prazoDias:e.target.value}))}/></label><label><span className={labelClass}>Condição de pagamento</span><input className={fieldClass} value={cotacao.condicaoPagamento} onChange={e=>setCotacao(v=>({...v,condicaoPagamento:e.target.value}))}/></label><label><span className={labelClass}>Validade da proposta</span><input type="date" className={fieldClass} value={cotacao.validadeProposta} onChange={e=>setCotacao(v=>({...v,validadeProposta:e.target.value}))}/></label><label className="md:col-span-2"><span className={labelClass}>Observações</span><input className={fieldClass} value={cotacao.observacoes} onChange={e=>setCotacao(v=>({...v,observacoes:e.target.value}))}/></label><div className="md:col-span-3 flex justify-end"><button disabled={saving} className={clinicPrimaryButtonClass}>{saving?'Salvando...':'Salvar cotação'}</button></div></form>}
+        {acaoCompraId===compra.id&&['pedido_emitido','recebimento_parcial'].includes(compra.status)&&<form onSubmit={e=>void salvarRecebimento(e,compra)} className="mt-4 space-y-3 rounded-lg border border-emerald-200 bg-emerald-50/40 p-3"><div className="grid gap-3 md:grid-cols-2"><label><span className={labelClass}>Nota fiscal / documento *</span><input required className={fieldClass} value={recebimento.notaFiscal} onChange={e=>setRecebimento(v=>({...v,notaFiscal:e.target.value}))}/></label><label><span className={labelClass}>Chave NF-e</span><input className={fieldClass} value={recebimento.chaveNfe} onChange={e=>setRecebimento(v=>({...v,chaveNfe:e.target.value}))}/></label></div>
+          {recebimento.itens.map((i,index)=><div key={i.itemId} className="grid gap-2 rounded border bg-white p-3 md:grid-cols-[2fr_1fr_1fr_1fr]"><div className="self-center text-sm font-semibold">{i.descricao}</div><label><span className={labelClass}>Qtd. receber</span><input type="number" min="0" max={i.quantidade} step="0.001" className={fieldClass} value={i.quantidade} onChange={e=>setRecebimento(v=>({...v,itens:v.itens.map((x,n)=>n===index?{...x,quantidade:e.target.value}:x)}))}/></label><label><span className={labelClass}>Lote</span><input className={fieldClass} value={i.lote} onChange={e=>setRecebimento(v=>({...v,itens:v.itens.map((x,n)=>n===index?{...x,lote:e.target.value}:x)}))}/></label><label><span className={labelClass}>Validade</span><input type="date" className={fieldClass} value={i.validade} onChange={e=>setRecebimento(v=>({...v,itens:v.itens.map((x,n)=>n===index?{...x,validade:e.target.value}:x)}))}/></label></div>)}
+          <div className="flex justify-end"><button disabled={saving} className={clinicPrimaryButtonClass}>{saving?'Registrando...':'Confirmar recebimento'}</button></div></form>}
+        {compra.eventos?.length>0&&<details className="mt-3"><summary className="cursor-pointer text-sm font-semibold">Histórico ({compra.eventos.length})</summary><ol className="mt-2 space-y-1 text-xs text-slate-600">{compra.eventos.map(ev=><li key={ev.id}>{date(ev.ocorrido_em)} · {ev.evento}{ev.status_anterior?' ('+ev.status_anterior+' → '+ev.status_novo+')':''}</li>)}</ol></details>}
+      </article>)}{!loading&&!(dados?.compras||[]).length&&<div className="rounded-xl border border-dashed p-8 text-center"><ShoppingCart className="mx-auto h-8 w-8 text-slate-400"/><h3 className="mt-2 font-bold">Nenhuma solicitação de compra</h3><p className="mt-1 text-sm text-slate-500">Crie uma solicitação para iniciar o fluxo.</p></div>}</div></section>}
     {tab === 'transferencias' && <div className="overflow-hidden rounded-xl border border-slate-200 bg-white"><ClinicDataTable data={dados?.transferencias || []} loading={loading} emptyTitle="Nenhuma transferência registrada" emptyDescription="Transferências só serão movimentadas quando a operação transacional de envio/recebimento estiver habilitada." columns={[
       {key:'solicitada_em',header:'Solicitada em',cell:r=>date(r.solicitada_em)},
       {key:'origem_unidade_id',header:'Origem',cell:r=>r.origem_unidade_id},
