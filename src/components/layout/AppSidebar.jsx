@@ -247,10 +247,9 @@ export default function AppSidebar() {
         items: clinic?.items || [],
       },
       {
-        id: 'clinica-integracoes',
-        label: 'Integrações',
+        id: 'clinica-administracao',
+        label: 'Administração',
         items: [
-          { href: '/dashboard', label: 'Conciliação', icon: CircleDollarSign, color: 'text-sky-200', description: 'Voltar ao produto financeiro', feature: 'dashboard' },
           ...(analysis?.items || []).filter((item) => item.href === '/relatorios'),
           { href: '/configuracoes/sistema', label: 'Configurações', icon: Settings, color: 'text-slate-300', description: 'Configurações do sistema', feature: 'configuracoes_sistema' },
         ],
