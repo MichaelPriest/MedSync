@@ -6,12 +6,12 @@ export type SulAmericaEnvironment = 'HOMOLOG' | 'PRODUCTION'
 
 const ENDPOINTS: Record<SulAmericaEnvironment, Record<SulAmericaEndpointKind, string>> = {
   HOMOLOG: {
-    lote_guias: 'https://faturamento-tiss-develop.executivoslab.com.br/tissws/tissLoteGuiasV4.03.00.wsdl',
-    status_protocolo: 'https://faturamento-tiss-develop.executivoslab.com.br/tissws/tissSolicitacaoStatusProtocoloV4.03.00.wsdl',
+    lote_guias: 'https://faturamento-tiss-develop.executivoslab.com.br/tissws/tissLoteGuiasV4_03_00',
+    status_protocolo: 'https://faturamento-tiss-develop.executivoslab.com.br/tissws/tissSolicitacaoStatusProtocoloV4_03_00',
   },
   PRODUCTION: {
-    lote_guias: 'https://faturamento-tiss.paas.sulamerica.com.br/tissws/tissLoteGuiasV4.03.00.wsdl',
-    status_protocolo: 'https://faturamento-tiss.paas.sulamerica.com.br/tissws/tissSolicitacaoStatusProtocoloV4.03.00.wsdl',
+    lote_guias: 'https://faturamento-tiss.paas.sulamerica.com.br/tissws/tissLoteGuiasV4_03_00',
+    status_protocolo: 'https://faturamento-tiss.paas.sulamerica.com.br/tissws/tissSolicitacaoStatusProtocoloV4_03_00',
   },
 }
 
