@@ -129,8 +129,8 @@ export default function ComprasEstoqueClinica() {
     try {
       await ajustarEstoqueClinica({
         tenantId: tenantAtual.id,
-        unidadeId: ajuste.unidadeId || unidadeAtual?.id,
         ...ajuste,
+        unidadeId: ajuste.unidadeId || unidadeAtual?.id,
       })
       notify.success('Ajuste registrado; saldo, movimento e auditoria foram atualizados atomicamente.')
       setAjuste({ unidadeId: unidadeAtual?.id || '', produtoId: '', tipo: 'ajuste_entrada', quantidade: '1', lote: '', validade: '', custoUnitario: '', motivo: '' })
