@@ -5,7 +5,7 @@ import { notify } from '../../../lib/notify'
 import { ClinicLoading, ClinicPage, ClinicPageHeader, ClinicStatusBadge, clinicPrimaryButtonClass, clinicSecondaryButtonClass } from '../../../components/clinica/ClinicUI'
 import { ClinicTabs } from '../../../components/clinica/ClinicOverlay'
 import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
-import { carregarComprasEstoqueClinica, criarFornecedorClinica, criarProdutoEstoqueClinica, criarSolicitacaoCompraClinica, transicionarCompraClinica, registrarCotacaoCompraClinica, receberCompraClinica } from '../../../services/clinicaComprasEstoqueService'
+import { carregarComprasEstoqueClinica, criarFornecedorClinica, criarProdutoEstoqueClinica, criarSolicitacaoCompraClinica, transicionarCompraClinica, registrarCotacaoCompraClinica, receberCompraClinica, criarTransferenciaEstoqueClinica, enviarTransferenciaEstoqueClinica, receberTransferenciaEstoqueClinica } from '../../../services/clinicaComprasEstoqueService'
 
 const money = value => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const date = value => value ? new Date(value).toLocaleDateString('pt-BR') : '—'
@@ -26,6 +26,8 @@ export default function ComprasEstoqueClinica() {
   const [acaoCompraId, setAcaoCompraId] = useState(null)
   const [cotacao, setCotacao] = useState({ fornecedorId: '', subtotal: '0', frete: '0', tributos: '0', prazoDias: '7', condicaoPagamento: '', validadeProposta: '', observacoes: '' })
   const [recebimento, setRecebimento] = useState({ notaFiscal: '', chaveNfe: '', itens: [] })
+  const [showTransferencia, setShowTransferencia] = useState(false)
+  const [transferencia, setTransferencia] = useState({ origemUnidadeId: '', destinoUnidadeId: '', observacao: '', itens: [{ produtoId: '', quantidade: '1', lote: '', validade: '' }] })
 
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) { setDados(null); setLoading(false); return }
@@ -118,6 +120,31 @@ export default function ComprasEstoqueClinica() {
     finally { setSaving(false) }
   }
 
+  async function salvarTransferencia(event) {
+    event.preventDefault()
+    if (!tenantAtual?.id) return
+    setSaving(true)
+    try {
+      await criarTransferenciaEstoqueClinica({ tenantId: tenantAtual.id, ...transferencia })
+      notify.success('Transferência solicitada. O estoque de origem só será debitado no envio.')
+      setTransferencia({ origemUnidadeId: unidadeAtual?.id || '', destinoUnidadeId: '', observacao: '', itens: [{ produtoId: '', quantidade: '1', lote: '', validade: '' }] })
+      setShowTransferencia(false)
+      await carregar()
+    } catch (error) { notify.error(error.message || 'Não foi possível solicitar a transferência.') }
+    finally { setSaving(false) }
+  }
+
+  async function executarTransferencia(transferenciaId, operacao) {
+    setSaving(true)
+    try {
+      if (operacao === 'enviar') await enviarTransferenciaEstoqueClinica(transferenciaId)
+      else await receberTransferenciaEstoqueClinica(transferenciaId)
+      notify.success(operacao === 'enviar' ? 'Transferência enviada; estoque de origem debitado.' : 'Transferência recebida; estoque de destino atualizado.')
+      await carregar()
+    } catch (error) { notify.error(error.message || 'Não foi possível processar a transferência.') }
+    finally { setSaving(false) }
+  }
+
   const fieldClass = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100'
   const labelClass = 'mb-1 block text-xs font-semibold text-slate-600'
   const statusTone = { rascunho: 'slate', solicitada: 'sky', em_cotacao: 'violet', aguardando_aprovacao: 'amber', aprovada: 'emerald', pedido_emitido: 'sky', recebimento_parcial: 'amber', recebida: 'emerald', cancelada: 'rose', solicitada_transferencia: 'sky', em_transito: 'amber' }
@@ -133,8 +160,8 @@ export default function ComprasEstoqueClinica() {
       meta={<ClinicStatusBadge tone="sky">{unidadeAtual?.nome || 'Visão de todas as unidades'}</ClinicStatusBadge>}
       actions={<button type="button" onClick={() => void carregar()} className={clinicSecondaryButtonClass}><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Atualizar</button>}
     />
-    <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-950">
-      <strong>Controle de integridade:</strong> esta versão cadastra fornecedores e catálogo e consulta saldos/históricos. Recebimento de compras, baixa de estoque e transferência serão liberados por operações transacionais que validem saldo, unidade e tenant; não são simulados nesta tela. Receitas de convênios continuam vindo da Conciliação TISS oficial.
+    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-5 text-slate-700">
+      <strong>Controle de integridade:</strong> recebimentos de compras e transferências usam operações transacionais no banco, com validação de organização, unidade, saldo e histórico de movimentações. Receitas de convênios continuam vindo da Conciliação TISS oficial.
     </div>
     <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
       {[
@@ -230,13 +257,28 @@ export default function ComprasEstoqueClinica() {
           <div className="flex justify-end"><button disabled={saving} className={clinicPrimaryButtonClass}>{saving?'Registrando...':'Confirmar recebimento'}</button></div></form>}
         {compra.eventos?.length>0&&<details className="mt-3"><summary className="cursor-pointer text-sm font-semibold">Histórico ({compra.eventos.length})</summary><ol className="mt-2 space-y-1 text-xs text-slate-600">{compra.eventos.map(ev=><li key={ev.id}>{date(ev.ocorrido_em)} · {ev.evento}{ev.status_anterior?' ('+ev.status_anterior+' → '+ev.status_novo+')':''}</li>)}</ol></details>}
       </article>)}{!loading&&!(dados?.compras||[]).length&&<div className="rounded-xl border border-dashed p-8 text-center"><ShoppingCart className="mx-auto h-8 w-8 text-slate-400"/><h3 className="mt-2 font-bold">Nenhuma solicitação de compra</h3><p className="mt-1 text-sm text-slate-500">Crie uma solicitação para iniciar o fluxo.</p></div>}</div></section>}
-    {tab === 'transferencias' && <div className="overflow-hidden rounded-xl border border-slate-200 bg-white"><ClinicDataTable data={dados?.transferencias || []} loading={loading} emptyTitle="Nenhuma transferência registrada" emptyDescription="Transferências só serão movimentadas quando a operação transacional de envio/recebimento estiver habilitada." columns={[
-      {key:'solicitada_em',header:'Solicitada em',cell:r=>date(r.solicitada_em)},
-      {key:'origem_unidade_id',header:'Origem',cell:r=>r.origem_unidade_id},
-      {key:'destino_unidade_id',header:'Destino',cell:r=>r.destino_unidade_id},
-      {key:'status',header:'Status',cell:r=><ClinicStatusBadge tone={statusTone[r.status]||'slate'}>{r.status}</ClinicStatusBadge>},
-      {key:'observacao',header:'Observação',cell:r=>r.observacao||'—'},
-    ]} /></div>}
+    {tab === 'transferencias' && <section className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-bold text-slate-900">Transferência entre unidades</h2><p className="text-sm text-slate-600">Solicitar → enviar (baixa na origem) → receber (entrada no destino).</p></div><button type="button" onClick={() => setShowTransferencia(v => !v)} className={clinicPrimaryButtonClass}><Truck className="h-4 w-4"/>{showTransferencia ? 'Fechar' : 'Nova transferência'}</button></div>
+      {showTransferencia && <form onSubmit={salvarTransferencia} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+        <div className="grid gap-3 md:grid-cols-3">
+          <label><span className={labelClass}>Unidade de origem *</span><select required className={fieldClass} value={transferencia.origemUnidadeId || unidadeAtual?.id || ''} onChange={e=>setTransferencia(v=>({...v,origemUnidadeId:e.target.value}))}><option value="">Selecione</option>{(dados?.unidades||[]).map(u=><option key={u.id} value={u.id}>{u.nome}</option>)}</select></label>
+          <label><span className={labelClass}>Unidade de destino *</span><select required className={fieldClass} value={transferencia.destinoUnidadeId} onChange={e=>setTransferencia(v=>({...v,destinoUnidadeId:e.target.value}))}><option value="">Selecione</option>{(dados?.unidades||[]).filter(u=>u.id!==(transferencia.origemUnidadeId || unidadeAtual?.id)).map(u=><option key={u.id} value={u.id}>{u.nome}</option>)}</select></label>
+          <label><span className={labelClass}>Observação</span><input maxLength={500} className={fieldClass} value={transferencia.observacao} onChange={e=>setTransferencia(v=>({...v,observacao:e.target.value}))}/></label>
+        </div>
+        {transferencia.itens.map((item,index)=><div key={index} className="grid gap-3 rounded-lg border border-slate-200 p-3 md:grid-cols-4">
+          <label><span className={labelClass}>Produto *</span><select required className={fieldClass} value={item.produtoId} onChange={e=>setTransferencia(v=>({...v,itens:v.itens.map((x,n)=>n===index?{...x,produtoId:e.target.value}:x)}))}><option value="">Selecione</option>{(dados?.produtos||[]).filter(p=>p.ativo).map(p=><option key={p.id} value={p.id}>{p.nome} ({p.unidade_medida})</option>)}</select></label>
+          <label><span className={labelClass}>Quantidade *</span><input required type="number" min="0.001" step="0.001" className={fieldClass} value={item.quantidade} onChange={e=>setTransferencia(v=>({...v,itens:v.itens.map((x,n)=>n===index?{...x,quantidade:e.target.value}:x)}))}/></label>
+          <label><span className={labelClass}>Lote (opcional)</span><input className={fieldClass} value={item.lote} onChange={e=>setTransferencia(v=>({...v,itens:v.itens.map((x,n)=>n===index?{...x,lote:e.target.value}:x)}))}/></label>
+          <label><span className={labelClass}>Validade (opcional)</span><input type="date" className={fieldClass} value={item.validade} onChange={e=>setTransferencia(v=>({...v,itens:v.itens.map((x,n)=>n===index?{...x,validade:e.target.value}:x)}))}/></label>
+        </div>)}
+        <div className="flex flex-wrap justify-between gap-2"><button type="button" className={clinicSecondaryButtonClass} onClick={()=>setTransferencia(v=>({...v,itens:[...v.itens,{produtoId:'',quantidade:'1',lote:'',validade:''}]}))}><Plus className="h-4 w-4"/>Adicionar item</button><button disabled={saving} className={clinicPrimaryButtonClass}>{saving?'Salvando...':'Solicitar transferência'}</button></div>
+      </form>}
+      <div className="space-y-3">{(dados?.transferencias||[]).map(t=><article key={t.id} className="rounded-xl border border-slate-200 bg-white p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3"><div><div className="font-semibold text-slate-900">{(dados?.unidades||[]).find(u=>u.id===t.origem_unidade_id)?.nome || 'Origem'} → {(dados?.unidades||[]).find(u=>u.id===t.destino_unidade_id)?.nome || 'Destino'}</div><div className="mt-1 text-xs text-slate-500">Solicitada em {date(t.solicitada_em)} · {t.observacao || 'Sem observação'}</div><div className="mt-2"><ClinicStatusBadge tone={statusTone[t.status]||'slate'}>{t.status}</ClinicStatusBadge></div></div>
+          <div className="flex gap-2">{t.status==='solicitada'&&<button type="button" disabled={saving} onClick={()=>void executarTransferencia(t.id,'enviar')} className={clinicPrimaryButtonClass}>Enviar</button>}{t.status==='em_transito'&&<button type="button" disabled={saving} onClick={()=>void executarTransferencia(t.id,'receber')} className={clinicPrimaryButtonClass}>Confirmar recebimento</button>}</div>
+        </div>
+      </article>)}{!loading&&!(dados?.transferencias||[]).length&&<div className="rounded-xl border border-dashed p-8 text-center"><Truck className="mx-auto h-8 w-8 text-slate-400"/><h3 className="mt-2 font-bold">Nenhuma transferência</h3><p className="mt-1 text-sm text-slate-500">Solicite uma transferência para iniciar o fluxo.</p></div>}</div>
+    </section>}
     {tab === 'movimentos' && <div className="overflow-hidden rounded-xl border border-slate-200 bg-white"><ClinicDataTable data={dados?.movimentos || []} loading={loading} emptyTitle="Sem movimentações" emptyDescription="Entradas e saídas aparecerão aqui após operações auditadas." columns={[
       {key:'created_at',header:'Data',cell:r=>date(r.created_at)},
       {key:'produto',header:'Produto',cell:r=>r.clinica_estoque_produtos?.nome || r.produto_id},
