@@ -175,6 +175,12 @@ language plpgsql
 set search_path = ''
 as $$
 begin
+  if new.unidade_id is not null and not exists (
+    select 1 from public.unidades u
+    where u.id = new.unidade_id and u.tenant_id = new.tenant_id
+  ) then
+    raise exception 'A unidade selecionada não pertence à organização atual.' using errcode = '23514';
+  end if;
   if new.grupo_id is not null and not exists (
     select 1 from public.clinica_itens_grupos g
     where g.id = new.grupo_id and g.tenant_id = new.tenant_id
