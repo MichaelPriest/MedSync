@@ -15,9 +15,7 @@ create table if not exists public.clinica_compras_alcadas (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint clinica_compras_alcadas_alvo_check
-    check ((perfil_role is not null) <> (usuario_id is not null)),
-  constraint clinica_compras_alcadas_unidade_tenant_fk
-    foreign key (tenant_id, unidade_id) references public.unidades(tenant_id, id) on delete cascade
+    check ((perfil_role is not null) <> (usuario_id is not null))
 );
 create unique index if not exists clinica_compras_alcadas_alvo_unico
   on public.clinica_compras_alcadas(tenant_id, unidade_id, perfil_role, usuario_id) nulls not distinct;
