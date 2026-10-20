@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Boxes, ClipboardList, PackagePlus, RefreshCw, Users, ShoppingCart, CheckCircle2, Truck, Plus } from 'lucide-react'
+import { Boxes, ClipboardList, PackagePlus, RefreshCw, Users, ShoppingCart, CheckCircle2, Truck, Plus, SlidersHorizontal } from 'lucide-react'
 import { useTenant } from '../../../contexts/TenantContext'
 import { useAuth } from '../../../contexts/AuthContext'
 import { notify } from '../../../lib/notify'
