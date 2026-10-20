@@ -8,8 +8,9 @@ const plan = fs.readFileSync(new URL('../docs/PLANO_FINANCEIRO_COMPRAS_ESTOQUE_C
 test('módulo de compras e estoque é aditivo e mantém isolamento por tenant', () => {
   for (const table of ['clinica_fornecedores','clinica_estoque_produtos','clinica_estoque_saldos','clinica_compras','clinica_compra_itens','clinica_estoque_movimentos','clinica_estoque_transferencias','clinica_estoque_transferencia_itens']) {
     assert.match(migration, new RegExp('create table if not exists public\\.' + table))
-    assert.match(migration, new RegExp(table + '_select_tenant'))
+    assert.ok(migration.includes("'" + table + "'"), `tabela ${table} deve entrar na configuração RLS`)
   }
+  assert.match(migration, /t \|\| '_select_tenant'/)
   assert.match(migration, /enable row level security/)
   assert.match(migration, /public\.profiles p/)
 })
