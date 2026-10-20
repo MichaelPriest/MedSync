@@ -5,7 +5,7 @@ import { notify } from '../../../lib/notify'
 import { ClinicLoading, ClinicPage, ClinicPageHeader, ClinicStatusBadge, clinicPrimaryButtonClass, clinicSecondaryButtonClass } from '../../../components/clinica/ClinicUI'
 import { ClinicTabs } from '../../../components/clinica/ClinicOverlay'
 import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
-import { carregarComprasEstoqueClinica, criarFornecedorClinica, criarProdutoEstoqueClinica, criarSolicitacaoCompraClinica, transicionarCompraClinica, registrarCotacaoCompraClinica, receberCompraClinica, criarTransferenciaEstoqueClinica, enviarTransferenciaEstoqueClinica, receberTransferenciaEstoqueClinica } from '../../../services/clinicaComprasEstoqueService'
+import { carregarComprasEstoqueClinica, criarFornecedorClinica, criarProdutoEstoqueClinica, criarSolicitacaoCompraClinica, transicionarCompraClinica, registrarCotacaoCompraClinica, receberCompraClinica, criarTransferenciaEstoqueClinica, enviarTransferenciaEstoqueClinica, receberTransferenciaEstoqueClinica, ajustarEstoqueClinica } from '../../../services/clinicaComprasEstoqueService'
 
 const money = value => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const date = value => value ? new Date(value).toLocaleDateString('pt-BR') : '—'
@@ -28,6 +28,8 @@ export default function ComprasEstoqueClinica() {
   const [recebimento, setRecebimento] = useState({ notaFiscal: '', chaveNfe: '', itens: [] })
   const [showTransferencia, setShowTransferencia] = useState(false)
   const [transferencia, setTransferencia] = useState({ origemUnidadeId: '', destinoUnidadeId: '', observacao: '', itens: [{ produtoId: '', quantidade: '1', lote: '', validade: '' }] })
+  const [showAjuste, setShowAjuste] = useState(false)
+  const [ajuste, setAjuste] = useState({ unidadeId: '', produtoId: '', tipo: 'ajuste_entrada', quantidade: '1', lote: '', validade: '', custoUnitario: '', motivo: '' })
 
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) { setDados(null); setLoading(false); return }
@@ -120,6 +122,24 @@ export default function ComprasEstoqueClinica() {
     finally { setSaving(false) }
   }
 
+  async function salvarAjuste(event) {
+    event.preventDefault()
+    if (!tenantAtual?.id) return
+    setSaving(true)
+    try {
+      await ajustarEstoqueClinica({
+        tenantId: tenantAtual.id,
+        unidadeId: ajuste.unidadeId || unidadeAtual?.id,
+        ...ajuste,
+      })
+      notify.success('Ajuste registrado; saldo, movimento e auditoria foram atualizados atomicamente.')
+      setAjuste({ unidadeId: unidadeAtual?.id || '', produtoId: '', tipo: 'ajuste_entrada', quantidade: '1', lote: '', validade: '', custoUnitario: '', motivo: '' })
+      setShowAjuste(false)
+      await carregar()
+    } catch (error) { notify.error(error.message || 'Não foi possível registrar o ajuste de estoque.') }
+    finally { setSaving(false) }
+  }
+
   async function salvarTransferencia(event) {
     event.preventDefault()
     if (!tenantAtual?.id) return
@@ -178,6 +198,7 @@ export default function ComprasEstoqueClinica() {
       { value: 'estoque', label: 'Estoque', count: dados?.saldos?.length || 0 },
       { value: 'compras', label: 'Compras', count: dados?.compras?.length || 0 },
       { value: 'transferencias', label: 'Transferências', count: dados?.transferencias?.length || 0 },
+      { value: 'ajustes', label: 'Ajustes', count: dados?.ajustes?.length || 0 },
       { value: 'movimentos', label: 'Movimentos', count: dados?.movimentos?.length || 0 },
     ]} />
     {tab === 'resumo' && <div className="grid gap-4 lg:grid-cols-2">
@@ -278,6 +299,32 @@ export default function ComprasEstoqueClinica() {
           <div className="flex gap-2">{t.status==='solicitada'&&<button type="button" disabled={saving} onClick={()=>void executarTransferencia(t.id,'enviar')} className={clinicPrimaryButtonClass}>Enviar</button>}{t.status==='em_transito'&&<button type="button" disabled={saving} onClick={()=>void executarTransferencia(t.id,'receber')} className={clinicPrimaryButtonClass}>Confirmar recebimento</button>}</div>
         </div>
       </article>)}{!loading&&!(dados?.transferencias||[]).length&&<div className="rounded-xl border border-dashed p-8 text-center"><Truck className="mx-auto h-8 w-8 text-slate-400"/><h3 className="mt-2 font-bold">Nenhuma transferência</h3><p className="mt-1 text-sm text-slate-500">Solicite uma transferência para iniciar o fluxo.</p></div>}</div>
+    </section>}
+    {tab === 'ajustes' && <section className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div><h2 className="font-bold text-slate-900">Ajustes auditados de estoque</h2><p className="text-sm text-slate-600">Entradas e saídas manuais exigem motivo e são registradas no livro de movimentos. Saídas não podem deixar saldo negativo.</p></div>
+        <button type="button" onClick={() => { setAjuste(v => ({ ...v, unidadeId: v.unidadeId || unidadeAtual?.id || '' })); setShowAjuste(v => !v) }} className={clinicPrimaryButtonClass}><ClipboardList className="h-4 w-4"/>{showAjuste ? 'Fechar ajuste' : 'Novo ajuste'}</button>
+      </div>
+      {showAjuste && <form onSubmit={salvarAjuste} className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 md:grid-cols-3">
+        <label><span className={labelClass}>Unidade *</span><select required className={fieldClass} value={ajuste.unidadeId || unidadeAtual?.id || ''} onChange={e=>setAjuste(v=>({...v,unidadeId:e.target.value}))}><option value="">Selecione</option>{(dados?.unidades||[]).map(u=><option key={u.id} value={u.id}>{u.nome}</option>)}</select></label>
+        <label><span className={labelClass}>Produto *</span><select required className={fieldClass} value={ajuste.produtoId} onChange={e=>setAjuste(v=>({...v,produtoId:e.target.value,lote:'',validade:''}))}><option value="">Selecione</option>{(dados?.produtos||[]).filter(p=>p.ativo).map(p=><option key={p.id} value={p.id}>{p.sku} · {p.nome}</option>)}</select></label>
+        <label><span className={labelClass}>Tipo de ajuste *</span><select required className={fieldClass} value={ajuste.tipo} onChange={e=>setAjuste(v=>({...v,tipo:e.target.value}))}><option value="ajuste_entrada">Entrada / correção positiva</option><option value="ajuste_saida">Saída / perda ou correção negativa</option></select></label>
+        <label><span className={labelClass}>Quantidade *</span><input required type="number" min="0.001" step="0.001" className={fieldClass} value={ajuste.quantidade} onChange={e=>setAjuste(v=>({...v,quantidade:e.target.value}))}/></label>
+        <label><span className={labelClass}>Lote {(dados?.produtos||[]).find(p=>p.id===ajuste.produtoId)?.controla_lote?'*':'(opcional)'}</span><input required={(dados?.produtos||[]).find(p=>p.id===ajuste.produtoId)?.controla_lote===true} maxLength={120} className={fieldClass} value={ajuste.lote} onChange={e=>setAjuste(v=>({...v,lote:e.target.value}))}/></label>
+        <label><span className={labelClass}>Validade {(dados?.produtos||[]).find(p=>p.id===ajuste.produtoId)?.controla_validade?'*':'(opcional)'}</span><input required={(dados?.produtos||[]).find(p=>p.id===ajuste.produtoId)?.controla_validade===true} type="date" className={fieldClass} value={ajuste.validade} onChange={e=>setAjuste(v=>({...v,validade:e.target.value}))}/></label>
+        <label><span className={labelClass}>Custo unitário (R$)</span><input type="number" min="0" step="0.0001" className={fieldClass} value={ajuste.custoUnitario} onChange={e=>setAjuste(v=>({...v,custoUnitario:e.target.value}))} placeholder="Usar custo médio atual"/></label>
+        <label className="md:col-span-2"><span className={labelClass}>Motivo / justificativa *</span><input required maxLength={500} className={fieldClass} value={ajuste.motivo} onChange={e=>setAjuste(v=>({...v,motivo:e.target.value}))} placeholder="Ex.: inventário físico, avaria, perda, correção documentada"/></label>
+        <div className="md:col-span-3 flex justify-end"><button disabled={saving} className={clinicPrimaryButtonClass}>{saving?'Registrando...':'Registrar ajuste auditado'}</button></div>
+      </form>}
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white"><ClinicDataTable data={dados?.ajustes || []} loading={loading} emptyTitle="Nenhum ajuste registrado" emptyDescription="Ajustes positivos e negativos aparecerão aqui após validação transacional." columns={[
+        {key:'created_at',header:'Data',cell:r=>date(r.created_at)},
+        {key:'produto',header:'Produto',cell:r=><div><div className="font-semibold">{r.clinica_estoque_produtos?.nome || r.produto_id}</div><div className="text-xs text-slate-500">{r.unidades?.nome || '—'}</div></div>},
+        {key:'tipo',header:'Tipo',cell:r=><ClinicStatusBadge tone={r.tipo==='ajuste_entrada'?'emerald':'amber'}>{r.tipo==='ajuste_entrada'?'Entrada':'Saída'}</ClinicStatusBadge>},
+        {key:'quantidade',header:'Quantidade',cell:r=>r.quantidade},
+        {key:'lote',header:'Lote / validade',cell:r=><span>{r.lote || '—'} / {date(r.validade)}</span>},
+        {key:'motivo',header:'Motivo',cell:r=>r.motivo},
+        {key:'custo_unitario',header:'Custo unitário',cell:r=>money(r.custo_unitario)},
+      ]} /></div>
     </section>}
     {tab === 'movimentos' && <div className="overflow-hidden rounded-xl border border-slate-200 bg-white"><ClinicDataTable data={dados?.movimentos || []} loading={loading} emptyTitle="Sem movimentações" emptyDescription="Entradas e saídas aparecerão aqui após operações auditadas." columns={[
       {key:'created_at',header:'Data',cell:r=>date(r.created_at)},
