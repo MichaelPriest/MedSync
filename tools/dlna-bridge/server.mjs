@@ -123,7 +123,10 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return }
   const url = new URL(req.url, 'http://127.0.0.1:' + PORT)
   if (req.method === 'GET' && url.pathname === '/health') { send(res, 200, { ok: true, service: 'medsync-dlna-bridge', version: 1 }); return }
-  if (req.headers['x-medsync-token'] !== TOKEN) { send(res, 401, { error: 'Chave local inválida. Use a chave exibida ao iniciar o componente.' }); return }
+  // Receptores DLNA acessam a mídia diretamente e não enviam a chave HTTP.
+  // O ID do arquivo é aleatório e os comandos de controle continuam protegidos pelo token.
+  const isMediaRead = req.method === 'GET' && url.pathname.startsWith('/media/')
+  if (!isMediaRead && req.headers['x-medsync-token'] !== TOKEN) { send(res, 401, { error: 'Chave local inválida. Use a chave exibida ao iniciar o componente.' }); return }
   try {
     if (req.method === 'GET' && url.pathname === '/devices') {
       send(res, 200, { devices: await refreshDevices() }); return
