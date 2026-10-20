@@ -14,6 +14,7 @@ const APP_ORIGINS = new Set([
   'https://medsync-clinica-dev.onrender.com',
   'http://localhost:5173',
   'http://127.0.0.1:5173',
+  ...(process.env.MEDSYNC_DLNA_ALLOWED_ORIGINS || '').split(',').map((value) => value.trim()).filter(Boolean),
 ])
 fs.mkdirSync(MEDIA_DIR, { recursive: true })
 
