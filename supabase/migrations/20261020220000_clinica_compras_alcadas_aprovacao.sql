@@ -32,6 +32,7 @@ using (exists (
   select 1 from public.profiles p
   where p.id = (select auth.uid())
     and coalesce(p.status,'ativo') = 'ativo'
+    and p.role = 'admin_grupo'
     and p.tenant_id = clinica_compras_alcadas.tenant_id
 ));
 revoke all on public.clinica_compras_alcadas from anon, authenticated;
