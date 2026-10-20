@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Boxes, ClipboardList, PackagePlus, RefreshCw, Users, ShoppingCart, CheckCircle2, Truck, Plus } from 'lucide-react'
+import { Boxes, ClipboardList, PackagePlus, RefreshCw, Users, ShoppingCart, CheckCircle2, Truck, Plus, SlidersHorizontal } from 'lucide-react'
 import { useTenant } from '../../../contexts/TenantContext'
 import { useAuth } from '../../../contexts/AuthContext'
 import { notify } from '../../../lib/notify'
 import { ClinicLoading, ClinicPage, ClinicPageHeader, ClinicStatusBadge, clinicPrimaryButtonClass, clinicSecondaryButtonClass } from '../../../components/clinica/ClinicUI'
 import { ClinicTabs } from '../../../components/clinica/ClinicOverlay'
 import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
-import { carregarComprasEstoqueClinica, criarFornecedorClinica, criarProdutoEstoqueClinica, criarSolicitacaoCompraClinica, transicionarCompraClinica, registrarCotacaoCompraClinica, receberCompraClinica, criarTransferenciaEstoqueClinica, enviarTransferenciaEstoqueClinica, receberTransferenciaEstoqueClinica, ajustarEstoqueClinica, definirAlcadaCompraClinica } from '../../../services/clinicaComprasEstoqueService'
+import { carregarComprasEstoqueClinica, criarFornecedorClinica, criarProdutoEstoqueClinica, criarSolicitacaoCompraClinica, transicionarCompraClinica, registrarCotacaoCompraClinica, receberCompraClinica, criarTransferenciaEstoqueClinica, enviarTransferenciaEstoqueClinica, receberTransferenciaEstoqueClinica, ajustarEstoqueClinica, definirAlcadaCompraClinica, definirMinimoEstoqueUnidadeClinica } from '../../../services/clinicaComprasEstoqueService'
 
 const money = value => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const date = value => value ? new Date(value).toLocaleDateString('pt-BR') : '—'
@@ -34,6 +34,8 @@ export default function ComprasEstoqueClinica() {
   const [ajuste, setAjuste] = useState({ unidadeId: '', produtoId: '', tipo: 'ajuste_entrada', quantidade: '1', lote: '', validade: '', custoUnitario: '', motivo: '' })
   const [showAlcada, setShowAlcada] = useState(false)
   const [alcada, setAlcada] = useState({ alvoTipo: 'perfil', perfilRole: 'usuario', usuarioId: '', unidadeId: '', limiteValor: '5000', podeAprovar: true, ativo: true })
+  const [showMinimo, setShowMinimo] = useState(false)
+  const [minimo, setMinimo] = useState({ unidadeId: '', produtoId: '', estoqueMinimo: '0', ativo: true })
 
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) { setDados(null); setLoading(false); return }
@@ -47,7 +49,14 @@ export default function ComprasEstoqueClinica() {
 
   useEffect(() => { void carregar() }, [carregar])
 
-  const baixoEstoque = useMemo(() => (dados?.saldos || []).filter(s => Number(s.quantidade || 0) <= Number(s.clinica_estoque_produtos?.estoque_minimo || 0)), [dados?.saldos])
+  const minimoEstoque = (saldo) => {
+    const configurado = (dados?.minimos || []).find(item => item.unidade_id === saldo.unidade_id && item.produto_id === saldo.produto_id && item.ativo)
+    return Number(configurado?.estoque_minimo ?? saldo.clinica_estoque_produtos?.estoque_minimo ?? 0)
+  }
+  const baixoEstoque = useMemo(() => (dados?.saldos || []).filter(s => {
+    const configurado = (dados?.minimos || []).find(item => item.unidade_id === s.unidade_id && item.produto_id === s.produto_id && item.ativo)
+    return Number(s.quantidade || 0) <= Number(configurado?.estoque_minimo ?? s.clinica_estoque_produtos?.estoque_minimo ?? 0)
+  }), [dados?.saldos, dados?.minimos])
 
   async function salvarFornecedor(event) {
     event.preventDefault()
@@ -123,6 +132,20 @@ export default function ComprasEstoqueClinica() {
       notify.success('Recebimento registrado e processado pelo banco.')
       setAcaoCompraId(null); await carregar()
     } catch (error) { notify.error(error.message || 'Não foi possível registrar o recebimento.') }
+    finally { setSaving(false) }
+  }
+
+  async function salvarMinimo(event) {
+    event.preventDefault()
+    if (!tenantAtual?.id) return
+    setSaving(true)
+    try {
+      await definirMinimoEstoqueUnidadeClinica({ tenantId: tenantAtual.id, ...minimo, unidadeId: minimo.unidadeId || unidadeAtual?.id })
+      notify.success('Estoque mínimo da unidade salvo; os alertas passam a usar este limite.')
+      setShowMinimo(false)
+      setMinimo({ unidadeId: unidadeAtual?.id || '', produtoId: '', estoqueMinimo: '0', ativo: true })
+      await carregar()
+    } catch (error) { notify.error(error.message || 'Não foi possível salvar o estoque mínimo.') }
     finally { setSaving(false) }
   }
 
@@ -224,7 +247,7 @@ export default function ComprasEstoqueClinica() {
       { value: 'compras', label: 'Compras', count: dados?.compras?.length || 0 },
       { value: 'transferencias', label: 'Transferências', count: dados?.transferencias?.length || 0 },
       { value: 'ajustes', label: 'Ajustes', count: dados?.ajustes?.length || 0 },
-      ...(profile?.role === 'admin_grupo' ? [{ value: 'alcadas', label: 'Alçadas', count: dados?.alcadas?.length || 0 }] : []),
+      ...(profile?.role === 'admin_grupo' ? [{ value: 'alcadas', label: 'Alçadas', count: dados?.alcadas?.length || 0 }, { value: 'minimos', label: 'Mínimos por unidade', count: dados?.minimos?.length || 0 }] : []),
       { value: 'movimentos', label: 'Movimentos', count: dados?.movimentos?.length || 0 },
     ]} />
     {tab === 'resumo' && <div className="grid gap-4 lg:grid-cols-2">
@@ -273,7 +296,8 @@ export default function ComprasEstoqueClinica() {
       {key:'produto',header:'Produto',cell:r=><div className="font-semibold text-slate-900">{r.clinica_estoque_produtos?.nome || r.produto_id}</div>},
       {key:'unidade',header:'Unidade',cell:r=>r.unidades?.nome || '—'},
       {key:'lote',header:'Lote / validade',cell:r=><span>{r.lote || '—'} / {date(r.validade)}</span>},
-      {key:'quantidade',header:'Quantidade',cell:r=><span className={Number(r.quantidade)<=Number(r.clinica_estoque_produtos?.estoque_minimo||0)?'font-bold text-rose-700':'font-semibold text-slate-800'}>{r.quantidade}</span>},
+      {key:'quantidade',header:'Quantidade',cell:r=><span className={Number(r.quantidade)<=minimoEstoque(r)?'font-bold text-rose-700':'font-semibold text-slate-800'}>{r.quantidade}</span>},
+      {key:'estoque_minimo',header:'Mínimo',cell:r=>minimoEstoque(r)},
       {key:'custo_unitario',header:'Custo unitário',cell:r=>money(r.custo_unitario)},
     ]} /></div>}
     {tab === 'compras' && <section className="space-y-3">
@@ -372,6 +396,26 @@ export default function ComprasEstoqueClinica() {
         {key:'limite_valor',header:'Limite',cell:r=>money(r.limite_valor)},
         {key:'pode_aprovar',header:'Permissão',cell:r=><ClinicStatusBadge tone={r.ativo&&r.pode_aprovar?'emerald':'slate'}>{!r.ativo?'Inativa':r.pode_aprovar?'Pode aprovar':'Bloqueada'}</ClinicStatusBadge>},
         {key:'updated_at',header:'Atualizada em',cell:r=>date(r.updated_at)},
+      ]} /></div>
+    </section>}
+    {tab === 'minimos' && profile?.role === 'admin_grupo' && <section className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div><h2 className="font-bold text-slate-900">Estoque mínimo por unidade</h2><p className="text-sm text-slate-600">Configure limites diferentes para cada unidade. Sem regra ativa, o sistema usa o mínimo definido no catálogo do produto.</p></div>
+        <button type="button" onClick={() => setShowMinimo(v => !v)} className={clinicPrimaryButtonClass}><SlidersHorizontal className="h-4 w-4"/>{showMinimo ? 'Fechar configuração' : 'Configurar mínimo'}</button>
+      </div>
+      {showMinimo && <form onSubmit={salvarMinimo} className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 md:grid-cols-3">
+        <label><span className={labelClass}>Unidade *</span><select required className={fieldClass} value={minimo.unidadeId || unidadeAtual?.id || ''} onChange={e=>setMinimo(v=>({...v,unidadeId:e.target.value}))}><option value="">Selecione</option>{(dados?.unidades||[]).map(u=><option key={u.id} value={u.id}>{u.nome}</option>)}</select></label>
+        <label><span className={labelClass}>Produto *</span><select required className={fieldClass} value={minimo.produtoId} onChange={e=>setMinimo(v=>({...v,produtoId:e.target.value}))}><option value="">Selecione</option>{(dados?.produtos||[]).filter(p=>p.ativo).map(p=><option key={p.id} value={p.id}>{p.sku} · {p.nome}</option>)}</select></label>
+        <label><span className={labelClass}>Quantidade mínima *</span><input required type="number" min="0" step="0.001" className={fieldClass} value={minimo.estoqueMinimo} onChange={e=>setMinimo(v=>({...v,estoqueMinimo:e.target.value}))}/></label>
+        <label className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2"><input type="checkbox" checked={minimo.ativo} onChange={e=>setMinimo(v=>({...v,ativo:e.target.checked}))}/><span className="text-sm font-medium">Regra ativa</span></label>
+        <div className="md:col-span-2 flex justify-end"><button disabled={saving} className={clinicPrimaryButtonClass}>{saving?'Salvando...':'Salvar mínimo por unidade'}</button></div>
+      </form>}
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white"><ClinicDataTable data={dados?.minimos || []} loading={loading} emptyTitle="Sem mínimos específicos" emptyDescription="O sistema usará o mínimo global do catálogo até você configurar uma unidade." columns={[
+        {key:'unidade',header:'Unidade',cell:r=>r.unidades?.nome || '—'},
+        {key:'produto',header:'Produto',cell:r=><div><div className="font-semibold">{r.clinica_estoque_produtos?.nome || r.produto_id}</div><div className="text-xs text-slate-500">{r.clinica_estoque_produtos?.sku || ''}</div></div>},
+        {key:'estoque_minimo',header:'Mínimo',cell:r=>r.estoque_minimo},
+        {key:'ativo',header:'Status',cell:r=><ClinicStatusBadge tone={r.ativo?'emerald':'slate'}>{r.ativo?'Ativo':'Inativo (fallback catálogo)'}</ClinicStatusBadge>},
+        {key:'updated_at',header:'Atualizado',cell:r=>date(r.updated_at)},
       ]} /></div>
     </section>}
     {tab === 'movimentos' && <div className="overflow-hidden rounded-xl border border-slate-200 bg-white"><ClinicDataTable data={dados?.movimentos || []} loading={loading} emptyTitle="Sem movimentações" emptyDescription="Entradas e saídas aparecerão aqui após operações auditadas." columns={[

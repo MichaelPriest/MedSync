@@ -15,10 +15,10 @@ async function listar({ table, tenantId, unidadeId, select = '*', limit = 500, o
 
 export async function carregarComprasEstoqueClinica({ tenantId, unidadeId }) {
   exigirTenant(tenantId)
-  const [fornecedores, produtos, saldos, movimentos, compras, transferencias, unidades, ajustes, alcadas, perfis] = await Promise.all([
+  const [fornecedores, produtos, saldos, movimentos, compras, transferencias, unidades, ajustes, alcadas, perfis, minimos] = await Promise.all([
     listar({ table: 'clinica_fornecedores', tenantId, select: 'id,razao_social,nome_fantasia,documento,email,telefone,ativo,created_at' }),
     listar({ table: 'clinica_estoque_produtos', tenantId, select: 'id,sku,nome,categoria,unidade_medida,estoque_minimo,custo_medio,controla_lote,controla_validade,ativo,created_at' }),
-    listar({ table: 'clinica_estoque_saldos', tenantId, unidadeId, orderBy: 'updated_at', select: 'id,unidade_id,produto_id,lote,validade,quantidade,custo_unitario,updated_at,clinica_estoque_produtos(nome,sku,unidade_medida),unidades(nome)' }),
+    listar({ table: 'clinica_estoque_saldos', tenantId, unidadeId, orderBy: 'updated_at', select: 'id,unidade_id,produto_id,lote,validade,quantidade,custo_unitario,updated_at,clinica_estoque_produtos(nome,sku,unidade_medida,estoque_minimo),unidades(nome)' }),
     listar({ table: 'clinica_estoque_movimentos', tenantId, unidadeId, select: 'id,unidade_id,produto_id,tipo,quantidade,custo_unitario,lote,validade,origem_tipo,origem_id,observacao,created_at,clinica_estoque_produtos(nome,sku),unidades(nome)' }),
     listar({ table: 'clinica_compras', tenantId, unidadeId, select: 'id,numero,tipo,status,solicitada_em,prevista_para,nota_fiscal,total,subtotal,frete,tributos,fornecedor_id,unidade_id,created_by,financeiro_titulo_id,created_at,clinica_fornecedores(razao_social),unidades(nome)', orderBy: 'solicitada_em' }),
     listar({ table: 'clinica_estoque_transferencias', tenantId, orderBy: 'solicitada_em', select: 'id,origem_unidade_id,destino_unidade_id,status,solicitada_em,enviada_em,recebida_em,observacao,created_at' }),
@@ -32,6 +32,7 @@ export async function carregarComprasEstoqueClinica({ tenantId, unidadeId }) {
       if (error) throw error
       return data || []
     })(),
+    listar({ table: 'clinica_estoque_minimos_unidade', tenantId, select: 'id,unidade_id,produto_id,estoque_minimo,ativo,updated_at,clinica_estoque_produtos(nome,sku),unidades(nome)', orderBy: 'updated_at' }),
   ])
   const [itensRes, cotacoesRes, eventosRes] = compras.length ? await Promise.all([
     supabase.from('clinica_compra_itens').select('id,compra_id,produto_id,descricao,quantidade,quantidade_recebida,custo_unitario,total,lote,validade').eq('tenant_id', tenantId).in('compra_id', compras.map(c => c.id)),
@@ -45,7 +46,7 @@ export async function carregarComprasEstoqueClinica({ tenantId, unidadeId }) {
       ...c, itens: itens.filter(i => i.compra_id === c.id),
       cotacoes: cotacoes.filter(q => q.compra_id === c.id),
       eventos: eventos.filter(e => e.compra_id === c.id),
-    })), transferencias, unidades, ajustes, alcadas, perfis,
+    })), transferencias, unidades, ajustes, alcadas, perfis, minimos,
   }
 }
 
@@ -202,6 +203,22 @@ export async function definirAlcadaCompraClinica({ tenantId, unidadeId, perfilRo
     p_usuario_id: usuarioId || null,
     p_limite_valor: Number(limiteValor),
     p_pode_aprovar: Boolean(podeAprovar),
+    p_ativo: Boolean(ativo),
+  })
+  if (error) throw error
+  return data
+}
+
+
+export async function definirMinimoEstoqueUnidadeClinica({ tenantId, unidadeId, produtoId, estoqueMinimo, ativo = true }) {
+  exigirTenant(tenantId)
+  if (!unidadeId || !produtoId) throw new Error('Selecione a unidade e o produto.')
+  if (!(Number(estoqueMinimo) >= 0)) throw new Error('Informe um estoque mínimo maior ou igual a zero.')
+  const { data, error } = await supabase.rpc('clinica_estoque_definir_minimo_unidade', {
+    p_tenant_id: tenantId,
+    p_unidade_id: unidadeId,
+    p_produto_id: produtoId,
+    p_estoque_minimo: Number(estoqueMinimo),
     p_ativo: Boolean(ativo),
   })
   if (error) throw error
