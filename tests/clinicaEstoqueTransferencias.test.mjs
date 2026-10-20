@@ -31,7 +31,9 @@ test('recebimento credita destino e registra movimento rastreável uma única ve
   assert.match(migration, /status='recebida'/)
 })
 
-test('cliente não altera transferências diretamente e operações só são executáveis por autenticados', () => {
+test('cliente não altera transferências, saldos ou livro de movimentos diretamente', () => {
+  assert.match(migration, /revoke insert, update, delete on public.clinica_estoque_saldos from authenticated/)
+  assert.match(migration, /revoke insert, update, delete on public.clinica_estoque_movimentos from authenticated/)
   assert.match(migration, /revoke insert, update, delete on public.clinica_estoque_transferencias from authenticated/)
   assert.match(migration, /revoke insert, update, delete on public.clinica_estoque_transferencia_itens from authenticated/)
   for (const fn of [
