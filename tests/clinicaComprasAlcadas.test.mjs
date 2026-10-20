@@ -35,6 +35,8 @@ test('alçada padrão permite administrador do grupo, mas não libera automatica
 test('interface de alçadas é restrita a admin_grupo e salva regras por RPC', () => {
   assert.match(service, /export async function definirAlcadaCompraClinica/)
   assert.match(service, /supabase\.rpc\('clinica_compras_definir_alcada'/)
+  assert.match(service, /ALCADA_APROVACAO_INSUFICIENTE/)
+  assert.match(service, /ALCADA_APROVACAO_NAO_CONFIGURADA/)
   assert.match(page, /profile\?\.role === 'admin_grupo'/)
   assert.match(page, /value: 'alcadas', label: 'Alçadas'/)
   assert.match(page, /Salvar alçada/)
