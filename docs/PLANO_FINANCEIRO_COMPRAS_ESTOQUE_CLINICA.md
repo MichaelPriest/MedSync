@@ -26,7 +26,13 @@ Módulo ambulatorial multi-tenant, com estoque central e por unidade, transferê
 4. **Recebimento:** RPC transacional para recebimento parcial/total, validação de quantidade, lote e validade, atualização de saldo e livro de movimentos.
 5. **Financeiro:** ao completar o recebimento, criar/vincular conta a pagar idempotente de fornecedor. A receita de convênios permanece fora deste fluxo e continua vinculada à Conciliação TISS.
 6. **Interface:** tela já apresenta solicitação, cotação, aprovação, emissão do pedido, recebimento e histórico de eventos.
-7. **Ainda pendente:** fluxo operacional de transferências entre unidades, ajustes de estoque, alçadas por função/perfil e testes integrados de banco em homologação.
+7. **Transferências entre unidades:** RPCs transacionais para solicitação, envio e recebimento; débito na origem, crédito no destino, movimentos vinculados ao mesmo documento, bloqueio de saldo negativo e auditoria.
+8. **Ainda pendente:** ajustes de estoque, alçadas por função/perfil e testes integrados de banco em homologação.
+
+## Operações transacionais
+- Todas as mutações de transferência passam por RPCs transacionais; o cliente não tem permissão de escrita direta nas tabelas de transferência.
+- O envio bloqueia saldo insuficiente antes de debitar a origem; o recebimento só é permitido quando a transferência está em trânsito.
+- A migration ainda precisa ser aplicada e validada em homologação antes de uso real.
 
 ## Limites de validação
 As migrations permanecem apenas no branch. O build frontend está sendo executado no CI; o Quality Gate ainda precisa concluir. Não há dados fictícios, merge, deploy de produção ou aplicação de migration no Supabase. Antes de habilitar em ambiente real, validar as migrations em banco de homologação e executar testes de concorrência, idempotência, isolamento entre tenants e regressão TISS.
