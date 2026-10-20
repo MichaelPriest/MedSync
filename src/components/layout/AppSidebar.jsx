@@ -265,7 +265,7 @@ export default function AppSidebar() {
     { group: 'Operação clínica', href: '/clinica/recepcao-tablet', label: 'Recepção tablet', icon: Tablet, feature: 'clinica_agenda' },
     { group: 'Operação clínica', href: '/clinica/fila-chamadas', label: 'Fila e chamadas', icon: ListTodo, feature: 'clinica_agenda' },
     { group: 'Operação clínica', href: '/clinica/painel-chamadas', label: 'Painel de chamada', icon: Bell, feature: 'clinica_agenda' },
-    { group: 'Operação clínica', href: '/clinica/transmissao', label: 'Transmitir mídia (DLNA)', icon: Cast, feature: 'clinica_agenda' },
+    { group: 'Operação clínica', href: '/clinica/transmissao', label: 'Transmitir mídia (DLNA)', icon: Cast, feature: 'clinica_dashboard' },
     { group: 'Operação clínica', href: '/clinica/atendimentos', label: 'Atendimentos', icon: Stethoscope, feature: 'clinica_atendimentos' },
     { group: 'Operação clínica', href: '/clinica/prontuario', label: 'Prontuário', icon: BookOpen, feature: 'clinica_prontuario' },
 
