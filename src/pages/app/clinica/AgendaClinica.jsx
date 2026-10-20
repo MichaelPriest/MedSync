@@ -37,6 +37,7 @@ import {
   listarBeneficiariosClinica,
   listarPacientesClinica,
   listarProfissionaisClinica,
+  listarSalasClinica,
 } from '../../../services/clinicaTissRuntimeService'
 
 const steps = [
@@ -50,6 +51,7 @@ const emptyForm = {
   beneficiarioId: '',
   profissionalId: '',
   unidadeId: '',
+  salaId: '',
   inicio: '',
   fim: '',
   tipo: 'consulta',
@@ -82,6 +84,7 @@ export default function AgendaClinica() {
   const [pacientes, setPacientes] = useState([])
   const [beneficiarios, setBeneficiarios] = useState([])
   const [profissionais, setProfissionais] = useState([])
+  const [salas, setSalas] = useState([])
   const [agenda, setAgenda] = useState([])
   const [configRows, setConfigRows] = useState([])
   const [loading, setLoading] = useState(true)
@@ -135,6 +138,26 @@ export default function AgendaClinica() {
 
   useEffect(() => { void carregar() }, [carregar])
 
+  useEffect(() => {
+    let ativo = true
+    if (!tenantAtual?.id || !form.unidadeId) {
+      setSalas([])
+      return () => { ativo = false }
+    }
+    listarSalasClinica({ tenantId: tenantAtual.id, unidadeId: form.unidadeId })
+      .then((items) => {
+        if (!ativo) return
+        setSalas(items)
+        setForm((current) => current.salaId && !items.some((sala) => sala.id === current.salaId)
+          ? { ...current, salaId: '' }
+          : current)
+      })
+      .catch((error) => {
+        if (ativo) notify.error(error.message || 'Falha ao carregar salas da unidade.')
+      })
+    return () => { ativo = false }
+  }, [tenantAtual?.id, form.unidadeId])
+
   const beneficiosPaciente = useMemo(
     () => beneficiarios.filter((item) => item.paciente_id === form.pacienteId),
     [beneficiarios, form.pacienteId],
@@ -168,6 +191,7 @@ export default function AgendaClinica() {
     setForm({
       ...emptyForm,
       unidadeId,
+      salaId: prefill.salaId || '',
       profissionalId: prefill.profissionalId || '',
       tipo,
       inicio,
@@ -321,6 +345,7 @@ export default function AgendaClinica() {
     setForm((current) => ({
       ...current,
       unidadeId,
+      salaId: '',
       profissionalId: '',
       fim: current.inicio ? aplicarDuracao(current.inicio, current.tipo, unidadeId) : '',
     }))
@@ -481,6 +506,21 @@ export default function AgendaClinica() {
                     />
                   </ClinicFormField>
 
+                  <ClinicFormField label="Sala / consultório">
+                    <ClinicCombobox
+                      value={form.salaId}
+                      onChange={(value) => setForm({ ...form, salaId: value })}
+                      disabled={!salas.length}
+                      placeholder={salas.length ? 'Sem sala específica' : 'Cadastre salas nesta unidade'}
+                      searchPlaceholder="Buscar sala, consultório ou código..."
+                      options={salas.map((sala) => ({
+                        value: sala.id,
+                        label: sala.codigo + ' · ' + sala.nome,
+                        description: [sala.tipo, 'Capacidade ' + sala.capacidade, sala.acessivel ? 'Acessível' : ''].filter(Boolean).join(' · '),
+                      }))}
+                    />
+                  </ClinicFormField>
+
                   <ClinicFormField label="Tipo de atendimento">
                     <ClinicCombobox
                       value={form.tipo}
@@ -608,6 +648,7 @@ export default function AgendaClinica() {
                   <p className="text-xs font-bold uppercase tracking-wider text-sky-600">Agendamento</p>
                   <p className="mt-2 text-lg font-bold text-slate-950">{form.inicio ? new Date(form.inicio).toLocaleString('pt-BR') : 'Data não informada'}</p>
                   <p className="mt-1 text-sm text-slate-500">{profissionais.find((item) => item.id === form.profissionalId)?.nome || 'Profissional não selecionado'} · {appointmentTypes[form.tipo] || form.tipo}</p>
+                  <p className="mt-1 text-xs text-slate-500">Sala: {salas.find((sala) => sala.id === form.salaId)?.nome || 'Sem sala específica'}</p>
                   <p className="mt-2 text-xs font-semibold text-[#0757f2]">{durationForType(configForm, form.tipo)} minutos · término {form.fim ? hhmm(form.fim) : 'automático'}</p>
                   {form.encaixe && (
                     <p className="mt-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-700">
