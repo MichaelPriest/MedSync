@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Boxes, ClipboardList, PackagePlus, RefreshCw, Users, ShoppingCart, CheckCircle2, Truck, Plus } from 'lucide-react'
 import { useTenant } from '../../../contexts/TenantContext'
+import { useAuth } from '../../../contexts/AuthContext'
 import { notify } from '../../../lib/notify'
 import { ClinicLoading, ClinicPage, ClinicPageHeader, ClinicStatusBadge, clinicPrimaryButtonClass, clinicSecondaryButtonClass } from '../../../components/clinica/ClinicUI'
 import { ClinicTabs } from '../../../components/clinica/ClinicOverlay'
 import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
-import { carregarComprasEstoqueClinica, criarFornecedorClinica, criarProdutoEstoqueClinica, criarSolicitacaoCompraClinica, transicionarCompraClinica, registrarCotacaoCompraClinica, receberCompraClinica, criarTransferenciaEstoqueClinica, enviarTransferenciaEstoqueClinica, receberTransferenciaEstoqueClinica, ajustarEstoqueClinica } from '../../../services/clinicaComprasEstoqueService'
+import { carregarComprasEstoqueClinica, criarFornecedorClinica, criarProdutoEstoqueClinica, criarSolicitacaoCompraClinica, transicionarCompraClinica, registrarCotacaoCompraClinica, receberCompraClinica, criarTransferenciaEstoqueClinica, enviarTransferenciaEstoqueClinica, receberTransferenciaEstoqueClinica, ajustarEstoqueClinica, definirAlcadaCompraClinica } from '../../../services/clinicaComprasEstoqueService'
 
 const money = value => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const date = value => value ? new Date(value).toLocaleDateString('pt-BR') : '—'
 
 export default function ComprasEstoqueClinica() {
   const { tenantAtual, unidadeAtual } = useTenant()
+  const { profile } = useAuth()
   const [dados, setDados] = useState(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -30,6 +32,8 @@ export default function ComprasEstoqueClinica() {
   const [transferencia, setTransferencia] = useState({ origemUnidadeId: '', destinoUnidadeId: '', observacao: '', itens: [{ produtoId: '', quantidade: '1', lote: '', validade: '' }] })
   const [showAjuste, setShowAjuste] = useState(false)
   const [ajuste, setAjuste] = useState({ unidadeId: '', produtoId: '', tipo: 'ajuste_entrada', quantidade: '1', lote: '', validade: '', custoUnitario: '', motivo: '' })
+  const [showAlcada, setShowAlcada] = useState(false)
+  const [alcada, setAlcada] = useState({ alvoTipo: 'perfil', perfilRole: 'usuario', usuarioId: '', unidadeId: '', limiteValor: '5000', podeAprovar: true, ativo: true })
 
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) { setDados(null); setLoading(false); return }
@@ -122,6 +126,27 @@ export default function ComprasEstoqueClinica() {
     finally { setSaving(false) }
   }
 
+  async function salvarAlcada(event) {
+    event.preventDefault()
+    if (!tenantAtual?.id) return
+    setSaving(true)
+    try {
+      await definirAlcadaCompraClinica({
+        tenantId: tenantAtual.id,
+        unidadeId: alcada.unidadeId || null,
+        perfilRole: alcada.alvoTipo === 'perfil' ? alcada.perfilRole : null,
+        usuarioId: alcada.alvoTipo === 'usuario' ? alcada.usuarioId : null,
+        limiteValor: alcada.limiteValor,
+        podeAprovar: alcada.podeAprovar,
+        ativo: alcada.ativo,
+      })
+      notify.success('Alçada de aprovação salva. A validação será aplicada no banco ao aprovar compras.')
+      setShowAlcada(false)
+      await carregar()
+    } catch (error) { notify.error(error.message || 'Não foi possível salvar a alçada.') }
+    finally { setSaving(false) }
+  }
+
   async function salvarAjuste(event) {
     event.preventDefault()
     if (!tenantAtual?.id) return
@@ -199,6 +224,7 @@ export default function ComprasEstoqueClinica() {
       { value: 'compras', label: 'Compras', count: dados?.compras?.length || 0 },
       { value: 'transferencias', label: 'Transferências', count: dados?.transferencias?.length || 0 },
       { value: 'ajustes', label: 'Ajustes', count: dados?.ajustes?.length || 0 },
+      ...(profile?.role === 'admin_grupo' ? [{ value: 'alcadas', label: 'Alçadas', count: dados?.alcadas?.length || 0 }] : []),
       { value: 'movimentos', label: 'Movimentos', count: dados?.movimentos?.length || 0 },
     ]} />
     {tab === 'resumo' && <div className="grid gap-4 lg:grid-cols-2">
@@ -324,6 +350,28 @@ export default function ComprasEstoqueClinica() {
         {key:'lote',header:'Lote / validade',cell:r=><span>{r.lote || '—'} / {date(r.validade)}</span>},
         {key:'motivo',header:'Motivo',cell:r=>r.motivo},
         {key:'custo_unitario',header:'Custo unitário',cell:r=>money(r.custo_unitario)},
+      ]} /></div>
+    </section>}
+    {tab === 'alcadas' && profile?.role === 'admin_grupo' && <section className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div><h2 className="font-bold text-slate-900">Alçadas de aprovação</h2><p className="text-sm text-slate-600">Defina quem pode aprovar compras por perfil ou usuário, unidade e valor máximo. A regra é aplicada no banco, não apenas na interface.</p></div>
+        <button type="button" onClick={() => setShowAlcada(v => !v)} className={clinicPrimaryButtonClass}><CheckCircle2 className="h-4 w-4"/>{showAlcada ? 'Fechar configuração' : 'Nova alçada'}</button>
+      </div>
+      {showAlcada && <form onSubmit={salvarAlcada} className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 md:grid-cols-3">
+        <label><span className={labelClass}>Aplicar a *</span><select className={fieldClass} value={alcada.alvoTipo} onChange={e=>setAlcada(v=>({...v,alvoTipo:e.target.value,usuarioId:'',perfilRole:e.target.value==='perfil'?'usuario':''}))}><option value="perfil">Perfil</option><option value="usuario">Usuário específico</option></select></label>
+        {alcada.alvoTipo === 'perfil' ? <label><span className={labelClass}>Perfil *</span><select required className={fieldClass} value={alcada.perfilRole} onChange={e=>setAlcada(v=>({...v,perfilRole:e.target.value}))}><option value="">Selecione</option>{Array.from(new Set((dados?.perfis||[]).map(p=>p.role).filter(Boolean))).map(role=><option key={role} value={role}>{role}</option>)}</select></label> : <label><span className={labelClass}>Usuário *</span><select required className={fieldClass} value={alcada.usuarioId} onChange={e=>setAlcada(v=>({...v,usuarioId:e.target.value}))}><option value="">Selecione</option>{(dados?.perfis||[]).map(p=><option key={p.id} value={p.id}>{p.nome_completo} · {p.role}</option>)}</select></label>}
+        <label><span className={labelClass}>Unidade (opcional)</span><select className={fieldClass} value={alcada.unidadeId} onChange={e=>setAlcada(v=>({...v,unidadeId:e.target.value}))}><option value="">Todas as unidades</option>{(dados?.unidades||[]).map(u=><option key={u.id} value={u.id}>{u.nome}</option>)}</select></label>
+        <label><span className={labelClass}>Limite de aprovação (R$) *</span><input required type="number" min="0" step="0.01" className={fieldClass} value={alcada.limiteValor} onChange={e=>setAlcada(v=>({...v,limiteValor:e.target.value}))}/></label>
+        <label className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2"><input type="checkbox" checked={alcada.podeAprovar} onChange={e=>setAlcada(v=>({...v,podeAprovar:e.target.checked}))}/><span className="text-sm font-medium">Pode aprovar compras</span></label>
+        <label className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2"><input type="checkbox" checked={alcada.ativo} onChange={e=>setAlcada(v=>({...v,ativo:e.target.checked}))}/><span className="text-sm font-medium">Regra ativa</span></label>
+        <div className="md:col-span-3 flex justify-end"><button disabled={saving} className={clinicPrimaryButtonClass}>{saving?'Salvando...':'Salvar alçada'}</button></div>
+      </form>}
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white"><ClinicDataTable data={dados?.alcadas || []} loading={loading} emptyTitle="Nenhuma alçada configurada" emptyDescription="A configuração inicial libera administradores do grupo; configure limites para outros perfis ou usuários." columns={[
+        {key:'alvo',header:'Alvo',cell:r=>r.perfil_role ? 'Perfil: '+r.perfil_role : (r.profiles?.nome_completo || r.usuario_id)},
+        {key:'unidade',header:'Escopo',cell:r=>r.unidades?.nome || 'Todas as unidades'},
+        {key:'limite_valor',header:'Limite',cell:r=>money(r.limite_valor)},
+        {key:'pode_aprovar',header:'Permissão',cell:r=><ClinicStatusBadge tone={r.ativo&&r.pode_aprovar?'emerald':'slate'}>{!r.ativo?'Inativa':r.pode_aprovar?'Pode aprovar':'Bloqueada'}</ClinicStatusBadge>},
+        {key:'updated_at',header:'Atualizada em',cell:r=>date(r.updated_at)},
       ]} /></div>
     </section>}
     {tab === 'movimentos' && <div className="overflow-hidden rounded-xl border border-slate-200 bg-white"><ClinicDataTable data={dados?.movimentos || []} loading={loading} emptyTitle="Sem movimentações" emptyDescription="Entradas e saídas aparecerão aqui após operações auditadas." columns={[
