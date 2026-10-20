@@ -73,7 +73,7 @@ test('modais drawers e abas seguem a nova linguagem visual', () => {
 })
 
 test('navegacao da Clinica está agrupada por fluxo operacional completo', () => {
-  for (const label of ['Operação clínica', 'TISS e financeiro', 'Cadastros e regras', 'Insights e integração']) {
+  for (const label of ['Início e recepção', 'Assistência ao paciente', 'Convênios e TISS', 'Financeiro e suprimentos', 'Cadastros e administração', 'Relatórios e integração']) {
     assert.match(sidebar, new RegExp(label))
   }
   for (const route of [
