@@ -74,7 +74,7 @@ begin
   if new.aprovado_por is distinct from v_uid then
     raise exception 'O aprovador registrado precisa ser o usuário autenticado.' using errcode = '42501';
   end if;
-  if new.created_by = v_uid then
+  if new.created_by is not distinct from v_uid then
     raise exception 'Quem solicitou a compra não pode aprovar a própria solicitação.' using errcode = '42501';
   end if;
 
