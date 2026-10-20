@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Boxes, ClipboardList, PackagePlus, RefreshCw, Users, ShoppingCart, CheckCircle2, Truck, Plus, SlidersHorizontal } from 'lucide-react'
+import { Boxes, ClipboardList, PackagePlus, RefreshCw, Users, ShoppingCart, CheckCircle2, Truck, Plus, SlidersHorizontal, AlertTriangle, Download } from 'lucide-react'
 import { useTenant } from '../../../contexts/TenantContext'
 import { useAuth } from '../../../contexts/AuthContext'
 import { notify } from '../../../lib/notify'
@@ -10,6 +10,25 @@ import { carregarComprasEstoqueClinica, criarFornecedorClinica, criarProdutoEsto
 
 const money = value => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const date = value => value ? new Date(value).toLocaleDateString('pt-BR') : '—'
+const diasParaVencer = value => {
+  if (!value) return null
+  const hoje = new Date()
+  hoje.setHours(0, 0, 0, 0)
+  const validade = new Date(String(value).slice(0, 10) + 'T00:00:00')
+  return Math.ceil((validade.getTime() - hoje.getTime()) / 86400000)
+}
+const csvCell = value => '"' + String(value ?? '').replaceAll('"', '""') + '"'
+const baixarCsv = (nome, linhas) => {
+  const conteudo = '\ufeff' + linhas.map(linha => linha.map(csvCell).join(';')).join('\r\n')
+  const url = URL.createObjectURL(new Blob([conteudo], { type: 'text/csv;charset=utf-8;' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = nome
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
+}
 
 export default function ComprasEstoqueClinica() {
   const { tenantAtual, unidadeAtual } = useTenant()
@@ -57,6 +76,18 @@ export default function ComprasEstoqueClinica() {
     const configurado = (dados?.minimos || []).find(item => item.unidade_id === s.unidade_id && item.produto_id === s.produto_id && item.ativo)
     return Number(s.quantidade || 0) <= Number(configurado?.estoque_minimo ?? s.clinica_estoque_produtos?.estoque_minimo ?? 0)
   }), [dados?.saldos, dados?.minimos])
+  const lotesVencidos = useMemo(() => (dados?.saldos || []).filter(s => Number(s.quantidade || 0) > 0 && diasParaVencer(s.validade) !== null && diasParaVencer(s.validade) < 0), [dados?.saldos])
+  const lotesAVencer = useMemo(() => (dados?.saldos || []).filter(s => Number(s.quantidade || 0) > 0 && diasParaVencer(s.validade) !== null && diasParaVencer(s.validade) >= 0 && diasParaVencer(s.validade) <= 30), [dados?.saldos])
+
+  function exportarAlertasCsv() {
+    const cabecalho = ['Tipo do alerta','Unidade','Produto','SKU','Lote','Validade','Quantidade','Mínimo por unidade','Dias até validade']
+    const linhas = [
+      ...baixoEstoque.map(s => ['Estoque baixo', s.unidades?.nome, s.clinica_estoque_produtos?.nome, s.clinica_estoque_produtos?.sku, s.lote, s.validade, s.quantidade, minimoEstoque(s), diasParaVencer(s.validade)]),
+      ...lotesVencidos.map(s => ['Lote vencido', s.unidades?.nome, s.clinica_estoque_produtos?.nome, s.clinica_estoque_produtos?.sku, s.lote, s.validade, s.quantidade, minimoEstoque(s), diasParaVencer(s.validade)]),
+      ...lotesAVencer.map(s => ['Lote a vencer em até 30 dias', s.unidades?.nome, s.clinica_estoque_produtos?.nome, s.clinica_estoque_produtos?.sku, s.lote, s.validade, s.quantidade, minimoEstoque(s), diasParaVencer(s.validade)]),
+    ]
+    baixarCsv('medsync-alertas-estoque.csv', [cabecalho, ...linhas])
+  }
 
   async function salvarFornecedor(event) {
     event.preventDefault()
@@ -244,6 +275,7 @@ export default function ComprasEstoqueClinica() {
       { value: 'fornecedores', label: 'Fornecedores', count: dados?.fornecedores?.length || 0 },
       { value: 'produtos', label: 'Catálogo', count: dados?.produtos?.length || 0 },
       { value: 'estoque', label: 'Estoque', count: dados?.saldos?.length || 0 },
+      { value: 'alertas', label: 'Alertas', count: baixoEstoque.length + lotesVencidos.length + lotesAVencer.length },
       { value: 'compras', label: 'Compras', count: dados?.compras?.length || 0 },
       { value: 'transferencias', label: 'Transferências', count: dados?.transferencias?.length || 0 },
       { value: 'ajustes', label: 'Ajustes', count: dados?.ajustes?.length || 0 },
@@ -417,6 +449,45 @@ export default function ComprasEstoqueClinica() {
         {key:'ativo',header:'Status',cell:r=><ClinicStatusBadge tone={r.ativo?'emerald':'slate'}>{r.ativo?'Ativo':'Inativo (fallback catálogo)'}</ClinicStatusBadge>},
         {key:'updated_at',header:'Atualizado',cell:r=>date(r.updated_at)},
       ]} /></div>
+    </section>}
+    {tab === 'alertas' && <section className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="font-bold text-slate-900">Alertas de estoque e validade</h2>
+          <p className="text-sm text-slate-600">Os limites consideram a configuração ativa de cada unidade ou, na ausência dela, o mínimo global do catálogo.</p>
+        </div>
+        <button type="button" onClick={exportarAlertasCsv} className={clinicSecondaryButtonClass}><Download className="h-4 w-4"/>Exportar CSV</button>
+      </div>
+      <div className="grid gap-3 md:grid-cols-3">
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4"><div className="flex items-center gap-2 text-sm font-semibold text-amber-900"><AlertTriangle className="h-4 w-4"/>Estoque baixo</div><div className="mt-2 text-2xl font-bold text-amber-950">{baixoEstoque.length}</div></div>
+        <div className="rounded-xl border border-rose-200 bg-rose-50 p-4"><div className="flex items-center gap-2 text-sm font-semibold text-rose-900"><AlertTriangle className="h-4 w-4"/>Lotes vencidos</div><div className="mt-2 text-2xl font-bold text-rose-950">{lotesVencidos.length}</div></div>
+        <div className="rounded-xl border border-orange-200 bg-orange-50 p-4"><div className="flex items-center gap-2 text-sm font-semibold text-orange-900"><AlertTriangle className="h-4 w-4"/>Vencem em até 30 dias</div><div className="mt-2 text-2xl font-bold text-orange-950">{lotesAVencer.length}</div></div>
+      </div>
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <ClinicDataTable data={baixoEstoque} loading={loading} emptyTitle="Nenhum item abaixo do mínimo" emptyDescription="Os saldos estão acima dos limites configurados." columns={[
+          {key:'produto',header:'Produto',cell:r=><div><div className="font-semibold">{r.clinica_estoque_produtos?.nome || r.produto_id}</div><div className="text-xs text-slate-500">{r.unidades?.nome || '—'}</div></div>},
+          {key:'quantidade',header:'Saldo',cell:r=>r.quantidade},
+          {key:'minimo',header:'Mínimo',cell:r=>minimoEstoque(r)},
+          {key:'lote',header:'Lote',cell:r=>r.lote || '—'},
+          {key:'validade',header:'Validade',cell:r=>date(r.validade)},
+        ]}/>
+      </div>
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <ClinicDataTable data={lotesVencidos} loading={loading} emptyTitle="Nenhum lote vencido com saldo" emptyDescription="Não há lotes vencidos com quantidade disponível." columns={[
+          {key:'produto',header:'Produto / unidade',cell:r=><div><div className="font-semibold">{r.clinica_estoque_produtos?.nome || r.produto_id}</div><div className="text-xs text-slate-500">{r.unidades?.nome || '—'}</div></div>},
+          {key:'lote',header:'Lote',cell:r=>r.lote || '—'},
+          {key:'validade',header:'Validade',cell:r=>date(r.validade)},
+          {key:'quantidade',header:'Saldo',cell:r=>r.quantidade},
+        ]}/>
+      </div>
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <ClinicDataTable data={lotesAVencer} loading={loading} emptyTitle="Nenhum lote próximo do vencimento" emptyDescription="Não há lotes com saldo vencendo nos próximos 30 dias." columns={[
+          {key:'produto',header:'Produto / unidade',cell:r=><div><div className="font-semibold">{r.clinica_estoque_produtos?.nome || r.produto_id}</div><div className="text-xs text-slate-500">{r.unidades?.nome || '—'}</div></div>},
+          {key:'lote',header:'Lote',cell:r=>r.lote || '—'},
+          {key:'validade',header:'Validade',cell:r=><span>{date(r.validade)} · {diasParaVencer(r.validade)} dias</span>},
+          {key:'quantidade',header:'Saldo',cell:r=>r.quantidade},
+        ]}/>
+      </div>
     </section>}
     {tab === 'movimentos' && <div className="overflow-hidden rounded-xl border border-slate-200 bg-white"><ClinicDataTable data={dados?.movimentos || []} loading={loading} emptyTitle="Sem movimentações" emptyDescription="Entradas e saídas aparecerão aqui após operações auditadas." columns={[
       {key:'created_at',header:'Data',cell:r=>date(r.created_at)},
