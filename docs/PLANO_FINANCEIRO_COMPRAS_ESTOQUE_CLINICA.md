@@ -19,12 +19,14 @@ Módulo ambulatorial multi-tenant, com estoque central e por unidade, transferê
 - Transferências: origem, destino, itens, despacho e recebimento.
 - Auditoria: trilha append-only para mutações dos módulos.
 
-## Fases de implementação
-1. Fundação de banco: tabelas, índices, RLS, grants e auditoria (migration aditiva).
-2. Serviços e interface: fornecedores, catálogo, compras e recebimentos, visão de estoque, ajustes controlados e transferências.
-3. Integração financeira: criação idempotente de conta a pagar de fornecedor após recebimento confirmado; conciliação TISS somente leitura para receitas de convênio.
-4. Testes: isolamento entre tenants, RLS, permissões, duplicidade de recebimento, saldos negativos, transferência entre unidades, idempotência da conta a pagar e regressão TISS.
-5. Homologação: aplicar migration apenas em tenant/banco de teste, validar consultas e build; não publicar em produção sem revisão.
+## Estado da implementação
+1. **Fundação de banco:** tabelas, índices, RLS, grants e auditoria adicionados em migrations aditivas.
+2. **Solicitação e cotação:** RPCs para criar solicitações com itens e registrar cotações por fornecedor.
+3. **Aprovação e pedido:** transições de status controladas por RPC; aprovação exige cotação e usuário diferente do solicitante. A alçada baseada em perfis específicos ainda precisa ser conectada ao modelo de permissões existente.
+4. **Recebimento:** RPC transacional para recebimento parcial/total, validação de quantidade, lote e validade, atualização de saldo e livro de movimentos.
+5. **Financeiro:** ao completar o recebimento, criar/vincular conta a pagar idempotente de fornecedor. A receita de convênios permanece fora deste fluxo e continua vinculada à Conciliação TISS.
+6. **Interface:** tela já apresenta solicitação, cotação, aprovação, emissão do pedido, recebimento e histórico de eventos.
+7. **Ainda pendente:** fluxo operacional de transferências entre unidades, ajustes de estoque, alçadas por função/perfil e testes integrados de banco em homologação.
 
-## Limites da primeira migration
-A migration adiciona o esquema e políticas sem inserir dados fictícios, alterar tabelas TISS existentes, apagar históricos ou aplicar mudanças diretamente no banco. Antes de habilitar recebimentos e transferências operacionais, acrescentar RPCs transacionais que validem tenant/unidade, evitem saldo negativo e garantam que movimento, saldo, auditoria e título financeiro sejam confirmados juntos.
+## Limites de validação
+As migrations permanecem apenas no branch. O build frontend está sendo executado no CI; o Quality Gate ainda precisa concluir. Não há dados fictícios, merge, deploy de produção ou aplicação de migration no Supabase. Antes de habilitar em ambiente real, validar as migrations em banco de homologação e executar testes de concorrência, idempotência, isolamento entre tenants e regressão TISS.
