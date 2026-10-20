@@ -5,7 +5,6 @@ import os from 'node:os'
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { fileURLToPath } from 'node:url'
 
 const PORT = Number(process.env.MEDSYNC_DLNA_PORT || 47831)
 const TOKEN = process.env.MEDSYNC_DLNA_TOKEN || crypto.randomBytes(24).toString('hex')
