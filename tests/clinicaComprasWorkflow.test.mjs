@@ -36,6 +36,8 @@ test('recebimento transacional protege quantidade, lote, validade e saldo e regi
 
 test('compra recebida vincula conta a pagar sem criar receita de convênio', () => {
   assert.match(migration, /'pagar','fornecedor','outro'/)
+  assert.match(migration, /clinica_financeiro_titulos_origem_check/)
+  assert.match(migration, /'conciliacao','compras_clinica','outro'/)
   assert.match(migration, /'origem','compras_clinica'/)
   assert.match(migration, /on conflict \(tenant_id,origem,origem_id,tipo,natureza\)/)
   assert.doesNotMatch(migration, /'receber','faturamento_convenio'/)
