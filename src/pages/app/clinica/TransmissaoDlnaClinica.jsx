@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Activity, Cast, CheckCircle2, CircleAlert, FileAudio, FileImage, FileVideo, MonitorUp, RefreshCw, Tv, Upload, Wifi, WifiOff } from 'lucide-react'
-import { ClinicPage, ClinicPageHeader } from '../../../components/clinica/ClinicPage'
-import { clinicPrimaryButtonClass, clinicSecondaryButtonClass } from '../../../components/clinica/clinicStyles'
+import { ClinicPage, ClinicPageHeader } from '../../../components/clinica/ClinicUI'
+import { clinicPrimaryButtonClass, clinicSecondaryButtonClass } from '../../../components/clinica/ClinicUI'
 
 const DEFAULT_BRIDGE = 'http://127.0.0.1:47831'
 const formatBytes = (bytes) => bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(0)} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`
