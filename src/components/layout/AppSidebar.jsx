@@ -3,6 +3,7 @@ import {
   Award,
   BarChart3,
   Boxes,
+  Package,
   DoorOpen,
   Bell,
   BookOpen,
@@ -182,6 +183,7 @@ export default function AppSidebar() {
         { href: '/clinica/lotes-tiss', label: 'Lotes TISS', icon: Layers3, color: 'text-fuchsia-600', description: 'Agrupar guias por operadora e versão TISS', feature: 'clinica_lotes_tiss' },
         { href: '/clinica/financeiro', label: 'Financeiro da Clínica', icon: WalletCards, color: 'text-emerald-700', description: 'Receitas TISS, despesas e fluxo financeiro', feature: 'clinica_faturamento_tiss' },
         { href: '/clinica/compras-estoque', label: 'Compras e Estoque', icon: Boxes, color: 'text-amber-700', description: 'Fornecedores, materiais, compras e transferências', feature: 'clinica_faturamento_tiss' },
+        { href: '/clinica/catalogo-itens', label: 'Cadastro de Itens', icon: Package, color: 'text-sky-700', description: 'Materiais, medicamentos, procedimentos, taxas e honorários', feature: 'clinica_faturamento_tiss' },
         { href: '/clinica/estrutura-fisica', label: 'Estrutura Física', icon: DoorOpen, color: 'text-sky-700', description: 'Prédios, andares, setores e salas', feature: 'clinica_agenda' }
       ]
     },
