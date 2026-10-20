@@ -239,6 +239,11 @@ export const localizarConciliacaoPagamentoTiss = ({
   // Se as guias identificarem outra conciliação, bloqueie o vínculo; nunca escolha por suposição.
   if (tipo.ehRecurso && porLoteGlobal.length && porLoteConvenio.length === 0) {
     const candidatoGlobalPorLote = unico(porLoteGlobal)
+    // Se o protocolo do recurso coincide com a identidade histórica de outra conciliação,
+    // não cruze convênio por lote + protocolo sem uma guia que confirme a mesma conciliação.
+    if (candidatoGlobalPorLote && porProtocoloGlobal.some(item => String(item.id) === String(candidatoGlobalPorLote.id)) && porGuiaGlobal.length === 0) {
+      return resultadoSemVinculo('recurso_protocolo_lote_sem_guia_confirmatoria', tipo, { candidatos })
+    }
     if (candidatoGlobalPorLote) {
       if (porGuiaGlobal.length && !porGuiaGlobal.some(item => String(item.id) === String(candidatoGlobalPorLote.id))) {
         return resultadoSemVinculo('lote_guia_conflitantes', tipo, { candidatos })
