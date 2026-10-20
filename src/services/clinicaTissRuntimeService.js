@@ -595,6 +595,19 @@ export async function listarProfissionaisClinica({ tenantId, unidadeId = null })
   return data || []
 }
 
+export async function listarSalasClinica({ tenantId, unidadeId = null }) {
+  if (!tenantId || !unidadeId) return []
+  const { data, error } = await supabase
+    .from('clinica_salas')
+    .select('id,codigo,nome,tipo,capacidade,acessivel,equipamentos')
+    .eq('tenant_id', tenantId)
+    .eq('unidade_id', unidadeId)
+    .eq('ativo', true)
+    .order('nome')
+  if (error) throw clinicRuntimeError(error)
+  return data || []
+}
+
 export async function salvarHorariosProfissionalClinica({
   tenantId,
   profissionalId,
@@ -1008,7 +1021,7 @@ export async function listarAgendaClinica({ tenantId, unidadeId = null, inicio =
   if (!tenantId) return []
   let query = supabase
     .from('clinica_agenda')
-    .select('*,clinica_pacientes(nome,cpf),clinica_profissionais(nome),convenios(nome),unidades(nome)')
+    .select('*,clinica_pacientes(nome,cpf),clinica_profissionais(nome),convenios(nome),unidades(nome),clinica_salas(nome,codigo)')
     .eq('tenant_id', tenantId)
     .order('inicio', { ascending: true })
   if (unidadeId) query = query.eq('unidade_id', unidadeId)
@@ -1039,11 +1052,12 @@ export async function criarAgendamentoClinica({ tenantId, unidadeId = null, payl
   if (encaixe && repeticoes > 1) throw new Error('Encaixe não pode ser criado como recorrência.')
 
   const recurring = repeticoes > 1 && intervaloDias > 0
+  const comSala = Boolean(payload.salaId)
   const rpc = encaixe
-    ? 'clinica_criar_agendamento_encaixe'
+    ? (comSala ? 'clinica_criar_agendamento_encaixe_com_sala' : 'clinica_criar_agendamento_encaixe')
     : recurring
-      ? 'clinica_criar_agendamentos_recorrentes'
-      : 'clinica_criar_agendamento'
+      ? (comSala ? 'clinica_criar_agendamentos_recorrentes_com_sala' : 'clinica_criar_agendamentos_recorrentes')
+      : (comSala ? 'clinica_criar_agendamento_com_sala' : 'clinica_criar_agendamento')
   const args = {
     p_tenant_id: tenantId,
     p_unidade_id: unidadeId || null,
@@ -1060,6 +1074,7 @@ export async function criarAgendamentoClinica({ tenantId, unidadeId = null, payl
       p_repeticoes: repeticoes,
       p_intervalo_dias: intervaloDias,
     } : {}),
+    ...(comSala ? { p_sala_id: payload.salaId } : {}),
   }
 
   const { data, error } = await supabase.rpc(rpc, args)
@@ -1077,6 +1092,12 @@ export async function criarAgendamentoClinica({ tenantId, unidadeId = null, payl
     }
     if (message.includes('CONFLITO_AGENDA_PACIENTE')) {
       throw new Error('Conflito de agenda: o paciente já possui outro agendamento em uma das datas solicitadas.')
+    }
+    if (message.includes('CONFLITO_AGENDA_SALA')) {
+      throw new Error('Conflito de sala: a sala já está ocupada nesse horário ou em uma ocorrência da recorrência.')
+    }
+    if (message.includes('SALA_OBRIGATORIA_NESTA_OPERACAO')) {
+      throw new Error('Selecione uma sala válida para este agendamento.')
     }
     if (message.includes('PROFISSIONAL_INDISPONIVEL_EXCECAO')) {
       throw new Error('O profissional está indisponível nesse período por bloqueio, férias, folga ou outra exceção da agenda.')

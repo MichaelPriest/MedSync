@@ -142,10 +142,13 @@ function AppointmentCard({ item, compact = false, timeline = false, durationMinu
             </div>
           )
         ) : !compact && (
-          <div className="mt-1 flex items-center justify-between gap-2 text-[9px] opacity-75">
-            <span className="truncate">{hhmm(item.inicio)} · {appointmentTypeLabel[item.tipo] || capitalize(item.tipo)}</span>
-            <span className="truncate">{item.clinica_profissionais?.nome || 'Sem profissional'}</span>
-          </div>
+          <>
+            <div className="mt-1 flex items-center justify-between gap-2 text-[9px] opacity-75">
+              <span className="truncate">{hhmm(item.inicio)} · {appointmentTypeLabel[item.tipo] || capitalize(item.tipo)}</span>
+              <span className="truncate">{item.clinica_profissionais?.nome || 'Sem profissional'}</span>
+            </div>
+            {item.clinica_salas?.nome && <p className="mt-0.5 truncate text-[9px] font-semibold opacity-70">Sala: {item.clinica_salas.codigo ? item.clinica_salas.codigo + ' · ' : ''}{item.clinica_salas.nome}</p>}
+          </>
         )}
       </div>
     </button>
@@ -730,6 +733,7 @@ export default function ClinicAgendaBoard({
               <DetailRow label="Início" value={formatDateTime(selectedAppointment.inicio)} icon={Clock3} />
               <DetailRow label="Término" value={formatDateTime(selectedAppointment.fim || selectedAppointment.inicio)} icon={Clock3} />
               <DetailRow label="Unidade" value={selectedAppointment.unidades?.nome || 'Não definida'} icon={MapPin} />
+              <DetailRow label="Sala / consultório" value={selectedAppointment.clinica_salas?.nome ? [selectedAppointment.clinica_salas.codigo, selectedAppointment.clinica_salas.nome].filter(Boolean).join(' · ') : 'Sem sala específica'} icon={MapPin} />
               <DetailRow label="Convênio" value={selectedAppointment.convenios?.nome || 'Particular / não informado'} icon={WalletCards} />
               <DetailRow label="Confirmação" value={formatDateTime(selectedAppointment.confirmado_em)} icon={CheckCircle2} />
               <DetailRow label="Check-in" value={formatDateTime(selectedAppointment.checkin_em)} icon={CircleDot} />
