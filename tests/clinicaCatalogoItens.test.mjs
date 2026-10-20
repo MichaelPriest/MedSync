@@ -34,7 +34,7 @@ test('RLS isola catálogo por tenant e triggers validam relações e referência
   assert.match(migration, /clinica_catalogo_validar_relacoes/)
   assert.match(migration, /clinica_catalogo_subgrupo_validar_relacao/)
   assert.match(migration, /clinica_catalogo_validar_vinculo_item/)
-  assert.match(migration, /using \(select auth\.uid\(\)\)/)
+  assert.match(migration, /p\.id = \(select auth\.uid\(\)\)/)
 })
 
 test('tela oferece CRUD seguro sem excluir histórico e está acessível no menu da Clínica', () => {
