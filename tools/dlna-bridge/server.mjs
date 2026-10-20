@@ -12,7 +12,6 @@ const MEDIA_DIR = path.join(os.tmpdir(), 'medsync-dlna-media')
 const DEVICES = new Map()
 const APP_ORIGINS = new Set([
   'https://medsync-clinica-dev.onrender.com',
-  'https://medsync.vercel.app',
   'http://localhost:5173',
   'http://127.0.0.1:5173',
 ])
@@ -118,6 +117,7 @@ const server = http.createServer(async (req, res) => {
     res.setHeader('access-control-allow-headers', 'content-type,x-medsync-token,x-file-name')
     res.setHeader('access-control-allow-methods', 'GET,POST,OPTIONS')
     res.setHeader('access-control-max-age', '600')
+    res.setHeader('access-control-allow-private-network', 'true')
   }
   if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return }
   const url = new URL(req.url, 'http://127.0.0.1:' + PORT)
