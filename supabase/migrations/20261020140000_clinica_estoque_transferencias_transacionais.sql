@@ -55,6 +55,7 @@ begin
     if not exists(select 1 from public.clinica_estoque_produtos p where p.id=v_produto and p.tenant_id=p_tenant_id and p.ativo) then
       raise exception 'Produto inválido, inativo ou de outra organização.' using errcode='23514';
     end if;
+    v_custo := 0;
     select s.custo_unitario into v_custo
       from public.clinica_estoque_saldos s
       where s.tenant_id=p_tenant_id and s.unidade_id=p_origem_unidade_id and s.produto_id=v_produto
