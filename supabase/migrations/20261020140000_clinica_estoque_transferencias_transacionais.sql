@@ -2,6 +2,11 @@
 -- Aditiva; não aplica a migration nem altera dados existentes.
 begin;
 
+-- Saldos e livro de movimentos são derivados; toda alteração deve passar por RPC
+-- transacional, nunca por escrita direta do cliente.
+revoke insert, update, delete on public.clinica_estoque_saldos from authenticated;
+revoke insert, update, delete on public.clinica_estoque_movimentos from authenticated;
+
 revoke insert, update, delete on public.clinica_estoque_transferencias from authenticated;
 revoke insert, update, delete on public.clinica_estoque_transferencia_itens from authenticated;
 grant select on public.clinica_estoque_transferencias, public.clinica_estoque_transferencia_itens to authenticated;
