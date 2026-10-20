@@ -27,7 +27,7 @@ test('aprovação de compra exige aprovador distinto e alçada ativa com limite 
 })
 
 test('alçada padrão permite administrador do grupo, mas não libera automaticamente usuários comuns', () => {
-  assert.match(migration, /select distinct p\.tenant_id, 'admin_grupo', null, 999999999\.99/)
+  assert.match(migration, /select distinct p\.tenant_id, 'admin_grupo', null::uuid, 999999999\.99/)
   assert.match(migration, /check \(\(perfil_role is not null\) <> \(usuario_id is not null\)\)/)
   assert.match(migration, /limite_valor numeric\(14,2\) not null check \(limite_valor >= 0\)/)
 })
