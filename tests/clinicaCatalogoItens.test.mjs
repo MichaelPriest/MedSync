@@ -32,6 +32,7 @@ test('RLS isola catálogo por tenant e triggers validam relações e referência
   assert.match(migration, /enable row level security/)
   assert.match(migration, /p\.tenant_id = clinica_itens_catalogo\.tenant_id/)
   assert.match(migration, /clinica_catalogo_validar_relacoes/)
+  assert.match(migration, /u\.tenant_id = new\.tenant_id/)
   assert.match(migration, /clinica_catalogo_subgrupo_validar_relacao/)
   assert.match(migration, /clinica_catalogo_validar_vinculo_item/)
   assert.match(migration, /p\.id = \(select auth\.uid\(\)\)/)
