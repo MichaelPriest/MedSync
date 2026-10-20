@@ -279,7 +279,7 @@ begin
   if not v_pendentes then
     select coalesce(sum(i.total),0) into v_total_pedido from public.clinica_compra_itens i where i.compra_id=v_compra.id;
     insert into public.clinica_financeiro_titulos(tenant_id,unidade_id,tipo,natureza,origem,origem_id,descricao,numero_documento,emitido_em,vencimento_em,valor_original,valor_desconto,valor_acrescimo,valor_tributos,status,metadata)
-    values(v_compra.tenant_id,v_compra.unidade_id,'pagar','fornecedor','outro',v_compra.id,'Compra '||v_compra.numero,coalesce(nullif(btrim(p_nota_fiscal),''),v_compra.numero),current_date,coalesce(v_compra.prevista_para,current_date),greatest(v_compra.total,v_total_pedido),v_compra.desconto,v_compra.frete,v_compra.tributos,'aberto',jsonb_build_object('origem','compras_clinica','compra_id',v_compra.id,'fornecedor_id',v_compra.fornecedor_id,'chave_nfe',p_chave_nfe))
+    values(v_compra.tenant_id,v_compra.unidade_id,'pagar','fornecedor','outro',v_compra.id,'Compra '||v_compra.numero,coalesce(nullif(btrim(p_nota_fiscal),''),v_compra.numero),current_date,coalesce(v_compra.prevista_para,current_date),greatest(v_compra.total,v_total_pedido),0,0,0,'aberto',jsonb_build_object('origem','compras_clinica','compra_id',v_compra.id,'fornecedor_id',v_compra.fornecedor_id,'chave_nfe',p_chave_nfe))
     on conflict (tenant_id,origem,origem_id,tipo,natureza) where origem_id is not null and status<>'cancelado'
     do update set metadata=public.clinica_financeiro_titulos.metadata||excluded.metadata,updated_at=now()
     returning id into v_titulo_id;
