@@ -28,6 +28,7 @@ import {
   LogOut,
   Menu,
   Moon,
+  Monitor,
   Scale,
   Settings,
   Shield,
