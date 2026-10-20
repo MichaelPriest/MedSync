@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   Activity, CheckCircle2, ChevronDown, ClipboardCheck, ExternalLink, FilePlus2, FileText,
   HeartPulse, ListChecks, Loader2, Paperclip, PlayCircle, Plus, Search,
@@ -662,9 +662,13 @@ export default function AtendimentosClinica() {
         eyebrow="Clínica › Atendimento"
         meta={<ClinicStatusBadge tone={isEspecialistaRestrito ? 'violet' : 'sky'}>{isEspecialistaRestrito ? 'Visão do especialista' : (unidadeAtual?.nome || 'Todas as unidades')}</ClinicStatusBadge>}
         actions={
-          <button type="button" onClick={abrirNovoAtendimento} className={clinicPrimaryButtonClass}>
-            <Plus className="h-4 w-4" />Novo atendimento
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <Link to="/clinica/fila-chamadas" className={clinicSecondaryButtonClass}>Fila e chamadas</Link>
+            <Link to="/clinica/painel-chamadas" target="_blank" rel="noreferrer" className={clinicSecondaryButtonClass}>Painel de chamada</Link>
+            <button type="button" onClick={abrirNovoAtendimento} className={clinicPrimaryButtonClass}>
+              <Plus className="h-4 w-4" />Novo atendimento
+            </button>
+          </div>
         }
       />
 
