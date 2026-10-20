@@ -103,3 +103,45 @@ export async function receberCompraClinica({ compraId, itens, notaFiscal, chaveN
   if (error) throw error
   return data
 }
+
+
+export async function criarTransferenciaEstoqueClinica({ tenantId, origemUnidadeId, destinoUnidadeId, itens, observacao }) {
+  exigirTenant(tenantId)
+  const payload = (itens || []).filter(item => item.produtoId && Number(item.quantidade) > 0).map(item => ({
+    produto_id: item.produtoId,
+    quantidade: Number(item.quantidade),
+    lote: item.lote || null,
+    validade: item.validade || null,
+  }))
+  if (!origemUnidadeId || !destinoUnidadeId || origemUnidadeId === destinoUnidadeId) {
+    throw new Error('Selecione unidades de origem e destino diferentes.')
+  }
+  if (!payload.length) throw new Error('Informe ao menos um produto e uma quantidade positiva.')
+  const { data, error } = await supabase.rpc('clinica_estoque_criar_transferencia', {
+    p_tenant_id: tenantId,
+    p_origem_unidade_id: origemUnidadeId,
+    p_destino_unidade_id: destinoUnidadeId,
+    p_itens: payload,
+    p_observacao: observacao || null,
+  })
+  if (error) throw error
+  return data
+}
+
+export async function enviarTransferenciaEstoqueClinica(transferenciaId) {
+  if (!transferenciaId) throw new Error('Selecione uma transferência.')
+  const { data, error } = await supabase.rpc('clinica_estoque_enviar_transferencia', {
+    p_transferencia_id: transferenciaId,
+  })
+  if (error) throw error
+  return data
+}
+
+export async function receberTransferenciaEstoqueClinica(transferenciaId) {
+  if (!transferenciaId) throw new Error('Selecione uma transferência.')
+  const { data, error } = await supabase.rpc('clinica_estoque_receber_transferencia', {
+    p_transferencia_id: transferenciaId,
+  })
+  if (error) throw error
+  return data
+}
