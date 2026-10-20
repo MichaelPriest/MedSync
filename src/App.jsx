@@ -85,6 +85,7 @@ import LotesClinicaTiss from './pages/app/clinica/LotesClinicaTiss'
 import GlosasRecursosClinica from './pages/app/clinica/GlosasRecursosClinica'
 import FinanceiroClinica from './pages/app/clinica/FinanceiroClinica'
 import ComprasEstoqueClinica from './pages/app/clinica/ComprasEstoqueClinica'
+import CatalogoItensClinica from './pages/app/clinica/CatalogoItensClinica'
 import EstruturaFisicaClinica from './pages/app/clinica/EstruturaFisicaClinica'
 import UnidadesClinica from './pages/app/clinica/UnidadesClinica'
 import ConveniosClinica from './pages/app/clinica/ConveniosClinica'
@@ -159,6 +160,7 @@ const AppRoutes = () => {
       <Route path="/clinica/glosas-recursos" element={<ProtectedRoute feature="clinica_faturamento_tiss"><GlosasRecursosClinica /></ProtectedRoute>} />
       <Route path="/clinica/financeiro" element={<ProtectedRoute feature="clinica_faturamento_tiss"><FinanceiroClinica /></ProtectedRoute>} />
       <Route path="/clinica/compras-estoque" element={<ProtectedRoute feature="clinica_faturamento_tiss"><ComprasEstoqueClinica /></ProtectedRoute>} />
+      <Route path="/clinica/catalogo-itens" element={<ProtectedRoute feature="clinica_faturamento_tiss"><CatalogoItensClinica /></ProtectedRoute>} />
       <Route path="/clinica/estrutura-fisica" element={<ProtectedRoute feature="clinica_agenda"><EstruturaFisicaClinica /></ProtectedRoute>} />
       <Route path="/clinica/conciliacao/:id/glosas" element={<ProtectedRoute feature="clinica_faturamento_tiss"><Glosas /></ProtectedRoute>} />
       <Route path="/clinica/conciliacao/:id/recursos" element={<ProtectedRoute feature="clinica_faturamento_tiss"><Recursos /></ProtectedRoute>} />
