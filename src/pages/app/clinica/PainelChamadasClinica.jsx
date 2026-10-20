@@ -37,6 +37,7 @@ export default function PainelChamadasClinica() {
   const [prioridade, setPrioridade] = useState('normal')
   const [etapaNova, setEtapaNova] = useState('triagem')
   const [salaNova, setSalaNova] = useState('')
+  const [salaEdit, setSalaEdit] = useState({})
   const [filtro, setFiltro] = useState('todos')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -140,6 +141,21 @@ export default function PainelChamadasClinica() {
     } finally { setBusyId(null) }
   }
 
+  const salvarSala = async (item) => {
+    setBusyId(item.id)
+    try {
+      const sala = String(salaEdit[item.id] ?? item.sala_nome ?? '').trim() || null
+      const { data, error } = await supabase.from('clinica_fila_chamadas')
+        .update({ sala_nome: sala }).eq('id', item.id).eq('tenant_id', tenantAtual.id).select('id').maybeSingle()
+      if (error) throw error
+      if (!data) throw new Error('A sala não foi atualizada. Atualize a fila e tente novamente.')
+      notify.success('Sala atualizada.')
+      await carregar({ silencioso: true })
+    } catch (error) {
+      notify.error(erroHumano(error)?.message || 'Não foi possível atualizar a sala.')
+    } finally { setBusyId(null) }
+  }
+
   const adicionar = async (event) => {
     event.preventDefault()
     if (!pacienteId || !tenantAtual?.id) { notify.error('Selecione um paciente para entrar na fila.'); return }
@@ -170,6 +186,7 @@ export default function PainelChamadasClinica() {
           </div>
           <h3 className="mt-3 text-lg font-bold text-slate-900">{nome(item)}</h3>
           <p className="mt-1 text-xs text-slate-500">Entrada {hora(item.created_at)} · {item.etapa === 'triagem' ? 'Triagem' : 'Consulta médica'}{item.sala_nome ? ` · Sala ${item.sala_nome}` : ''}</p>
+          {!isDisplay && <div className="mt-2 flex max-w-sm gap-2"><input aria-label="Sala ou consultório" value={salaEdit[item.id] ?? item.sala_nome ?? ''} onChange={(event)=>setSalaEdit((current)=>({...current,[item.id]:event.target.value}))} className={clinicFieldClass} placeholder="Sala / consultório"/><button type="button" disabled={busyId===item.id} onClick={()=>void salvarSala(item)} className={clinicSecondaryButtonClass}>Salvar sala</button></div>}
         </div>
         {!isDisplay && <div className="flex flex-wrap gap-2">
           {item.status === 'aguardando_triagem' && <button disabled={busyId===item.id} onClick={() => executar(item,'chamar_triagem')} className={clinicPrimaryButtonClass}><BellRing className="mr-2 h-4 w-4"/>Chamar</button>}
