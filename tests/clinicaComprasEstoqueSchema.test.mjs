@@ -26,6 +26,8 @@ test('auditoria registra operações e estado anterior/novo', () => {
   assert.match(migration, /antes jsonb/)
   assert.match(migration, /depois jsonb/)
   assert.match(migration, /auth\.uid\(\)/)
+  assert.match(migration, /v_old := v_old - 'dados_pagamento'/)
+  assert.match(migration, /v_new := v_new - 'dados_pagamento'/)
 })
 
 test('plano exige operações transacionais antes de ativar recebimento e transferência', () => {
