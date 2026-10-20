@@ -56,7 +56,7 @@ async function parseDevice(location) {
   const rootName = xmlText(xml, 'friendlyName') || 'Receptor DLNA'
   const model = xmlText(xml, 'modelName') || xmlText(xml, 'manufacturer') || 'Compatível com UPnP'
   const udn = xmlText(xml, 'UDN') || location
-  const serviceMatches = [...xml.matchAll(/<service>[\\s\\S]*?<\\/service>/gi)].map((m) => m[0])
+  const serviceMatches = [...xml.matchAll(/<service>[\s\S]*?<\/service>/gi)].map((m) => m[0])
   const av = serviceMatches.find((s) => /AVTransport/i.test(xmlText(s, 'serviceType')))
   const content = serviceMatches.find((s) => /ContentDirectory/i.test(xmlText(s, 'serviceType')))
   const controlURL = av ? absoluteUrl(urlBase, xmlText(av, 'controlURL')) : null
@@ -74,7 +74,7 @@ function discover(timeoutMs = 1800) {
     const found = new Set()
     const finish = () => { try { socket.close() } catch {} resolve([...found]) }
     socket.on('message', (message) => {
-      const location = message.toString().match(/^LOCATION:\\s*(.+)$/im)?.[1]?.trim()
+      const location = message.toString().match(/^LOCATION:\s*(.+)$/im)?.[1]?.trim()
       if (location) found.add(location)
     })
     socket.on('error', finish)
@@ -112,7 +112,7 @@ function mimeFromName(name, fallback) {
 }
 const server = http.createServer(async (req, res) => {
   const origin = req.headers.origin
-  if (origin && (APP_ORIGINS.has(origin) || /^https?:\\/\\/(localhost|127\\.0\\.0\\.1)(:\\d+)?$/.test(origin))) {
+  if (origin && (APP_ORIGINS.has(origin) || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin))) {
     res.setHeader('access-control-allow-origin', origin)
     res.setHeader('vary', 'Origin')
     res.setHeader('access-control-allow-headers', 'content-type,x-medsync-token,x-file-name')
