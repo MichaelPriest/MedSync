@@ -307,4 +307,31 @@ using (exists (select 1 from public.profiles p where p.id = (select auth.uid()) 
 grant select, insert, update, delete on public.clinica_itens_grupos, public.clinica_itens_subgrupos, public.clinica_itens_catalogo to authenticated;
 revoke all on public.clinica_itens_grupos, public.clinica_itens_subgrupos, public.clinica_itens_catalogo from anon;
 
+
+create or replace function private.clinica_catalogo_validar_vinculo_item()
+returns trigger
+language plpgsql
+set search_path = ''
+as $
+begin
+  if new.catalogo_item_id is not null and not exists (
+    select 1 from public.clinica_itens_catalogo i
+    where i.id = new.catalogo_item_id and i.tenant_id = new.tenant_id
+  ) then
+    raise exception 'O item do catálogo deve pertencer à mesma organização do registro.' using errcode = '23514';
+  end if;
+  return new;
+end;
+$;
+
+drop trigger if exists trg_clinica_tabela_precificacao_item_catalogo_tenant on public.clinica_tabela_itens_precificacao;
+create trigger trg_clinica_tabela_precificacao_item_catalogo_tenant
+before insert or update of catalogo_item_id, tenant_id on public.clinica_tabela_itens_precificacao
+for each row execute function private.clinica_catalogo_validar_vinculo_item();
+
+drop trigger if exists trg_clinica_guia_item_catalogo_tenant on public.clinica_guia_itens;
+create trigger trg_clinica_guia_item_catalogo_tenant
+before insert or update of catalogo_item_id, tenant_id on public.clinica_guia_itens
+for each row execute function private.clinica_catalogo_validar_vinculo_item();
+
 commit;
