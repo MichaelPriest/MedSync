@@ -4,6 +4,7 @@ import { useTenant } from '../../../contexts/TenantContext'
 import { useAuth } from '../../../contexts/AuthContext'
 import { supabase } from '../../../lib/supabase/client'
 import { notify } from '../../../lib/notify'
+import { swalConfirm } from '../../../lib/swal'
 import { ClinicMetricCard, ClinicPage, ClinicPageHeader } from '../../../components/clinica/ClinicUI'
 import { ClinicTabs } from '../../../components/clinica/ClinicOverlay'
 
@@ -240,7 +241,8 @@ export default function CatalogoItensClinica() {
     finally { setSaving(false) }
   }
   async function desativarItem(item) {
-    if (!window.confirm('Desativar este item? O histórico e os vínculos financeiros serão preservados.')) return
+    const confirmado = await swalConfirm({ title: 'Desativar item?', text: 'O histórico e os vínculos financeiros serão preservados.', confirmText: 'Desativar', cancelText: 'Manter ativo', icon: 'warning', danger: true })
+    if (!confirmado) return
     try {
       const { error } = await supabase.from('clinica_itens_catalogo').update({ ativo: false, updated_by: profile?.id || null }).eq('id',item.id).eq('tenant_id',tenantId)
       if (error) throw error
