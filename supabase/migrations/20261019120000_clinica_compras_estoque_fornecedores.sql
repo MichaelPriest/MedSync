@@ -55,7 +55,7 @@ create table if not exists public.clinica_estoque_saldos (
   quantidade numeric(14,3) not null default 0 check (quantidade >= 0),
   custo_unitario numeric(14,4) not null default 0 check (custo_unitario >= 0),
   updated_at timestamptz not null default now(),
-  constraint clinica_estoque_saldos_unicos unique (tenant_id, unidade_id, produto_id, lote, validade)
+  constraint clinica_estoque_saldos_unicos unique nulls not distinct (tenant_id, unidade_id, produto_id, lote, validade)
 );
 create index if not exists clinica_estoque_saldos_unidade_idx
   on public.clinica_estoque_saldos (tenant_id, unidade_id, produto_id);
