@@ -14,6 +14,9 @@ test('workflow de compras cria solicitação, registra cotações e controla tra
   assert.match(migration, /clinica_compra_cotacoes/)
   assert.match(migration, /clinica_compra_eventos/)
   assert.match(migration, /O status da compra só pode mudar pelo fluxo transacional/)
+  assert.match(migration, /revoke insert, update, delete on public\\.clinica_compras from authenticated/)
+  assert.match(migration, /revoke insert, update, delete on public\\.clinica_compra_itens from authenticated/)
+  assert.match(migration, /revoke insert, update, delete on public\\.clinica_compra_cotacoes from authenticated/)
 })
 
 test('aprovação exige cotação e solicitante diferente do aprovador', () => {
