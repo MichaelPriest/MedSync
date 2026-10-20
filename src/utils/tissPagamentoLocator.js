@@ -346,6 +346,10 @@ export const localizarConciliacaoPagamentoTiss = ({
   // o protocolo do faturamento. Ainda assim, lote isolado não pode resolver lotes globais
   // duplicados nem sobrepor divergência explícita de prestador.
   if (tipo.ehRecurso && porLoteConvenio.length) {
+    if (porLoteConvenio.length > 1) {
+      return resultadoSemVinculo('recurso_lote_convenio_ambiguo', tipo, { candidatos })
+    }
+
     if (porLoteGlobal.length > 1) {
       const confirmadosPorGuiaGlobal = intersectarCandidatos(porLoteGlobal, porGuiaGlobal)
       const confirmadoPorGuiaGlobal = unico(confirmadosPorGuiaGlobal)
@@ -374,10 +378,6 @@ export const localizarConciliacaoPagamentoTiss = ({
         }
       }
       return resultadoSemVinculo('recurso_lote_global_ambiguo', tipo, { candidatos })
-    }
-
-    if (porLoteConvenio.length > 1) {
-      return resultadoSemVinculo('recurso_lote_convenio_ambiguo', tipo, { candidatos })
     }
 
     const candidatoLoteConvenio = porLoteConvenio[0]
