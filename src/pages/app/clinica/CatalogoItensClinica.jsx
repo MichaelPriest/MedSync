@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Archive, BookOpen, Boxes, Check, ChevronDown, ClipboardList, FilePlus2, Layers3, Package, Pencil, Plus, Search, ShieldCheck, Stethoscope, Tags, X } from 'lucide-react'
+import { Archive, BookOpen, Boxes, Check, ClipboardList, Package, Pencil, Plus, Search, ShieldCheck, Stethoscope, Tags, X } from 'lucide-react'
 import { useTenant } from '../../../contexts/TenantContext'
 import { useAuth } from '../../../contexts/AuthContext'
 import { supabase } from '../../../lib/supabase/client'
@@ -104,6 +104,8 @@ const labelClass = 'mb-1 block text-xs font-semibold text-slate-600'
 function normalizarItem(item, tenantId, unidadeId) {
   const out = { ...item, tenant_id: tenantId, unidade_id: item.unidade_id || unidadeId || null }
   delete out.id
+  delete out.created_at
+  delete out.updated_at
   for (const key of Object.keys(out)) {
     if (out[key] === '') out[key] = null
     if (BOOL_FIELDS.has(key)) out[key] = Boolean(item[key])
