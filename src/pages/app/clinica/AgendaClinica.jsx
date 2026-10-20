@@ -314,16 +314,19 @@ export default function AgendaClinica() {
 
       if (blockedExceptions.some((item) => new Date(item.inicio) < end && new Date(item.fim) > start)) return false
 
-      if (form.encaixe) return true
-
-      return !agenda.some((item) => (
-        String(item.profissional_id || '') === String(form.profissionalId)
-        && !['cancelado', 'faltou'].includes(item.status)
-        && new Date(item.inicio) < end
-        && new Date(item.fim || item.inicio) > start
-      ))
+      return !agenda.some((item) => {
+        if (['cancelado', 'faltou'].includes(item.status)) return false
+        const sobrepoe = new Date(item.inicio) < end && new Date(item.fim || item.inicio) > start
+        const conflitoProfissional = !form.encaixe
+          && String(item.profissional_id || '') === String(form.profissionalId)
+          && sobrepoe
+        const conflitoSala = Boolean(form.salaId)
+          && String(item.sala_id || '') === String(form.salaId)
+          && sobrepoe
+        return conflitoProfissional || conflitoSala
+      })
     })
-  }, [form.inicio, form.profissionalId, form.unidadeId, form.tipo, form.encaixe, profissionais, configForm, agenda])
+  }, [form.inicio, form.profissionalId, form.unidadeId, form.tipo, form.encaixe, form.salaId, profissionais, configForm, agenda])
 
   const onStartChange = (value) => {
     setForm((current) => ({
