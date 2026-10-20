@@ -25,7 +25,9 @@ test('DLNA bridge health, token gate and temporary media serving', async (t) => 
     try {
       const response = await fetch(base + '/health')
       if (response.ok) { ready = true; break }
-    } catch {}
+    } catch {
+      // O processo ainda pode estar inicializando; a próxima tentativa verifica novamente.
+    }
     await delay(100)
   }
   assert.equal(ready, true, `DLNA bridge did not start: ${logs}`)
@@ -59,6 +61,8 @@ test('DLNA bridge health, token gate and temporary media serving', async (t) => 
     assert.equal(mediaResponse.headers.get('content-type'), 'audio/mpeg')
     assert.deepEqual(Buffer.from(await mediaResponse.arrayBuffer()), bytes)
   } finally {
-    try { fs.unlinkSync(storedPath) } catch {}
+    try { fs.unlinkSync(storedPath) } catch (error) {
+      if (error.code !== 'ENOENT') throw error
+    }
   }
 })
