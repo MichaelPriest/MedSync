@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
 
-const migration = fs.readFileSync(new URL('../supabase/migrations/20261020140000_clinica_estoque_transferencias_transacionais.sql', import.meta.url), 'utf8')
+const migration = fs.readFileSync(new URL('../supabase/migrations/20261020195025_clinica_estoque_transferencias_transacionais.sql', import.meta.url), 'utf8')
 
 test('transferência entre unidades exige tenant válido e unidades distintas da mesma organização', () => {
   assert.match(migration, /p.tenant_id=p_tenant_id/)
