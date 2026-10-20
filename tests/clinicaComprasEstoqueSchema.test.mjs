@@ -13,6 +13,7 @@ test('módulo de compras e estoque é aditivo e mantém isolamento por tenant', 
   assert.match(migration, /t \|\| '_select_tenant'/)
   assert.match(migration, /enable row level security/)
   assert.match(migration, /public\.profiles p/)
+  assert.match(migration, /unique nulls not distinct \(tenant_id, unidade_id, produto_id, lote, validade\)/)
 })
 
 test('receitas de convênio seguem fonte oficial e não são duplicadas', () => {
