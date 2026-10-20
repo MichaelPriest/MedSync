@@ -17,13 +17,13 @@ test('atalhos clínicos estão agrupados por fluxo operacional', () => {
 })
 
 test('menu da clínica mantém o financeiro clínico sem atalhos do produto Conciliações', () => {
-  assert.match(clinicMenu, /href: '\/clinica\/catalogo-itens', label: 'Cadastro de itens'/)
-  assert.match(clinicMenu, /href: '\/clinica\/financeiro', label: 'Financeiro da clínica'/)
-  assert.doesNotMatch(clinicMenu, /href: '\/conciliacao(?:\/|')/)
+  assert.ok(clinicMenu.includes("href: '/clinica/catalogo-itens', label: 'Cadastro de itens'"))
+  assert.ok(clinicMenu.includes("href: '/clinica/financeiro', label: 'Financeiro da clínica'"))
+  assert.doesNotMatch(clinicMenu, /href: '\/conciliacao/)
   assert.doesNotMatch(clinicMenu, /href: '\/dashboard'/)
 })
 
 test('painel de chamadas permanece disponível e atalho de mídia não é confundido com painel', () => {
-  assert.match(clinicMenu, /href: '\/clinica\/painel-chamadas', label: 'Painel de chamadas \/ TV'/)
+  assert.ok(clinicMenu.includes("href: '/clinica/painel-chamadas', label: 'Painel de chamadas / TV'"))
   assert.doesNotMatch(clinicMenu, /label: 'Transmitir mídia \(DLNA\)'/)
 })
