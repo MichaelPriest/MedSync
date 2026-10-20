@@ -22,10 +22,11 @@ test('migration adds indexes for foreign keys in clinic purchasing, stock, audit
 })
 
 test('políticas da estrutura física mantêm isolamento por tenant e otimizam auth.uid()', () => {
-  assert.match(migration, /clinica_predios_select_tenant/)
-  assert.match(migration, /clinica_andares_select_tenant/)
-  assert.match(migration, /clinica_setores_fisicos_select_tenant/)
-  assert.match(migration, /clinica_salas_select_tenant/)
+  assert.match(migration, /array\['clinica_predios','clinica_andares','clinica_setores_fisicos','clinica_salas'\]/)
+  assert.match(migration, /v_table \|\| '_select_tenant'/)
+  assert.match(migration, /v_table \|\| '_insert_tenant'/)
+  assert.match(migration, /v_table \|\| '_update_tenant'/)
+  assert.match(migration, /v_table \|\| '_delete_tenant'/)
   assert.match(migration, /p\.id = \(select auth\.uid\(\)\)/)
   assert.match(migration, /p\.tenant_id = %I\.tenant_id/)
   assert.match(migration, /for update to authenticated using/)
