@@ -10,6 +10,8 @@ test('transferência entre unidades exige tenant válido e unidades distintas da
   assert.match(migration, /u.id=p_origem_unidade_id and u.tenant_id=p_tenant_id/)
   assert.match(migration, /u.id=p_destino_unidade_id and u.tenant_id=p_tenant_id/)
   assert.match(migration, /Produto inválido, inativo ou de outra organização/)
+  assert.match(migration, /Informe o lote para este produto/)
+  assert.match(migration, /Informe a validade para este produto/)
 })
 
 test('envio debita origem atomicamente e bloqueia saldo insuficiente', () => {
