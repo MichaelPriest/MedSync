@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Activity, Cast, CheckCircle2, CircleAlert, FileAudio, FileImage, FileVideo, MonitorUp, RefreshCw, Tv, Upload, Wifi, WifiOff } from 'lucide-react'
+import { Activity, Cast, CheckCircle2, AlertCircle, FileAudio, FileImage, FileVideo, MonitorUp, RefreshCw, Tv, Upload, Wifi, WifiOff } from 'lucide-react'
 import { ClinicPage, ClinicPageHeader, clinicPrimaryButtonClass, clinicSecondaryButtonClass } from '../../../components/clinica/ClinicUI'
 
 const DEFAULT_BRIDGE = 'http://127.0.0.1:47831'
@@ -131,7 +131,7 @@ export default function TransmissaoDlnaClinica() {
             </span>
             <button type="button" onClick={() => void discover()} disabled={bridgeStatus === 'checking'} className={clinicSecondaryButtonClass}><RefreshCw className="mr-2 h-4 w-4" />Buscar dispositivos</button>
           </div>
-          {error && <div role="alert" className="mt-4 flex gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{error}</div>}
+          {error && <div role="alert" className="mt-4 flex gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />{error}</div>}
           {message && !error && <div role="status" className="mt-4 flex gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />{message}</div>}
           <div className="mt-5">
             <label className="text-sm font-semibold text-slate-800" htmlFor="dlna-device">Dispositivo de destino</label>
