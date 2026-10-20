@@ -142,11 +142,13 @@ function AppointmentCard({ item, compact = false, timeline = false, durationMinu
             </div>
           )
         ) : !compact && (
-          <div className="mt-1 flex items-center justify-between gap-2 text-[9px] opacity-75">
-            <span className="truncate">{hhmm(item.inicio)} · {appointmentTypeLabel[item.tipo] || capitalize(item.tipo)}</span>
-            <span className="truncate">{item.clinica_profissionais?.nome || 'Sem profissional'}</span>
-          </div>
-          {item.clinica_salas?.nome && <p className="mt-0.5 truncate text-[9px] font-semibold opacity-70">Sala: {item.clinica_salas.codigo ? item.clinica_salas.codigo + ' · ' : ''}{item.clinica_salas.nome}</p>}
+          <>
+            <div className="mt-1 flex items-center justify-between gap-2 text-[9px] opacity-75">
+              <span className="truncate">{hhmm(item.inicio)} · {appointmentTypeLabel[item.tipo] || capitalize(item.tipo)}</span>
+              <span className="truncate">{item.clinica_profissionais?.nome || 'Sem profissional'}</span>
+            </div>
+            {item.clinica_salas?.nome && <p className="mt-0.5 truncate text-[9px] font-semibold opacity-70">Sala: {item.clinica_salas.codigo ? item.clinica_salas.codigo + ' · ' : ''}{item.clinica_salas.nome}</p>}
+          </>
         )}
       </div>
     </button>
