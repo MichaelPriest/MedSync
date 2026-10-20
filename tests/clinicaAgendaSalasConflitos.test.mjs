@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
 
-const migration = fs.readFileSync(new URL('../supabase/migrations/20261020150000_clinica_agenda_sala_conflitos_transacionais.sql', import.meta.url), 'utf8')
+const migration = fs.readFileSync(new URL('../supabase/migrations/20261020195955_clinica_agenda_sala_conflitos_transacionais.sql', import.meta.url), 'utf8')
 const service = fs.readFileSync(new URL('../src/services/clinicaTissRuntimeService.js', import.meta.url), 'utf8')
 const page = fs.readFileSync(new URL('../src/pages/app/clinica/AgendaClinica.jsx', import.meta.url), 'utf8')
 const board = fs.readFileSync(new URL('../src/components/clinica/ClinicAgendaBoard.jsx', import.meta.url), 'utf8')

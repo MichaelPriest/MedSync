@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
-const migration=fs.readFileSync(new URL('../supabase/migrations/20261020100000_clinica_estrutura_fisica.sql',import.meta.url),'utf8')
+const migration=fs.readFileSync(new URL('../supabase/migrations/20261020195009_clinica_estrutura_fisica.sql',import.meta.url),'utf8')
 const page=fs.readFileSync(new URL('../src/pages/app/clinica/EstruturaFisicaClinica.jsx',import.meta.url),'utf8')
 test('estrutura física possui prédio, andar, setor e sala com unidade e tenant',()=>{
  for(const table of ['clinica_predios','clinica_andares','clinica_setores_fisicos','clinica_salas']) assert.match(migration,new RegExp('create table if not exists public\\.'+table))

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
 
-const migration = fs.readFileSync(new URL('../supabase/migrations/20261019120000_clinica_compras_estoque_fornecedores.sql', import.meta.url), 'utf8')
+const migration = fs.readFileSync(new URL('../supabase/migrations/20261020195002_clinica_compras_estoque_fornecedores.sql', import.meta.url), 'utf8')
 const plan = fs.readFileSync(new URL('../docs/PLANO_FINANCEIRO_COMPRAS_ESTOQUE_CLINICA.md', import.meta.url), 'utf8')
 
 test('módulo de compras e estoque é aditivo e mantém isolamento por tenant', () => {
