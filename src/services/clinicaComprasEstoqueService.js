@@ -7,7 +7,7 @@ function exigirTenant(tenantId) {
 async function listar({ table, tenantId, unidadeId, select = '*', limit = 500, orderBy = 'created_at' }) {
   exigirTenant(tenantId)
   let query = supabase.from(table).select(select).eq('tenant_id', tenantId)
-  if (unidadeId && ['clinica_estoque_saldos', 'clinica_estoque_movimentos', 'clinica_compras'].includes(table)) query = query.eq(table === 'clinica_compras' ? 'unidade_id' : 'unidade_id', unidadeId)
+  if (unidadeId && ['clinica_estoque_saldos', 'clinica_estoque_movimentos', 'clinica_compras', 'clinica_estoque_ajustes'].includes(table)) query = query.eq(table === 'clinica_compras' ? 'unidade_id' : 'unidade_id', unidadeId)
   const { data, error } = await query.order(orderBy, { ascending: false }).limit(limit)
   if (error) throw error
   return data || []
@@ -15,7 +15,7 @@ async function listar({ table, tenantId, unidadeId, select = '*', limit = 500, o
 
 export async function carregarComprasEstoqueClinica({ tenantId, unidadeId }) {
   exigirTenant(tenantId)
-  const [fornecedores, produtos, saldos, movimentos, compras, transferencias, unidades] = await Promise.all([
+  const [fornecedores, produtos, saldos, movimentos, compras, transferencias, unidades, ajustes] = await Promise.all([
     listar({ table: 'clinica_fornecedores', tenantId, select: 'id,razao_social,nome_fantasia,documento,email,telefone,ativo,created_at' }),
     listar({ table: 'clinica_estoque_produtos', tenantId, select: 'id,sku,nome,categoria,unidade_medida,estoque_minimo,custo_medio,controla_lote,controla_validade,ativo,created_at' }),
     listar({ table: 'clinica_estoque_saldos', tenantId, unidadeId, orderBy: 'updated_at', select: 'id,unidade_id,produto_id,lote,validade,quantidade,custo_unitario,updated_at,clinica_estoque_produtos(nome,sku,unidade_medida),unidades(nome)' }),
@@ -23,6 +23,7 @@ export async function carregarComprasEstoqueClinica({ tenantId, unidadeId }) {
     listar({ table: 'clinica_compras', tenantId, unidadeId, select: 'id,numero,tipo,status,solicitada_em,prevista_para,nota_fiscal,total,subtotal,frete,tributos,fornecedor_id,unidade_id,created_by,financeiro_titulo_id,created_at,clinica_fornecedores(razao_social),unidades(nome)', orderBy: 'solicitada_em' }),
     listar({ table: 'clinica_estoque_transferencias', tenantId, orderBy: 'solicitada_em', select: 'id,origem_unidade_id,destino_unidade_id,status,solicitada_em,enviada_em,recebida_em,observacao,created_at' }),
     listar({ table: 'unidades', tenantId, select: 'id,nome,tenant_id', orderBy: 'nome' }),
+    listar({ table: 'clinica_estoque_ajustes', tenantId, unidadeId, select: 'id,unidade_id,produto_id,tipo,quantidade,lote,validade,custo_unitario,motivo,created_by,created_at,clinica_estoque_produtos(nome,sku),unidades(nome)' }),
   ])
   const [itensRes, cotacoesRes, eventosRes] = compras.length ? await Promise.all([
     supabase.from('clinica_compra_itens').select('id,compra_id,produto_id,descricao,quantidade,quantidade_recebida,custo_unitario,total,lote,validade').eq('tenant_id', tenantId).in('compra_id', compras.map(c => c.id)),
@@ -36,7 +37,7 @@ export async function carregarComprasEstoqueClinica({ tenantId, unidadeId }) {
       ...c, itens: itens.filter(i => i.compra_id === c.id),
       cotacoes: cotacoes.filter(q => q.compra_id === c.id),
       eventos: eventos.filter(e => e.compra_id === c.id),
-    })), transferencias, unidades,
+    })), transferencias, unidades, ajustes,
   }
 }
 
@@ -143,5 +144,33 @@ export async function receberTransferenciaEstoqueClinica(transferenciaId) {
     p_transferencia_id: transferenciaId,
   })
   if (error) throw error
+  return data
+}
+
+
+export async function ajustarEstoqueClinica({ tenantId, unidadeId, produtoId, tipo, quantidade, lote, validade, custoUnitario, motivo }) {
+  exigirTenant(tenantId)
+  if (!unidadeId || !produtoId) throw new Error('Selecione a unidade e o produto do ajuste.')
+  if (!['ajuste_entrada', 'ajuste_saida'].includes(tipo)) throw new Error('Tipo de ajuste inválido.')
+  if (!(Number(quantidade) > 0)) throw new Error('Informe uma quantidade positiva.')
+  if (!String(motivo || '').trim()) throw new Error('Informe o motivo do ajuste.')
+  const { data, error } = await supabase.rpc('clinica_estoque_ajustar_saldo', {
+    p_tenant_id: tenantId,
+    p_unidade_id: unidadeId,
+    p_produto_id: produtoId,
+    p_tipo: tipo,
+    p_quantidade: Number(quantidade),
+    p_lote: lote || null,
+    p_validade: validade || null,
+    p_custo_unitario: custoUnitario === '' || custoUnitario == null ? null : Number(custoUnitario),
+    p_motivo: String(motivo).trim(),
+  })
+  if (error) {
+    const message = String(error.message || '')
+    if (message.includes('ESTOQUE_INSUFICIENTE')) throw new Error('Saldo insuficiente para realizar o ajuste de saída.')
+    if (message.includes('Informe o lote para este produto')) throw new Error('Este produto exige lote; informe-o para continuar.')
+    if (message.includes('Informe a validade para este produto')) throw new Error('Este produto exige validade; informe-a para continuar.')
+    throw error
+  }
   return data
 }
