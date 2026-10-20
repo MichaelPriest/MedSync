@@ -2,6 +2,14 @@
 -- Aditivo; não toca nas evidências oficiais de receita TISS/Conciliação.
 begin;
 
+-- O financeiro legado já é a fonte usada para contas a pagar; permita a origem
+-- específica da compra clínica sem alterar a semântica das receitas TISS.
+alter table public.clinica_financeiro_titulos
+  drop constraint if exists clinica_financeiro_titulos_origem_check;
+alter table public.clinica_financeiro_titulos
+  add constraint clinica_financeiro_titulos_origem_check
+  check (origem in ('manual','atendimento','guia_tiss','lote_tiss','contrato_profissional','conciliacao','compras_clinica','outro'));
+
 create table if not exists public.clinica_compra_cotacoes (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null references public.tenants(id) on delete cascade,
