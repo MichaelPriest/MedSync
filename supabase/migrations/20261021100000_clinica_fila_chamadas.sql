@@ -88,7 +88,7 @@ for each row execute function public.clinica_fila_chamadas_touch_updated_at();
 
 -- Garante que referências operacionais não cruzem tenant/paciente, mesmo em chamadas diretas à API.
 create or replace function public.clinica_fila_chamadas_validar_referencias()
-returns trigger language plpgsql set search_path = public as $
+returns trigger language plpgsql set search_path = public as $$
 begin
   if not exists (
     select 1 from public.clinica_pacientes p
@@ -121,7 +121,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 revoke all on function public.clinica_fila_chamadas_validar_referencias() from public, anon, authenticated;
 drop trigger if exists trg_clinica_fila_chamadas_validar_referencias on public.clinica_fila_chamadas;
 create trigger trg_clinica_fila_chamadas_validar_referencias
