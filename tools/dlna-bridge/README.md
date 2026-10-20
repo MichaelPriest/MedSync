@@ -19,7 +19,7 @@ node .\tools\dlna-bridge\server.mjs
 
 Copie a chave de pareamento mostrada no terminal e informe-a em **Clínica → Transmitir mídia (DLNA)**. A chave é aleatória a cada inicialização; não a compartilhe. A interface acessa o componente em `http://127.0.0.1:47831`.
 
-Para manter uma chave fixa entre reinicializações, configure a variável de ambiente `MEDSYNC_DLNA_TOKEN` antes de iniciar. Não exponha a porta do componente à internet nem execute em uma rede pública.
+Para manter uma chave fixa entre reinicializações, configure a variável de ambiente `MEDSYNC_DLNA_TOKEN` antes de iniciar. Se a aplicação web for servida por outra origem, informe as origens exatas separadas por vírgula em `MEDSYNC_DLNA_ALLOWED_ORIGINS` (por exemplo, a URL de homologação autorizada). Não exponha a porta do componente à internet nem execute em uma rede pública.
 
 ## Uso e limitações
 
