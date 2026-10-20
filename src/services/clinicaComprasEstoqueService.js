@@ -15,7 +15,7 @@ async function listar({ table, tenantId, unidadeId, select = '*', limit = 500, o
 
 export async function carregarComprasEstoqueClinica({ tenantId, unidadeId }) {
   exigirTenant(tenantId)
-  const [fornecedores, produtos, saldos, movimentos, compras, transferencias, unidades, ajustes] = await Promise.all([
+  const [fornecedores, produtos, saldos, movimentos, compras, transferencias, unidades, ajustes, alcadas, perfis] = await Promise.all([
     listar({ table: 'clinica_fornecedores', tenantId, select: 'id,razao_social,nome_fantasia,documento,email,telefone,ativo,created_at' }),
     listar({ table: 'clinica_estoque_produtos', tenantId, select: 'id,sku,nome,categoria,unidade_medida,estoque_minimo,custo_medio,controla_lote,controla_validade,ativo,created_at' }),
     listar({ table: 'clinica_estoque_saldos', tenantId, unidadeId, orderBy: 'updated_at', select: 'id,unidade_id,produto_id,lote,validade,quantidade,custo_unitario,updated_at,clinica_estoque_produtos(nome,sku,unidade_medida),unidades(nome)' }),
@@ -24,6 +24,14 @@ export async function carregarComprasEstoqueClinica({ tenantId, unidadeId }) {
     listar({ table: 'clinica_estoque_transferencias', tenantId, orderBy: 'solicitada_em', select: 'id,origem_unidade_id,destino_unidade_id,status,solicitada_em,enviada_em,recebida_em,observacao,created_at' }),
     listar({ table: 'unidades', tenantId, select: 'id,nome,tenant_id', orderBy: 'nome' }),
     listar({ table: 'clinica_estoque_ajustes', tenantId, unidadeId, select: 'id,unidade_id,produto_id,tipo,quantidade,lote,validade,custo_unitario,motivo,created_by,created_at,clinica_estoque_produtos(nome,sku),unidades(nome)' }),
+    listar({ table: 'clinica_compras_alcadas', tenantId, select: 'id,unidade_id,perfil_role,usuario_id,limite_valor,pode_aprovar,ativo,updated_at,profiles(nome_completo,role),unidades(nome)', orderBy: 'updated_at' }),
+    (async () => {
+      const { data, error } = await supabase.from('profiles')
+        .select('id,nome_completo,email,role,cargo,status,unidade_id')
+        .eq('tenant_id', tenantId).eq('status', 'ativo').order('nome_completo')
+      if (error) throw error
+      return data || []
+    })(),
   ])
   const [itensRes, cotacoesRes, eventosRes] = compras.length ? await Promise.all([
     supabase.from('clinica_compra_itens').select('id,compra_id,produto_id,descricao,quantidade,quantidade_recebida,custo_unitario,total,lote,validade').eq('tenant_id', tenantId).in('compra_id', compras.map(c => c.id)),
@@ -37,7 +45,7 @@ export async function carregarComprasEstoqueClinica({ tenantId, unidadeId }) {
       ...c, itens: itens.filter(i => i.compra_id === c.id),
       cotacoes: cotacoes.filter(q => q.compra_id === c.id),
       eventos: eventos.filter(e => e.compra_id === c.id),
-    })), transferencias, unidades, ajustes,
+    })), transferencias, unidades, ajustes, alcadas, perfis,
   }
 }
 
@@ -172,5 +180,24 @@ export async function ajustarEstoqueClinica({ tenantId, unidadeId, produtoId, ti
     if (message.includes('Informe a validade para este produto')) throw new Error('Este produto exige validade; informe-a para continuar.')
     throw error
   }
+  return data
+}
+
+
+export async function definirAlcadaCompraClinica({ tenantId, unidadeId, perfilRole, usuarioId, limiteValor, podeAprovar, ativo = true }) {
+  exigirTenant(tenantId)
+  if (!perfilRole && !usuarioId) throw new Error('Selecione um perfil ou usuário para configurar a alçada.')
+  if (perfilRole && usuarioId) throw new Error('Escolha somente um alvo: perfil ou usuário.')
+  if (!(Number(limiteValor) >= 0)) throw new Error('Informe um limite de aprovação válido.')
+  const { data, error } = await supabase.rpc('clinica_compras_definir_alcada', {
+    p_tenant_id: tenantId,
+    p_unidade_id: unidadeId || null,
+    p_perfil_role: perfilRole || null,
+    p_usuario_id: usuarioId || null,
+    p_limite_valor: Number(limiteValor),
+    p_pode_aprovar: Boolean(podeAprovar),
+    p_ativo: Boolean(ativo),
+  })
+  if (error) throw error
   return data
 }
