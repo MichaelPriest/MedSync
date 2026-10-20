@@ -140,7 +140,7 @@ export default function ComprasEstoqueClinica() {
     if (!tenantAtual?.id) return
     setSaving(true)
     try {
-      await definirMinimoEstoqueUnidadeClinica({ tenantId: tenantAtual.id, ...minimo })
+      await definirMinimoEstoqueUnidadeClinica({ tenantId: tenantAtual.id, ...minimo, unidadeId: minimo.unidadeId || unidadeAtual?.id })
       notify.success('Estoque mínimo da unidade salvo; os alertas passam a usar este limite.')
       setShowMinimo(false)
       setMinimo({ unidadeId: unidadeAtual?.id || '', produtoId: '', estoqueMinimo: '0', ativo: true })
