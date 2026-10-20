@@ -85,6 +85,49 @@ create trigger trg_clinica_fila_chamadas_updated_at
 before update on public.clinica_fila_chamadas
 for each row execute function public.clinica_fila_chamadas_touch_updated_at();
 
+
+-- Garante que referências operacionais não cruzem tenant/paciente, mesmo em chamadas diretas à API.
+create or replace function public.clinica_fila_chamadas_validar_referencias()
+returns trigger language plpgsql set search_path = public as $
+begin
+  if not exists (
+    select 1 from public.clinica_pacientes p
+    where p.id = new.paciente_id and p.tenant_id = new.tenant_id
+  ) then
+    raise exception 'FILA_PACIENTE_FORA_DO_TENANT';
+  end if;
+
+  if new.unidade_id is not null and not exists (
+    select 1 from public.unidades u
+    where u.id = new.unidade_id and u.tenant_id = new.tenant_id
+  ) then
+    raise exception 'FILA_UNIDADE_FORA_DO_TENANT';
+  end if;
+
+  if new.agenda_id is not null and not exists (
+    select 1 from public.clinica_agenda a
+    where a.id = new.agenda_id and a.tenant_id = new.tenant_id
+      and a.paciente_id = new.paciente_id
+  ) then
+    raise exception 'FILA_AGENDA_INCOMPATIVEL';
+  end if;
+
+  if new.atendimento_id is not null and not exists (
+    select 1 from public.clinica_atendimentos a
+    where a.id = new.atendimento_id and a.tenant_id = new.tenant_id
+      and a.paciente_id = new.paciente_id
+  ) then
+    raise exception 'FILA_ATENDIMENTO_INCOMPATIVEL';
+  end if;
+  return new;
+end;
+$;
+revoke all on function public.clinica_fila_chamadas_validar_referencias() from public, anon, authenticated;
+drop trigger if exists trg_clinica_fila_chamadas_validar_referencias on public.clinica_fila_chamadas;
+create trigger trg_clinica_fila_chamadas_validar_referencias
+before insert or update on public.clinica_fila_chamadas
+for each row execute function public.clinica_fila_chamadas_validar_referencias();
+
 comment on table public.clinica_fila_chamadas is
   'Fila operacional compartilhada da clínica; não substitui prontuário, triagem clínica nem registro de atendimento.';
 commit;
