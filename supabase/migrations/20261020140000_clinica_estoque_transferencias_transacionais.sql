@@ -29,6 +29,8 @@ declare
   v_lote text;
   v_validade date;
   v_custo numeric(14,4);
+  v_controla_lote boolean;
+  v_controla_validade boolean;
 begin
   if v_uid is null then raise exception 'Autenticação obrigatória.' using errcode='42501'; end if;
   if not exists (select 1 from public.profiles p where p.id=v_uid and p.tenant_id=p_tenant_id and coalesce(p.status,'ativo')='ativo') then
@@ -57,8 +59,17 @@ begin
     if v_produto is null or v_qtd is null or v_qtd <= 0 then
       raise exception 'Produto e quantidade positiva são obrigatórios.' using errcode='22023';
     end if;
-    if not exists(select 1 from public.clinica_estoque_produtos p where p.id=v_produto and p.tenant_id=p_tenant_id and p.ativo) then
+    select p.controla_lote, p.controla_validade into v_controla_lote, v_controla_validade
+      from public.clinica_estoque_produtos p
+      where p.id=v_produto and p.tenant_id=p_tenant_id and p.ativo;
+    if not found then
       raise exception 'Produto inválido, inativo ou de outra organização.' using errcode='23514';
+    end if;
+    if coalesce(v_controla_lote,false) and v_lote is null then
+      raise exception 'Informe o lote para este produto.' using errcode='22023';
+    end if;
+    if coalesce(v_controla_validade,false) and v_validade is null then
+      raise exception 'Informe a validade para este produto.' using errcode='22023';
     end if;
     v_custo := 0;
     select s.custo_unitario into v_custo
