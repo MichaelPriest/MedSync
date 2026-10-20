@@ -272,6 +272,7 @@ export default function AppSidebar() {
     { group: 'TISS e financeiro', href: '/clinica/glosas-recursos', label: 'Glosas e recursos', icon: FileWarning, feature: 'clinica_faturamento_tiss' },
     { group: 'TISS e financeiro', href: '/clinica/financeiro', label: 'Financeiro', icon: WalletCards, feature: 'clinica_faturamento_tiss' },
     { group: 'TISS e financeiro', href: '/clinica/compras-estoque', label: 'Compras e Estoque', icon: Boxes, feature: 'clinica_faturamento_tiss' },
+    { group: 'TISS e financeiro', href: '/clinica/catalogo-itens', label: 'Cadastro de Itens', icon: Package, feature: 'clinica_faturamento_tiss' },
     { group: 'Cadastros e regras', href: '/clinica/estrutura-fisica', label: 'Estrutura Física', icon: DoorOpen, feature: 'clinica_agenda' },
 
     { group: 'Cadastros e regras', href: '/clinica/unidades', label: 'Unidades', icon: Building2, feature: 'clinica_unidades' },
