@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Boxes, ClipboardList, PackagePlus, RefreshCw, Users, ShoppingCart, CheckCircle2, Truck, Plus, SlidersHorizontal } from 'lucide-react'
+import { Boxes, ClipboardList, PackagePlus, RefreshCw, Users, ShoppingCart, CheckCircle2, Truck, Plus, SlidersHorizontal, AlertTriangle, Download } from 'lucide-react'
 import { useTenant } from '../../../contexts/TenantContext'
 import { useAuth } from '../../../contexts/AuthContext'
 import { notify } from '../../../lib/notify'
@@ -10,6 +10,25 @@ import { carregarComprasEstoqueClinica, criarFornecedorClinica, criarProdutoEsto
 
 const money = value => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const date = value => value ? new Date(value).toLocaleDateString('pt-BR') : '—'
+const diasParaVencer = value => {
+  if (!value) return null
+  const hoje = new Date()
+  hoje.setHours(0, 0, 0, 0)
+  const validade = new Date(String(value).slice(0, 10) + 'T00:00:00')
+  return Math.ceil((validade.getTime() - hoje.getTime()) / 86400000)
+}
+const csvCell = value => '"' + String(value ?? '').replaceAll('"', '""') + '"'
+const baixarCsv = (nome, linhas) => {
+  const conteudo = '\ufeff' + linhas.map(linha => linha.map(csvCell).join(';')).join('\r\n')
+  const url = URL.createObjectURL(new Blob([conteudo], { type: 'text/csv;charset=utf-8;' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = nome
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
+}
 
 export default function ComprasEstoqueClinica() {
   const { tenantAtual, unidadeAtual } = useTenant()
@@ -57,6 +76,18 @@ export default function ComprasEstoqueClinica() {
     const configurado = (dados?.minimos || []).find(item => item.unidade_id === s.unidade_id && item.produto_id === s.produto_id && item.ativo)
     return Number(s.quantidade || 0) <= Number(configurado?.estoque_minimo ?? s.clinica_estoque_produtos?.estoque_minimo ?? 0)
   }), [dados?.saldos, dados?.minimos])
+  const lotesVencidos = useMemo(() => (dados?.saldos || []).filter(s => Number(s.quantidade || 0) > 0 && diasParaVencer(s.validade) !== null && diasParaVencer(s.validade) < 0), [dados?.saldos])
+  const lotesAVencer = useMemo(() => (dados?.saldos || []).filter(s => Number(s.quantidade || 0) > 0 && diasParaVencer(s.validade) !== null && diasParaVencer(s.validade) >= 0 && diasParaVencer(s.validade) <= 30), [dados?.saldos])
+
+  function exportarAlertasCsv() {
+    const cabecalho = ['Tipo do alerta','Unidade','Produto','SKU','Lote','Validade','Quantidade','Mínimo por unidade','Dias até validade']
+    const linhas = [
+      ...baixoEstoque.map(s => ['Estoque baixo', s.unidades?.nome, s.clinica_estoque_produtos?.nome, s.clinica_estoque_produtos?.sku, s.lote, s.validade, s.quantidade, minimoEstoque(s), diasParaVencer(s.validade)]),
+      ...lotesVencidos.map(s => ['Lote vencido', s.unidades?.nome, s.clinica_estoque_produtos?.nome, s.clinica_estoque_produtos?.sku, s.lote, s.validade, s.quantidade, minimoEstoque(s), diasParaVencer(s.validade)]),
+      ...lotesAVencer.map(s => ['Lote a vencer em até 30 dias', s.unidades?.nome, s.clinica_estoque_produtos?.nome, s.clinica_estoque_produtos?.sku, s.lote, s.validade, s.quantidade, minimoEstoque(s), diasParaVencer(s.validade)]),
+    ]
+    baixarCsv('medsync-alertas-estoque.csv', [cabecalho, ...linhas])
+  }
 
   async function salvarFornecedor(event) {
     event.preventDefault()
@@ -244,6 +275,7 @@ export default function ComprasEstoqueClinica() {
       { value: 'fornecedores', label: 'Fornecedores', count: dados?.fornecedores?.length || 0 },
       { value: 'produtos', label: 'Catálogo', count: dados?.produtos?.length || 0 },
       { value: 'estoque', label: 'Estoque', count: dados?.saldos?.length || 0 },
+      { value: 'alertas', label: 'Alertas', count: baixoEstoque.length + lotesVencidos.length + lotesAVencer.length },
       { value: 'compras', label: 'Compras', count: dados?.compras?.length || 0 },
       { value: 'transferencias', label: 'Transferências', count: dados?.transferencias?.length || 0 },
       { value: 'ajustes', label: 'Ajustes', count: dados?.ajustes?.length || 0 },
