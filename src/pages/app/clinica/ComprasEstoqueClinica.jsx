@@ -450,6 +450,45 @@ export default function ComprasEstoqueClinica() {
         {key:'updated_at',header:'Atualizado',cell:r=>date(r.updated_at)},
       ]} /></div>
     </section>}
+    {tab === 'alertas' && <section className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="font-bold text-slate-900">Alertas de estoque e validade</h2>
+          <p className="text-sm text-slate-600">Os limites consideram a configuração ativa de cada unidade ou, na ausência dela, o mínimo global do catálogo.</p>
+        </div>
+        <button type="button" onClick={exportarAlertasCsv} className={clinicSecondaryButtonClass}><Download className="h-4 w-4"/>Exportar CSV</button>
+      </div>
+      <div className="grid gap-3 md:grid-cols-3">
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4"><div className="flex items-center gap-2 text-sm font-semibold text-amber-900"><AlertTriangle className="h-4 w-4"/>Estoque baixo</div><div className="mt-2 text-2xl font-bold text-amber-950">{baixoEstoque.length}</div></div>
+        <div className="rounded-xl border border-rose-200 bg-rose-50 p-4"><div className="flex items-center gap-2 text-sm font-semibold text-rose-900"><AlertTriangle className="h-4 w-4"/>Lotes vencidos</div><div className="mt-2 text-2xl font-bold text-rose-950">{lotesVencidos.length}</div></div>
+        <div className="rounded-xl border border-orange-200 bg-orange-50 p-4"><div className="flex items-center gap-2 text-sm font-semibold text-orange-900"><AlertTriangle className="h-4 w-4"/>Vencem em até 30 dias</div><div className="mt-2 text-2xl font-bold text-orange-950">{lotesAVencer.length}</div></div>
+      </div>
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <ClinicDataTable data={baixoEstoque} loading={loading} emptyTitle="Nenhum item abaixo do mínimo" emptyDescription="Os saldos estão acima dos limites configurados." columns={[
+          {key:'produto',header:'Produto',cell:r=><div><div className="font-semibold">{r.clinica_estoque_produtos?.nome || r.produto_id}</div><div className="text-xs text-slate-500">{r.unidades?.nome || '—'}</div></div>},
+          {key:'quantidade',header:'Saldo',cell:r=>r.quantidade},
+          {key:'minimo',header:'Mínimo',cell:r=>minimoEstoque(r)},
+          {key:'lote',header:'Lote',cell:r=>r.lote || '—'},
+          {key:'validade',header:'Validade',cell:r=>date(r.validade)},
+        ]}/>
+      </div>
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <ClinicDataTable data={lotesVencidos} loading={loading} emptyTitle="Nenhum lote vencido com saldo" emptyDescription="Não há lotes vencidos com quantidade disponível." columns={[
+          {key:'produto',header:'Produto / unidade',cell:r=><div><div className="font-semibold">{r.clinica_estoque_produtos?.nome || r.produto_id}</div><div className="text-xs text-slate-500">{r.unidades?.nome || '—'}</div></div>},
+          {key:'lote',header:'Lote',cell:r=>r.lote || '—'},
+          {key:'validade',header:'Validade',cell:r=>date(r.validade)},
+          {key:'quantidade',header:'Saldo',cell:r=>r.quantidade},
+        ]}/>
+      </div>
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <ClinicDataTable data={lotesAVencer} loading={loading} emptyTitle="Nenhum lote próximo do vencimento" emptyDescription="Não há lotes com saldo vencendo nos próximos 30 dias." columns={[
+          {key:'produto',header:'Produto / unidade',cell:r=><div><div className="font-semibold">{r.clinica_estoque_produtos?.nome || r.produto_id}</div><div className="text-xs text-slate-500">{r.unidades?.nome || '—'}</div></div>},
+          {key:'lote',header:'Lote',cell:r=>r.lote || '—'},
+          {key:'validade',header:'Validade',cell:r=><span>{date(r.validade)} · {diasParaVencer(r.validade)} dias</span>},
+          {key:'quantidade',header:'Saldo',cell:r=>r.quantidade},
+        ]}/>
+      </div>
+    </section>}
     {tab === 'movimentos' && <div className="overflow-hidden rounded-xl border border-slate-200 bg-white"><ClinicDataTable data={dados?.movimentos || []} loading={loading} emptyTitle="Sem movimentações" emptyDescription="Entradas e saídas aparecerão aqui após operações auditadas." columns={[
       {key:'created_at',header:'Data',cell:r=>date(r.created_at)},
       {key:'produto',header:'Produto',cell:r=>r.clinica_estoque_produtos?.nome || r.produto_id},
