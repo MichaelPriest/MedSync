@@ -105,6 +105,7 @@ async function soap(device, action, args) {
   if (!response.ok) throw new Error('Falha UPnP em ' + action + ': ' + (xmlText(text, 'errorDescription') || response.status))
   return text
 }
+function escapeXml(value) { return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;').replace(/'/g, '&apos;') }
 function mimeFromName(name, fallback) {
   const ext = path.extname(name).toLowerCase()
   return ({ '.mp4':'video/mp4', '.m4v':'video/mp4', '.mkv':'video/x-matroska', '.webm':'video/webm', '.mov':'video/quicktime', '.mp3':'audio/mpeg', '.m4a':'audio/mp4', '.aac':'audio/aac', '.wav':'audio/wav', '.flac':'audio/flac', '.jpg':'image/jpeg', '.jpeg':'image/jpeg', '.png':'image/png', '.gif':'image/gif', '.webp':'image/webp' })[ext] || fallback || 'application/octet-stream'
@@ -142,13 +143,14 @@ const server = http.createServer(async (req, res) => {
       if (!addresses.length) { fs.unlinkSync(path.join(MEDIA_DIR, id + ext)); send(res, 503, { error: 'Nenhum endereço IPv4 local foi encontrado.' }); return }
       send(res, 201, { id: id + ext, contentType: type, size: bytes.length, mediaUrl: 'http://' + addresses[0] + ':' + PORT + '/media/' + encodeURIComponent(id + ext) }); return
     }
-    if (req.method === 'GET' && url.pathname.startsWith('/media/')) {
+    if (['GET', 'HEAD'].includes(req.method) && url.pathname.startsWith('/media/')) {
       const name = path.basename(decodeURIComponent(url.pathname.slice('/media/'.length)))
       const filePath = path.join(MEDIA_DIR, name)
       if (!fs.existsSync(filePath)) { send(res, 404, { error: 'Mídia não encontrada ou removida.' }); return }
       const ext = path.extname(name)
       const type = mimeFromName(name)
       res.writeHead(200, { 'content-type': type, 'content-length': fs.statSync(filePath).size, 'cache-control': 'no-store', 'access-control-allow-origin': '*' })
+      if (req.method === 'HEAD') { res.end(); return }
       fs.createReadStream(filePath).pipe(res); return
     }
     if (req.method === 'POST' && url.pathname === '/cast') {
@@ -160,7 +162,10 @@ const server = http.createServer(async (req, res) => {
       const addresses = lanAddresses()
       if (!addresses.length) { send(res, 503, { error: 'Nenhum endereço IPv4 local disponível.' }); return }
       const mediaUrl = 'http://' + addresses[0] + ':' + PORT + '/media/' + encodeURIComponent(mediaName)
-      await soap(device, 'SetAVTransportURI', { InstanceID: 0, CurrentURI: mediaUrl, CurrentURIMetaData: '' })
+      const contentType = mimeFromName(mediaName, input.contentType)
+      const mediaClass = contentType.startsWith('video/') ? 'object.item.videoItem' : contentType.startsWith('audio/') ? 'object.item.audioItem.musicTrack' : 'object.item.imageItem.photo'
+      const metadata = '<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/"><item id="0" parentID="-1" restricted="1"><dc:title>' + escapeXml(input.title || mediaName) + '</dc:title><upnp:class>' + mediaClass + '</upnp:class><res protocolInfo="http-get:*:' + escapeXml(contentType) + ':*">' + escapeXml(mediaUrl) + '</res></item></DIDL-Lite>'
+      await soap(device, 'SetAVTransportURI', { InstanceID: 0, CurrentURI: mediaUrl, CurrentURIMetaData: metadata })
       await soap(device, 'Play', { InstanceID: 0, Speed: 1 })
       send(res, 200, { ok: true, deviceName: device.name, message: 'Comando enviado para ' + device.name + '. A compatibilidade do formato depende do receptor.' }); return
     }
