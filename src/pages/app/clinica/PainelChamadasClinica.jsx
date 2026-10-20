@@ -43,6 +43,8 @@ export default function PainelChamadasClinica() {
   const [saving, setSaving] = useState(false)
   const [busyId, setBusyId] = useState(null)
   const [somAtivo, setSomAtivo] = useState(false)
+  const [relogio, setRelogio] = useState(() => new Date())
+  const [ultimaAtualizacao, setUltimaAtualizacao] = useState(null)
   const navigate = useNavigate()
   const estadosAnunciados = useRef({})
 
@@ -64,6 +66,7 @@ export default function PainelChamadasClinica() {
       if (error) throw error
       if (pacientesError) throw pacientesError
       setFila((data || []).reverse())
+      setUltimaAtualizacao(new Date())
       if (!isDisplay) setPacientes(pacientesData || [])
     } catch (error) {
       if (!silencioso) notify.error(erroHumano(error)?.message || 'Não foi possível carregar a fila de chamadas.')
@@ -73,6 +76,11 @@ export default function PainelChamadasClinica() {
   }, [tenantAtual?.id, unidadeAtual?.id, isDisplay])
 
   useEffect(() => { void carregar() }, [carregar])
+  useEffect(() => {
+    if (!isDisplay) return
+    const timer = window.setInterval(() => setRelogio(new Date()), 1000)
+    return () => window.clearInterval(timer)
+  }, [isDisplay])
   useEffect(() => {
     const interval = window.setInterval(() => { void carregar({ silencioso: true }) }, isDisplay ? 5000 : 12000)
     return () => window.clearInterval(interval)
@@ -203,22 +211,72 @@ export default function PainelChamadasClinica() {
 
   if (loading && !fila.length) return <ClinicLoading label="Carregando fila de chamadas..." />
 
-  if (isDisplay) return (
-    <main className="min-h-screen bg-slate-950 p-5 text-white md:p-10">
-      <div className="mx-auto max-w-7xl">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-6">
-          <div><p className="text-sm font-bold uppercase tracking-[0.2em] text-cyan-300">MedSync Clínica · {unidadeAtual?.nome || 'Unidade'}</p><h1 className="mt-2 text-4xl font-black md:text-6xl">Painel de chamadas</h1><p className="mt-2 text-slate-300">Atualização automática · {new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</p></div>
-          <button onClick={() => setSomAtivo((v) => !v)} className="rounded-xl border border-white/20 px-4 py-3 font-semibold">{somAtivo ? 'Som ativado' : 'Ativar anúncio de voz'}</button>
+  if (isDisplay) {
+    const chamadasTriagem = fila.filter((item) => ['chamado_triagem','em_triagem'].includes(item.status)).sort((a,b) => new Date(b.chamado_em || b.updated_at) - new Date(a.chamado_em || a.updated_at)).slice(0, 4)
+    const chamadasMedicas = fila.filter((item) => ['chamado_medico','em_atendimento'].includes(item.status)).sort((a,b) => new Date(b.chamado_em || b.updated_at) - new Date(a.chamado_em || a.updated_at)).slice(0, 4)
+    const aguardando = fila.filter((item) => ['aguardando_triagem','aguardando_medico'].includes(item.status)).length
+    const emAndamento = fila.filter((item) => ['em_triagem','em_atendimento'].includes(item.status)).length
+    const cartaoChamada = (item, tipo) => (
+      <article key={item.id} className={`relative overflow-hidden rounded-3xl border p-5 shadow-xl md:p-7 ${tipo === 'triagem' ? 'border-cyan-300/30 bg-gradient-to-br from-cyan-400/15 to-slate-900' : 'border-emerald-300/30 bg-gradient-to-br from-emerald-400/15 to-slate-900'}`}>
+        <div className="flex items-start justify-between gap-4">
+          <div className={`rounded-2xl px-4 py-2 text-3xl font-black tracking-wider md:text-5xl ${tipo === 'triagem' ? 'bg-cyan-300 text-slate-950' : 'bg-emerald-300 text-slate-950'}`}>{senha(item.numero_chamada)}</div>
+          <span className={`rounded-full px-3 py-1.5 text-xs font-bold uppercase tracking-wide ${item.status === 'em_triagem' || item.status === 'em_atendimento' ? 'bg-white/10 text-white' : 'bg-amber-300 text-slate-950'}`}>{item.status === 'em_triagem' || item.status === 'em_atendimento' ? 'Em andamento' : 'Comparecer agora'}</span>
         </div>
-        <div className="mt-7 grid gap-7 lg:grid-cols-2">
-          <section><h2 className="mb-4 flex items-center gap-2 text-2xl font-bold"><Activity className="h-6 w-6 text-cyan-300"/>Triagem</h2><div className="grid gap-3">{fila.filter((i) => ['chamado_triagem','em_triagem'].includes(i.status)).slice(-4).reverse().map((i) => <div key={i.id} className="rounded-2xl border border-cyan-400/30 bg-cyan-400/10 p-5"><div className="text-4xl font-black text-cyan-200">{senha(i.numero_chamada)}</div><div className="mt-2 text-2xl font-bold">{nome(i)}</div><div className="mt-1 text-slate-300">{i.sala_nome || 'Triagem'} · {STATUS_LABEL[i.status]}</div></div>)}</div></section>
-          <section><h2 className="mb-4 flex items-center gap-2 text-2xl font-bold"><Stethoscope className="h-6 w-6 text-emerald-300"/>Atendimento médico</h2><div className="grid gap-3">{fila.filter((i) => ['chamado_medico','em_atendimento'].includes(i.status)).slice(-4).reverse().map((i) => <div key={i.id} className="rounded-2xl border border-emerald-400/30 bg-emerald-400/10 p-5"><div className="text-4xl font-black text-emerald-200">{senha(i.numero_chamada)}</div><div className="mt-2 text-2xl font-bold">{nome(i)}</div><div className="mt-1 text-slate-300">{i.sala_nome || 'Consultório'} · {STATUS_LABEL[i.status]}</div></div>)}</div></section>
+        <h3 className="mt-5 break-words text-2xl font-extrabold leading-tight md:text-3xl">{nome(item)}</h3>
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-slate-300 md:text-base">
+          <span className="inline-flex items-center gap-2"><Monitor className="h-4 w-4"/>{item.sala_nome || (tipo === 'triagem' ? 'Setor de triagem' : 'Consultório')}</span>
+          <span className="inline-flex items-center gap-2"><Clock3 className="h-4 w-4"/>{hora(item.chamado_em || item.updated_at)}</span>
         </div>
-        <div className="mt-8 rounded-2xl border border-white/10 bg-white/5 p-5"><h2 className="font-bold">Chamadas recentes</h2><div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{recentes.map((i) => <div key={i.id} className="flex items-center justify-between gap-3 rounded-xl bg-white/5 p-3"><span className="font-bold">{senha(i.numero_chamada)} · {nome(i)}</span><span className="text-sm text-slate-300">{STATUS_LABEL[i.status]}</span></div>)}</div></div>
-        <p className="mt-6 text-center text-xs text-slate-500">Este painel exibe apenas informações operacionais. Não exibe dados clínicos ou diagnóstico.</p>
-      </div>
-    </main>
-  )
+      </article>
+    )
+    const secaoVazia = (texto) => <div className="flex min-h-36 flex-col items-center justify-center rounded-3xl border border-dashed border-white/15 bg-white/[0.03] p-6 text-center"><BellRing className="h-8 w-8 text-slate-500"/><p className="mt-3 text-base font-semibold text-slate-300">{texto}</p><p className="mt-1 text-sm text-slate-500">As chamadas aparecerão aqui automaticamente.</p></div>
+
+    return (
+      <main className="min-h-screen bg-[#07111f] px-4 py-5 text-white sm:px-6 lg:px-10 lg:py-8">
+        <div className="mx-auto max-w-[1600px]">
+          <header className="flex flex-col gap-5 border-b border-white/10 pb-6 md:flex-row md:items-center md:justify-between">
+            <div className="flex items-start gap-4">
+              <div className="hidden rounded-2xl border border-cyan-300/20 bg-cyan-300/10 p-3 sm:block"><Activity className="h-8 w-8 text-cyan-200"/></div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-cyan-200"><span>MedSync Clínica</span><span className="text-slate-600">/</span><span>{unidadeAtual?.nome || 'Unidade'}</span><span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/10 px-2 py-1 tracking-normal text-emerald-300"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-300"/>Ao vivo</span></div>
+                <h1 className="mt-2 text-3xl font-black tracking-tight sm:text-4xl lg:text-5xl">Painel de chamadas</h1>
+                <p className="mt-2 text-sm text-slate-400">Acompanhe as chamadas de triagem e consulta em tempo real.</p>
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-4 rounded-2xl border border-white/10 bg-white/[0.04] p-4 md:min-w-64 md:justify-end">
+              <div><p className="text-xs font-semibold uppercase tracking-widest text-slate-400">Horário local</p><p className="mt-1 font-mono text-3xl font-bold tabular-nums">{relogio.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}</p><p className="mt-1 text-xs text-slate-500">{ultimaAtualizacao ? `Atualizado às ${hora(ultimaAtualizacao)}` : 'Conectando à fila…'}</p></div>
+              <button type="button" onClick={() => setSomAtivo((v) => !v)} aria-pressed={somAtivo} className={`rounded-xl border px-3 py-3 text-sm font-bold transition ${somAtivo ? 'border-cyan-300/40 bg-cyan-300/15 text-cyan-100' : 'border-white/15 bg-white/5 text-slate-200 hover:bg-white/10'}`}><span className="flex items-center gap-2"><BellRing className="h-4 w-4"/><span className="hidden sm:inline">{somAtivo ? 'Voz ativada' : 'Ativar voz'}</span></span></button>
+              <button type="button" onClick={() => void carregar()} aria-label="Atualizar painel" title="Atualizar agora" className="rounded-xl border border-white/15 bg-white/5 p-3 text-slate-200 transition hover:bg-white/10"><RefreshCw className="h-5 w-5"/></button>
+            </div>
+          </header>
+
+          <section aria-label="Resumo da fila" className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 md:p-5"><p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Na fila</p><p className="mt-2 text-3xl font-black tabular-nums md:text-4xl">{aguardando}</p><p className="mt-1 text-sm text-slate-500">Aguardando chamada</p></div>
+            <div className="rounded-2xl border border-cyan-300/20 bg-cyan-300/[0.06] p-4 md:p-5"><p className="text-xs font-semibold uppercase tracking-wider text-cyan-200">Chamadas triagem</p><p className="mt-2 text-3xl font-black tabular-nums md:text-4xl">{chamadasTriagem.length}</p><p className="mt-1 text-sm text-slate-500">Chamados ou em triagem</p></div>
+            <div className="rounded-2xl border border-emerald-300/20 bg-emerald-300/[0.06] p-4 md:p-5"><p className="text-xs font-semibold uppercase tracking-wider text-emerald-200">Chamadas médicas</p><p className="mt-2 text-3xl font-black tabular-nums md:text-4xl">{chamadasMedicas.length}</p><p className="mt-1 text-sm text-slate-500">Chamados ou em consulta</p></div>
+            <div className="rounded-2xl border border-violet-300/20 bg-violet-300/[0.06] p-4 md:p-5"><p className="text-xs font-semibold uppercase tracking-wider text-violet-200">Em atendimento</p><p className="mt-2 text-3xl font-black tabular-nums md:text-4xl">{emAndamento}</p><p className="mt-1 text-sm text-slate-500">Triagem ou consulta iniciada</p></div>
+          </section>
+
+          <section className="mt-8 grid gap-6 xl:grid-cols-2">
+            <div className="min-w-0">
+              <div className="mb-4 flex items-center justify-between gap-3"><div className="flex items-center gap-3"><div className="rounded-xl bg-cyan-300/10 p-2.5"><Activity className="h-6 w-6 text-cyan-200"/></div><div><h2 className="text-xl font-extrabold md:text-2xl">Triagem</h2><p className="text-sm text-slate-400">Chamadas recentes do setor</p></div></div><span className="rounded-full bg-cyan-300/10 px-3 py-1 text-sm font-bold text-cyan-100">{chamadasTriagem.length} ativas</span></div>
+              <div className="grid gap-4">{chamadasTriagem.length ? chamadasTriagem.map((item) => cartaoChamada(item,'triagem')) : secaoVazia('Nenhuma chamada de triagem no momento')}</div>
+            </div>
+            <div className="min-w-0">
+              <div className="mb-4 flex items-center justify-between gap-3"><div className="flex items-center gap-3"><div className="rounded-xl bg-emerald-300/10 p-2.5"><Stethoscope className="h-6 w-6 text-emerald-200"/></div><div><h2 className="text-xl font-extrabold md:text-2xl">Atendimento médico</h2><p className="text-sm text-slate-400">Chamadas recentes dos consultórios</p></div></div><span className="rounded-full bg-emerald-300/10 px-3 py-1 text-sm font-bold text-emerald-100">{chamadasMedicas.length} ativas</span></div>
+              <div className="grid gap-4">{chamadasMedicas.length ? chamadasMedicas.map((item) => cartaoChamada(item,'medico')) : secaoVazia('Nenhuma chamada médica no momento')}</div>
+            </div>
+          </section>
+
+          <section className="mt-8 rounded-3xl border border-white/10 bg-white/[0.035] p-4 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-extrabold">Últimas movimentações</h2><p className="mt-1 text-sm text-slate-400">Histórico recente da fila</p></div><span className="text-xs text-slate-500">Atualização automática a cada 5 segundos</span></div>
+            {recentes.length ? <div className="mt-4 grid gap-2 md:grid-cols-2 xl:grid-cols-3">{recentes.slice(0,6).map((item) => <div key={item.id} className="flex min-w-0 items-center gap-3 rounded-xl border border-white/5 bg-white/[0.035] p-3"><span className="shrink-0 rounded-lg bg-white/10 px-3 py-2 font-mono text-lg font-black">{senha(item.numero_chamada)}</span><div className="min-w-0 flex-1"><p className="truncate font-bold">{nome(item)}</p><p className="mt-0.5 text-xs text-slate-400">{STATUS_LABEL[item.status] || item.status} · {hora(item.updated_at)}</p></div><span className={`h-2 w-2 shrink-0 rounded-full ${item.status === 'concluido' ? 'bg-emerald-300' : item.status === 'cancelado' ? 'bg-rose-300' : 'bg-cyan-300'}`}/></div>)}</div> : <p className="mt-4 rounded-xl bg-white/[0.03] p-5 text-sm text-slate-400">Ainda não há movimentações para exibir.</p>}
+          </section>
+          <footer className="mt-6 flex flex-col gap-2 border-t border-white/10 pt-4 text-center text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:text-left"><span>MedSync Clínica · Painel operacional</span><span>Por privacidade, este painel não exibe dados clínicos ou diagnósticos.</span></footer>
+        </div>
+      </main>
+    )
+  }
 
   return (
     <ClinicPage>
