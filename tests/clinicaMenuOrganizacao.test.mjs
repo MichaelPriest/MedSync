@@ -16,11 +16,11 @@ test('atalhos clínicos estão agrupados por fluxo operacional', () => {
   ]) assert.ok(clinicMenu.includes(`group: '${group}'`), `grupo ausente: ${group}`)
 })
 
-test('menu conecta a clínica à conciliação e inclui o catálogo de itens', () => {
+test('menu da clínica mantém o financeiro clínico sem atalhos do produto Conciliações', () => {
   assert.match(clinicMenu, /href: '\/clinica\/catalogo-itens', label: 'Cadastro de itens'/)
-  assert.match(clinicMenu, /href: '\/conciliacao', label: 'Conciliação de contas'/)
-  assert.match(clinicMenu, /href: '\/conciliacao\/sem-xml', label: 'Contas sem XML'/)
-  assert.match(clinicMenu, /href: '\/conciliacao\/importar-demonstrativo', label: 'Importar demonstrativo'/)
+  assert.match(clinicMenu, /href: '\/clinica\/financeiro', label: 'Financeiro da clínica'/)
+  assert.doesNotMatch(clinicMenu, /href: '\/conciliacao(?:\/|')/)
+  assert.doesNotMatch(clinicMenu, /href: '\/dashboard'/)
 })
 
 test('painel de chamadas permanece disponível e atalho de mídia não é confundido com painel', () => {
