@@ -43,6 +43,8 @@ test('assistente de agendamento mostra sala e detalhes da agenda exibem a sala a
   assert.match(page, /Sala \/ consultório/)
   assert.match(page, /value=\{form\.salaId\}/)
   assert.match(page, /listarSalasClinica/)
+  assert.match(page, /conflitoSala/)
+  assert.match(page, /form\.salaId, profissionais/)
   assert.match(board, /clinica_salas\?\.nome/)
   assert.match(board, /Sala \/ consultório/)
 })
