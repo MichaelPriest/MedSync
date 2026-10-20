@@ -18,7 +18,7 @@ test('matriz de alçadas é isolada por tenant e só administradores podem consu
 
 test('aprovação de compra exige aprovador distinto e alçada ativa com limite suficiente', () => {
   assert.match(migration, /clinica_compras_validar_alcada/)
-  assert.match(migration, /new\.created_by = v_uid/)
+  assert.match(migration, /new\.created_by is not distinct from v_uid/)
   assert.match(migration, /new\.aprovado_por is distinct from v_uid/)
   assert.match(migration, /a\.usuario_id = v_uid or \(a\.usuario_id is null and a\.perfil_role = v_role\)/)
   assert.match(migration, /not v_rule\.ativo or not v_rule\.pode_aprovar or v_rule\.limite_valor < coalesce\(new\.total,0\)/)
