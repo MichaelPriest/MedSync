@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Link, useLocation } from 'react-router-dom'
-import { Activity, BellRing, CheckCircle2, Clock3, Monitor, Play, Plus, RefreshCw, Stethoscope, UserRound } from 'lucide-react'
+import { Activity, BellRing, CheckCircle2, Clock3, Maximize2, Monitor, Play, Plus, RefreshCw, Stethoscope, UserRound } from 'lucide-react'
 import { supabase } from '../../../lib/supabase/client'
 import { useTenant } from '../../../contexts/TenantContext'
 import { useAuth } from '../../../contexts/AuthContext'
@@ -247,6 +247,13 @@ export default function PainelChamadasClinica() {
               <div><p className="text-xs font-semibold uppercase tracking-widest text-slate-400">Horário local</p><p className="mt-1 font-mono text-3xl font-bold tabular-nums">{relogio.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}</p><p className="mt-1 text-xs text-slate-500">{ultimaAtualizacao ? `Atualizado às ${hora(ultimaAtualizacao)}` : 'Conectando à fila…'}</p></div>
               <button type="button" onClick={() => setSomAtivo((v) => !v)} aria-pressed={somAtivo} className={`rounded-xl border px-3 py-3 text-sm font-bold transition ${somAtivo ? 'border-cyan-300/40 bg-cyan-300/15 text-cyan-100' : 'border-white/15 bg-white/5 text-slate-200 hover:bg-white/10'}`}><span className="flex items-center gap-2"><BellRing className="h-4 w-4"/><span className="hidden sm:inline">{somAtivo ? 'Voz ativada' : 'Ativar voz'}</span></span></button>
               <button type="button" onClick={() => void carregar()} aria-label="Atualizar painel" title="Atualizar agora" className="rounded-xl border border-white/15 bg-white/5 p-3 text-slate-200 transition hover:bg-white/10"><RefreshCw className="h-5 w-5"/></button>
+              <button type="button" onClick={() => {
+                if (document.fullscreenElement) {
+                  void document.exitFullscreen().catch(() => notify.error('Não foi possível sair da tela cheia neste navegador.'))
+                } else {
+                  void document.documentElement.requestFullscreen().catch(() => notify.error('Não foi possível ativar a tela cheia. Tente novamente pelo botão.'))
+                }
+              }} aria-label="Alternar tela cheia" title="Exibir em tela cheia na TV" className="rounded-xl border border-white/15 bg-white/5 p-3 text-slate-200 transition hover:bg-white/10"><Maximize2 className="h-5 w-5"/></button>
             </div>
           </header>
 
@@ -280,7 +287,7 @@ export default function PainelChamadasClinica() {
 
   return (
     <ClinicPage>
-      <ClinicPageHeader title="Fila e chamadas" description="Fluxo integrado da recepção para triagem e atendimento médico." actions={<Link to="/clinica/painel-chamadas" target="_blank" rel="noreferrer" className={clinicSecondaryButtonClass}><Monitor className="mr-2 h-4 w-4"/>Abrir painel de chamada</Link>} />
+      <ClinicPageHeader title="Fila e chamadas" description="Fluxo integrado da recepção para triagem e atendimento médico. Use “Exibir na TV” para abrir o painel limpo em outra aba, com atualização automática." actions={<Link to="/clinica/painel-chamadas" target="_blank" rel="noreferrer" className={clinicSecondaryButtonClass}><Monitor className="mr-2 h-4 w-4"/>Exibir na TV</Link>} />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <ClinicMetricCard label="Aguardando triagem" value={aguardandoTriagem.length} icon={Activity} />
         <ClinicMetricCard label="Em triagem" value={triagem.filter((i)=>i.status==='em_triagem').length} icon={Clock3} />
