@@ -128,7 +128,7 @@ export default function PainelChamadasClinica() {
     if (!next) return
     setBusyId(item.id)
     try {
-      const { error } = await supabase.from('clinica_fila_chamadas').update(next).eq('id',item.id).eq('tenant_id',tenantAtual.id)
+      const { data, error } = await supabase.from('clinica_fila_chamadas').update(next).eq('id',item.id).eq('tenant_id',tenantAtual.id).select('id').maybeSingle()
       if (error) throw error
       if (!data) throw new Error('A chamada não foi atualizada. Verifique sua permissão e atualize a fila.')
       if (action === 'chamar_triagem') falar(item,'triagem')
