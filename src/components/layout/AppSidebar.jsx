@@ -270,7 +270,7 @@ export default function AppSidebar() {
     { group: 'Assistência ao paciente', href: '/clinica/atendimentos', label: 'Atendimentos', icon: Stethoscope, feature: 'clinica_atendimentos' },
     { group: 'Assistência ao paciente', href: '/clinica/prontuario', label: 'Prontuário', icon: BookOpen, feature: 'clinica_prontuario' },
 
-    { group: 'Convênios e TISS', href: '/clinica/autorizacoes', label: 'Autorizações TISS', icon: ShieldCheck, feature: 'clinica_autorizacoes' },
+    { group: 'Convênios e TISS', href: '/clinica/autorizacoes', label: 'Autorizações', icon: ShieldCheck, feature: 'clinica_autorizacoes' },
     { group: 'Convênios e TISS', href: '/clinica/faturamento-tiss', label: 'Faturamento TISS', icon: FileText, feature: 'clinica_faturamento_tiss' },
     { group: 'Convênios e TISS', href: '/clinica/lotes-tiss', label: 'Lotes TISS', icon: Layers3, feature: 'clinica_lotes_tiss' },
     { group: 'Convênios e TISS', href: '/clinica/glosas-recursos', label: 'Glosas e recursos', icon: FileWarning, feature: 'clinica_faturamento_tiss' },
