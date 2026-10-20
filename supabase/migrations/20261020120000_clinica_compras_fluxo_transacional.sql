@@ -59,7 +59,14 @@ create policy clinica_compra_eventos_select_tenant on public.clinica_compra_even
 revoke all on public.clinica_compra_eventos from anon, authenticated;
 grant select on public.clinica_compra_eventos to authenticated;
 revoke all on public.clinica_compra_cotacoes from anon;
-grant select, insert on public.clinica_compra_cotacoes to authenticated;
+grant select on public.clinica_compra_cotacoes to authenticated;
+
+-- O cliente consulta o processo; mutações de compras, itens, cotações e eventos
+-- são executadas apenas pelas RPCs SECURITY DEFINER acima.
+revoke insert, update, delete on public.clinica_compras from authenticated;
+revoke insert, update, delete on public.clinica_compra_itens from authenticated;
+revoke insert, update, delete on public.clinica_compra_cotacoes from authenticated;
+grant select on public.clinica_compras, public.clinica_compra_itens, public.clinica_compra_cotacoes to authenticated;
 
 create or replace function private.clinica_compra_proteger_status()
 returns trigger language plpgsql security definer set search_path = ''
