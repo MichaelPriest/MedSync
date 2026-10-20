@@ -7,9 +7,7 @@ function exigirTenant(tenantId) {
 async function listar({ table, tenantId, unidadeId, select = '*', limit = 500, orderBy = 'created_at' }) {
   exigirTenant(tenantId)
   let query = supabase.from(table).select(select).eq('tenant_id', tenantId)
-  if (unidadeId && ['clinica_estoque_saldos', 'clinica_estoque_movimentos', 'clinica_compras'].includes(table)) {
-    query = query.eq('unidade_id', unidadeId)
-  }
+  if (unidadeId && ['clinica_estoque_saldos', 'clinica_estoque_movimentos', 'clinica_compras'].includes(table)) query = query.eq(table === 'clinica_compras' ? 'unidade_id' : 'unidade_id', unidadeId)
   const { data, error } = await query.order(orderBy, { ascending: false }).limit(limit)
   if (error) throw error
   return data || []
@@ -17,28 +15,34 @@ async function listar({ table, tenantId, unidadeId, select = '*', limit = 500, o
 
 export async function carregarComprasEstoqueClinica({ tenantId, unidadeId }) {
   exigirTenant(tenantId)
-  const [fornecedores, produtos, saldos, movimentos, compras, transferencias] = await Promise.all([
+  const [fornecedores, produtos, saldos, movimentos, compras, transferencias, unidades] = await Promise.all([
     listar({ table: 'clinica_fornecedores', tenantId, select: 'id,razao_social,nome_fantasia,documento,email,telefone,ativo,created_at' }),
-    listar({ table: 'clinica_estoque_produtos', tenantId, select: 'id,sku,nome,categoria,unidade_medida,estoque_minimo,custo_medio,ativo,created_at' }),
+    listar({ table: 'clinica_estoque_produtos', tenantId, select: 'id,sku,nome,categoria,unidade_medida,estoque_minimo,custo_medio,controla_lote,controla_validade,ativo,created_at' }),
     listar({ table: 'clinica_estoque_saldos', tenantId, unidadeId, orderBy: 'updated_at', select: 'id,unidade_id,produto_id,lote,validade,quantidade,custo_unitario,updated_at,clinica_estoque_produtos(nome,sku,unidade_medida),unidades(nome)' }),
     listar({ table: 'clinica_estoque_movimentos', tenantId, unidadeId, select: 'id,unidade_id,produto_id,tipo,quantidade,custo_unitario,lote,validade,origem_tipo,origem_id,observacao,created_at,clinica_estoque_produtos(nome,sku),unidades(nome)' }),
-    listar({ table: 'clinica_compras', tenantId, unidadeId, select: 'id,numero,tipo,status,solicitada_em,prevista_para,nota_fiscal,total,fornecedor_id,unidade_id,created_at,clinica_fornecedores(razao_social),unidades(nome)' }),
+    listar({ table: 'clinica_compras', tenantId, unidadeId, select: 'id,numero,tipo,status,solicitada_em,prevista_para,nota_fiscal,total,subtotal,frete,tributos,fornecedor_id,unidade_id,created_by,financeiro_titulo_id,created_at,clinica_fornecedores(razao_social),unidades(nome)', orderBy: 'solicitada_em' }),
     listar({ table: 'clinica_estoque_transferencias', tenantId, orderBy: 'solicitada_em', select: 'id,origem_unidade_id,destino_unidade_id,status,solicitada_em,enviada_em,recebida_em,observacao,created_at' }),
+    listar({ table: 'unidades', tenantId, select: 'id,nome,tenant_id', orderBy: 'nome' }),
   ])
-  return { fornecedores, produtos, saldos, movimentos, compras, transferencias }
+  const [itensRes, cotacoesRes, eventosRes] = compras.length ? await Promise.all([
+    supabase.from('clinica_compra_itens').select('id,compra_id,produto_id,descricao,quantidade,quantidade_recebida,custo_unitario,total,lote,validade').eq('tenant_id', tenantId).in('compra_id', compras.map(c => c.id)),
+    supabase.from('clinica_compra_cotacoes').select('id,compra_id,fornecedor_id,subtotal,frete,tributos,total,prazo_dias,condicao_pagamento,validade_proposta,registrada_em,clinica_fornecedores(razao_social)').eq('tenant_id', tenantId).in('compra_id', compras.map(c => c.id)).order('total', { ascending: true }),
+    supabase.from('clinica_compra_eventos').select('id,compra_id,evento,status_anterior,status_novo,detalhes,ator_id,ocorrido_em').eq('tenant_id', tenantId).in('compra_id', compras.map(c => c.id)).order('ocorrido_em', { ascending: false }),
+  ]) : [{ data: [], error: null }, { data: [], error: null }, { data: [], error: null }]
+  for (const result of [itensRes, cotacoesRes, eventosRes]) if (result.error) throw result.error
+  const itens = itensRes.data || [], cotacoes = cotacoesRes.data || [], eventos = eventosRes.data || []
+  return {
+    fornecedores, produtos, saldos, movimentos, compras: compras.map(c => ({
+      ...c, itens: itens.filter(i => i.compra_id === c.id),
+      cotacoes: cotacoes.filter(q => q.compra_id === c.id),
+      eventos: eventos.filter(e => e.compra_id === c.id),
+    })), transferencias, unidades,
+  }
 }
 
 export async function criarFornecedorClinica({ tenantId, razaoSocial, nomeFantasia, documento, email, telefone, contato }) {
   exigirTenant(tenantId)
-  const payload = {
-    tenant_id: tenantId,
-    razao_social: razaoSocial.trim(),
-    nome_fantasia: nomeFantasia.trim() || null,
-    documento: documento.trim() || null,
-    email: email.trim() || null,
-    telefone: telefone.trim() || null,
-    contato: contato.trim() || null,
-  }
+  const payload = { tenant_id: tenantId, razao_social: razaoSocial.trim(), nome_fantasia: nomeFantasia.trim() || null, documento: documento.trim() || null, email: email.trim() || null, telefone: telefone.trim() || null, contato: contato.trim() || null }
   if (!payload.razao_social) throw new Error('Informe a razão social/nome do fornecedor.')
   const { data, error } = await supabase.from('clinica_fornecedores').insert(payload).select('id,razao_social').single()
   if (error) throw error
@@ -47,19 +51,55 @@ export async function criarFornecedorClinica({ tenantId, razaoSocial, nomeFantas
 
 export async function criarProdutoEstoqueClinica({ tenantId, sku, nome, categoria, unidadeMedida, estoqueMinimo, controlaLote, controlaValidade }) {
   exigirTenant(tenantId)
-  const payload = {
-    tenant_id: tenantId,
-    sku: sku.trim(),
-    nome: nome.trim(),
-    categoria: categoria.trim() || 'geral',
-    unidade_medida: unidadeMedida.trim() || 'un',
-    estoque_minimo: Number(estoqueMinimo || 0),
-    controla_lote: Boolean(controlaLote),
-    controla_validade: Boolean(controlaValidade),
-  }
+  const payload = { tenant_id: tenantId, sku: sku.trim(), nome: nome.trim(), categoria: categoria.trim() || 'geral', unidade_medida: unidadeMedida.trim() || 'un', estoque_minimo: Number(estoqueMinimo || 0), controla_lote: Boolean(controlaLote), controla_validade: Boolean(controlaValidade) }
   if (!payload.sku || !payload.nome) throw new Error('Informe o SKU/código e o nome do produto.')
   if (!Number.isFinite(payload.estoque_minimo) || payload.estoque_minimo < 0) throw new Error('O estoque mínimo precisa ser zero ou maior.')
   const { data, error } = await supabase.from('clinica_estoque_produtos').insert(payload).select('id,sku,nome').single()
+  if (error) throw error
+  return data
+}
+
+export async function criarSolicitacaoCompraClinica({ tenantId, unidadeId, itens, justificativa, centroCusto, previstaPara }) {
+  exigirTenant(tenantId)
+  if (!unidadeId) throw new Error('Selecione a unidade que solicitou a compra.')
+  const payload = itens.filter(i => i.produtoId && Number(i.quantidade) > 0).map(i => ({ produto_id: i.produtoId, quantidade: Number(i.quantidade), custo_unitario: Number(i.custoUnitario || 0) }))
+  if (!payload.length) throw new Error('Adicione pelo menos um produto com quantidade válida.')
+  const { data, error } = await supabase.rpc('clinica_compras_criar_solicitacao', {
+    p_tenant_id: tenantId, p_unidade_id: unidadeId, p_itens: payload,
+    p_justificativa: justificativa || '', p_centro_custo: centroCusto || null, p_prevista_para: previstaPara || null,
+  })
+  if (error) throw error
+  return data
+}
+
+export async function transicionarCompraClinica({ compraId, novoStatus, fornecedorId = null, detalhes = {} }) {
+  const { data, error } = await supabase.rpc('clinica_compras_transicionar', {
+    p_compra_id: compraId, p_novo_status: novoStatus, p_fornecedor_id: fornecedorId, p_detalhes: detalhes,
+  })
+  if (error) throw error
+  return data
+}
+
+export async function registrarCotacaoCompraClinica({ compraId, fornecedorId, subtotal, frete, tributos, prazoDias, condicaoPagamento, validadeProposta, observacoes }) {
+  const { data, error } = await supabase.rpc('clinica_compras_registrar_cotacao', {
+    p_compra_id: compraId, p_fornecedor_id: fornecedorId, p_subtotal: Number(subtotal || 0),
+    p_frete: Number(frete || 0), p_tributos: Number(tributos || 0), p_prazo_dias: prazoDias === '' ? null : Number(prazoDias),
+    p_condicao_pagamento: condicaoPagamento || null, p_validade_proposta: validadeProposta || null,
+    p_proposta: {}, p_observacoes: observacoes || null,
+  })
+  if (error) throw error
+  return data
+}
+
+export async function receberCompraClinica({ compraId, itens, notaFiscal, chaveNfe }) {
+  const payload = itens.filter(i => Number(i.quantidade) > 0).map(i => ({
+    item_id: i.itemId, quantidade: Number(i.quantidade), lote: i.lote || null, validade: i.validade || null,
+  }))
+  if (!payload.length) throw new Error('Informe pelo menos uma quantidade recebida.')
+  const { data, error } = await supabase.rpc('clinica_compras_receber', {
+    p_compra_id: compraId, p_itens: payload, p_nota_fiscal: notaFiscal || null,
+    p_chave_nfe: chaveNfe || null, p_documento_ref: notaFiscal || null,
+  })
   if (error) throw error
   return data
 }
