@@ -85,7 +85,13 @@ export async function transicionarCompraClinica({ compraId, novoStatus, forneced
   const { data, error } = await supabase.rpc('clinica_compras_transicionar', {
     p_compra_id: compraId, p_novo_status: novoStatus, p_fornecedor_id: fornecedorId, p_detalhes: detalhes,
   })
-  if (error) throw error
+  if (error) {
+    const message = String(error.message || '')
+    if (message.includes('ALCADA_APROVACAO_INSUFICIENTE')) throw new Error('A compra excede seu limite de aprovação ou sua alçada está desativada.')
+    if (message.includes('ALCADA_APROVACAO_NAO_CONFIGURADA')) throw new Error('Você não possui alçada de aprovação configurada para esta compra. Solicite ao administrador do grupo.')
+    if (message.includes('Quem solicitou a compra não pode aprovar')) throw new Error('Você não pode aprovar uma compra que solicitou.')
+    throw error
+  }
   return data
 }
 
