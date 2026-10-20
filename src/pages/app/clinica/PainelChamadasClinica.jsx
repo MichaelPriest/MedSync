@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Link, useLocation } from 'react-router-dom'
-import { Activity, BellRing, CheckCircle2, Clock3, Monitor, Play, Plus, RefreshCw, Stethoscope, UserRound, Volume2 } from 'lucide-react'
+import { Activity, BellRing, CheckCircle2, Clock3, Monitor, Play, Plus, RefreshCw, Stethoscope, UserRound } from 'lucide-react'
 import { supabase } from '../../../lib/supabase/client'
 import { useTenant } from '../../../contexts/TenantContext'
 import { useAuth } from '../../../contexts/AuthContext'
@@ -41,6 +42,8 @@ export default function PainelChamadasClinica() {
   const [saving, setSaving] = useState(false)
   const [busyId, setBusyId] = useState(null)
   const [somAtivo, setSomAtivo] = useState(false)
+  const navigate = useNavigate()
+  const estadosAnunciados = useRef({})
 
   const carregar = useCallback(async ({ silencioso = false } = {}) => {
     if (!tenantAtual?.id) return
@@ -49,7 +52,7 @@ export default function PainelChamadasClinica() {
       let query = supabase.from('clinica_fila_chamadas')
         .select('id,tenant_id,unidade_id,paciente_id,agenda_id,atendimento_id,numero_chamada,etapa,status,prioridade,sala_nome,chamado_em,iniciado_em,created_at,updated_at,clinica_pacientes(nome,nome_social)')
         .eq('tenant_id', tenantAtual.id)
-        .order('created_at', { ascending: true })
+        .order('created_at', { ascending: false })
         .limit(250)
       if (unidadeAtual?.id) query = query.eq('unidade_id', unidadeAtual.id)
       const [{ data, error }, { data: pacientesData, error: pacientesError }] = await Promise.all([
@@ -59,7 +62,7 @@ export default function PainelChamadasClinica() {
       ])
       if (error) throw error
       if (pacientesError) throw pacientesError
-      setFila(data || [])
+      setFila((data || []).reverse())
       if (!isDisplay) setPacientes(pacientesData || [])
     } catch (error) {
       if (!silencioso) notify.error(erroHumano(error)?.message || 'Não foi possível carregar a fila de chamadas.')
@@ -73,6 +76,23 @@ export default function PainelChamadasClinica() {
     const interval = window.setInterval(() => { void carregar({ silencioso: true }) }, isDisplay ? 5000 : 12000)
     return () => window.clearInterval(interval)
   }, [carregar, isDisplay])
+
+  useEffect(() => {
+    if (!isDisplay || !somAtivo || !('speechSynthesis' in window)) return
+    fila.forEach((item) => {
+      const previous = estadosAnunciados.current[item.id]
+      if (previous && previous !== item.status && ['chamado_triagem','chamado_medico'].includes(item.status)) {
+        const paciente = item.clinica_pacientes?.nome_social || item.clinica_pacientes?.nome || senha(item.numero_chamada)
+        const sala = item.sala_nome ? `, sala ${item.sala_nome}` : ''
+        const destino = item.status === 'chamado_triagem' ? 'triagem' : 'consulta médica'
+        const utterance = new SpeechSynthesisUtterance(`${senha(item.numero_chamada)}. ${paciente}. Comparecer à ${destino}${sala}.`)
+        utterance.lang = 'pt-BR'
+        window.speechSynthesis.cancel()
+        window.speechSynthesis.speak(utterance)
+      }
+      estadosAnunciados.current[item.id] = item.status
+    })
+  }, [fila, isDisplay, somAtivo])
 
   const ativos = useMemo(() => fila.filter((item) => ACTIVE_STATUSES.includes(item.status)), [fila])
   const triagem = useMemo(() => ativos.filter((item) => ['triagem','medico'].includes(item.etapa) && item.etapa === 'triagem'), [ativos])
@@ -98,7 +118,7 @@ export default function PainelChamadasClinica() {
     const changes = {
       chamar_triagem: { status:'chamado_triagem', etapa:'triagem', chamado_em:new Date().toISOString(), chamado_por:user?.id || null },
       iniciar_triagem: { status:'em_triagem', etapa:'triagem', iniciado_em:new Date().toISOString(), iniciado_por:user?.id || null },
-      liberar_medico: { status:'aguardando_medico', etapa:'medico', sala_nome:null, chamado_em:null, chamado_por:null, iniciado_em:null, iniciado_por:null },
+      liberar_medico: { status:'aguardando_medico', etapa:'medico', chamado_em:null, chamado_por:null, iniciado_em:null, iniciado_por:null },
       chamar_medico: { status:'chamado_medico', etapa:'medico', chamado_em:new Date().toISOString(), chamado_por:user?.id || null },
       iniciar_atendimento: { status:'em_atendimento', etapa:'medico', iniciado_em:new Date().toISOString(), iniciado_por:user?.id || null },
       concluir: { status:'concluido', concluido_em:new Date().toISOString(), concluido_por:user?.id || null },
@@ -110,9 +130,11 @@ export default function PainelChamadasClinica() {
     try {
       const { error } = await supabase.from('clinica_fila_chamadas').update(next).eq('id',item.id).eq('tenant_id',tenantAtual.id)
       if (error) throw error
+      if (!data) throw new Error('A chamada não foi atualizada. Verifique sua permissão e atualize a fila.')
       if (action === 'chamar_triagem') falar(item,'triagem')
       if (action === 'chamar_medico') falar(item,'medico')
       await carregar({ silencioso:true })
+      if (action === 'iniciar_atendimento') navigate(`/clinica/atendimentos?paciente=${encodeURIComponent(item.paciente_id)}`)
     } catch (error) {
       notify.error(erroHumano(error)?.message || 'Não foi possível atualizar a chamada.')
     } finally { setBusyId(null) }
@@ -137,14 +159,14 @@ export default function PainelChamadasClinica() {
   }
 
   const nome = (item) => item.clinica_pacientes?.nome_social || item.clinica_pacientes?.nome || 'Paciente'
-  const renderCard = (item, stage) => (
+  const renderCard = (item) => (
     <article key={item.id} className={`rounded-2xl border p-4 shadow-sm ${item.prioridade === 'urgente' ? 'border-rose-300 bg-rose-50' : item.prioridade === 'preferencial' ? 'border-amber-200 bg-amber-50' : 'border-slate-200 bg-white'}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-lg bg-slate-900 px-3 py-1.5 text-lg font-black tracking-wider text-white">{senha(item.numero_chamada)}</span>
-            <ClinicStatusBadge status={STATUS_LABEL[item.status] || item.status} tone={TONE[item.status] || 'slate'} />
-            {item.prioridade !== 'normal' && <span className="rounded-full bg-white px-2.5 py-1 text-xs font-bold text-slate-700">{item.prioridade === 'urgente' ? 'Prioridade urgente' : 'Preferencial'}</span>}
+            <ClinicStatusBadge tone={TONE[item.status] || 'slate'}>{STATUS_LABEL[item.status] || item.status}</ClinicStatusBadge>
+            {item.prioridade !== 'normal' && <span className="rounded-full bg-white px-2.5 py-1 text-xs font-bold text-slate-700">{item.prioridade === 'urgente' ? 'Prioridade operacional urgente' : 'Preferencial'}</span>}
           </div>
           <h3 className="mt-3 text-lg font-bold text-slate-900">{nome(item)}</h3>
           <p className="mt-1 text-xs text-slate-500">Entrada {hora(item.created_at)} · {item.etapa === 'triagem' ? 'Triagem' : 'Consulta médica'}{item.sala_nome ? ` · Sala ${item.sala_nome}` : ''}</p>
@@ -204,8 +226,8 @@ export default function PainelChamadasClinica() {
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-bold text-slate-900">Fila operacional</h2><div className="flex gap-2"><select value={filtro} onChange={(e)=>setFiltro(e.target.value)} className={clinicFieldClass}><option value="todos">Todos os setores</option><option value="triagem">Triagem</option><option value="medico">Atendimento médico</option></select><button onClick={()=>void carregar()} className={clinicSecondaryButtonClass}><RefreshCw className="mr-2 h-4 w-4"/>Atualizar</button></div></div>
       {loading ? <ClinicLoading label="Atualizando fila..."/> : (
         <div className="mt-4 grid gap-6 xl:grid-cols-2">
-          {filtro !== 'medico' && <section><h3 className="mb-3 text-lg font-bold text-slate-800">Triagem</h3><div className="grid gap-3">{triagem.length ? triagem.map((i)=>renderCard(i,'triagem')) : <ClinicEmptyState title="Nenhum paciente na triagem" description="Os pacientes adicionados à fila aparecerão aqui."/ >}</div></section>}
-          {filtro !== 'triagem' && <section><h3 className="mb-3 text-lg font-bold text-slate-800">Atendimento médico</h3><div className="grid gap-3">{medico.length ? medico.map((i)=>renderCard(i,'medico')) : <ClinicEmptyState title="Nenhum paciente aguardando médico" description="Libere os pacientes após a triagem para que apareçam nesta fila."/ >}</div></section>}
+          {filtro !== 'medico' && <section><h3 className="mb-3 text-lg font-bold text-slate-800">Triagem</h3><div className="grid gap-3">{triagem.length ? triagem.map((i)=>renderCard(i)) : <ClinicEmptyState title="Nenhum paciente na triagem" description="Os pacientes adicionados à fila aparecerão aqui."/ >}</div></section>}
+          {filtro !== 'triagem' && <section><h3 className="mb-3 text-lg font-bold text-slate-800">Atendimento médico</h3><div className="grid gap-3">{medico.length ? medico.map((i)=>renderCard(i)) : <ClinicEmptyState title="Nenhum paciente aguardando médico" description="Libere os pacientes após a triagem para que apareçam nesta fila."/ >}</div></section>}
         </div>
       )}
       <section className="mt-7 rounded-2xl border border-slate-200 bg-white p-5"><h2 className="flex items-center gap-2 font-bold text-slate-900"><Clock3 className="h-4 w-4"/>Chamadas recentes</h2><div className="mt-3 flex flex-wrap gap-2">{recentes.map((i)=><span key={i.id} className="rounded-full bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-700">{senha(i.numero_chamada)} · {nome(i)} · {STATUS_LABEL[i.status]}</span>)}</div></section>
