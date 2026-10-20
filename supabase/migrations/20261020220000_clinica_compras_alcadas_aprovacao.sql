@@ -48,7 +48,7 @@ for each row execute function private.clinica_financeiro_registrar_auditoria();
 insert into public.clinica_compras_alcadas(
   tenant_id, perfil_role, usuario_id, limite_valor, pode_aprovar, ativo, created_by, updated_by
 )
-select distinct p.tenant_id, 'admin_grupo', null, 999999999.99, true, true, null, null
+select distinct p.tenant_id, 'admin_grupo', null::uuid, 999999999.99, true, true, null::uuid, null::uuid
 from public.profiles p
 where p.tenant_id is not null and p.role = 'admin_grupo'
 on conflict (tenant_id, unidade_id, perfil_role, usuario_id) do nothing;
