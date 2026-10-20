@@ -318,7 +318,7 @@ create or replace function private.clinica_catalogo_validar_vinculo_item()
 returns trigger
 language plpgsql
 set search_path = ''
-as $
+as $$
 begin
   if new.catalogo_item_id is not null and not exists (
     select 1 from public.clinica_itens_catalogo i
@@ -328,7 +328,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 
 drop trigger if exists trg_clinica_tabela_precificacao_item_catalogo_tenant on public.clinica_tabela_itens_precificacao;
 create trigger trg_clinica_tabela_precificacao_item_catalogo_tenant
