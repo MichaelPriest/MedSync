@@ -183,6 +183,9 @@ declare v_row jsonb; v_old jsonb; v_new jsonb; v_tenant uuid; v_id uuid;
 begin
   v_old := case when tg_op <> 'INSERT' then to_jsonb(old) else null end;
   v_new := case when tg_op <> 'DELETE' then to_jsonb(new) else null end;
+  -- Nunca persistir dados bancários do fornecedor na trilha de auditoria.
+  if v_old is not null then v_old := v_old - 'dados_pagamento'; end if;
+  if v_new is not null then v_new := v_new - 'dados_pagamento'; end if;
   v_row := coalesce(v_new, v_old);
   v_tenant := (v_row->>'tenant_id')::uuid;
   v_id := (v_row->>'id')::uuid;
