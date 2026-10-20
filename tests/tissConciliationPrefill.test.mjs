@@ -68,7 +68,7 @@ test('Nova Conciliação persiste protocolo confirmado sem criar evidência de p
   assert.match(page, /codigo_prestador_operadora:\s*webserviceAplicado/)
   assert.match(page, /protocolo:\s*formData\.protocolo\.trim\(\)\s*\|\|\s*null/)
   assert.match(page, /valor_pago:\s*0/)
-  assert.match(page, /valor_glosa:\s*0/)
+  assert.match(page, /valor_glosa:\s*pdfSolusImportacao\s*\?[\s\S]*?:\s*0/)
 })
 
 test('Usar dados prepara as guias retornadas e repara conciliação já existente', () => {

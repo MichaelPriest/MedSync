@@ -520,11 +520,11 @@ export default function ConfiguracoesIntegracao() {
                       ? 'https://faturamento-tiss.paas.sulamerica.com.br/tissws/'
                       : 'https://faturamento-tiss-develop.executivoslab.com.br/tissws/',
                     url_lote_guias: production
-                      ? 'https://faturamento-tiss.paas.sulamerica.com.br/tissws/tissLoteGuiasV4.03.00.wsdl'
-                      : 'https://faturamento-tiss-develop.executivoslab.com.br/tissws/tissLoteGuiasV4.03.00.wsdl',
+                      ? 'https://faturamento-tiss.paas.sulamerica.com.br/tissws/tissLoteGuiasV4_03_00'
+                      : 'https://faturamento-tiss-develop.executivoslab.com.br/tissws/tissLoteGuiasV4_03_00',
                     url_status_protocolo: production
-                      ? 'https://faturamento-tiss.paas.sulamerica.com.br/tissws/tissSolicitacaoStatusProtocoloV4.03.00.wsdl'
-                      : 'https://faturamento-tiss-develop.executivoslab.com.br/tissws/tissSolicitacaoStatusProtocoloV4.03.00.wsdl',
+                      ? 'https://faturamento-tiss.paas.sulamerica.com.br/tissws/tissSolicitacaoStatusProtocoloV4_03_00'
+                      : 'https://faturamento-tiss-develop.executivoslab.com.br/tissws/tissSolicitacaoStatusProtocoloV4_03_00',
                   }))
                   setDirty(true)
                 }}

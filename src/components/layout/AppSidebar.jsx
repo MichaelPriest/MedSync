@@ -2,6 +2,8 @@ import { NavLink, useLocation } from 'react-router-dom'
 import {
   Award,
   BarChart3,
+  Boxes,
+  DoorOpen,
   Bell,
   BookOpen,
   CalendarDays,
@@ -177,7 +179,10 @@ export default function AppSidebar() {
         { href: '/clinica/autorizacoes', label: 'Autorizações TISS', icon: Shield, color: 'text-emerald-700', description: 'Consultar autorizações na operadora', feature: 'clinica_autorizacoes' },
         { href: '/clinica/prontuario', label: 'Prontuário', icon: BookOpen, color: 'text-sky-700', description: 'Evoluções e registros clínicos', feature: 'clinica_prontuario' },
         { href: '/clinica/faturamento-tiss', label: 'Faturamento TISS', icon: FileText, color: 'text-violet-600', description: 'Procedimentos, guias e fila TISS', feature: 'clinica_faturamento_tiss' },
-        { href: '/clinica/lotes-tiss', label: 'Lotes TISS', icon: Layers3, color: 'text-fuchsia-600', description: 'Agrupar guias por operadora e versão TISS', feature: 'clinica_lotes_tiss' }
+        { href: '/clinica/lotes-tiss', label: 'Lotes TISS', icon: Layers3, color: 'text-fuchsia-600', description: 'Agrupar guias por operadora e versão TISS', feature: 'clinica_lotes_tiss' },
+        { href: '/clinica/financeiro', label: 'Financeiro da Clínica', icon: WalletCards, color: 'text-emerald-700', description: 'Receitas TISS, despesas e fluxo financeiro', feature: 'clinica_faturamento_tiss' },
+        { href: '/clinica/compras-estoque', label: 'Compras e Estoque', icon: Boxes, color: 'text-amber-700', description: 'Fornecedores, materiais, compras e transferências', feature: 'clinica_faturamento_tiss' },
+        { href: '/clinica/estrutura-fisica', label: 'Estrutura Física', icon: DoorOpen, color: 'text-sky-700', description: 'Prédios, andares, setores e salas', feature: 'clinica_agenda' }
       ]
     },
     {
@@ -264,6 +269,8 @@ export default function AppSidebar() {
     { group: 'TISS e financeiro', href: '/clinica/lotes-tiss', label: 'Lotes TISS', icon: Layers3, feature: 'clinica_lotes_tiss' },
     { group: 'TISS e financeiro', href: '/clinica/glosas-recursos', label: 'Glosas e recursos', icon: FileWarning, feature: 'clinica_faturamento_tiss' },
     { group: 'TISS e financeiro', href: '/clinica/financeiro', label: 'Financeiro', icon: WalletCards, feature: 'clinica_faturamento_tiss' },
+    { group: 'TISS e financeiro', href: '/clinica/compras-estoque', label: 'Compras e Estoque', icon: Boxes, feature: 'clinica_faturamento_tiss' },
+    { group: 'Cadastros e regras', href: '/clinica/estrutura-fisica', label: 'Estrutura Física', icon: DoorOpen, feature: 'clinica_agenda' },
 
     { group: 'Cadastros e regras', href: '/clinica/unidades', label: 'Unidades', icon: Building2, feature: 'clinica_unidades' },
     { group: 'Cadastros e regras', href: '/clinica/convenios', label: 'Convênios', icon: Shield, feature: 'clinica_convenios' },

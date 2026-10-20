@@ -239,6 +239,11 @@ export const localizarConciliacaoPagamentoTiss = ({
   // Se as guias identificarem outra conciliação, bloqueie o vínculo; nunca escolha por suposição.
   if (tipo.ehRecurso && porLoteGlobal.length && porLoteConvenio.length === 0) {
     const candidatoGlobalPorLote = unico(porLoteGlobal)
+    // Se o protocolo do recurso coincide com a identidade histórica de outra conciliação,
+    // não cruze convênio por lote + protocolo sem uma guia que confirme a mesma conciliação.
+    if (candidatoGlobalPorLote && porProtocoloGlobal.some(item => String(item.id) === String(candidatoGlobalPorLote.id)) && porGuiaGlobal.length === 0) {
+      return resultadoSemVinculo('recurso_protocolo_lote_sem_guia_confirmatoria', tipo, { candidatos })
+    }
     if (candidatoGlobalPorLote) {
       if (porGuiaGlobal.length && !porGuiaGlobal.some(item => String(item.id) === String(candidatoGlobalPorLote.id))) {
         return resultadoSemVinculo('lote_guia_conflitantes', tipo, { candidatos })
@@ -337,26 +342,71 @@ export const localizarConciliacaoPagamentoTiss = ({
     }
   }
 
-  // Recurso Bradesco: o protocolo do XML é o protocolo do recurso, não o protocolo de faturamento.
-  // A associação principal é lote + convênio; o protocolo do recurso não precisa existir na conciliação.
-  // Se o lote não for único no convênio, ou se as guias apontarem para outra conciliação, não vincular.
+  // Recurso Bradesco: o protocolo do XML é o protocolo do recurso, não necessariamente
+  // o protocolo do faturamento. Ainda assim, lote isolado não pode resolver lotes globais
+  // duplicados nem sobrepor divergência explícita de prestador.
   if (tipo.ehRecurso && porLoteConvenio.length) {
     if (porLoteConvenio.length > 1) {
       return resultadoSemVinculo('recurso_lote_convenio_ambiguo', tipo, { candidatos })
     }
-    const candidatoLoteConvenio = porLoteConvenio[0]
-    if (porGuia.length && !porGuia.some(item => String(item.id) === String(candidatoLoteConvenio.id))) {
-      return resultadoSemVinculo('lote_guia_conflitantes', tipo, { candidatos })
+
+    if (porLoteGlobal.length > 1) {
+      const confirmadosPorGuiaGlobal = intersectarCandidatos(porLoteGlobal, porGuiaGlobal)
+      const confirmadoPorGuiaGlobal = unico(confirmadosPorGuiaGlobal)
+      if (confirmadoPorGuiaGlobal) {
+        const alertas = []
+        if (convenioId && String(confirmadoPorGuiaGlobal?.convenio_id || '') !== String(convenioId)) alertas.push('convenio_divergente')
+        if (divergenciaPrestador(confirmadoPorGuiaGlobal, codigoPrestador, indices)) alertas.push('codigo_prestador_divergente')
+        return {
+          conciliacao: confirmadoPorGuiaGlobal,
+          criterio: 'lote_guia_global',
+          tipo,
+          ...(alertas.length ? { alerta: alertas[0], alertas } : {}),
+        }
+      }
+
+      const confirmadosPorPrestadorGlobal = intersectarCandidatos(porLoteGlobal, prestadorGlobal.compativeis)
+      const confirmadoPorPrestadorGlobal = unico(confirmadosPorPrestadorGlobal)
+      if (confirmadoPorPrestadorGlobal) {
+        const alertas = []
+        if (convenioId && String(confirmadoPorPrestadorGlobal?.convenio_id || '') !== String(convenioId)) alertas.push('convenio_divergente')
+        return {
+          conciliacao: confirmadoPorPrestadorGlobal,
+          criterio: 'lote_global_prestador',
+          tipo,
+          ...(alertas.length ? { alerta: alertas[0], alertas } : {}),
+        }
+      }
+      return resultadoSemVinculo('recurso_lote_global_ambiguo', tipo, { candidatos })
     }
-    const alertas = []
-    if (divergenciaPrestador(candidatoLoteConvenio, codigoPrestador, indices)) alertas.push('codigo_prestador_divergente')
+
+    const candidatoLoteConvenio = porLoteConvenio[0]
+    if (porGuia.length) {
+      if (!porGuia.some(item => String(item.id) === String(candidatoLoteConvenio.id))) {
+        return resultadoSemVinculo('lote_guia_conflitantes', tipo, { candidatos })
+      }
+      return { conciliacao: candidatoLoteConvenio, criterio: 'lote_convenio_guia', tipo }
+    }
+
+    if (prestador.codigo && prestador.comCadastro.length > 0 && prestador.compativeis.length === 0) {
+      return resultadoSemVinculo('codigo_prestador_divergente', tipo, {
+        candidatos,
+        alerta: 'codigo_prestador_divergente',
+      })
+    }
+
+    if (prestador.compativeis.some(item => String(item.id) === String(candidatoLoteConvenio.id))) {
+      return { conciliacao: candidatoLoteConvenio, criterio: 'lote_convenio_prestador', tipo }
+    }
+
+    if (porProtocolo.some(item => String(item.id) === String(candidatoLoteConvenio.id))) {
+      return { conciliacao: candidatoLoteConvenio, criterio: 'recurso_protocolo_lote_convenio', tipo }
+    }
+
     return {
       conciliacao: candidatoLoteConvenio,
-      criterio: porProtocolo.some(item => String(item.id) === String(candidatoLoteConvenio.id))
-        ? 'recurso_protocolo_lote_convenio'
-        : 'recurso_lote_convenio',
+      criterio: 'recurso_lote_convenio',
       tipo,
-      ...(alertas.length ? { alerta: alertas[0], alertas } : {}),
     }
   }
 

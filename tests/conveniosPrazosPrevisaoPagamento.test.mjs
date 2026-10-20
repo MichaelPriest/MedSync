@@ -113,8 +113,8 @@ test('nova conciliação resolve a regra da unidade antes de calcular o Solus', 
 test('migration cria overrides por unidade e configura Salto e Itu', () => {
   assert.match(unitMinimumMigration, /add column if not exists faturamento_minimo_mensal numeric/)
   assert.match(unitMinimumMigration, /add column if not exists procedimentos_fora_faturamento_minimo text\[\]/)
-  assert.match(unitMinimumMigration, /20384928000558[^]*200000/)
-  assert.match(unitMinimumMigration, /20384928000396[^]*400000/)
+  assert.match(unitMinimumMigration, /set faturamento_minimo_mensal = 200000[\s\S]*?20384928000558/)
+  assert.match(unitMinimumMigration, /set faturamento_minimo_mensal = 400000[\s\S]*?20384928000396/)
   assert.match(unitMinimumMigration, /create or replace function public\.conciliacao_aplicar_regras_convenio/)
   assert.match(unitMinimumMigration, /'faturamento_minimo_mensal', v_minimo/)
   assert.match(unitMinimumMigration, /'faturamento_minimo_origem', v_minimo_origem/)

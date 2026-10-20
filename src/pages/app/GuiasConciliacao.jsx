@@ -1502,6 +1502,8 @@ export default function GuiasConciliacao() {
         <div className="min-w-[180px]">
           <div className="font-medium text-gray-800">{row.original.nome_beneficiario || '-'}</div>
           {row.original.metadata?.plano_solus && <div className="text-xs text-gray-400">{row.original.metadata.plano_solus}</div>}
+          {row.original.metadata?.numero_conta_solus && <div className="text-xs text-gray-400">Conta Solus: {row.original.metadata.numero_conta_solus}</div>}
+          {row.original.metadata?.prestador_solus && <div className="text-xs text-gray-400">Prestador Solus: {row.original.metadata.prestador_solus}</div>}
         </div>
       ),
     },
