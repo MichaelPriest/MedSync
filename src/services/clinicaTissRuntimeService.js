@@ -1021,7 +1021,7 @@ export async function listarAgendaClinica({ tenantId, unidadeId = null, inicio =
   if (!tenantId) return []
   let query = supabase
     .from('clinica_agenda')
-    .select('*,clinica_pacientes(nome,cpf),clinica_profissionais(nome),convenios(nome),unidades(nome)')
+    .select('*,clinica_pacientes(nome,cpf),clinica_profissionais(nome),convenios(nome),unidades(nome),clinica_salas(nome,codigo)')
     .eq('tenant_id', tenantId)
     .order('inicio', { ascending: true })
   if (unidadeId) query = query.eq('unidade_id', unidadeId)
