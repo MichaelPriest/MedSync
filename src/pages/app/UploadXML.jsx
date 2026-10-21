@@ -319,6 +319,7 @@ const salvarGlosa = async (glosaData, conciliacaoId) => {
       .eq('numero_guia_prestador', glosaData.numero_guia_prestador)
       .eq('sequencial_item', glosaData.sequencial_item || '')
       .maybeSingle()
+    if (findError) throw findError
     
     if (existingGlosa) {
       await supabase
@@ -1243,7 +1244,7 @@ export default function UploadXML() {
   const [showPreview, setShowPreview] = useState(false)
   const [guiasSalvas, setGuiasSalvas] = useState([])
   const [glosasSalvas, setGlosasSalvas] = useState([])
-  const [demonstrativosSalvos, setDemonstrativosSalvos] = useState([])
+  const [, setDemonstrativosSalvos] = useState([])
   const [processStats, setProcessStats] = useState({
     totalDemonstrativos: 0,
     totalGuias: 0,
