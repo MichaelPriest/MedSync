@@ -28,7 +28,7 @@ export default function ProductSwitcher({ collapsed = false, onNavigate }) {
   if (collapsed) {
     return (
       <div className="space-y-1 px-2 pb-2">
-        {available.map(({ key, label, short, to, icon: Icon }) => (
+        {available.map(({ key, label, short, to }) => (
           <NavLink
             key={key}
             to={to}
