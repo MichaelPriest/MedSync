@@ -1,5 +1,5 @@
 import { swalConfirmText } from '../lib/swal'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { useTenant } from '../contexts/TenantContext'
 import { notificacaoService, TIPOS_NOTIFICACAO, PRIORIDADES_NOTIFICACAO } from '../services/notificacaoService'
@@ -23,14 +23,7 @@ export default function Notificacoes() {
   const [stats, setStats] = useState({ total: 0, naoLidas: 0, semana: 0, mes: 0, porTipo: {} })
   const [showStats, setShowStats] = useState(false)
 
-  useEffect(() => {
-    if (profile?.id && tenantAtual?.id) {
-      carregarNotificacoes()
-      carregarEstatisticas()
-    }
-  }, [profile, tenantAtual])
-
-  const carregarNotificacoes = async () => {
+  const carregarNotificacoes = useCallback(async () => {
     setLoading(true)
     try {
       const filters = {}
@@ -54,14 +47,23 @@ export default function Notificacoes() {
     }
   }
 
-  const carregarEstatisticas = async () => {
+  }, [profile?.id, tenantAtual?.id, filtro, tipoFiltro, prioridadeFiltro])
+
+  const carregarEstatisticas = useCallback(async () => {
     try {
       const estatisticas = await notificacaoService.getEstatisticas(profile.id, tenantAtual.id)
       setStats(estatisticas)
     } catch (error) {
       console.error('Erro ao carregar estatísticas:', error)
     }
-  }
+  }, [profile?.id, tenantAtual?.id])
+
+  useEffect(() => {
+    if (profile?.id && tenantAtual?.id) {
+      void carregarNotificacoes()
+      void carregarEstatisticas()
+    }
+  }, [profile?.id, tenantAtual?.id, carregarNotificacoes, carregarEstatisticas])
 
   const handleMarcarComoLida = async (id) => {
     await notificacaoService.marcarComoLida(id)
