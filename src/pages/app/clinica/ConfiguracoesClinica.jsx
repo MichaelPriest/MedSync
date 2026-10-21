@@ -198,7 +198,9 @@ export default function ConfiguracoesClinica() {
         icon={Settings}
         eyebrow="Clínica › Configurações"
         meta={<ClinicStatusBadge tone={unidadeAtual?.nome ? 'emerald' : 'sky'}>{unidadeAtual?.nome || 'Padrão da organização'}</ClinicStatusBadge>}
-        actions={<button type="button" onClick={salvar} disabled={salvando} className={clinicPrimaryButtonClass}>{salvando ? <Loader2 className="h-4 w-4 animate-spin" />
+        actions={<button type="button" onClick={salvar} disabled={salvando} className={clinicPrimaryButtonClass}>{salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}Salvar alterações</button>}
+      />
+
       <nav aria-label="Seções das configurações da Clínica" className="mb-4 grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:grid-cols-4">
         {[
           ['#clinica-agenda', 'Agenda e atendimento'],
@@ -211,8 +213,6 @@ export default function ConfiguracoesClinica() {
           </a>
         ))}
       </nav>
- : <Save className="h-4 w-4" />}Salvar alterações</button>}
-      />
 
       {loading ? <ClinicLoading label="Carregando configurações..." /> : (
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
