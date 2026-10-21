@@ -123,7 +123,7 @@ const Campo = ({ label, children, hint, required = false }) => (
   </label>
 )
 
-const SectionTitle = ({ icon: Icon, title, description }) => (
+const SectionTitle = ({ icon: _Icon, title, description }) => (
   <div className="flex items-start gap-3 border-b border-slate-100 px-5 py-4">
     <div className="rounded-xl bg-blue-50 p-2 text-blue-700"><Icon className="h-5 w-5" /></div>
     <div>
@@ -133,7 +133,7 @@ const SectionTitle = ({ icon: Icon, title, description }) => (
   </div>
 )
 
-const StatusCard = ({ icon: Icon, label, value, tone = 'slate' }) => {
+const StatusCard = ({ icon: _Icon, label, value, tone = 'slate' }) => {
   const tones = {
     slate: 'border-slate-200 bg-white text-slate-700',
     green: 'border-emerald-200 bg-emerald-50 text-emerald-800',
