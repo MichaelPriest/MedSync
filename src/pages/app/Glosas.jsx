@@ -1,5 +1,5 @@
 import { swalConfirmText, swalInfo } from '../../lib/swal'
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { useParams, useNavigate, Link, useLocation } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { abrirAnexoPrivado } from '../../services/anexosService'
