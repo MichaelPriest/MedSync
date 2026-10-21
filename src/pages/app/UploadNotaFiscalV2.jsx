@@ -96,8 +96,8 @@ export const extractNf = (texto) => {
   if (numero) result.nota_fiscal = numero[1].replace(/^0+/, '') || numero[1]
 
   const codigo = firstMatch(t, [
-    /C[oó]digo\s+(?:de\s+)?Verifica[cç][aã]o\s*[:-]?\s*([A-Z0-9][A-Z0-9.\/-]{3,30})/i,
-    /Verifica[cç][aã]o\s*[:-]?\s*([A-Z0-9][A-Z0-9.\/-]{3,30})/i,
+    /C[oó]digo\s+(?:de\s+)?Verifica[cç][aã]o\s*[:-]?\s*([A-Z0-9][A-Z0-9./-]{3,30})/i,
+    /Verifica[cç][aã]o\s*[:-]?\s*([A-Z0-9][A-Z0-9./-]{3,30})/i,
   ])
   if (codigo) result.codigo_verificacao = codigo[1].replace(/[.,;]+$/, '').toUpperCase()
 
@@ -153,14 +153,14 @@ export const extractNf = (texto) => {
     /(?:DADOS\s+DO\s+)?TOMADOR([\s\S]*?)(?=DISCRIMINA[ÇC][ÃA]O|SERVI[ÇC]OS|$)/i,
   ])?.[1] || ''
 
-  const cnpjPrestador = firstMatch(prestador, [/(?:CPF\s*[/]\s*CNPJ|CNPJ)\s*[:-]?\s*([\d.\/-]{11,22})/i])
+  const cnpjPrestador = firstMatch(prestador, [/(?:CPF\s*[/]\s*CNPJ|CNPJ)\s*[:-]?\s*([\d./-]{11,22})/i])
   if (cnpjPrestador) result.cnpj_emitente = cnpjPrestador[1].replace(/\s/g, '').trim()
   const nomePrestador = firstMatch(prestador, [/(?:Nome\s*[/]\s*Raz[aã]o\s+Social|Raz[aã]o\s+Social|Nome)\s*[:-]?\s*([^\n]{3,120})/i])
   if (nomePrestador) result.nome_emitente = nomePrestador[1].trim()
-  const im = firstMatch(prestador, [/Inscri[cç][aã]o\s+Municipal\s*[:-]?\s*([\d.\/-]+)/i])
+  const im = firstMatch(prestador, [/Inscri[cç][aã]o\s+Municipal\s*[:-]?\s*([\d./-]+)/i])
   if (im) result.inscricao_municipal_emitente = im[1].trim()
 
-  const cnpjTomador = firstMatch(tomador, [/(?:CPF\s*[/]\s*CNPJ|CNPJ)\s*[:-]?\s*([\d.\/-]{11,22})/i])
+  const cnpjTomador = firstMatch(tomador, [/(?:CPF\s*[/]\s*CNPJ|CNPJ)\s*[:-]?\s*([\d./-]{11,22})/i])
   if (cnpjTomador) result.cnpj_intermediario = cnpjTomador[1].replace(/\s/g, '').trim()
   const nomeTomador = firstMatch(tomador, [/(?:Nome\s*[/]\s*Raz[aã]o\s+Social|Raz[aã]o\s+Social|Nome)\s*[:-]?\s*([^\n]{3,120})/i])
   if (nomeTomador) result.nome_intermediario = nomeTomador[1].trim()
