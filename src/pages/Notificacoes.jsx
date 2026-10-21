@@ -1,5 +1,5 @@
 import { swalConfirmText } from '../lib/swal'
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { useTenant } from '../contexts/TenantContext'
 import { notificacaoService, TIPOS_NOTIFICACAO, PRIORIDADES_NOTIFICACAO } from '../services/notificacaoService'
@@ -22,8 +22,6 @@ export default function Notificacoes() {
   const [searchTerm, setSearchTerm] = useState('')
   const [stats, setStats] = useState({ total: 0, naoLidas: 0, semana: 0, mes: 0, porTipo: {} })
   const [showStats, setShowStats] = useState(false)
-  const [selectedNotif, setSelectedNotif] = useState(null)
-  const [sidebarOpen, setSidebarOpen] = useState(false)
 
   useEffect(() => {
     if (profile?.id && tenantAtual?.id) {
