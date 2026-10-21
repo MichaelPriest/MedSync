@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   AlertTriangle,
@@ -89,7 +89,7 @@ export default function DashboardExecutivo() {
   const [ultimaAtualizacao, setUltimaAtualizacao] = useState(null)
   const [filtros, setFiltros] = useState({ periodo: 'all', convenio: 'all', unidade: 'all' })
 
-  const carregar = async () => {
+  const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
     setLoading(true)
     setErro('')
@@ -109,7 +109,7 @@ export default function DashboardExecutivo() {
       setUltimaAtualizacao(new Date())
     }
     setLoading(false)
-  }
+  }, [tenantAtual?.id])
 
   useEffect(() => { carregar() }, [tenantAtual?.id])
 
