@@ -1386,8 +1386,7 @@ const handleBaixarXml = async (enviarWebservice = false) => {
                       placeholder="Digite a justificativa para aplicar..."
                     />
                   </div>
-                  <div>
-                      <div className="flex w-full flex-col gap-1 sm:w-auto sm:shrink-0">
+                  <div className="flex w-full flex-col gap-1 sm:w-auto sm:shrink-0">
                         <select
                           value={modoAplicacao}
                           onChange={(e) => setModoAplicacao(e.target.value)}
@@ -1408,7 +1407,6 @@ const handleBaixarXml = async (enviarWebservice = false) => {
                           <Send className="w-3.5 h-3.5" />
                           Aplicar Justificativa
                         </button>
-                      </div>
                     </div>
                     <div className="mt-1 text-xs text-amber-700 flex items-center gap-2 flex-wrap">
                       <span>
