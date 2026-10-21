@@ -166,7 +166,7 @@ export default function Notificacoes() {
 
   const naoLidas = notificacoes.filter(n => !n.lida).length
 
-  const StatCard = ({ title, value, icon: Icon, color, trend }) => (
+  const StatCard = ({ title, value, icon: _Icon, color, trend }) => (
     <div className="group rounded-2xl border border-gray-100 bg-white p-4 shadow-sm transition-all duration-300 hover:shadow-md sm:p-6">
       <div className="flex items-center justify-between">
         <div>
@@ -350,7 +350,7 @@ export default function Notificacoes() {
               </div>
             ) : (
               <div className="divide-y divide-gray-100">
-                {notificacoesFiltradas.map((notif, index) => (
+                {notificacoesFiltradas.map((notif, _index) => (
                   <div
                     key={notif.id}
                     className={`group relative transition-all duration-200 hover:bg-gray-50 ${
