@@ -1,6 +1,6 @@
 import { swalConfirmText, swalInfo } from '../../lib/swal'
 // src/pages/app/DetalhesConciliacao.jsx
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { buscarTodasPaginas } from '../../lib/supabase/queryAllPages'
@@ -824,11 +824,7 @@ export default function DetalhesConciliacao() {
   const [copied, setCopied] = useState(false)
   const [showExportMenu, setShowExportMenu] = useState(false)
 
-  useEffect(() => {
-    carregarDados()
-  }, [id])
-
-  const carregarDados = async () => {
+  const carregarDados = useCallback(async () => {
     setLoading(true)
     try {
       const [concResult, glosasResult, recursosResult, anexosResult, guiasResult] = await Promise.all([
@@ -872,7 +868,11 @@ export default function DetalhesConciliacao() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [id])
+
+  useEffect(() => {
+    void carregarDados()
+  }, [carregarDados])
 
   const handleCopyId = () => {
     navigator.clipboard?.writeText(id)
