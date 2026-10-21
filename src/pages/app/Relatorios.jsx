@@ -360,7 +360,7 @@ const ReportHeader = ({ title, subtitle, periodo }) => (
   </div>
 )
 
-const KpiCard = ({ title, value, change, icon: Icon, color, prefix = '', suffix = '', tooltip }) => {
+const KpiCard = ({ title, value, change, icon: _Icon, color, prefix = '', suffix = '', tooltip }) => {
   const gradients = { blue: 'from-blue-500 to-indigo-500', green: 'from-emerald-500 to-teal-500', red: 'from-rose-500 to-red-500', yellow: 'from-amber-500 to-orange-500', purple: 'from-purple-500 to-indigo-500', orange: 'from-orange-500 to-amber-500' }
   const gradient = gradients[color] || gradients.blue
   
