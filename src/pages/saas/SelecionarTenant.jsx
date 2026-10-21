@@ -1,4 +1,4 @@
-﻿import { useState, useEffect } from 'react'
+﻿import { useState, useEffect, useCallback } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
@@ -16,11 +16,7 @@ export default function SelecionarTenant() {
   const [tenants, setTenants] = useState([])
   const [selecionando, setSelecionando] = useState(null)
 
-  useEffect(() => {
-    carregarTenants()
-  }, [])
-
-  const carregarTenants = async () => {
+  const carregarTenants = useCallback(async () => {
     try {
       // Buscar tenant do usuário atual
       const { data: userTenants, error } = await supabase
@@ -52,7 +48,11 @@ export default function SelecionarTenant() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [profile?.id])
+
+  useEffect(() => {
+    void carregarTenants()
+  }, [carregarTenants])
 
   const handleSelectTenant = async (tenant) => {
     setSelecionando(tenant.id)
