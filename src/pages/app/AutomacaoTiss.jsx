@@ -35,7 +35,7 @@ export default function AutomacaoTiss() {
     setLoading(false)
   }, [tenantAtual?.id])
 
-  useEffect(() => { carregar() }, [tenantAtual?.id])
+  useEffect(() => { carregar() }, [carregar])
   const resumo = useMemo(() => resumirAutomacoesTiss(configs), [configs])
 
   return <div className="min-h-screen bg-gray-50 p-4 md:p-6">
