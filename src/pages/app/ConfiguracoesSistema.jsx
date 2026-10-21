@@ -1816,7 +1816,9 @@ const IntegracoesTab = ({ onNavigate }) => {
         </p>
 
         <div className="space-y-4">
-          {integrationLinks.map(({ title, description, action, path, icon: _Icon }) => (
+          {integrationLinks.map(({ title, description, action, path, icon: _Icon }) => {
+            const Icon = _Icon
+            return (
             <section key={path} className="bg-white rounded-xl border p-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-start gap-3">
                 <div className="rounded-lg bg-blue-50 p-2 text-blue-700"><Icon className="w-5 h-5" /></div>
@@ -1834,7 +1836,8 @@ const IntegracoesTab = ({ onNavigate }) => {
                 <ExternalLink className="h-4 w-4" />
               </button>
             </section>
-          ))}
+            )
+          })}
         </div>
 
         <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
