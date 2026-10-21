@@ -65,7 +65,7 @@ const normalizarData = (value) => {
   if (!value) return ''
   const text = String(value).trim()
   if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text
-  const m = text.match(/(\d{2})[/-](\d{2})[/-](\d{4})/)
+  const m = text.match(/(\d{2})(?:\/|-)(\d{2})(?:\/|-)(\d{4})/)
   return m ? `${m[3]}-${m[2]}-${m[1]}` : ''
 }
 
@@ -96,14 +96,14 @@ export const extractNf = (texto) => {
   if (numero) result.nota_fiscal = numero[1].replace(/^0+/, '') || numero[1]
 
   const codigo = firstMatch(t, [
-    /C[oó]digo\s+(?:de\s+)?Verifica[cç][aã]o\s*[:-]?\s*([A-Z0-9][A-Z0-9./-]{3,30})/i,
-    /Verifica[cç][aã]o\s*[:-]?\s*([A-Z0-9][A-Z0-9./-]{3,30})/i,
+    /C[oó]digo\s+(?:de\s+)?Verifica[cç][aã]o\s*[:-]?\s*([A-Z0-9][A-Z0-9.\/-]{3,30})/i,
+    /Verifica[cç][aã]o\s*[:-]?\s*([A-Z0-9][A-Z0-9.\/-]{3,30})/i,
   ])
   if (codigo) result.codigo_verificacao = codigo[1].replace(/[.,;]+$/, '').toUpperCase()
 
   const dataHora = firstMatch(t, [
-    /Data\s+e\s+Hora\s+de\s+Emiss[aã]o\s*[:-]?\s*(\d{2}[/-]\d{2}[/-]\d{4})\s*(?:[àa]s?)?\s*(\d{2}:\d{2}(?::\d{2})?)/i,
-    /Emiss[aã]o\s*[:-]?\s*(\d{2}[/-]\d{2}[/-]\d{4})\s*(\d{2}:\d{2}(?::\d{2})?)/i,
+    /Data\s+e\s+Hora\s+de\s+Emiss[aã]o\s*[:-]?\s*(\d{2}(?:\/|-)\d{2}(?:\/|-)\d{4})\s*(?:[àa]s?)?\s*(\d{2}:\d{2}(?::\d{2})?)/i,
+    /Emiss[aã]o\s*[:-]?\s*(\d{2}(?:\/|-)\d{2}(?:\/|-)\d{4})\s*(\d{2}:\d{2}(?::\d{2})?)/i,
   ])
   if (dataHora) {
     result.data_emissao = normalizarData(dataHora[1])
@@ -111,8 +111,8 @@ export const extractNf = (texto) => {
   }
   if (!result.data_emissao) {
     const data = firstMatch(t, [
-      /(?:Data\s+(?:da\s+)?Emiss[aã]o|Emitida?\s+em|Emiss[aã]o)\s*[:-]?\s*(\d{2}[/-]\d{2}[/-]\d{4})/i,
-      /Data\s+de\s+Gera[cç][aã]o\s*[:-]?\s*(\d{2}[/-]\d{2}[/-]\d{4})/i,
+      /(?:Data\s+(?:da\s+)?Emiss[aã]o|Emitida?\s+em|Emiss[aã]o)\s*[:-]?\s*(\d{2}(?:\/|-)\d{2}(?:\/|-)\d{4})/i,
+      /Data\s+de\s+Gera[cç][aã]o\s*[:-]?\s*(\d{2}(?:\/|-)\d{2}(?:\/|-)\d{4})/i,
     ])
     if (data) result.data_emissao = normalizarData(data[1])
   }
@@ -139,8 +139,8 @@ export const extractNf = (texto) => {
   if (lote) result.lote = lote[1]
 
   const venc = firstMatch(t, [
-    /Vencimento\s*[:-]?\s*(\d{2}[/-]\d{2}[/-]\d{4})/i,
-    /Data\s+de\s+Vencimento(?:\s+do\s+ISS)?[^\d]*(\d{2}[/-]\d{2}[/-]\d{4})/i,
+    /Vencimento\s*[:-]?\s*(\d{2}(?:\/|-)\d{2}(?:\/|-)\d{4})/i,
+    /Data\s+de\s+Vencimento(?:\s+do\s+ISS)?[^\d]*(\d{2}(?:\/|-)\d{2}(?:\/|-)\d{4})/i,
   ])
   if (venc) result.vencimento = normalizarData(venc[1])
 
