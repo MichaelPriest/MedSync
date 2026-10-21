@@ -184,7 +184,7 @@ export default function ConfiguracoesIntegracao() {
   const versoesDisponiveis = isOrizon ? ORIZON_VERSOES : (isSulAmerica ? SULAMERICA_VERSOES : TISS_VERSOES_SUPORTADAS)
   const currentScopeKey = convenioId ? `${convenioId}:${unidadeId || 'DEFAULT'}` : ''
   const canTest = Boolean(config.url_status_protocolo || config.url_base) && loadedScopeKey === currentScopeKey && !loading
-  const unitPayload = unidadeId ? { unidade_id: unidadeId } : {}
+  const unitPayload = useMemo(() => (unidadeId ? { unidade_id: unidadeId } : {}), [unidadeId])
   const scopeLabel = unidadeId
     ? (config.configuracao_especifica ? `Configuração própria · ${unidadeSelecionada?.nome || 'Unidade'}` : `Usando padrão · ${unidadeSelecionada?.nome || 'Unidade'}`)
     : 'Configuração padrão da operadora'
@@ -239,7 +239,7 @@ export default function ConfiguracoesIntegracao() {
     }
     void loadConfig()
     return () => { active = false }
-  }, [convenioId, unidadeId, reloadRevision])
+  }, [convenioId, unidadeId, reloadRevision, unitPayload])
 
   useEffect(() => {
     let active = true
