@@ -36,7 +36,7 @@ export default function ProductSwitcher({ collapsed = false, onNavigate }) {
             title={`MedSync ${label}`}
             className={({ isActive }) => `flex h-10 w-full items-center justify-center rounded-xl border text-xs font-bold transition ${isActive ? 'border-sky-200 bg-sky-50 text-sky-700' : 'border-transparent text-slate-500 hover:bg-slate-50'}`}
           >
-            <Icon className="h-4 w-4" />
+            <_Icon className="h-4 w-4" />
             <span className="sr-only">{short}</span>
           </NavLink>
         ))}
