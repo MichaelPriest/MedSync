@@ -45,8 +45,6 @@ export default function Notificacoes() {
     } finally {
       setLoading(false)
     }
-  }
-
   }, [profile?.id, tenantAtual?.id, filtro, tipoFiltro, prioridadeFiltro])
 
   const carregarEstatisticas = useCallback(async () => {
