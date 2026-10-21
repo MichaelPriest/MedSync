@@ -201,7 +201,7 @@ export default function DashboardClinica() {
 
             <ClinicPanel title="Atalhos rápidos" description="Acesse as principais funcionalidades." icon={Zap}>
               <div className="space-y-2">
-                {quickLinks.map(({ to, label, description, icon: Icon, tone }) => (
+                {quickLinks.map(({ to, label, description, icon: _Icon, tone }) => (
                   <Link key={to + label} to={to} className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-3 transition hover:border-blue-200 hover:bg-blue-50/30">
                     <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${tone === 'amber' ? 'bg-amber-50 text-amber-600' : tone === 'emerald' ? 'bg-emerald-50 text-emerald-600' : tone === 'violet' ? 'bg-violet-50 text-violet-600' : 'bg-blue-50 text-[#0757f2]'}`}>
                       <Icon className="h-4 w-4" />
