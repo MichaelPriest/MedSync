@@ -1203,7 +1203,7 @@ const EditarProtocoloModal = ({ isOpen, onClose, recurso, onSave }) => {
         <form onSubmit={handleSubmit} className="p-4 space-y-4">
           <div>
             <label className="block text-xs font-medium text-gray-700 mb-1">
-              Número do Protocolo *
+              Protocolo do recurso recebido da operadora *
             </label>
             <input
               type="text"
