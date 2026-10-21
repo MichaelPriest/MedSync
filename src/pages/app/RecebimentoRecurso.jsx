@@ -118,7 +118,7 @@ const Tooltip = ({ children, content }) => {
 // =============================================
 // COMPONENTE: StatCard
 // =============================================
-const StatCard = ({ label, value, icon: Icon, color }) => {
+const StatCard = ({ label, value, icon: _Icon, color }) => {
   const colors = {
     blue: 'border-blue-500 bg-blue-50 text-blue-600',
     green: 'border-green-500 bg-green-50 text-green-600',
@@ -138,7 +138,7 @@ const StatCard = ({ label, value, icon: Icon, color }) => {
           <p className="text-xl font-bold text-gray-900 mt-1">{value}</p>
         </div>
         <div className={`p-2 rounded-lg ${colors[color] || colors.blue}`}>
-          <Icon className="w-5 h-5" />
+          <_Icon className="w-5 h-5" />
         </div>
       </div>
     </div>
