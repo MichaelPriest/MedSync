@@ -175,6 +175,7 @@ export function ClinicPageHeader({
 }
 
 export function ClinicPanel({ title, description, icon: _Icon, action, children, className = '', contentClassName = '' }) {
+  const Icon = _Icon
   return (
     <section className={`overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 shadow-[0_8px_28px_rgba(15,23,42,0.045)] ${className}`}>
       {(title || description || action) && (
