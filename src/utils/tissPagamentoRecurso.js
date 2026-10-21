@@ -1,6 +1,5 @@
 import {
   normalizarIdentificadorTiss,
-  normalizarLoteTiss,
 } from './tissPagamentoBase.js'
 
 const chavePagamentoRecurso = (pagamento = {}) => {
