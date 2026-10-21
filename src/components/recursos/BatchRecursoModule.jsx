@@ -1393,7 +1393,7 @@ const handleBaixarXml = async (enviarWebservice = false) => {
                   </div>
                   <div>
                     <label className="text-xs font-medium text-amber-800 mb-1 block flex items-center gap-2">
-                      <Hash className="w-3.5 h-3.5" /> Protocolo * (obrigatório)
+                      <Hash className="w-3.5 h-3.5" /> Protocolo do faturamento/conta original * (obrigatório)
                       <span className="text-[10px] text-gray-500 font-normal">(mesmo para todos os itens)</span>
                     </label>
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
@@ -1401,7 +1401,7 @@ const handleBaixarXml = async (enviarWebservice = false) => {
                         type="text"
                         value={protocoloGeral}
                         onChange={(e) => setProtocoloGeral(e.target.value.toUpperCase())}
-                        placeholder="Ex: PROTO-2024-001 ou REC12345678"
+                        placeholder="Protocolo original informado no faturamento"
                         className="flex-1 border border-amber-300 rounded-lg px-3 py-1.5 text-sm font-mono focus:ring-2 focus:ring-amber-500 focus:border-transparent"
                         required
                       />
@@ -1437,7 +1437,7 @@ const handleBaixarXml = async (enviarWebservice = false) => {
                       {protocoloGeral && (
                         <span className="text-green-600 font-medium flex items-center gap-1">
                           <FileCheck className="w-3 h-3" />
-                          Protocolo: {protocoloGeral}
+                          Protocolo da conta original: {protocoloGeral}
                         </span>
                       )}
                       {!protocoloGeral && (
