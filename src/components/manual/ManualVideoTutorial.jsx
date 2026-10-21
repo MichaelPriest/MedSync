@@ -202,7 +202,10 @@ export default function ManualVideoTutorial({ rota, titulo, passos = [] }) {
   const [alvoEncontrado, setAlvoEncontrado] = useState(true)
 
   const total = Math.max(passos.length, 1)
-  const passoConfig = normalizarPasso(passos[passoAtual] || 'Explore a tela e confira as informações apresentadas.')
+  const passoConfig = useMemo(
+    () => normalizarPasso(passos[passoAtual] || 'Explore a tela e confira as informações apresentadas.'),
+    [passos, passoAtual]
+  )
   const passoTexto = passoConfig.texto || 'Explore a tela e confira as informações apresentadas.'
   const duracao = Math.round(STEP_MS / velocidade)
 
@@ -331,7 +334,7 @@ export default function ManualVideoTutorial({ rota, titulo, passos = [] }) {
   useEffect(() => {
     if (status !== 'pronto') return
     focarPasso(passos[passoAtual] || passoConfig)
-  }, [status, passoAtual, passos, passoConfig.texto, focarPasso])
+  }, [status, passoAtual, passos, passoConfig, focarPasso])
 
   useEffect(() => {
     if (!tocando || !passos.length || status !== 'pronto') return
