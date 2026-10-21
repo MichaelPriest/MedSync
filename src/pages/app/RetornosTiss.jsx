@@ -50,7 +50,7 @@ const SummaryCard = ({ icon: _Icon, label, value, helper, iconClass }) => (
         <p className="mt-2 text-2xl font-bold text-gray-900">{value}</p>
         <p className="mt-1 text-xs text-gray-500">{helper}</p>
       </div>
-      <div className={`rounded-xl p-2.5 ${iconClass}`}><Icon className="h-5 w-5" /></div>
+      <div className={`rounded-xl p-2.5 ${iconClass}`}><_Icon className="h-5 w-5" /></div>
     </div>
   </div>
 )
