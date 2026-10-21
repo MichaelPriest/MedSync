@@ -30,7 +30,7 @@ export default [
     },
   },
   {
-    files: ['**/*.mjs', 'tools/**/*.js', 'scripts/**/*.js'],
+    files: ['**/*.mjs', 'api/**/*.js', 'tools/**/*.js', 'scripts/**/*.js'],
     languageOptions: {
       globals: globals.node,
       parserOptions: { ecmaVersion: 'latest', sourceType: 'module' },
