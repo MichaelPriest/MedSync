@@ -932,18 +932,7 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
           <FileText className="w-4 h-4" /> Dados do Demonstrativo
         </h4>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs font-medium mb-1">Protocolo do faturamento/conta original *</label>
-            <input
-              type="text"
-              value={formData.protocolo || ''}
-              onChange={(e) => setFormData({...formData, protocolo: e.target.value})}
-              className="w-full px-3 py-2 border rounded-lg text-sm"
-              placeholder="Protocolo da conta original recebido no faturamento"
-              required
-            />
-          </div>
-          <div>
+         <div>
             <label className="block text-xs font-medium mb-1">Registro ANS</label>
             <input
               type="text"
