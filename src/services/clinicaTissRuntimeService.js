@@ -97,7 +97,7 @@ export async function buscarOutrasDespesasTuss({
       p_limit: Math.max(1, Math.min(Number(limite || 30), 50)),
     }))
   } else {
-    if (!tenantId || !convenioId) throw new Error('Convênio obrigatório para consultar itens comerciais.')
+    if (!tenantId || !convenioId) throw new Error('Convênio obrigatório para consultar itens comerciais.');
     ({ data, error } = await supabase.rpc('clinica_buscar_itens_tuss_contrato', {
       p_tenant_id: tenantId,
       p_convenio_id: convenioId,
