@@ -54,15 +54,20 @@ test('DLNA bridge health, token gate and temporary media serving', async (t) => 
   assert.equal(uploadedResponse.status, 201)
   const uploaded = await uploadedResponse.json()
   const storedPath = path.join(os.tmpdir(), 'medsync-dlna-media', uploaded.id)
+  let assertionError
   try {
     assert.equal(uploaded.contentType, 'audio/mpeg')
     const mediaResponse = await fetch(base + '/media/' + encodeURIComponent(uploaded.id))
     assert.equal(mediaResponse.status, 200)
     assert.equal(mediaResponse.headers.get('content-type'), 'audio/mpeg')
     assert.deepEqual(Buffer.from(await mediaResponse.arrayBuffer()), bytes)
-  } finally {
-    try { fs.unlinkSync(storedPath) } catch (error) {
-      if (error.code !== 'ENOENT') throw error
-    }
+  } catch (error) {
+    assertionError = error
   }
+  try {
+    fs.unlinkSync(storedPath)
+  } catch (cleanupError) {
+    if (cleanupError.code !== 'ENOENT' && !assertionError) throw cleanupError
+  }
+  if (assertionError) throw assertionError
 })
