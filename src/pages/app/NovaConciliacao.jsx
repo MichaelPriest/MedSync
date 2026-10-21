@@ -65,7 +65,7 @@ const buscarRegraConvenioUnidade = async ({ tenantId, convenioId, unidadeId }) =
 // =============================================
 // FUNÇÕES DE VALIDAÇÃO
 // =============================================
-const validarCNPJ = (cnpj) => {
+const _validarCNPJ = (cnpj) => {
   const cnpjLimpo = cnpj.replace(/[^\d]/g, '')
   if (cnpjLimpo.length !== 14) return false
   if (/^(\d)\1{13}$/.test(cnpjLimpo)) return false
@@ -98,7 +98,7 @@ const validarCNPJ = (cnpj) => {
   return resultado === parseInt(digitos.charAt(1))
 }
 
-const formatarCNPJ = (value) => {
+const _formatarCNPJ = (value) => {
   const cnpjLimpo = value.replace(/[^\d]/g, '')
   if (cnpjLimpo.length <= 2) return cnpjLimpo
   if (cnpjLimpo.length <= 5) return cnpjLimpo.replace(/^(\d{2})(\d{0,3})/, '$1.$2')
