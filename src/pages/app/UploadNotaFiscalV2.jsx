@@ -171,7 +171,7 @@ export const extractNf = (texto) => {
     irrf_valor: [/\bIRRF\b(?:\s*\(R\$\))?[^\d]{0,20}([\d.]+,\d{2})/i],
     csll_valor: [/\bCSLL\b(?:\s*\(R\$\))?[^\d]{0,20}([\d.]+,\d{2})/i],
     cofins_valor: [/\bCOFINS\b(?:\s*\(R\$\))?[^\d]{0,20}([\d.]+,\d{2})/i],
-    pis_valor: [/\bPIS(?:\s*/\s*PASEP)?\b(?:\s*\(R\$\))?[^\d]{0,20}([\d.]+,\d{2})/i],
+    pis_valor: [/\bPIS(?:\s*[/]\s*PASEP)?\b(?:\s*\(R\$\))?[^\d]{0,20}([\d.]+,\d{2})/i],
   }
   Object.entries(tributos).forEach(([key, patterns]) => {
     const match = firstMatch(t, patterns)
