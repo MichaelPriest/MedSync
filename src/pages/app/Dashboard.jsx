@@ -1,7 +1,7 @@
 // =============================================
 // ARQUIVO: Dashboard.jsx (COMPLETO E CORRIGIDO - EVOLUÇÃO DO FATURAMENTO)
 // =============================================
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
@@ -810,13 +810,7 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao, onNavigate, te
   const [detalhesCompletos, setDetalhesCompletos] = useState(null)
   const [loading, setLoading] = useState(false)
 
-  useEffect(() => {
-    if (isOpen && conciliacao) {
-      carregarDetalhesCompletos()
-    }
-  }, [isOpen, conciliacao])
-
-  const carregarDetalhesCompletos = async () => {
+  const carregarDetalhesCompletos = useCallback(async () => {
     setLoading(true)
     try {
       const { data: glosas } = await supabase
@@ -860,7 +854,13 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao, onNavigate, te
     } finally {
       setLoading(false)
     }
-  }
+  }, [conciliacao])
+
+  useEffect(() => {
+    if (isOpen && conciliacao) {
+      void carregarDetalhesCompletos()
+    }
+  }, [isOpen, conciliacao, carregarDetalhesCompletos])
 
   if (!isOpen || !conciliacao) return null
 
@@ -1107,13 +1107,7 @@ const ModalDetalhesGlosa = ({ isOpen, onClose, glosa, navigate, tenantAtual, uni
   const [guiaInfo, setGuiaInfo] = useState(null)
   const [loading, setLoading] = useState(false)
 
-  useEffect(() => {
-    if (isOpen && glosa?.guia_tiss_id) {
-      carregarInfoGuia()
-    }
-  }, [isOpen, glosa])
-
-  const carregarInfoGuia = async () => {
+  const carregarInfoGuia = useCallback(async () => {
     setLoading(true)
     try {
       const { data: guia, error } = await supabase
@@ -1140,7 +1134,13 @@ const ModalDetalhesGlosa = ({ isOpen, onClose, glosa, navigate, tenantAtual, uni
     } finally {
       setLoading(false)
     }
-  }
+  }, [glosa?.guia_tiss_id])
+
+  useEffect(() => {
+    if (isOpen && glosa?.guia_tiss_id) {
+      void carregarInfoGuia()
+    }
+  }, [isOpen, glosa?.guia_tiss_id, carregarInfoGuia])
 
   if (!isOpen || !glosa) return null
 
