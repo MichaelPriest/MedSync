@@ -38,7 +38,7 @@ const StatusBadge = ({ status }) => {
 // =============================================
 // COMPONENTE: StatCard Moderno
 // =============================================
-const StatCard = ({ title, value, icon: Icon, color, onClick, active }) => {
+const StatCard = ({ title, value, icon: _Icon, color, onClick, active }) => {
   const gradients = {
     blue: 'from-sky-500 to-indigo-500',
     green: 'from-emerald-500 to-teal-500',
@@ -60,7 +60,7 @@ const StatCard = ({ title, value, icon: Icon, color, onClick, active }) => {
           <p className={`text-2xl font-bold mt-1 ${active ? `bg-gradient-to-r ${gradient} bg-clip-text text-transparent` : 'text-gray-900'}`}>{value}</p>
         </div>
         <div className={`p-3 rounded-xl bg-gradient-to-r ${gradient} shadow-md`}>
-          <Icon className="w-5 h-5 text-white" />
+          <_Icon className="w-5 h-5 text-white" />
         </div>
       </div>
     </div>
