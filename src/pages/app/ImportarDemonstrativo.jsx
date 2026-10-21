@@ -893,7 +893,6 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
   let totalInformado = 0;
   let totalGlosa = 0;
   let totalTributos = 0;
-  let _totalGuiasProcessadas = 0;
   let totalLotesProcessados = 0;
   let primeiroProtocolo = '';
   let primeiroLote = '';
@@ -1319,7 +1318,6 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
           
           if (guiaSalva) {
             guiasSalvas.push(guiaSalva);
-            _totalGuiasProcessadas++;
           }
         }
 
