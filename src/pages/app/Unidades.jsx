@@ -1,5 +1,5 @@
 import { swalConfirmText } from '../../lib/swal'
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
@@ -594,18 +594,10 @@ export default function Unidades() {
   const [stats, setStats] = useState({ total: 0, ativos: 0, inativos: 0 })
 
   useEffect(() => {
-    if (tenantAtual?.id) carregarUnidades()
-  }, [tenantAtual])
-
-  useEffect(() => {
     localStorage.setItem('unidades_view_mode', viewMode)
   }, [viewMode])
 
-  useEffect(() => {
-    filtrarUnidades()
-  }, [searchTerm, statusFilter, unidades])
-
-  const carregarUnidades = async () => {
+  const carregarUnidades = useCallback(async () => {
     setLoading(true)
     try {
       const { data, error } = await supabase
@@ -630,9 +622,9 @@ export default function Unidades() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [tenantAtual?.id])
 
-  const filtrarUnidades = () => {
+  const filtrarUnidades = useCallback(() => {
     let filtered = [...unidades]
     
     if (searchTerm) {
@@ -648,7 +640,15 @@ export default function Unidades() {
     }
     
     setFilteredUnidades(filtered)
-  }
+  }, [unidades, searchTerm, statusFilter])
+
+  useEffect(() => {
+    if (tenantAtual?.id) carregarUnidades()
+  }, [tenantAtual?.id, carregarUnidades])
+
+  useEffect(() => {
+    filtrarUnidades()
+  }, [filtrarUnidades])
 
   const handleEdit = (unidade) => {
     setUnidadeSelecionada(unidade)
