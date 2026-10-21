@@ -417,7 +417,7 @@ export function ClinicEmptyState({ title = 'Nenhum registro encontrado', descrip
   return (
     <div className="flex min-h-52 flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-gradient-to-b from-slate-50/70 to-white px-5 py-10 text-center">
       <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-50 to-indigo-50 text-blue-600 shadow-sm ring-1 ring-blue-100">
-        <Icon className="h-6 w-6" />
+        <_Icon className="h-6 w-6" />
       </div>
       <p className="mt-4 font-bold text-slate-800">{title}</p>
       {description && <p className="mt-1 max-w-md text-sm leading-6 text-slate-500">{description}</p>}
