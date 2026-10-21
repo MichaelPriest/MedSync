@@ -366,11 +366,6 @@ export default function PacientesClinica() {
     return map
   }, [agenda])
 
-  const totalBeneficiarios = useMemo(
-    () => pacientes.reduce((total, paciente) => total + (paciente.clinica_beneficiarios?.length || 0), 0),
-    [pacientes]
-  )
-
   const now = new Date()
   const novosMes = useMemo(
     () => pacientes.filter((p) => {
