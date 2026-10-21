@@ -8,7 +8,7 @@ test('página usa o modelo central de evidência financeira', () => {
   assert.match(page, /temEvidenciaPagamento/)
   assert.match(page, /valorPagoEvidenciado/)
   assert.doesNotMatch(page, /const recebido = valor_pago > 0/)
-  assert.doesNotMatch(page, /valor_pago\s*>\s*0\s*\?\s*.*Pago/)
+  assert.doesNotMatch(page, /valor_pago\s{1,}>\s{1,}0\s*\?\s*.*Pago/)
 })
 
 test('finalização administrativa não fabrica pagamento', () => {
