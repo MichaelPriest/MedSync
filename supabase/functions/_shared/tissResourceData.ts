@@ -34,6 +34,7 @@ const glosaProtocolFrom = (conciliation: any, resource: any, glosa: any, guide: 
   const resourceMetadata = asObject(resource?.metadata)
   const glosaMetadata = asObject(glosa?.metadata)
   return trim(
+    trim(resource?.numero_protocolo_origem) ||
     resourceMetadata?.numero_protocolo_origem ||
     resourceMetadata?.protocolo_glosa ||
     glosaMetadata?.numero_protocolo ||
@@ -89,7 +90,7 @@ export const loadResourceGlosaInput = async ({
 
   const { data: resources, error: resourcesError } = await admin
     .from('recursos')
-    .select('id, tenant_id, conciliacao_id, glosa_id, guia_tiss_id, numero_protocolo, status, valor_solicitado, justificativa, metadata, codigo_prestador_operadora')
+    .select('id, tenant_id, conciliacao_id, glosa_id, guia_tiss_id, numero_protocolo, numero_protocolo_origem, status, valor_solicitado, justificativa, metadata, codigo_prestador_operadora')
     .eq('tenant_id', tenantId)
     .eq('conciliacao_id', conciliation.id)
     .in('id', ids)
