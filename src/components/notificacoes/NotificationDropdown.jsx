@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { 
   Bell, 
@@ -29,18 +29,31 @@ const NotificationDropdown = () => {
   const [loading, setLoading] = useState(false)
   const dropdownRef = useRef(null)
 
+  const carregarNotificacoes = useCallback(async () => {
+    if (!profile?.id || !tenantAtual?.id) return
+    setLoading(true)
+    try {
+      const data = await notificacaoService.getNotificacoes(profile.id, tenantAtual.id, 20)
+      setNotificacoes(data)
+    } catch (error) {
+      console.error('Erro ao carregar notificações:', error)
+    } finally {
+      setLoading(false)
+    }
+  }, [profile?.id, tenantAtual?.id])
+
   useEffect(() => {
     if (profile?.id && tenantAtual?.id) {
       carregarNotificacoes()
       refreshNotificacoes()
     }
-  }, [profile?.id, tenantAtual?.id, refreshNotificacoes])
+  }, [profile?.id, tenantAtual?.id, carregarNotificacoes, refreshNotificacoes])
 
   useEffect(() => {
     if (isOpen && profile?.id && tenantAtual?.id) {
       carregarNotificacoes()
     }
-  }, [notificacoesVersion])
+  }, [isOpen, profile?.id, tenantAtual?.id, notificacoesVersion, carregarNotificacoes])
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -52,22 +65,6 @@ const NotificationDropdown = () => {
     document.addEventListener('mousedown', handleClickOutside)
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
-
-  const carregarNotificacoes = async () => {
-    setLoading(true)
-    try {
-      const data = await notificacaoService.getNotificacoes(
-        profile.id,
-        tenantAtual.id,
-        20
-      )
-      setNotificacoes(data)
-    } catch (error) {
-      console.error('Erro ao carregar notificações:', error)
-    } finally {
-      setLoading(false)
-    }
-  }
 
   const carregarContagem = async () => {
     await refreshNotificacoes()
