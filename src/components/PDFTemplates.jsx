@@ -287,7 +287,7 @@ const agruparHierarquico = (data, anexos = []) => {
 // TEMPLATE 1: RELATÓRIO DE GLOSAS EM ABERTO
 // =============================================
 export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade, anexos = [] }) => {
-  const dadosComGlosa = data.filter(item => getValorGlosa(item) > 0)
+  const dadosComGlosa = data.filter(item => ['pendente', 'em_recurso'].includes(String(item.status || '').toLowerCase()) && getValorGlosa(item) > 0)
   const totalGeral = dadosComGlosa.reduce((sum, item) => sum + getValorGlosa(item), 0)
   const unidades = agruparHierarquico(dadosComGlosa, anexos)
 
