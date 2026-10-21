@@ -27,5 +27,5 @@ WHERE g.guia_tiss_id = gt.id
     FROM public.recursos AS r
     WHERE r.tenant_id = gt.tenant_id
       AND r.guia_tiss_id = gt.id
-      AND lower(coalesce(r.status, '')) NOT IN ('deferido', 'indeferido')
+      AND lower(coalesce(r.status, '')) NOT IN ('deferido', 'indeferido', 'parcialmente_deferido')
   );
