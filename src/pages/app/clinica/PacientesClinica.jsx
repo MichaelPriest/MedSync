@@ -367,16 +367,21 @@ export default function PacientesClinica() {
   }, [agenda])
 
   const now = new Date()
+  const anoAtual = now.getFullYear()
+  const mesAtual = now.getMonth()
   const novosMes = useMemo(
     () => pacientes.filter((p) => {
       const d = new Date(p.created_at || 0)
-      return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()
+      return d.getFullYear() === anoAtual && d.getMonth() === mesAtual
     }).length,
-    [pacientes, now.getFullYear(), now.getMonth()]
+    [pacientes, anoAtual, mesAtual]
   )
 
   const ativos = useMemo(() => pacientes.filter((p) => p.status !== 'inativo').length, [pacientes])
-  const comAgenda = useMemo(() => new Set(agenda.filter((a) => new Date(a.inicio) >= now && a.status !== 'cancelado').map((a) => a.paciente_id)).size, [agenda])
+  const comAgenda = useMemo(() => {
+    const instanteAtual = new Date()
+    return new Set(agenda.filter((a) => new Date(a.inicio) >= instanteAtual && a.status !== 'cancelado').map((a) => a.paciente_id)).size
+  }, [agenda])
 
   const filtrados = useMemo(() => {
     const termo = busca.trim().toLowerCase()
