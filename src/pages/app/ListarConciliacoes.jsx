@@ -141,7 +141,7 @@ const ModalBaixaParcial = ({ isOpen, onClose, onConfirm, guia, loading }) => {
   
   if (!isOpen || !guia) return null
   
-  const valorMaximo = (guia.valor_informado_guia || 0) - (guia.valor_glosa_guia || 0)
+  const _valorMaximo = (guia.valor_informado_guia || 0) - (guia.valor_glosa_guia || 0)
   const valorPendente = (guia.valor_informado_guia || 0) - (guia.valor_pago_guia || 0) - (guia.valor_glosa_guia || 0)
   
   const handleConfirm = () => {
