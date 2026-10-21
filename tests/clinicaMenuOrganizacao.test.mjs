@@ -36,3 +36,13 @@ test('configurações da Clínica oferecem navegação por seção sem misturar 
   }
   assert.ok(settings.includes('aria-label="Seções das configurações da Clínica"'))
 })
+
+test('configurações gerais direcionam para integrações reais sem toggles simulados', async () => {
+  const settings = fs.readFileSync(new URL('../src/pages/app/ConfiguracoesSistema.jsx', import.meta.url), 'utf8')
+  const integrations = settings.slice(settings.indexOf('const IntegracoesTab'), settings.indexOf('// COMPONENTE PRINCIPAL', settings.indexOf('const IntegracoesTab')))
+  assert.ok(integrations.includes("path: '/configuracoes/integracao'"))
+  assert.ok(integrations.includes("path: '/integracoes/tiss/retornos'"))
+  assert.ok(integrations.includes("path: '/integracoes/tiss/automacao'"))
+  assert.doesNotMatch(integrations, /const \[integracoes, setIntegracoes\]/)
+  assert.doesNotMatch(integrations, /handleToggle/)
+})

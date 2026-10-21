@@ -1780,42 +1780,66 @@ const AparenciaTab = ({ setShowSuccess }) => {
 }
 
 // =============================================
-// COMPONENTE: Integracoes Tab
+// COMPONENTE: Integrações
 // =============================================
-const IntegracoesTab = ({ setShowSuccess }) => {
-  const [integracoes, setIntegracoes] = useState([
-    { id: 1, nome: 'API TISS', descricao: 'Integração com padrão TISS ANS', status: true },
-    { id: 2, nome: 'Webhook', descricao: 'Notificações em tempo real', status: false },
-    { id: 3, nome: 'Exportação Excel', descricao: 'Exportação automática de relatórios', status: true },
-  ])
-
-  const handleToggle = (id) => {
-    setIntegracoes(integracoes.map(i => i.id === id ? {...i, status: !i.status} : i))
-    setShowSuccess('Configuração atualizada!')
-  }
+const IntegracoesTab = ({ onNavigate }) => {
+  const integrationLinks = [
+    {
+      title: 'Configuração de operadoras TISS',
+      description: 'Credenciais, certificados, URLs dos serviços, versão TISS e escopo por unidade.',
+      action: 'Abrir configuração TISS',
+      path: '/configuracoes/integracao',
+      icon: Globe2,
+    },
+    {
+      title: 'Retornos TISS',
+      description: 'Consultar retornos e protocolos recebidos das operadoras.',
+      action: 'Consultar retornos',
+      path: '/integracoes/tiss/retornos',
+      icon: FileText,
+    },
+    {
+      title: 'Automação TISS',
+      description: 'Acompanhar e configurar os fluxos automatizados disponíveis para o produto.',
+      action: 'Abrir automação',
+      path: '/integracoes/tiss/automacao',
+      icon: RefreshCw,
+    },
+  ]
 
   return (
     <div className="p-6">
       <div className="max-w-4xl">
         <h2 className="text-xl font-semibold text-gray-900 mb-1">Integrações</h2>
-        <p className="text-gray-600 mb-6">Conecte o sistema com outras plataformas</p>
+        <p className="text-gray-600 mb-6">
+          Acesse as telas que administram as integrações reais. Não há interruptores locais simulando o estado de uma integração.
+        </p>
 
-        <div className="bg-white rounded-lg border">
-          <div className="divide-y">
-            {integracoes.map((integracao) => (
-              <div key={integracao.id} className="p-6 flex items-center justify-between">
+        <div className="space-y-4">
+          {integrationLinks.map(({ title, description, action, path, icon: Icon }) => (
+            <section key={path} className="bg-white rounded-xl border p-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-3">
+                <div className="rounded-lg bg-blue-50 p-2 text-blue-700"><Icon className="w-5 h-5" /></div>
                 <div>
-                  <p className="font-medium">{integracao.nome}</p>
-                  <p className="text-sm text-gray-500">{integracao.descricao}</p>
+                  <h3 className="font-semibold text-gray-900">{title}</h3>
+                  <p className="mt-1 text-sm leading-5 text-gray-600">{description}</p>
                 </div>
-                <label className="relative inline-flex items-center cursor-pointer">
-                  <input type="checkbox" className="sr-only peer" checked={integracao.status} onChange={() => handleToggle(integracao.id)} />
-                  <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-                </label>
               </div>
-            ))}
-          </div>
+              <button
+                type="button"
+                onClick={() => onNavigate(path)}
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-blue-200 px-4 py-2.5 text-sm font-semibold text-blue-700 transition hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                {action}
+                <ExternalLink className="h-4 w-4" />
+              </button>
+            </section>
+          ))}
         </div>
+
+        <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          O acesso a cada tela continua sujeito às permissões e funcionalidades contratadas da organização.
+        </p>
       </div>
     </div>
   )
@@ -1827,6 +1851,7 @@ const IntegracoesTab = ({ setShowSuccess }) => {
 export default function ConfiguracoesSistema() {
   const { profile, refreshProfile } = useAuth()
   const { tenantAtual } = useTenant()
+  const navigate = useNavigate()
   const [activeTab, setActiveTab] = useState('empresa')
   const [loading, setLoading] = useState(false)
   const [showSuccess, setShowSuccess] = useState('')
@@ -1844,7 +1869,7 @@ export default function ConfiguracoesSistema() {
         {activeTab === 'seguranca' && <SegurancaTab setShowSuccess={setShowSuccess} />}
         {activeTab === 'notificacoes' && <NotificacoesTab setShowSuccess={setShowSuccess} />}
         {activeTab === 'aparencia' && <AparenciaTab setShowSuccess={setShowSuccess} />}
-        {activeTab === 'integracoes' && <IntegracoesTab setShowSuccess={setShowSuccess} />}
+        {activeTab === 'integracoes' && <IntegracoesTab onNavigate={navigate} />}
       </main>
 
       {showSuccess && <SuccessAlert message={showSuccess} onClose={() => setShowSuccess('')} />}
