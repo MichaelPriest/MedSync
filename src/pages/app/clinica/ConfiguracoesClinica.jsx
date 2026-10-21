@@ -202,16 +202,10 @@ export default function ConfiguracoesClinica() {
       />
 
       <nav aria-label="Seções das configurações da Clínica" className="mb-4 grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:grid-cols-4">
-        {[
-          ['#clinica-agenda', 'Agenda e atendimento'],
-          ['#clinica-numeracao', 'Numeração'],
-          ['#clinica-notificacoes', 'Notificações'],
-          ['#clinica-regras-tiss', 'Regras TISS'],
-        ].map(([href, label]) => (
-          <a key={href} href={href} className="flex min-h-10 items-center justify-center rounded-xl border border-slate-200 px-3 py-2 text-center text-xs font-semibold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500">
-            {label}
-          </a>
-        ))}
+        <a href="#clinica-agenda" className="flex min-h-10 items-center justify-center rounded-xl border border-slate-200 px-3 py-2 text-center text-xs font-semibold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500">Agenda e atendimento</a>
+        <a href="#clinica-numeracao" className="flex min-h-10 items-center justify-center rounded-xl border border-slate-200 px-3 py-2 text-center text-xs font-semibold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500">Numeração</a>
+        <a href="#clinica-notificacoes" className="flex min-h-10 items-center justify-center rounded-xl border border-slate-200 px-3 py-2 text-center text-xs font-semibold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500">Notificações</a>
+        <a href="#clinica-regras-tiss" className="flex min-h-10 items-center justify-center rounded-xl border border-slate-200 px-3 py-2 text-center text-xs font-semibold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500">Regras TISS</a>
       </nav>
 
       {loading ? <ClinicLoading label="Carregando configurações..." /> : (
