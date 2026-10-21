@@ -22,7 +22,6 @@ import { clinicSuccess } from '../../../lib/clinicFeedback'
 import {
   addMinutesToLocalInput,
   agendaRangeIso,
-  buildAgendaSlots,
   durationForType,
   formatDateKey,
   parseDateKey,
@@ -96,15 +95,6 @@ export default function AgendaClinica() {
   const agendaConfig = useMemo(
     () => resolveAgendaConfigRows(configRows, unidadeAtual?.id || null),
     [configRows, unidadeAtual?.id],
-  )
-  const slots = useMemo(
-    () => buildAgendaSlots(
-      agendaConfig.agendaHoraInicio,
-      agendaConfig.agendaHoraFim,
-      agendaConfig.agendaIntervaloMinutos,
-      agendaConfig.agendaIntervaloMinutos,
-    ),
-    [agendaConfig],
   )
 
   const carregar = useCallback(async () => {
