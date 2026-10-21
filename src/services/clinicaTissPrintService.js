@@ -248,7 +248,7 @@ async function renderSadt(doc, dados) {
     paciente: p = {},
     profissional: pr = {},
     atendimento: a = {},
-    autorizacao: au = {},
+    autorizacao: _au = {},
     itens = [],
     profissionaisExecutantes = [],
   } = dados
