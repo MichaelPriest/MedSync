@@ -243,7 +243,7 @@ export async function applyResourceReturnGroups({ admin, queue, normalized, xml 
       .select('status, valor_solicitado, valor_deferido, valor_indeferido')
       .eq('tenant_id', queue.tenant_id).eq('guia_tiss_id', guideId)
     if (guideResourcesError) throw guideResourcesError
-    if (!guideResources?.length || guideResources.some((row: any) => !['deferido', 'indeferido'].includes(String(row.status || '').toLowerCase()))) continue
+    if (!guideResources?.length || guideResources.some((row: any) => !['deferido', 'indeferido', 'parcialmente_deferido'].includes(String(row.status || '').toLowerCase()))) continue
 
     const solicitado = guideResources.reduce((sum: number, row: any) => sum + Math.max(0, asNumber(row.valor_solicitado)), 0)
     const deferido = guideResources.reduce((sum: number, row: any) => sum + Math.max(0, asNumber(row.valor_deferido)), 0)
