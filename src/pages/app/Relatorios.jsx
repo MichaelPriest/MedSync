@@ -2683,7 +2683,7 @@ const gerarRelatorioGuias = async (conciliacoes, tipo) => {
 // COMPONENTE PRINCIPAL
 // =============================================
 export default function Relatorios() {
-  const { profile } = useAuth()
+  useAuth()
   const { tenantAtual, unidades } = useTenant()
   const [loading, setLoading] = useState(false)
   const [periodo, setPeriodo] = useState('mes')
@@ -3123,7 +3123,7 @@ export default function Relatorios() {
       } else if (tipo === 'pagamentos_por_data') {
         const relatorioPagamentos = await gerarRelatorioPagamentos(conciliacoes, { dataRecebimentoInicio: dataRecebimentoInicio || null, dataRecebimentoFim: dataRecebimentoFim || null })
         const pagamentosPorData = []
-        let totalBrutoGeral = 0, _totalTributosOperadoraGeral = 0, _totalTributosNFGeral = 0
+        let _totalBrutoGeral = 0, _totalTributosOperadoraGeral = 0, _totalTributosNFGeral = 0
         relatorioPagamentos.pagamentos.forEach(p => {
           if (p.pagamentosPorData && p.pagamentosPorData.length > 0) {
             p.pagamentosPorData.forEach(item => {
@@ -3231,7 +3231,7 @@ export default function Relatorios() {
         processedData = await gerarRelatorioGuias(conciliacoes, 'guias_pagas')
       } else if (tipo === 'faturamento') {
         let total = 0, totalTributos = 0
-        const porUnidade = {}, porConvenio = {}, detalhes = []
+        const porUnidade = {}, porConvenio = {}
         conciliacoes?.forEach(c => {
           const v = c.valor_cobrado || 0
           total += v
