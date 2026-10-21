@@ -65,7 +65,7 @@ const normalizarData = (value) => {
   if (!value) return ''
   const text = String(value).trim()
   if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text
-  const m = text.match(/(\d{2})(?:\/|-)(\d{2})(?:\/|-)(\d{4})/)
+  const m = text.match(/(\d{2})(?:/|-)(\d{2})(?:\/|-)(\d{4})/)
   return m ? `${m[3]}-${m[2]}-${m[1]}` : ''
 }
 
