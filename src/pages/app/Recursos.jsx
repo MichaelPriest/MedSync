@@ -337,7 +337,7 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, onProcessado }
           guia_tiss_id: guiaEncontrada?.id || glosaEncontrada?.guia_tiss_id || null,
           unidade_id: conciliacao?.unidade_id,
           numero_protocolo: null,
-          numero_protocolo_origem: preview.numeroProtocoloOrigem || null,
+          numero_protocolo_origem: conciliacao?.protocolo || conciliacao?.numero_protocolo || preview.numeroProtocoloOrigem || null,
           data_abertura: recurso.dataInicio || preview.dataRecurso || new Date().toISOString().split('T')[0],
           valor_solicitado: recurso.valorRecursado,
           valor_deferido: 0,
@@ -772,7 +772,7 @@ const SidebarGuiasComGlosa = ({
 // =============================================
 // COMPONENTE: RecursoManualForm
 // =============================================
-const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaPreencher, justificativaPreenchida }) => {
+const RecursoManualForm = ({ onSubmit, saving, onCancel, glosaParaPreencher, justificativaPreenchida }) => {
   const [formData, setFormData] = useState({
     protocolo: '',
     registroANS: '',
@@ -899,11 +899,6 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
       return
     }
     
-    if (!formData.protocolo) {
-      notify.error('Informe o número do protocolo')
-      return
-    }
-    
     if (!formData.codigoGlosa) {
       notify.error('Informe o código da glosa')
       return
@@ -937,18 +932,7 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
           <FileText className="w-4 h-4" /> Dados do Demonstrativo
         </h4>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs font-medium mb-1">Protocolo do faturamento/conta original *</label>
-            <input
-              type="text"
-              value={formData.protocolo || ''}
-              onChange={(e) => setFormData({...formData, protocolo: e.target.value})}
-              className="w-full px-3 py-2 border rounded-lg text-sm"
-              placeholder="Protocolo da conta original recebido no faturamento"
-              required
-            />
-          </div>
-          <div>
+         <div>
             <label className="block text-xs font-medium mb-1">Registro ANS</label>
             <input
               type="text"
@@ -2208,7 +2192,7 @@ export default function Recursos() {
   // =============================================
   // HANDLERS (mantidos do original)
   // =============================================
-  const handleSalvarRecursosLote = async (selecionadas, xmlLote = null, protocoloGeral = null) => {
+  const handleSalvarRecursosLote = async (selecionadas, _xmlLote = null, protocoloGeral = null) => {
     if (!conciliacao?.tenant_id) {
       notify.error('Não foi possível identificar o tenant da conciliação')
       return
@@ -2376,7 +2360,7 @@ export default function Recursos() {
         guia_tiss_id: glosaSelecionada?.guia_tiss_id || null,
         unidade_id: conciliacao.unidade_id,
         numero_protocolo: null,
-        numero_protocolo_origem: formData.protocolo || null,
+        numero_protocolo_origem: conciliacao?.protocolo || conciliacao?.numero_protocolo || null,
         data_abertura: formData.dataRealizacao,
         valor_solicitado: valor,
         valor_deferido: 0,
