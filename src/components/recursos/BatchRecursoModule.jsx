@@ -750,7 +750,7 @@ export default function BatchRecursoModule({
     }
 
     if (!protocoloGeral.trim()) {
-      notify.error('Informe o número do protocolo geral antes de registrar os recursos.')
+      notify.error('Informe o número do protocolo do faturamento/conta original antes de registrar os recursos.')
       return
     }
 
@@ -895,9 +895,10 @@ const handleBaixarXml = async (enviarWebservice = false) => {
     const codigoPrestador = codigosPrestador[0]
     const registroANS = conciliacao?.convenios?.registro_ans || '0000000'
     const nomeOperadora = conciliacao?.convenios?.nome || ''
-    // No layout de recurso de glosa, numeroProtocolo é o protocolo recebido
-    // pela conciliação (ex.: 340226822186), não o identificador curto do metadata.
-    const protocoloGlosa = String(conciliacao?.protocolo || protocolosGlosa[0])
+    // O XML referencia o protocolo original do faturamento/conta glosada.
+    // O protocolo atribuído pela operadora ao recurso é registrado separadamente
+    // em recursos.numero_protocolo após o envio/retorno.
+    const protocoloGlosa = String(protocolosGlosa[0])
     
     // Construir XML manualmente para evitar problemas
     let xml = '<?xml version="1.0" encoding="ISO-8859-1"?>\n'
