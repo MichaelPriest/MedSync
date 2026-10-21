@@ -52,7 +52,7 @@ export default function ProductSwitcher({ collapsed = false, onNavigate }) {
           {activeProducts.length > 1 && <span className="text-[10px] text-emerald-600">contratados</span>}
         </div>
         <div className={`grid gap-1 ${available.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
-          {available.map(({ key, label, to }) => (
+          {available.map(({ key, label, to, icon: _Icon }) => (
             <NavLink
               key={key}
               to={to}
