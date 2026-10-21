@@ -242,7 +242,7 @@ const ModalBaixaParcial = ({ isOpen, onClose, onConfirm, guia, loading }) => {
 const ModalDetalhesGuia = ({ isOpen, onClose, guia, conciliacao, onBaixaParcial }) => {
   const [copied, setCopied] = useState(false)
   const [showBaixaParcial, setShowBaixaParcial] = useState(false)
-  const [loading, setLoading] = useState(false)
+  const [loading, _setLoading] = useState(false)
   
   if (!isOpen || !guia) return null
 
@@ -696,7 +696,7 @@ const EspelhoConta = ({ conciliacao, guias, glosas, recursos, onClose }) => {
               </tr>
             </thead>
             <tbody>
-              {guias.map((guia, idx) => {
+              {guias.map((guia, _idx) => {
                 const percentualPago = guia.valor_informado_guia > 0 
                   ? ((guia.valor_pago_guia || 0) / guia.valor_informado_guia * 100).toFixed(1)
                   : 0
@@ -897,7 +897,7 @@ const EspelhoConta = ({ conciliacao, guias, glosas, recursos, onClose }) => {
 // =============================================
 export default function ListarConciliacoes() {
   const { id } = useParams()
-  const [loading, setLoading] = useState(true)
+  const [loading, _setLoading] = useState(true)
   const [processing, setProcessing] = useState(false)
   const [conciliacao, setConciliacao] = useState(null)
   const [guias, setGuias] = useState([])
