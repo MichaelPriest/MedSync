@@ -154,7 +154,7 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, onProcessado }
     if (!recursoGlosa) recursoGlosa = getElementByTagNameIgnoreNS(xmlDoc, 'recursoGlosa')
     
     const guiaRecursoGlosa = getElementByTagNameIgnoreNS(recursoGlosa, 'guiaRecursoGlosa') || recursoGlosa
-    const numeroProtocolo = extractText(guiaRecursoGlosa, 'numeroProtocolo')
+    const numeroProtocoloOrigem = extractText(guiaRecursoGlosa, 'numeroProtocolo')
     const dataRecurso = extractText(guiaRecursoGlosa, 'dataRecurso')
     const valorTotalRecursado = extractNumberCorrigido(guiaRecursoGlosa, 'valorTotalRecursado')
     const numeroLote = extractText(guiaRecursoGlosa, 'numeroLote')
@@ -207,7 +207,7 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, onProcessado }
       horaRegistroTransacao,
       codigoPrestadorNaOperadora,
       registroANS,
-      numeroProtocolo,
+      numeroProtocoloOrigem,
       dataRecurso,
       valorTotalRecursado,
       numeroLote,
@@ -336,7 +336,8 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, onProcessado }
           glosa_id: glosaEncontrada?.id || null,
           guia_tiss_id: guiaEncontrada?.id || glosaEncontrada?.guia_tiss_id || null,
           unidade_id: conciliacao?.unidade_id,
-          numero_protocolo: recurso.numeroProtocolo || preview.numeroProtocolo,
+          numero_protocolo: null,
+          numero_protocolo_origem: preview.numeroProtocoloOrigem || null,
           data_abertura: recurso.dataInicio || preview.dataRecurso || new Date().toISOString().split('T')[0],
           valor_solicitado: recurso.valorRecursado,
           valor_deferido: 0,
@@ -449,7 +450,7 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, onProcessado }
               <div className="min-w-0">
                 <h3 className="font-bold text-gray-900">Confirmar Importação</h3>
                 <p className="break-words text-xs text-gray-600">
-                  Protocolo: {preview.numeroProtocolo} | Itens: {preview.totalRecursos} | 
+                  Protocolo do faturamento/origem: {preview.numeroProtocoloOrigem || 'Não identificado'} | Itens: {preview.totalRecursos} | 
                   Valor: R$ {preview.valorTotalRecursado.toFixed(2)}
                 </p>
               </div>
@@ -937,13 +938,13 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
         </h4>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-medium mb-1">Número do Protocolo *</label>
+            <label className="block text-xs font-medium mb-1">Protocolo do faturamento/conta original *</label>
             <input
               type="text"
               value={formData.protocolo || ''}
               onChange={(e) => setFormData({...formData, protocolo: e.target.value})}
               className="w-full px-3 py-2 border rounded-lg text-sm"
-              placeholder="Número do demonstrativo"
+              placeholder="Protocolo da conta original recebido no faturamento"
               required
             />
           </div>
@@ -2271,7 +2272,8 @@ export default function Recursos() {
           glosa_id: glosaId,
           guia_tiss_id: item.glosa?.guia_tiss_id || null,
           unidade_id: conciliacao.unidade_id,
-          numero_protocolo: protocoloGeral,
+          numero_protocolo: null,
+          numero_protocolo_origem: protocoloGeral,
           data_abertura: hoje,
           valor_solicitado: valorSolicitado,
           valor_deferido: 0,
@@ -2374,6 +2376,7 @@ export default function Recursos() {
         guia_tiss_id: glosaSelecionada?.guia_tiss_id || null,
         unidade_id: conciliacao.unidade_id,
         numero_protocolo: null,
+        numero_protocolo_origem: formData.protocolo || null,
         data_abertura: formData.dataRealizacao,
         valor_solicitado: valor,
         valor_deferido: 0,
