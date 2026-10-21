@@ -266,22 +266,16 @@ const StatusBadge = ({ status, valorPago, valorInformado, statusRecurso }) => {
 
   if (statusRecurso === 'deferido') {
     finalStatus = 'deferido'
-    displayStatus = 'deferido'
   } else if (statusRecurso === 'indeferido') {
     finalStatus = 'indeferido'
-    displayStatus = 'indeferido'
   } else if (statusRecurso === 'em_analise' || statusRecurso === 'aberto') {
     finalStatus = 'em_recurso'
-    displayStatus = 'em_recurso'
   } else if (status === 'conciliada_com_glosa') {
     finalStatus = 'conciliada_com_glosa'
-    displayStatus = 'conciliada_com_glosa'
   } else if (status === 'com_glosa') {
     finalStatus = 'com_glosa'
-    displayStatus = 'com_glosa'
   } else if (status === 'parcial') {
     finalStatus = 'parcial'
-    displayStatus = 'parcial'
   }
 
   if (valorPago !== undefined && valorPago > 0) {
@@ -289,10 +283,8 @@ const StatusBadge = ({ status, valorPago, valorInformado, statusRecurso }) => {
     const informado = Number(valorInformado) || 0
     if (pago >= informado && !statusRecurso && status !== 'conciliada_com_glosa') {
       finalStatus = 'conciliada'
-      displayStatus = 'conciliada'
     } else if (pago > 0 && pago < informado && !statusRecurso) {
       finalStatus = 'parcial'
-      displayStatus = 'parcial'
     }
   }
 
