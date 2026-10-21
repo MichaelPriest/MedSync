@@ -39,7 +39,7 @@ function readBody(req, limit = 512 * 1024 * 1024) {
   })
 }
 function xmlText(xml, tag) {
-  const match = xml.match(new RegExp('<(?:[\\w-]+:)?' + tag + '\\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w-]+:)?' + tag + '>','i'))
+  const match = xml.match(new RegExp('<(?:[\\w-]+:)?' + tag + '\\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w-]+:)?' + tag + '>', 'i'))
   return match?.[1]?.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim() || ''
 }
 function absoluteUrl(base, value) {
