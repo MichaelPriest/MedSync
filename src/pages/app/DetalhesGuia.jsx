@@ -1,5 +1,5 @@
 import { swalConfirmText, swalInfo } from '../../lib/swal'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { abrirAnexoPrivado } from '../../services/anexosService'
@@ -552,11 +552,7 @@ export default function DetalhesGuia() {
   })
   const [descricaoEncontrada, setDescricaoEncontrada] = useState(null)
 
-  useEffect(() => {
-    carregarDados()
-  }, [guiaId])
-
-  const buscarDescricaoGlosaOnline = async (codigo) => {
+  const buscarDescricaoGlosaOnline = useCallback(async (codigo) => {
     if (!codigo || codigo.length < 2) {
       setDescricaoEncontrada(null)
       return null
@@ -584,7 +580,7 @@ export default function DetalhesGuia() {
     } finally {
       setBuscandoDescricao(false)
     }
-  }
+  }, [])
 
   const handleCodigoGlosaChange = async (e) => {
     const codigo = e.target.value
@@ -597,7 +593,7 @@ export default function DetalhesGuia() {
     }
   }
 
-  const carregarDados = async () => {
+  const carregarDados = useCallback(async () => {
     setLoading(true)
     setPageError(null)
     try {
@@ -676,7 +672,11 @@ export default function DetalhesGuia() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [guiaId, buscarDescricaoGlosaOnline])
+
+  useEffect(() => {
+    void carregarDados()
+  }, [carregarDados])
 
   const recalcularTotaisConciliacao = async () => {
     try {
