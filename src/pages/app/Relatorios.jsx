@@ -1223,8 +1223,8 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
   const [expandirDetalhesFinanceiros, setExpandirDetalhesFinanceiros] = useState({})
   const [resumoPorDataAberto, setResumoPorDataAberto] = useState(false)
   const [colunasVisiveis, setColunasVisiveis] = useState({})
-  const linhas = agruparConvenio ? data?.agrupadoPorConvenio || [] : data?.pagamentos || []
   const linhasFiltradas = useMemo(() => {
+    const linhas = agruparConvenio ? data?.agrupadoPorConvenio || [] : data?.pagamentos || []
     if (filtroStatus === 'todos') return linhas
     if (filtroStatus === 'pagos') return linhas.filter(l => (Number(l.valorPagoBruto) || Number(l.valorPago) || 0) > 0)
     if (filtroStatus === 'abertos') return linhas.filter(l => l.valorAberto > 0)
@@ -1232,7 +1232,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
     if (filtroStatus === 'com_tributos') return linhas.filter(l => l.tributos > 0 || l.tributosNF > 0)
     if (filtroStatus === 'com_recurso') return linhas.filter(l => l.valorRecursado > 0)
     return linhas
-  }, [linhas, filtroStatus])
+  }, [agruparConvenio, data?.agrupadoPorConvenio, data?.pagamentos, filtroStatus])
 
   const totaisFiltrados = useMemo(() => {
     return linhasFiltradas.reduce((acc, p) => ({
