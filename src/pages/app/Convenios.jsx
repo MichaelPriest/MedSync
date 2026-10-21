@@ -1,5 +1,5 @@
 import { swalConfirmText } from '../../lib/swal'
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
@@ -77,13 +77,7 @@ const ModalVisualizarConvenio = ({ isOpen, onClose, convenio, associacaoInfo }) 
   const [unidadesAssociadas, setUnidadesAssociadas] = useState([])
   const [loading, setLoading] = useState(false)
 
-  useEffect(() => {
-    if (isOpen && convenio) {
-      carregarUnidadesAssociadas()
-    }
-  }, [isOpen, convenio])
-
-  const carregarUnidadesAssociadas = async () => {
+  const carregarUnidadesAssociadas = useCallback(async () => {
     setLoading(true)
     try {
       const { data } = await supabase
@@ -114,7 +108,11 @@ const ModalVisualizarConvenio = ({ isOpen, onClose, convenio, associacaoInfo }) 
     } finally {
       setLoading(false)
     }
-  }
+  }, [convenio?.id])
+
+  useEffect(() => {
+    if (isOpen && convenio) void carregarUnidadesAssociadas()
+  }, [isOpen, convenio, carregarUnidadesAssociadas])
 
   const getTipoIcon = (tipo) => {
     const icons = {
@@ -523,14 +521,7 @@ const ModalAssociarUnidades = ({ isOpen, onClose, convenio, onSave }) => {
   const [associacoes, setAssociacoes] = useState({})
   const [searchTerm, setSearchTerm] = useState('')
 
-  useEffect(() => {
-    if (isOpen && convenio) {
-      carregarUnidades()
-      carregarAssociacoes()
-    }
-  }, [isOpen, convenio])
-
-  const carregarUnidades = async () => {
+  const carregarUnidades = useCallback(async () => {
     const { data } = await supabase
       .from('unidades')
       .select('id, nome, cidade, uf')
@@ -538,9 +529,9 @@ const ModalAssociarUnidades = ({ isOpen, onClose, convenio, onSave }) => {
       .eq('status', 'ativo')
       .order('nome')
     setUnidades(data || [])
-  }
+  }, [tenantAtual?.id])
 
-  const carregarAssociacoes = async () => {
+  const carregarAssociacoes = useCallback(async () => {
     const { data } = await supabase
       .from('convenios_unidades')
       .select('unidade_id, codigo_prestador, faturamento_minimo_mensal, procedimentos_fora_faturamento_minimo')
@@ -558,7 +549,14 @@ const ModalAssociarUnidades = ({ isOpen, onClose, convenio, onSave }) => {
       }
     })
     setAssociacoes(associacoesMap)
-  }
+  }, [convenio?.id])
+
+  useEffect(() => {
+    if (isOpen && convenio) {
+      void carregarUnidades()
+      void carregarAssociacoes()
+    }
+  }, [isOpen, convenio, carregarUnidades, carregarAssociacoes])
 
   const handleToggleUnidade = (unidadeId) => {
     setAssociacoes(prev => ({
