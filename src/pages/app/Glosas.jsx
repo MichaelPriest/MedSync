@@ -1671,9 +1671,7 @@ export default function Glosas() {
     observacoes: ''
   })
 
-  useEffect(() => { carregarDados() }, [id])
-
-  const carregarDados = async () => {
+  const carregarDados = useCallback(async () => {
     setLoading(true)
     try {
       const { data: conc } = await supabase
@@ -1718,7 +1716,11 @@ export default function Glosas() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [id])
+
+  useEffect(() => {
+    void carregarDados()
+  }, [carregarDados])
 
   const buscarDescricaoGlosaOnline = async (codigo) => {
     if (!codigo || codigo.length < 2) {
