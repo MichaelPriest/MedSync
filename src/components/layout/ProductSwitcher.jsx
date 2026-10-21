@@ -49,7 +49,7 @@ export default function ProductSwitcher({ collapsed = false, onNavigate }) {
       <div className="rounded-2xl border border-slate-200 bg-slate-50 p-1.5">
         <div className="mb-1 flex items-center justify-between px-2 pt-1">
           <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Produto</span>
-          {activeProducts.length > 1 && <span className="text-[10px] text-emerald-600">integrados</span>}
+          {activeProducts.length > 1 && <span className="text-[10px] text-emerald-600">contratados</span>}
         </div>
         <div className={`grid gap-1 ${available.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
           {available.map(({ key, label, to, icon: Icon }) => (

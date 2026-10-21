@@ -247,10 +247,9 @@ export default function AppSidebar() {
         items: clinic?.items || [],
       },
       {
-        id: 'clinica-integracoes',
-        label: 'Integrações',
+        id: 'clinica-administracao',
+        label: 'Administração',
         items: [
-          { href: '/dashboard', label: 'Conciliação', icon: CircleDollarSign, color: 'text-sky-200', description: 'Voltar ao produto financeiro', feature: 'dashboard' },
           ...(analysis?.items || []).filter((item) => item.href === '/relatorios'),
           { href: '/configuracoes/sistema', label: 'Configurações', icon: Settings, color: 'text-slate-300', description: 'Configurações do sistema', feature: 'configuracoes_sistema' },
         ],
@@ -274,15 +273,10 @@ export default function AppSidebar() {
     { group: 'Convênios e TISS', href: '/clinica/faturamento-tiss', label: 'Faturamento TISS', icon: FileText, feature: 'clinica_faturamento_tiss' },
     { group: 'Convênios e TISS', href: '/clinica/lotes-tiss', label: 'Lotes TISS', icon: Layers3, feature: 'clinica_lotes_tiss' },
     { group: 'Convênios e TISS', href: '/clinica/glosas-recursos', label: 'Glosas e recursos', icon: FileWarning, feature: 'clinica_faturamento_tiss' },
-    { group: 'Convênios e TISS', href: '/conciliacao/sem-xml', label: 'Contas sem XML', icon: FileSpreadsheet, feature: 'conciliacoes' },
-    { group: 'Convênios e TISS', href: '/conciliacao/importar-demonstrativo', label: 'Importar demonstrativo', icon: FileSpreadsheet, feature: 'importar_demonstrativo' },
 
     { group: 'Financeiro e suprimentos', href: '/clinica/financeiro', label: 'Financeiro da clínica', icon: WalletCards, feature: 'clinica_faturamento_tiss' },
     { group: 'Financeiro e suprimentos', href: '/clinica/compras-estoque', label: 'Compras e Estoque', icon: Boxes, feature: 'clinica_faturamento_tiss' },
     { group: 'Financeiro e suprimentos', href: '/clinica/catalogo-itens', label: 'Cadastro de itens', icon: Package, feature: 'clinica_faturamento_tiss' },
-    { group: 'Financeiro e suprimentos', href: '/dashboard', label: 'Visão geral financeira', icon: CircleDollarSign, feature: 'dashboard' },
-    { group: 'Financeiro e suprimentos', href: '/conciliacao', label: 'Conciliação de contas', icon: Scale, feature: 'conciliacoes' },
-    { group: 'Financeiro e suprimentos', href: '/conciliacao/glosas-recursos', label: 'Glosas da conciliação', icon: CircleDollarSign, feature: 'conciliacoes' },
 
     { group: 'Cadastros e administração', href: '/clinica/estrutura-fisica', label: 'Estrutura Física', icon: DoorOpen, feature: 'clinica_agenda' },
     { group: 'Cadastros e administração', href: '/clinica/unidades', label: 'Unidades', icon: Building2, feature: 'clinica_unidades' },
