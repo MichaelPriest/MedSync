@@ -247,7 +247,6 @@ const PreNotasAssociadas = ({ conciliacaoId, convenioId, tenantId, notaFiscalNum
 // =============================================
 const StatusBadge = ({ status, valorPago, valorInformado, statusRecurso }) => {
   let finalStatus = status
-  let displayStatus = status
 
   const statusMap = {
     'conciliada': { label: '✅ Conciliada', style: 'bg-emerald-100 text-emerald-700 border-emerald-200' },
