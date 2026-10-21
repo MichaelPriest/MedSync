@@ -3123,7 +3123,7 @@ export default function Relatorios() {
       } else if (tipo === 'pagamentos_por_data') {
         const relatorioPagamentos = await gerarRelatorioPagamentos(conciliacoes, { dataRecebimentoInicio: dataRecebimentoInicio || null, dataRecebimentoFim: dataRecebimentoFim || null })
         const pagamentosPorData = []
-        let totalBrutoGeral = 0, totalTributosOperadoraGeral = 0, totalTributosNFGeral = 0
+        let _totalBrutoGeral = 0, totalTributosOperadoraGeral = 0, totalTributosNFGeral = 0
         relatorioPagamentos.pagamentos.forEach(p => {
           if (p.pagamentosPorData && p.pagamentosPorData.length > 0) {
             p.pagamentosPorData.forEach(item => {
