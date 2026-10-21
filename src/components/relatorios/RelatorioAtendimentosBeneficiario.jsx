@@ -22,10 +22,10 @@ const Card = ({ titulo, valor }) => (
 
 export default function RelatorioAtendimentosBeneficiario({ data }) {
   const [busca, setBusca] = useState('')
-  const atendimentos = data?.atendimentos || []
   const totais = data?.totais || {}
 
   const filtrados = useMemo(() => {
+    const atendimentos = data?.atendimentos || []
     const termo = busca.trim().toLowerCase()
     if (!termo) return atendimentos
     return atendimentos.filter(item => [
@@ -40,7 +40,7 @@ export default function RelatorioAtendimentosBeneficiario({ data }) {
       item.convenio,
       item.unidade
     ].some(valor => String(valor || '').toLowerCase().includes(termo)))
-  }, [atendimentos, busca])
+  }, [data?.atendimentos, busca])
 
   return (
     <div>
