@@ -1313,7 +1313,7 @@ const SeletorColunas = ({ colunas, colunasVisiveis, setColunasVisiveis, label = 
 // =============================================
 // COMPONENTE: KPI CARD
 // =============================================
-const KpiCard = ({ title, value, change, icon: Icon, color, prefix = '', suffix = '', tooltip }) => {
+const KpiCard = ({ title, value, change, icon: _Icon, color, prefix = '', suffix = '', tooltip }) => {
   const gradients = {
     purple: 'from-purple-500 to-indigo-500',
     green: 'from-emerald-500 to-teal-500',
@@ -1992,7 +1992,7 @@ const RelatorioRecursosRecursados = ({ recursos, conciliacao, glosas: _glosas, o
 // =============================================
 export default function Recursos() {
   const { id } = useParams()
-  const navigate = useNavigate()
+  const _navigate = useNavigate()
   const location = useLocation()
   const isClinicRoute = location.pathname.startsWith('/clinica/')
   const backHref = isClinicRoute ? '/clinica/glosas-recursos' : '/conciliacao'
@@ -2007,7 +2007,7 @@ export default function Recursos() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [itensDisponiveis, setItensDisponiveis] = useState([])
   const [indiceItemAtual, setIndiceItemAtual] = useState(0)
-  const [justificativasPorItem, setJustificativasPorItem] = useState({})
+  const [justificativasPorItem, _setJustificativasPorItem] = useState({})
   const [abaAtiva, setAbaAtiva] = useState('recursos')
   const [modalProtocoloOpen, setModalProtocoloOpen] = useState(false)
   const [recursoProtocolo, setRecursoProtocolo] = useState(null)
