@@ -25,7 +25,7 @@ export default function FechamentoMensal() {
     setLoading(false)
   }, [tenantAtual?.id])
 
-  useEffect(() => { carregar() }, [tenantAtual?.id])
+  useEffect(() => { carregar() }, [carregar])
   const meses = useMemo(() => montarFechamentoMensal(conciliacoes), [conciliacoes])
 
   const columns = useMemo(() => [
