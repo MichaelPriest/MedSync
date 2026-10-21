@@ -1811,7 +1811,7 @@ export default function RecebimentoRecurso() {
   // =============================================
   // FUNÇÕES DE AÇÃO (mantidas do original)
   // =============================================
-  const handleSelectAll = () => {
+  const _handleSelectAll = () => {
     if (selectedGuias.size === filteredGuias.length) {
       setSelectedGuias(new Set())
     } else {
@@ -1819,7 +1819,7 @@ export default function RecebimentoRecurso() {
     }
   }
 
-  const handleSelectGuia = (guiaId) => {
+  const _handleSelectGuia = (guiaId) => {
     const newSelected = new Set(selectedGuias)
     if (newSelected.has(guiaId)) {
       newSelected.delete(guiaId)
