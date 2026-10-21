@@ -767,7 +767,7 @@ const PerfilTab = ({ profile, setShowSuccess, refreshProfile }) => {
     telefone: '', 
     bio: '' 
   })
-  const [_loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(false)
   const [avatar, setAvatar] = useState(null)
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
 
@@ -1004,7 +1004,7 @@ const PerfilTab = ({ profile, setShowSuccess, refreshProfile }) => {
 // =============================================
 const UsuariosTab = ({ tenant, setShowSuccess }) => {
   const [usuarios, setUsuarios] = useState([])
-  const [_loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(true)
   const [showModal, setShowModal] = useState(false)
   const [editando, setEditando] = useState(null)
   const [searchTerm, setSearchTerm] = useState('')
@@ -1527,7 +1527,7 @@ const SegurancaTab = ({ setShowSuccess }) => {
   const [confirmarSenha, setConfirmarSenha] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
-  const [_loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(false)
 
   const handleSubmit = async (e) => {
     e.preventDefault()
