@@ -1,7 +1,7 @@
 // =============================================
 // ARQUIVO: Dashboard.jsx (COMPLETO E CORRIGIDO - EVOLUÇÃO DO FATURAMENTO)
 // =============================================
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, _useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
@@ -402,7 +402,7 @@ const DonutChart = ({ data, title, colors = ['#3b82f6', '#8b5cf6', '#10b981', '#
 // =============================================
 // COMPONENTE: MetricCardAvancado
 // =============================================
-const MetricCardAvancado = ({ title, value, subtitle, icon: Icon, color, change, changeLabel, onClick }) => {
+const MetricCardAvancado = ({ title, value, subtitle, icon: _Icon, color, change, changeLabel, onClick }) => {
   const gradients = {
     blue: 'from-sky-100 to-indigo-100',
     green: 'from-emerald-100 to-teal-100',
@@ -455,7 +455,7 @@ const MetricCardAvancado = ({ title, value, subtitle, icon: Icon, color, change,
 // =============================================
 // COMPONENTE: QuickStatCard
 // =============================================
-const QuickStatCard = ({ title, value, subtitle, icon: Icon, color, onClick, loading }) => {
+const QuickStatCard = ({ title, value, subtitle, icon: _Icon, color, onClick, loading }) => {
   const gradients = {
     yellow: 'from-amber-500 to-orange-500',
     blue: 'from-sky-500 to-indigo-500',
@@ -520,7 +520,7 @@ const QuickStatCard = ({ title, value, subtitle, icon: Icon, color, onClick, loa
 // =============================================
 // COMPONENTE: MetricCard
 // =============================================
-const MetricCard = ({ title, value, icon: Icon, color, change, prefix = '', suffix = '' }) => {
+const MetricCard = ({ title, value, icon: _Icon, color, change, prefix = '', suffix = '' }) => {
   const gradients = {
     blue: 'from-sky-500 to-indigo-500',
     green: 'from-emerald-500 to-teal-500',
