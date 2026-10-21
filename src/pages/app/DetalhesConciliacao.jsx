@@ -341,7 +341,7 @@ const PagamentoRealizadoBadge = ({ dataPagamentoRealizada }) => {
 // =============================================
 // COMPONENTE: InfoCard (com tooltip)
 // =============================================
-const InfoCard = ({ title, value, icon: Icon, color, subtitle, tooltip }) => {
+const InfoCard = ({ title, value, icon: _Icon, color, subtitle, tooltip }) => {
   const gradients = {
     blue: 'from-sky-100 to-indigo-100',
     green: 'from-emerald-100 to-teal-100',
