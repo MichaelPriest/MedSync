@@ -757,7 +757,7 @@ const EspelhoConta = ({ conciliacao, guias, glosas, recursos, onClose }) => {
                 </tr>
               </thead>
               <tbody>
-                {glosas.map((glosa, idx) => (
+                {glosas.map((glosa) => (
                   <tr key={glosa.id} className="hover:bg-gray-50">
                     <td className="border p-2 font-mono">{glosa.codigo_glosa || 'N/A'}</td>
                     <td className="border p-2">{glosa.descricao || '-'}</td>
@@ -812,7 +812,7 @@ const EspelhoConta = ({ conciliacao, guias, glosas, recursos, onClose }) => {
                 </tr>
               </thead>
               <tbody>
-                {recursos.map((recurso, idx) => (
+                {recursos.map((recurso) => (
                   <tr key={recurso.id} className="hover:bg-gray-50">
                     <td className="border p-2 font-mono">{recurso.numero_protocolo || 'N/A'}</td>
                     <td className="border p-2">{recurso.justificativa || '-'}</td>
@@ -897,8 +897,8 @@ const EspelhoConta = ({ conciliacao, guias, glosas, recursos, onClose }) => {
 // =============================================
 export default function ListarConciliacoes() {
   const { id } = useParams()
-  const [loading, _setLoading] = useState(true)
-  const [processing, setProcessing] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [, setProcessing] = useState(false)
   const [conciliacao, setConciliacao] = useState(null)
   const [guias, setGuias] = useState([])
   const [filteredGuias, setFilteredGuias] = useState([])
