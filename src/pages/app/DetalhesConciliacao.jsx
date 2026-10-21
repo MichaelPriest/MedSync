@@ -11,7 +11,6 @@ import HistoricoObservacoes from '../../components/conciliacao/HistoricoObservac
 import { calcularResumoFinanceiroConciliacao, extrairDemonstrativosSolusConciliacao } from '../../utils/detalhesConciliacaoFinanceiro.js'
 import * as XLSX from 'xlsx'
 import jsPDF from 'jspdf'
-import autoTable from 'jspdf-autotable'
 import {
   FileText, Building2, CreditCard, Calendar,
   DollarSign, RefreshCw, AlertCircle, Edit,
