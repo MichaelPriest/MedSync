@@ -772,7 +772,7 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
   const [showPreview, setShowPreview] = useState(false)
   const [versaoPadrao, setVersaoPadrao] = useState('')
   const [, setDemonstrativosList] = useState([])
-  const [_dadosDemonstrativo, _setDadosDemonstrativo] = useState({
+  const [, setDadosDemonstrativo] = useState({
     registroANS: '',
     numeroDemonstrativo: '',
     nomeOperadora: '',
