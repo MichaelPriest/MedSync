@@ -1,5 +1,5 @@
 import { swalConfirmText } from '../../lib/swal'
-import { useMemo, useState, useEffect } from 'react'
+import { useMemo, useState, useEffect, useCallback } from 'react'
 import { 
   CheckSquare, Square, FileText, Send, ChevronDown, ChevronRight, 
   AlertCircle, Loader, Download, Search, Hash, FileCheck, Edit3, 
@@ -277,31 +277,31 @@ export default function BatchRecursoModule({
     }
   }, [glosas])
 
-  const getNumeroGuia = (glosa) => {
+  const getNumeroGuia = useCallback((glosa) => {
     if (glosa?.metadata?.numero_guia) return glosa.metadata.numero_guia
     if (glosa?.numero_guia_prestador) return glosa.numero_guia_prestador
     if (glosa?.guia_tiss_id && guiasInfo[glosa.guia_tiss_id]?.numero) {
       return guiasInfo[glosa.guia_tiss_id].numero
     }
     return 'NÃO INFORMADA'
-  }
+  }, [guiasInfo])
 
-  const getSenhaGuia = (glosa) => {
+  const getSenhaGuia = useCallback((glosa) => {
     if (glosa?.metadata?.senha) return glosa.metadata.senha
     if (glosa?.senha) return glosa.senha
     if (glosa?.guia_tiss_id && guiasInfo[glosa.guia_tiss_id]?.senha) {
       return guiasInfo[glosa.guia_tiss_id].senha
     }
     return ''
-  }
+  }, [guiasInfo])
 
-  const getBeneficiario = (glosa) => {
+  const getBeneficiario = useCallback((glosa) => {
     if (glosa?.metadata?.beneficiario) return glosa.metadata.beneficiario
     if (glosa?.guia_tiss_id && guiasInfo[glosa.guia_tiss_id]?.beneficiario) {
       return guiasInfo[glosa.guia_tiss_id].beneficiario
     }
     return ''
-  }
+  }, [guiasInfo])
 
   const getGuiaVinculadaAoRecurso = (recurso) => {
     const guiaRelacionada = Array.isArray(recurso?.glosas?.guias_tiss)
@@ -437,7 +437,7 @@ export default function BatchRecursoModule({
     
     console.log('📊 Itens individuais montados:', itens.length)
     return itens
-  }, [glosas, guiasInfo, formById, selectedMap, recursosSalvos, aceiteMap])
+  }, [glosas, guiasInfo, formById, selectedMap, recursosSalvos, aceiteMap, getBeneficiario, getNumeroGuia, getSenhaGuia])
 
   // LISTA DE GLOSAS PARA ACEITE
   const glosasParaAceite = useMemo(() => {
