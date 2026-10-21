@@ -333,7 +333,7 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
                     {mostrarDetalhesRecursos ? 'Ocultar' : 'Ver detalhes e justificativas'}
                   </button>
                 </div>
-                {mostrarDetalhesRecursos && recursoInfo.recursos?.map((rec, idx) => {
+                {mostrarDetalhesRecursos && recursoInfo.recursos?.map((rec) => {
                   const isExpanded = recursoExpandido === rec.id
                   return (
                     <div key={rec.id} className="mt-2 text-xs border-t border-blue-100 pt-2 first:border-t-0 first:pt-0">
