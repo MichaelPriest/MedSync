@@ -3123,7 +3123,7 @@ export default function Relatorios() {
       } else if (tipo === 'pagamentos_por_data') {
         const relatorioPagamentos = await gerarRelatorioPagamentos(conciliacoes, { dataRecebimentoInicio: dataRecebimentoInicio || null, dataRecebimentoFim: dataRecebimentoFim || null })
         const pagamentosPorData = []
-        let _totalBrutoGeral = 0, totalTributosOperadoraGeral = 0, totalTributosNFGeral = 0
+        let totalBrutoGeral = 0, _totalTributosOperadoraGeral = 0, _totalTributosNFGeral = 0
         relatorioPagamentos.pagamentos.forEach(p => {
           if (p.pagamentosPorData && p.pagamentosPorData.length > 0) {
             p.pagamentosPorData.forEach(item => {
@@ -3166,8 +3166,8 @@ export default function Relatorios() {
                 status: item.status_calculado || p.status || 'N/A'
               })
               totalBrutoGeral += valorBruto
-              totalTributosOperadoraGeral += tributosOperadora
-              totalTributosNFGeral += tributosNF
+              _totalTributosOperadoraGeral += tributosOperadora
+              _totalTributosNFGeral += tributosNF
             })
           } else if (p.pagamentoReal) {
             const datas = [...new Set(p.pagamentoReal.split(',').map(d => d.trim()).filter(Boolean))]
@@ -3202,8 +3202,8 @@ export default function Relatorios() {
                 status: p.status || 'N/A'
               })
               totalBrutoGeral += valorBruto
-              totalTributosOperadoraGeral += tributosOperadora
-              totalTributosNFGeral += tributosNF
+              _totalTributosOperadoraGeral += tributosOperadora
+              _totalTributosNFGeral += tributosNF
             }
           }
         })
@@ -3216,12 +3216,12 @@ export default function Relatorios() {
         const totaisPeriodo = pagamentosPorDataNormalizados.reduce((acc, item) => {
           acc.totalBrutoGeral += Number(item.valorBruto) || 0
           acc.totalTributosOperadoraXmlGeral += Number(item.tributosXml ?? item.valorTributos) || 0
-          acc.totalTributosOperadoraGeral += Number(item.tributosConsiderados ?? item.valorTributos) || 0
-          acc.totalTributosNFGeral += Number(item.tributosNF) || 0
+          acc._totalTributosOperadoraGeral += Number(item.tributosConsiderados ?? item.valorTributos) || 0
+          acc._totalTributosNFGeral += Number(item.tributosNF) || 0
           acc.impactoDivergencias += Number(item.impactoNormalizacao) || 0
           if (item.divergenciaOperadora) acc.qtdDivergencias += 1
           return acc
-        }, { totalBrutoGeral: 0, totalTributosOperadoraXmlGeral: 0, totalTributosOperadoraGeral: 0, totalTributosNFGeral: 0, impactoDivergencias: 0, qtdDivergencias: 0 })
+        }, { totalBrutoGeral: 0, totalTributosOperadoraXmlGeral: 0, _totalTributosOperadoraGeral: 0, _totalTributosNFGeral: 0, impactoDivergencias: 0, qtdDivergencias: 0 })
         processedData = { pagamentosPorData: pagamentosPorDataNormalizados, ...totaisPeriodo }
       } else if (tipo === 'atendimentos_beneficiario') {
         processedData = await gerarRelatorioAtendimentosBeneficiario(supabase, tenantId)
