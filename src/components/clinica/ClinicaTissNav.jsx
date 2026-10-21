@@ -55,7 +55,7 @@ export default function ClinicaTissNav() {
       </div>
 
       <div className="flex gap-1.5 overflow-x-auto px-2 py-2 scrollbar-thin">
-        {visible.map(({ to, label, icon: Icon, end }) => (
+        {visible.map(({ to, label, end }) => (
           <NavLink
             key={to}
             to={to}
