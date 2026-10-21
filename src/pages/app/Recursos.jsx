@@ -676,7 +676,7 @@ const SidebarGuiasComGlosa = ({
                     
                     {isExpanded && (
                       <div className="border-t bg-gray-50 divide-y max-h-48 overflow-y-auto">
-                        {guia.itens.map((item, itemIndex) => (
+                        {guia.itens.map((item, _itemIndex) => (
                           <div 
                             key={`${guia.numeroGuia}_${item.sequencial_item}`}
                             className="p-2 hover:bg-purple-50 cursor-pointer transition"
@@ -1356,7 +1356,7 @@ const KpiCard = ({ title, value, change, icon: Icon, color, prefix = '', suffix 
 // =============================================
 // COMPONENTE: TABELA DETALHADA
 // =============================================
-const TabelaDetalhada = ({ titulo, colunas, dados, totalizadores, onFiltroChange, colunasVisiveis, setColunasVisiveis }) => {
+const TabelaDetalhada = ({ titulo, colunas, dados, totalizadores, onFiltroChange: _onFiltroChange, colunasVisiveis, setColunasVisiveis }) => {
   const [ordenacao, setOrdenacao] = useState({ key: null, direction: 'asc' })
   const [pesquisa, setPesquisa] = useState('')
   const [filtrosColuna, setFiltrosColuna] = useState({})
@@ -1555,7 +1555,7 @@ const TabelaDetalhada = ({ titulo, colunas, dados, totalizadores, onFiltroChange
 // =============================================
 // COMPONENTE: RELATÓRIO DE RECURSOS RECURSADOS
 // =============================================
-const RelatorioRecursosRecursados = ({ recursos, conciliacao, glosas, onRefresh }) => {
+const RelatorioRecursosRecursados = ({ recursos, conciliacao, glosas: _glosas, onRefresh }) => {
   const [colunasVisiveis, setColunasVisiveis] = useState({})
   const [filtroStatus, setFiltroStatus] = useState('todos')
   const [filtroOrigem, setFiltroOrigem] = useState('todos')
