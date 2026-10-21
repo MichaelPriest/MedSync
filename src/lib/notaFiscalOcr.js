@@ -8,7 +8,7 @@ export const parseMoneyBr = (value) => {
 }
 
 export const normalizeDateBr = (value) => {
-  const match = String(value || '').match(/(\d{2})[\/-](\d{2})[\/-](\d{4})/)
+  const match = String(value || '').match(/(\d{2})[/-](\d{2})[/-](\d{4})/)
   return match ? `${match[3]}-${match[2]}-${match[1]}` : ''
 }
 
@@ -67,7 +67,7 @@ const cleanCnpj = (value) => {
   return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}/${digits.slice(8, 12)}-${digits.slice(12)}`
 }
 
-const cnpjPattern = /(\d{2}[.\s]?\d{3}[.\s]?\d{3}[\/.\s]?\d{4}[-\s]?\d{2})/
+const cnpjPattern = /(\d{2}[.\s]?\d{3}[.\s]?\d{3}[/.\s]?\d{4}[-\s]?\d{2})/
 const labelOnly = /^(?:CPF\s*\/\s*CNPJ|CNPJ|NIF|Inscri[cç][aã]o Municipal|Nome\s*\/\s*Raz[aã]o Social|Raz[aã]o Social|Endere[cç]o|Munic[ií]pio|UF|E-mail)\s*:?/i
 
 const companyFromSection = (block) => {
@@ -102,7 +102,7 @@ const companyFromSection = (block) => {
   nome = nome.replace(/\s+(?:CPF\s*\/\s*CNPJ|CNPJ|Inscri[cç][aã]o Municipal|Endere[cç]o|Munic[ií]pio|UF|E-mail)\s*:.*$/i, '').trim()
 
   const inscricao = first(joined, [
-    /Inscri[cç][aã]o Municipal\s*:\s*([\d.\/-]+)/i,
+    /Inscri[cç][aã]o Municipal\s*:\s*([\d./-]+)/i,
     new RegExp(`${cnpjPattern.source}\\s+([\\d.]{5,20})`),
   ])
   const inscricaoMunicipal = inscricao ? (inscricao[2] || inscricao[1] || '').trim() : ''
@@ -165,7 +165,7 @@ const parseSaoPauloNfse = (text) => {
   const discr = section(text, /DISCRIMINA[ÇC][ÃA]O DE SERVI[ÇC]OS/i, [/VALOR TOTAL DO SERVI[ÇC]O/i, /OUTRAS INFORMA[ÇC][ÕO]ES/i])
   const discrClean = discr.replace(/\s+/g, ' ').trim()
   if (discrClean) out.discriminacao = discrClean.slice(0, 1500)
-  const vencimento = first(discr, [/Vencimento\s*[:\-]?\s*(\d{2}\/\d{2}\/\d{4})/i])
+  const vencimento = first(discr, [/Vencimento\s*[:-]?\s*(\d{2}\/\d{2}\/\d{4})/i])
   if (vencimento) out.vencimento = normalizeDateBr(vencimento[1])
 
   const total = first(text, [
@@ -203,21 +203,21 @@ const parseSaoPauloNfse = (text) => {
 const parseGeneric = (text) => {
   const out = {}
   const number = first(text, [
-    /N[uú]mero\s+(?:da\s+)?(?:NFS[-\s]?e|Nota(?:\s+Fiscal)?)\s*[:\-]?\s*(\d{1,15})/i,
-    /N[º°o]\s*[:.\-]?\s*(\d{3,15})/i,
+    /N[uú]mero\s+(?:da\s+)?(?:NFS[-\s]?e|Nota(?:\s+Fiscal)?)\s*[:-]?\s*(\d{1,15})/i,
+    /N[º°o]\s*[:.-]?\s*(\d{3,15})/i,
   ])
   if (number) out.nota_fiscal = number[1].replace(/^0+/, '') || '0'
-  const code = first(text, [/C[oó]digo\s+(?:de\s+)?Verifica[cç][aã]o\s*[:\-]?\s*([A-Z0-9]{2,16}(?:-[A-Z0-9]{2,16})+)/i])
+  const code = first(text, [/C[oó]digo\s+(?:de\s+)?Verifica[cç][aã]o\s*[:-]?\s*([A-Z0-9]{2,16}(?:-[A-Z0-9]{2,16})+)/i])
   if (code) out.codigo_verificacao = code[1].toUpperCase()
-  const dateTime = first(text, [/(?:Data\s+e\s+Hora\s+de\s+Emiss[aã]o|Emiss[aã]o)\s*[:\-]?\s*(\d{2}[\/-]\d{2}[\/-]\d{4})\s*(\d{2}:\d{2}(?::\d{2})?)/i])
+  const dateTime = first(text, [/(?:Data\s+e\s+Hora\s+de\s+Emiss[aã]o|Emiss[aã]o)\s*[:-]?\s*(\d{2}[/-]\d{2}[/-]\d{4})\s*(\d{2}:\d{2}(?::\d{2})?)/i])
   if (dateTime) { out.data_emissao = normalizeDateBr(dateTime[1]); out.hora_emissao = dateTime[2].slice(0, 5) }
   else {
-    const date = first(text, [/(?:Data\s+(?:da\s+)?Emiss[aã]o|Emitida?\s+em)\s*[:\-]?\s*(\d{2}[\/-]\d{2}[\/-]\d{4})/i])
+    const date = first(text, [/(?:Data\s+(?:da\s+)?Emiss[aã]o|Emitida?\s+em)\s*[:-]?\s*(\d{2}[/-]\d{2}[/-]\d{4})/i])
     if (date) out.data_emissao = normalizeDateBr(date[1])
   }
   const total = first(text, [/(?:VALOR TOTAL DO SERVI[ÇC]O|VALOR TOTAL COBRADO|VALOR TOTAL)\s*(?:=|:)?\s*(?:R\$)?\s*([\d.]+,\d{2})/i])
   if (total) out.valor_total = String(parseMoneyBr(total[1]))
-  const venc = first(text, [/Vencimento\s*[:\-]?\s*(\d{2}[\/-]\d{2}[\/-]\d{4})/i])
+  const venc = first(text, [/Vencimento\s*[:-]?\s*(\d{2}[/-]\d{2}[/-]\d{4})/i])
   if (venc) out.vencimento = normalizeDateBr(venc[1])
   const pairs = extractLotesProtocolos(text)
   if (pairs.length === 1) { out.lote = pairs[0].lote; out.protocolo = pairs[0].protocolo }
