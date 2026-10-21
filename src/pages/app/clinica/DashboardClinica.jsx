@@ -155,7 +155,7 @@ export default function DashboardClinica() {
               { label: 'Agenda hoje', value: loading ? '—' : (resumo?.agendaHoje || 0), icon: CalendarDays },
               { label: 'Em atendimento', value: loading ? '—' : (resumo?.atendimentosAbertos || 0), icon: Stethoscope },
               { label: 'Guias prontas', value: loading ? '—' : (resumo?.guiasProntas || 0), icon: CheckCircle2 },
-            ].map(({ label, value, icon: Icon }) => (
+            ].map(({ label, value, icon: _Icon }) => (
               <div key={label} className="rounded-2xl border border-white/20 bg-white/12 p-4 backdrop-blur-md">
                 <div className="flex items-center justify-between gap-3">
                   <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/15"><Icon className="h-4 w-4" /></span>
