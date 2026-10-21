@@ -643,7 +643,7 @@ const UnidadesTab = ({ tenant, setShowSuccess }) => {
 // =============================================
 const ConveniosTab = ({ tenant, setShowSuccess }) => {
   const [convenios, setConvenios] = useState([])
-  const [_loading, _setLoading] = useState(true)
+  const [_loading, setLoading] = useState(true)
   const [showModal, setShowModal] = useState(false)
   const [editando, setEditando] = useState(null)
   const [formData, setFormData] = useState({ nome: '', codigo: '', registro_ans: '', status: 'ativo' })
@@ -767,7 +767,7 @@ const PerfilTab = ({ profile, setShowSuccess, refreshProfile }) => {
     telefone: '', 
     bio: '' 
   })
-  const [_loading, _setLoading] = useState(false)
+  const [_loading, setLoading] = useState(false)
   const [avatar, setAvatar] = useState(null)
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
 
@@ -1004,7 +1004,7 @@ const PerfilTab = ({ profile, setShowSuccess, refreshProfile }) => {
 // =============================================
 const UsuariosTab = ({ tenant, setShowSuccess }) => {
   const [usuarios, setUsuarios] = useState([])
-  const [_loading, _setLoading] = useState(true)
+  const [_loading, setLoading] = useState(true)
   const [showModal, setShowModal] = useState(false)
   const [editando, setEditando] = useState(null)
   const [searchTerm, setSearchTerm] = useState('')
@@ -1527,7 +1527,7 @@ const SegurancaTab = ({ setShowSuccess }) => {
   const [confirmarSenha, setConfirmarSenha] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
-  const [_loading, _setLoading] = useState(false)
+  const [_loading, setLoading] = useState(false)
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -1856,7 +1856,7 @@ export default function ConfiguracoesSistema() {
   const { tenantAtual } = useTenant()
   const navigate = useNavigate()
   const [activeTab, setActiveTab] = useState('empresa')
-  const [_loading, _setLoading] = useState(false)
+  const [loading, _setLoading] = useState(false)
   const [showSuccess, setShowSuccess] = useState('')
 
   return (
