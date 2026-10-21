@@ -331,7 +331,7 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, user }) => {
   )
 }
 
-const StatCard = ({ title, value, icon: Icon, active, onClick }) => (
+const StatCard = ({ title, value, icon: _Icon, active, onClick }) => (
   <button onClick={onClick} className={`min-w-[140px] rounded-xl border bg-white p-4 text-left shadow-sm transition hover:shadow-md ${active ? 'ring-2 ring-sky-500' : 'border-gray-100'}`}>
     <div className="flex items-center justify-between gap-3"><div><p className="text-xs font-medium uppercase text-gray-500">{title}</p><p className="mt-1 text-2xl font-bold text-gray-900">{value}</p></div><div className="rounded-xl bg-sky-100 p-2.5"><Icon className="h-5 w-5 text-sky-700" /></div></div>
   </button>
