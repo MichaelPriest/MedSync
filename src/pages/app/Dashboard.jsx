@@ -2063,7 +2063,7 @@ export default function Dashboard() {
     // Usar o ano mais recente ou o selecionado
     const anoParaBuscar = anoGraficoSelecionado || anos[0]
     
-    const mesesNomes = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
+    const _mesesNomes = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
     const resultado = []
     
     for (let i = 0; i < 12; i++) {
