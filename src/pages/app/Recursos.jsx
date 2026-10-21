@@ -772,7 +772,7 @@ const SidebarGuiasComGlosa = ({
 // =============================================
 // COMPONENTE: RecursoManualForm
 // =============================================
-const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaPreencher, justificativaPreenchida }) => {
+const RecursoManualForm = ({ onSubmit, saving, onCancel, glosaParaPreencher, justificativaPreenchida }) => {
   const [formData, setFormData] = useState({
     protocolo: '',
     registroANS: '',
@@ -2192,7 +2192,7 @@ export default function Recursos() {
   // =============================================
   // HANDLERS (mantidos do original)
   // =============================================
-  const handleSalvarRecursosLote = async (selecionadas, xmlLote = null, protocoloGeral = null) => {
+  const handleSalvarRecursosLote = async (selecionadas, _xmlLote = null, protocoloGeral = null) => {
     if (!conciliacao?.tenant_id) {
       notify.error('Não foi possível identificar o tenant da conciliação')
       return
