@@ -92,15 +92,7 @@ const PreNotasAssociadas = ({ conciliacaoId, convenioId, tenantId, notaFiscalNum
   const [loading, setLoading] = useState(true)
   const [expanded, setExpanded] = useState(true)
 
-  useEffect(() => {
-    if (convenioId && notaFiscalNumero) {
-      carregarPreNotas()
-    } else {
-      setLoading(false)
-    }
-  }, [convenioId, notaFiscalNumero])
-
-  const carregarPreNotas = async () => {
+  const carregarPreNotas = useCallback(async () => {
     setLoading(true)
     try {
       const { data, error } = await supabase
@@ -142,7 +134,15 @@ const PreNotasAssociadas = ({ conciliacaoId, convenioId, tenantId, notaFiscalNum
     } finally {
       setLoading(false)
     }
-  }
+  }, [tenantId, convenioId, conciliacaoId, notaFiscalNumero])
+
+  useEffect(() => {
+    if (convenioId && notaFiscalNumero) {
+      void carregarPreNotas()
+    } else {
+      setLoading(false)
+    }
+  }, [convenioId, notaFiscalNumero, carregarPreNotas])
 
   if (loading) {
     return (
