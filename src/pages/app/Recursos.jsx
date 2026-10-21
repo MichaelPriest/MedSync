@@ -337,7 +337,7 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, onProcessado }
           guia_tiss_id: guiaEncontrada?.id || glosaEncontrada?.guia_tiss_id || null,
           unidade_id: conciliacao?.unidade_id,
           numero_protocolo: null,
-          numero_protocolo_origem: preview.numeroProtocoloOrigem || null,
+          numero_protocolo_origem: conciliacao?.protocolo || conciliacao?.numero_protocolo || preview.numeroProtocoloOrigem || null,
           data_abertura: recurso.dataInicio || preview.dataRecurso || new Date().toISOString().split('T')[0],
           valor_solicitado: recurso.valorRecursado,
           valor_deferido: 0,
@@ -896,11 +896,6 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
     const valorRecursado = parseFloat(String(formData.valorRecursado).replace(',', '.') || 0)
     if (isNaN(valorRecursado) || valorRecursado <= 0) {
       notify.error('Informe um valor válido para o recurso')
-      return
-    }
-    
-    if (!formData.protocolo) {
-      notify.error('Informe o número do protocolo')
       return
     }
     
@@ -2376,7 +2371,7 @@ export default function Recursos() {
         guia_tiss_id: glosaSelecionada?.guia_tiss_id || null,
         unidade_id: conciliacao.unidade_id,
         numero_protocolo: null,
-        numero_protocolo_origem: formData.protocolo || null,
+        numero_protocolo_origem: conciliacao?.protocolo || conciliacao?.numero_protocolo || null,
         data_abertura: formData.dataRealizacao,
         valor_solicitado: valor,
         valor_deferido: 0,
