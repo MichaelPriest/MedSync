@@ -8,7 +8,7 @@ const dataBR = (valor) => {
   return Number.isNaN(data.getTime()) ? 'N/A' : data.toLocaleDateString('pt-BR')
 }
 
-const Card = ({ titulo, valor, icon: Icon }) => (
+const Card = ({ titulo, valor, icon: _Icon }) => (
   <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
     <div className="flex items-center justify-between gap-3">
       <div>
