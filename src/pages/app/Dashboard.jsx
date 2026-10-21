@@ -3,7 +3,6 @@
 // =============================================
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
 import { 
@@ -1568,11 +1567,11 @@ export default function Dashboard() {
   const [conveniosDisponiveis, setConveniosDisponiveis] = useState([])
   const [loadingConvenios, setLoadingConvenios] = useState(true)
   
-  const [conciliacoesPendentesData, setConciliacoesPendentesData] = useState([])
-  const [conciliacoesSemProtocoloData, setConciliacoesSemProtocoloData] = useState([])
-  const [conciliacoesSemNotaData, setConciliacoesSemNotaData] = useState([])
-  const [todasGlosasData, setTodasGlosasData] = useState([])
-  const [recursosData, setRecursosData] = useState([])
+  const [, setConciliacoesPendentesData] = useState([])
+  const [, setConciliacoesSemProtocoloData] = useState([])
+  const [, setConciliacoesSemNotaData] = useState([])
+  const [, setTodasGlosasData] = useState([])
+  const [, setRecursosData] = useState([])
   
   // Dados para os modais (SEM PERÍODO)
   const [dadosModais, setDadosModais] = useState({
@@ -1603,7 +1602,7 @@ export default function Dashboard() {
     taxa_glosa: 0
   })
   
-  const [quickStats, setQuickStats] = useState({
+  const [, setQuickStats] = useState({
     glosas_abertas: 0,
     pagamentos_pendentes: 0,
     recursos_abertos: 0,
