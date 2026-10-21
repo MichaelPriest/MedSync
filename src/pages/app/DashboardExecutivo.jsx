@@ -111,7 +111,7 @@ export default function DashboardExecutivo() {
     setLoading(false)
   }, [tenantAtual?.id])
 
-  useEffect(() => { carregar() }, [tenantAtual?.id])
+  useEffect(() => { carregar() }, [carregar])
 
   const opcoesConvenio = useMemo(() => [...new Set(conciliacoes.map((row) => row.convenios?.nome).filter(Boolean))].sort(), [conciliacoes])
   const opcoesUnidade = useMemo(() => [...new Set(conciliacoes.map((row) => row.unidades?.nome).filter(Boolean))].sort(), [conciliacoes])
