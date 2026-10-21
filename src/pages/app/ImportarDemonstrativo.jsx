@@ -26,7 +26,7 @@ import {
 // =============================================
 // COMPONENTE: StatusCard - Animado
 // =============================================
-const StatusCard = ({ icon: Icon, label, value, subValue, color, loading, pulse }) => {
+const StatusCard = ({ icon: _Icon, label, value, subValue, color, loading, pulse }) => {
   return (
     <div className={`bg-white rounded-xl p-4 border ${color} shadow-sm transition-all duration-300 hover:shadow-md ${pulse ? 'animate-pulse' : ''}`}>
       <div className="flex items-center justify-between">
@@ -885,7 +885,7 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
 // =============================================
 // FUNÇÃO CORRIGIDA: processarDemonstrativoPagamento
 // =============================================
-const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLog, setArquivoProgress) => {
+const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLog, _setArquivoProgress) => {
   const demonstrativos = getElementsByLocalName(xmlDoc, 'demonstrativoPagamento');
   const guiasSalvas = [];
   const debitosCreditos = [];
@@ -893,7 +893,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
   let totalInformado = 0;
   let totalGlosa = 0;
   let totalTributos = 0;
-  let totalGuiasProcessadas = 0;
+  let _totalGuiasProcessadas = 0;
   let totalLotesProcessados = 0;
   let primeiroProtocolo = '';
   let primeiroLote = '';
@@ -1110,12 +1110,12 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
         const valorLiberadoProtocoloRaw = getElementText(protocolo, 'valorLiberado');
         const possuiValorLiberadoProtocolo = String(valorLiberadoProtocoloRaw || '').trim() !== '';
         const valorLiberadoProtocolo = parseMoney(valorLiberadoProtocoloRaw);
-        const valorProcessadoProtocolo = parseMoney(getElementText(protocolo, 'valorProcessado'));
+        const _valorProcessadoProtocolo = parseMoney(getElementText(protocolo, 'valorProcessado'));
         const valorInformadoProtocolo = parseMoney(getElementText(protocolo, 'valorInformado'));
         const valorGlosaProtocolo = parseMoney(getElementText(protocolo, 'valorGlosa'));
         const valorBaseRateio = obterBaseRateioPagamento({
           valorLiberado: valorLiberadoProtocolo,
-          valorProcessado: valorProcessadoProtocolo,
+          valorProcessado: _valorProcessadoProtocolo,
           valorInformado: valorInformadoProtocolo,
           possuiValorLiberado: possuiValorLiberadoProtocolo
         });
@@ -1124,7 +1124,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
           numeroProtocolo, 
           valorBaseRateio, 
           valorLiberadoProtocolo,
-          valorProcessadoProtocolo,
+          _valorProcessadoProtocolo,
           valorGlosaProtocolo 
         };
       });
@@ -1138,7 +1138,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
 
       for (let protocoloIndex = 0; protocoloIndex < protocolosComValores.length; protocoloIndex += 1) {
         const protocoloInfo = protocolosComValores[protocoloIndex];
-        const { protocolo, numeroProtocolo, valorLiberadoProtocolo, valorProcessadoProtocolo, valorGlosaProtocolo } = protocoloInfo;
+        const { protocolo, numeroProtocolo, valorLiberadoProtocolo, _valorProcessadoProtocolo, valorGlosaProtocolo } = protocoloInfo;
         
         const numeroLoteXml = getElementText(protocolo, 'numeroLote');
         const guiasXmlVinculo = getElementsByLocalName(protocolo, 'guiasDoLote');
@@ -1319,7 +1319,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
           
           if (guiaSalva) {
             guiasSalvas.push(guiaSalva);
-            totalGuiasProcessadas++;
+            _totalGuiasProcessadas++;
           }
         }
 
@@ -1393,8 +1393,8 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
 
     let statusFinal = 'processada';
     let totalGlosaGuias = null;
-    let totalRecursoDeferidoGuias = null;
-    let totalRecursoIndeferidoGuias = null;
+    let _totalRecursoDeferidoGuias = null;
+    let _totalRecursoIndeferidoGuias = null;
 
     if (guiasError) {
       console.error(`Erro ao buscar guias do lote ${conciliacao.numero_lote}:`, guiasError);
@@ -1407,8 +1407,8 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
       });
 
       totalGlosaGuias = Number(todasGuiasLote.reduce((sum, guia) => sum + (Number(guia.valor_glosa_guia) || 0), 0).toFixed(2));
-      totalRecursoDeferidoGuias = Number(todasGuiasLote.reduce((sum, guia) => sum + (Number(guia.valor_recurso_deferido) || 0), 0).toFixed(2));
-      totalRecursoIndeferidoGuias = Number(todasGuiasLote.reduce((sum, guia) => sum + (Number(guia.valor_recurso_indeferido) || 0), 0).toFixed(2));
+      _totalRecursoDeferidoGuias = Number(todasGuiasLote.reduce((sum, guia) => sum + (Number(guia.valor_recurso_deferido) || 0), 0).toFixed(2));
+      _totalRecursoIndeferidoGuias = Number(todasGuiasLote.reduce((sum, guia) => sum + (Number(guia.valor_recurso_indeferido) || 0), 0).toFixed(2));
 
       const guiasComGlosa = todasGuiasLote.filter(g => {
         const valorGlosa = Number(g.valor_glosa_guia) || 0;
@@ -1972,7 +1972,7 @@ export default function ImportarDemonstrativo() {
   const [processingError, setProcessingError] = useState(null);
   const [processLogs, setProcessLogs] = useState([]);
   const [arquivoStatus, setArquivoStatus] = useState({});
-  const [arquivoProgress, setArquivoProgress] = useState({});
+  const [arquivoProgress, _setArquivoProgress] = useState({});
 
   useEffect(() => {
     const carregarPreviews = async () => {
@@ -2083,7 +2083,7 @@ export default function ImportarDemonstrativo() {
     setProcessingError(null);
     setProcessLogs([]);
     setArquivoStatus({});
-    setArquivoProgress({});
+    _setArquivoProgress({});
     
     const alertasOperacao = [];
 
@@ -2095,7 +2095,7 @@ export default function ImportarDemonstrativo() {
     };
     
     const updateArquivoProgress = (nome, progresso) => {
-      setArquivoProgress(prev => ({ ...prev, [nome]: Math.min(100, progresso) }));
+      _setArquivoProgress(prev => ({ ...prev, [nome]: Math.min(100, progresso) }));
     };
     
     try {
