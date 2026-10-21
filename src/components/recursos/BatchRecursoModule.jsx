@@ -1429,7 +1429,6 @@ const handleBaixarXml = async (enviarWebservice = false) => {
                     </div>
                   </div>
                 </div>
-              </div>
 
               {/* GUIAS AGRUPADAS - MANTIDO IGUAL */}
               <div className="space-y-3">
