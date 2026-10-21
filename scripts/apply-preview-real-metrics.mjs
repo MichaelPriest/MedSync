@@ -34,7 +34,7 @@ required(
       const vencendo7dias = pagamentosAberto.filter((c) => {
         const vencimento = obterDataVencimento(c)
         if (!vencimento) return false
-        const dataVencimento = new Date(`\${String(vencimento).slice(0, 10)}T00:00:00`)
+        const dataVencimento = new Date(String(vencimento).slice(0, 10) + 'T00:00:00')
         const hoje = new Date(agora)
         hoje.setHours(0, 0, 0, 0)
         const dias = Math.ceil((dataVencimento.getTime() - hoje.getTime()) / (24 * 60 * 60 * 1000))
