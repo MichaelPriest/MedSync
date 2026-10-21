@@ -103,10 +103,14 @@ export default function DetalheRetornoTiss() {
   }, [tenantAtual?.id, id])
 
   const leitura = useMemo(() => obterLeituraHumanaTiss(mensagem || {}), [mensagem])
-  const metadataEntries = useMemo(() => {
-    const metadata = mensagem?.metadata && typeof mensagem.metadata === 'object' ? mensagem.metadata : {}
-    return Object.entries(metadata).filter(([, value]) => value !== null && value !== undefined && value !== '')
-  }, [mensagem?.metadata])
+  const metadata = useMemo(
+    () => mensagem?.metadata && typeof mensagem.metadata === 'object' ? mensagem.metadata : {},
+    [mensagem?.metadata],
+  )
+  const metadataEntries = useMemo(
+    () => Object.entries(metadata).filter(([, value]) => value !== null && value !== undefined && value !== ''),
+    [metadata],
+  )
 
   const copiar = async (value, label) => {
     if (!value) return
