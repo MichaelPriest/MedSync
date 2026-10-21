@@ -536,7 +536,7 @@ export default function BatchRecursoModule({
   // =============================================
   // HANDLERS DE ACEITE
   // =============================================
-  const handleAceitarGlosa = async (glosaId, valor, descricao) => {
+  const handleAceitarGlosa = async (glosaId, valor) => {
     if (processandoAceite) return
     
     setProcessandoAceite(true)
@@ -572,7 +572,7 @@ export default function BatchRecursoModule({
     }
   }
 
-  const handleRejeitarGlosa = async (glosaId, valor, descricao) => {
+  const handleRejeitarGlosa = async (glosaId, valor) => {
     if (processandoAceite) return
     
     setProcessandoAceite(true)
