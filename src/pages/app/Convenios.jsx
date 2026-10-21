@@ -1322,16 +1322,8 @@ export default function Convenios() {
   const [associacoes, setAssociacoes] = useState({})
 
   useEffect(() => {
-    if (tenantAtual?.id) carregarConvenios()
-  }, [tenantAtual, unidadeAtual])
-
-  useEffect(() => {
     localStorage.setItem('convenios_view_mode', viewMode)
   }, [viewMode])
-
-  useEffect(() => {
-    filtrarConvenios()
-  }, [searchTerm, statusFilter, convenios])
 
   // Listener para abrir edição a partir do modal de visualização
   useEffect(() => {
@@ -1344,7 +1336,7 @@ export default function Convenios() {
     return () => window.removeEventListener('openEditConvenio', handleOpenEdit)
   }, [])
 
-  const carregarConvenios = async () => {
+  const carregarConvenios = useCallback(async () => {
     setLoading(true)
     try {
       let query = supabase
@@ -1394,9 +1386,9 @@ export default function Convenios() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [tenantAtual?.id, unidadeAtual?.id])
 
-  const filtrarConvenios = () => {
+  const filtrarConvenios = useCallback(() => {
     let filtered = [...convenios]
     
     if (searchTerm) {
@@ -1413,7 +1405,15 @@ export default function Convenios() {
     }
     
     setFilteredConvenios(filtered)
-  }
+  }, [convenios, searchTerm, statusFilter])
+
+  useEffect(() => {
+    if (tenantAtual?.id) void carregarConvenios()
+  }, [tenantAtual?.id, unidadeAtual?.id, carregarConvenios])
+
+  useEffect(() => {
+    filtrarConvenios()
+  }, [filtrarConvenios])
 
   const handleView = (convenio) => {
     setConvenioSelecionado(convenio)
