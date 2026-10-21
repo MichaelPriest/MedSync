@@ -234,22 +234,25 @@ export async function applyResourceReturnGroups({ admin, queue, normalized, xml 
   }
 
   // Sincroniza o estado operacional das glosas com a decisão final dos recursos.
-  // A glosa permanece no histórico; apenas deixa de constar como pendente.
+  // Reconsulta os recursos após as gravações para não decidir com dados antigos.
   const affectedGuideIds = [...new Set((resources || [])
     .filter((row: any) => row.conciliacao_id && affectedConciliations.has(String(row.conciliacao_id)) && row.guia_tiss_id)
     .map((row: any) => String(row.guia_tiss_id)))]
   for (const guideId of affectedGuideIds) {
-    const guideResources = (resources || []).filter((row: any) => String(row.guia_tiss_id || '') === guideId)
-    if (!guideResources.length || guideResources.some((row: any) => !['deferido', 'indeferido'].includes(String(row.status || '').toLowerCase()))) continue
+    const { data: guideResources, error: guideResourcesError } = await admin.from('recursos')
+      .select('status, valor_solicitado, valor_deferido, valor_indeferido')
+      .eq('tenant_id', queue.tenant_id).eq('guia_tiss_id', guideId)
+    if (guideResourcesError) throw guideResourcesError
+    if (!guideResources?.length || guideResources.some((row: any) => !['deferido', 'indeferido'].includes(String(row.status || '').toLowerCase()))) continue
 
-    const { data: guide, error: guideError } = await admin.from('guias_tiss')
-      .select('id, status_recurso, valor_recurso_em_aberto')
-      .eq('id', guideId).eq('tenant_id', queue.tenant_id).maybeSingle()
-    if (guideError) throw guideError
-    if (!guide || asNumber(guide.valor_recurso_em_aberto) > 0.01) continue
+    const solicitado = guideResources.reduce((sum: number, row: any) => sum + Math.max(0, asNumber(row.valor_solicitado)), 0)
+    const deferido = guideResources.reduce((sum: number, row: any) => sum + Math.max(0, asNumber(row.valor_deferido)), 0)
+    const indeferido = guideResources.reduce((sum: number, row: any) => sum + Math.max(0, asNumber(row.valor_indeferido)), 0)
+    if (Math.max(0, solicitado - deferido - indeferido) > 0.01) continue
 
-    const statusGuia = String(guide.status_recurso || '').toLowerCase()
-    const glosaStatus = statusGuia === 'deferido' ? 'deferida' : statusGuia === 'indeferido' ? 'indeferida' : null
+    const glosaStatus = deferido > 0 && indeferido > 0
+      ? 'parcialmente_deferida'
+      : deferido > 0 ? 'deferida' : indeferido > 0 ? 'indeferida' : null
     if (!glosaStatus) continue
 
     const { error: glosaError } = await admin.from('glosas')
