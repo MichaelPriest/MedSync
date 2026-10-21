@@ -158,7 +158,7 @@ export default function DashboardClinica() {
             ].map(({ label, value, icon: _Icon }) => (
               <div key={label} className="rounded-2xl border border-white/20 bg-white/12 p-4 backdrop-blur-md">
                 <div className="flex items-center justify-between gap-3">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/15"><Icon className="h-4 w-4" /></span>
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/15"><_Icon className="h-4 w-4" /></span>
                   <strong className="text-2xl font-extrabold tracking-[-0.03em]">{value}</strong>
                 </div>
                 <p className="mt-3 text-[10px] font-bold uppercase tracking-[0.08em] text-blue-100">{label}</p>
