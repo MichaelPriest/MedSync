@@ -429,6 +429,7 @@ const StatusBadge = ({ status }) => {
 // COMPONENTE: StatCard
 // =============================================
 const StatCard = ({ title, value, icon: _Icon, color, onClick, active }) => {
+  const Icon = _Icon
   const gradients = {
     purple: 'from-purple-500 to-indigo-500',
     green: 'from-emerald-500 to-teal-500',
