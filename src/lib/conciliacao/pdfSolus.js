@@ -169,7 +169,7 @@ export const parseSolusReportText = (rawText = '') => {
   const lines = text.split('\n').map(normalizeSpaces).filter(Boolean)
   const asciiText = normalizeAscii(text)
 
-  const cnpjPrestador = firstMatch(asciiText, /\bCNPJ:\s*([\d.\/-]{14,})/i)
+  const cnpjPrestador = firstMatch(asciiText, /\bCNPJ:\s*([\d./-]{14,})/i)
   const vencimento = dateBrToIso(firstMatch(asciiText, /VENCIMENTO:\s*(\d{2}\/\d{2}\/\d{4})/i))
   const dataEmissao = dateBrToIso(firstMatch(asciiText, /DT\.\s*EMISSAO:\s*(\d{2}\/\d{2}\/\d{4})/i))
   const nota = firstMatch(text, /NOTA\s*S?\s*:\s*([^\n]+)/i).split(' ')[0]
