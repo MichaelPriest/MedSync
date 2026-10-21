@@ -962,7 +962,7 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
                   <p className="text-sm text-gray-500">Nenhum recurso registrado para esta guia.</p>
                 ) : (
                   <div className="space-y-3 max-h-96 overflow-y-auto">
-                    {recursosDaGuia.map((recurso, idx) => (
+                    {recursosDaGuia.map((recurso) => (
                       <div key={recurso.id} className="bg-white rounded-lg border border-purple-100 p-3 shadow-sm">
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <div className="flex-1">
