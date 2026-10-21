@@ -1,5 +1,5 @@
 import { swalInfo } from '../../lib/swal'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { buscarTodasPaginas } from '../../lib/supabase/queryAllPages'
@@ -358,11 +358,7 @@ export default function ResumoConciliacao() {
     guias: { count: 0, comGlosa: 0, conciliadas: 0, pendentes: 0, pagas: 0, valorTotal: 0, valorPago: 0 }
   })
 
-  useEffect(() => {
-    carregarDados()
-  }, [id])
-
-  const carregarDados = async () => {
+  const carregarDados = useCallback(async () => {
     setLoading(true)
     try {
       const { data: conc } = await supabase
@@ -441,7 +437,11 @@ export default function ResumoConciliacao() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [id])
+
+  useEffect(() => {
+    carregarDados()
+  }, [carregarDados])
 
   const handleExportar = () => {
     const dados = {
