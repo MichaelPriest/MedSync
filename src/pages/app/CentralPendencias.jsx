@@ -72,7 +72,7 @@ export default function CentralPendencias() {
     setLoading(false)
   }, [tenantAtual?.id])
 
-  useEffect(() => { void carregar() }, [tenantAtual?.id])
+  useEffect(() => { void carregar() }, [carregar])
 
   const pendencias = useMemo(() => rows.flatMap((row) => classificarPendencias(row).map((p) => ({ ...p, id: `${row.id}-${p.codigo}`, row }))), [rows])
   const filtradas = useMemo(() => pendencias.filter((item) => {
