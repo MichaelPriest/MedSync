@@ -16,7 +16,7 @@ set numero_protocolo_origem = coalesce(
       nullif(btrim(numero_protocolo), '')
     ),
     numero_protocolo = null
-where coalesce(metadata ->> 'origem', '') = 'XML_RECURSO_GLOSA'
+where coalesce(metadata ->> 'origem', '') in ('XML_RECURSO_GLOSA', 'LOTE_GLOSA')
   and coalesce(status, 'aberto') in ('aberto', 'pendente')
   and data_envio is null
   and data_protocolo is null
