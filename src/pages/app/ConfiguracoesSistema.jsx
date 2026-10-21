@@ -490,14 +490,14 @@ const UnidadesTab = ({ tenant, setShowSuccess }) => {
   })
 
   useEffect(() => {
-    carregarUnidades()
-  }, [tenant])
+    void carregarUnidades()
+  }, [carregarUnidades])
 
-  const carregarUnidades = async () => {
+  const carregarUnidades = useCallback(async () => {
     const { data } = await supabase.from('unidades').select('*').eq('tenant_id', tenant?.id).order('nome')
     setUnidades(data || [])
     setLoading(false)
-  }
+  }, [tenant?.id])
 
   const handleCepBlur = async () => {
     if (formData.cep) {
@@ -649,14 +649,14 @@ const ConveniosTab = ({ tenant, setShowSuccess }) => {
   const [formData, setFormData] = useState({ nome: '', codigo: '', registro_ans: '', status: 'ativo' })
 
   useEffect(() => {
-    carregarConvenios()
-  }, [tenant])
+    void carregarConvenios()
+  }, [carregarConvenios])
 
-  const carregarConvenios = async () => {
+  const carregarConvenios = useCallback(async () => {
     const { data } = await supabase.from('convenios').select('*').eq('tenant_id', tenant?.id).order('nome')
     setConvenios(data || [])
     setLoading(false)
-  }
+  }, [tenant?.id])
 
   const handleSalvar = async (e) => {
     e.preventDefault()
@@ -1104,10 +1104,10 @@ const UsuariosTab = ({ tenant, setShowSuccess }) => {
   }
 
   useEffect(() => {
-    carregarUsuarios()
-  }, [tenant])
+    void carregarUsuarios()
+  }, [carregarUsuarios])
 
-  const carregarUsuarios = async () => {
+  const carregarUsuarios = useCallback(async () => {
     setLoading(true)
     try {
       const { data, error } = await supabase
@@ -1256,7 +1256,7 @@ const UsuariosTab = ({ tenant, setShowSuccess }) => {
       return <span className="px-2 py-1 text-xs rounded-full bg-purple-100 text-purple-700">Administrador</span>
     }
     return <span className="px-2 py-1 text-xs rounded-full bg-gray-100 text-gray-700">Usuário</span>
-  }
+  }, [tenant?.id])
 
   return (
     <div className="p-6">
