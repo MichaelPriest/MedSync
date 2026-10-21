@@ -59,7 +59,7 @@ export default function ProductSwitcher({ collapsed = false, onNavigate }) {
               onClick={onNavigate}
               className={({ isActive }) => `flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-semibold transition ${isActive ? 'bg-white text-sky-700 shadow-sm ring-1 ring-slate-200' : 'text-slate-500 hover:bg-white/70 hover:text-slate-700'}`}
             >
-              <Icon className="h-3.5 w-3.5" />
+              <_Icon className="h-3.5 w-3.5" />
               {label}
             </NavLink>
           ))}
