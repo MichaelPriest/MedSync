@@ -102,12 +102,11 @@ export default function DetalheRetornoTiss() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tenantAtual?.id, id])
 
-  const metadata = mensagem?.metadata && typeof mensagem.metadata === 'object' ? mensagem.metadata : {}
   const leitura = useMemo(() => obterLeituraHumanaTiss(mensagem || {}), [mensagem])
-  const metadataEntries = useMemo(
-    () => Object.entries(metadata).filter(([, value]) => value !== null && value !== undefined && value !== ''),
-    [metadata],
-  )
+  const metadataEntries = useMemo(() => {
+    const metadata = mensagem?.metadata && typeof mensagem.metadata === 'object' ? mensagem.metadata : {}
+    return Object.entries(metadata).filter(([, value]) => value !== null && value !== undefined && value !== '')
+  }, [mensagem?.metadata])
 
   const copiar = async (value, label) => {
     if (!value) return
