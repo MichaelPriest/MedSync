@@ -177,7 +177,7 @@ export const parseSolusReportText = (rawText = '') => {
   const lotes = [...new Set(loteText.split('|').map((item) => item.trim()).filter(Boolean))]
 
   const operadoraNome = firstMatch(text, /RECEBI\s+EMOS\s+EM\s+[^\n]*?DO\s+A\s+([\s\S]+?),\s*EMPRESA\s+REGISTRADA/i)
-  const operadoraCnpj = firstMatch(text, /EMPRESA\s+REGISTRADA\s+CONFORME\s+CNPJ\s*([\d.\/-]{14,})/i)
+  const operadoraCnpj = firstMatch(text, /EMPRESA\s+REGISTRADA\s+CONFORME\s+CNPJ\s*([\d./-]{14,})/i)
   const recebimentoRaw = firstMatch(text, /RECEBI\s+EMOS\s+EM\s+([^\s]+)\s+DO\s+A/i)
   const recebimentoPreenchido = /^\d{2}\/\d{2}\/\d{4}$/.test(recebimentoRaw)
 
