@@ -42,7 +42,7 @@ const formatDateTime = (value) => {
 const shortHash = (value) => value ? `${value.slice(0, 10)}…${value.slice(-6)}` : '—'
 const classificacao = (item) => String(item?.metadata?.classificacao_retorno || '')
 
-const SummaryCard = ({ icon: Icon, label, value, helper, iconClass }) => (
+const SummaryCard = ({ icon: _Icon, label, value, helper, iconClass }) => (
   <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
     <div className="flex items-start justify-between gap-3">
       <div>
