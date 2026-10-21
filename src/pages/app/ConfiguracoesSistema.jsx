@@ -473,7 +473,7 @@ const EmpresaTab = ({ tenant, onSave, loading, setShowSuccess }) => {
 // =============================================
 const UnidadesTab = ({ tenant, setShowSuccess }) => {
   const [unidades, setUnidades] = useState([])
-  const [_loading, _setLoading] = useState(true)
+  const [_loading, setLoading] = useState(true)
   const [showModal, setShowModal] = useState(false)
   const [editando, setEditando] = useState(null)
   const [loadingCEP, setLoadingCEP] = useState(false)
