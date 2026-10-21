@@ -215,7 +215,7 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
         `metadata->>numero_guia_origem.eq.${guia.numero_guia_operadora}`
       ].filter(Boolean).join(',')
       
-      const { data: recursosList, error: recursosError } = await supabase
+      const { data: recursosList } = await supabase
         .from('recursos')
         .select('*')
         .eq('conciliacao_id', guia.conciliacao_id)
