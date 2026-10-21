@@ -516,7 +516,7 @@ const ResumoImportacao = ({ qtdGuias, valorTotal, convenioNome, unidadeNome }) =
 // COMPONENTE: Modal de Importação XML (MODERNIZADO)
 // =============================================
 const ModalImportarXML = ({ isOpen, onClose, onPreview }) => {
-  const [file, setFile] = useState(null)
+  const [, setFile] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [preview, setPreview] = useState(null)
