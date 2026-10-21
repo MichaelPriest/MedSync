@@ -1,6 +1,5 @@
 import { swalConfirmText } from '../../lib/swal'
 import { useState, useEffect, useRef } from 'react'
-import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
