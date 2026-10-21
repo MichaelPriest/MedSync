@@ -201,6 +201,19 @@ export default function ConfiguracoesClinica() {
         actions={<button type="button" onClick={salvar} disabled={salvando} className={clinicPrimaryButtonClass}>{salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}Salvar alterações</button>}
       />
 
+      <nav aria-label="Seções das configurações da Clínica" className="mb-4 grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:grid-cols-4">
+        {[
+          ['#clinica-agenda', 'Agenda e atendimento'],
+          ['#clinica-numeracao', 'Numeração'],
+          ['#clinica-notificacoes', 'Notificações'],
+          ['#clinica-regras-tiss', 'Regras TISS'],
+        ].map(([href, label]) => (
+          <a key={href} href={href} className="flex min-h-10 items-center justify-center rounded-xl border border-slate-200 px-3 py-2 text-center text-xs font-semibold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500">
+            {label}
+          </a>
+        ))}
+      </nav>
+
       {loading ? <ClinicLoading label="Carregando configurações..." /> : (
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
           <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_10px_30px_rgba(15,23,42,0.05)]">
@@ -222,7 +235,7 @@ export default function ConfiguracoesClinica() {
               </label>
             </div>
 
-            <div className="mt-5 rounded-2xl border border-sky-200 bg-sky-50/40 p-4">
+            <div id="clinica-agenda" className="mt-5 scroll-mt-4 rounded-2xl border border-sky-200 bg-sky-50/40 p-4">
               <div className="flex items-start gap-3">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-sky-600 ring-1 ring-sky-100">
                   <Clock3 className="h-5 w-5" />
@@ -288,7 +301,7 @@ export default function ConfiguracoesClinica() {
               </p>
             </div>
 
-            <div className="mt-5 rounded-2xl border border-amber-200 bg-amber-50/40 p-4">
+            <div id="clinica-numeracao" className="mt-5 scroll-mt-4 rounded-2xl border border-amber-200 bg-amber-50/40 p-4">
               <div>
                 <h3 className="text-sm font-extrabold text-slate-950">Numeração sequencial</h3>
                 <p className="mt-1 text-xs leading-5 text-slate-500">
@@ -339,7 +352,7 @@ export default function ConfiguracoesClinica() {
               </button>
             </div>
 
-            <div className="mt-5 rounded-2xl border border-sky-200 bg-sky-50/50 p-4">
+            <div id="clinica-notificacoes" className="mt-5 scroll-mt-4 rounded-2xl border border-sky-200 bg-sky-50/50 p-4">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-start gap-3">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-sky-600 ring-1 ring-sky-100">
@@ -363,7 +376,7 @@ export default function ConfiguracoesClinica() {
               </div>
             </div>
 
-            <div className="mt-5 space-y-3">
+            <div id="clinica-regras-tiss" className="mt-5 scroll-mt-4 space-y-3">
               {[
                 ['validarXsdAntesEnvio','Validar XML pelo XSD oficial antes do envio','Bloqueia transmissão quando a mensagem não respeitar o schema aplicável.'],
                 ['permitirVersoesHistoricas','Permitir versões históricas suportadas','Mantém compatibilidade de 3.05.00 até a versão atual suportada.'],

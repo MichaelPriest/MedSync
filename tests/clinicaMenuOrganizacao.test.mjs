@@ -27,3 +27,12 @@ test('painel de chamadas permanece disponível e atalho de mídia não é confun
   assert.ok(clinicMenu.includes("href: '/clinica/painel-chamadas', label: 'Painel de chamadas / TV'"))
   assert.doesNotMatch(clinicMenu, /label: 'Transmitir mídia \(DLNA\)'/)
 })
+
+test('configurações da Clínica oferecem navegação por seção sem misturar Conciliações', async () => {
+  const settings = fs.readFileSync(new URL('../src/pages/app/clinica/ConfiguracoesClinica.jsx', import.meta.url), 'utf8')
+  for (const section of ['clinica-agenda', 'clinica-numeracao', 'clinica-notificacoes', 'clinica-regras-tiss']) {
+    assert.ok(settings.includes(`id="${section}"`), `âncora ausente: ${section}`)
+    assert.ok(settings.includes(`href="#${section}"`), `atalho ausente: ${section}`)
+  }
+  assert.ok(settings.includes('aria-label="Seções das configurações da Clínica"'))
+})
