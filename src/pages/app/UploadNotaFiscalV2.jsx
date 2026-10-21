@@ -65,7 +65,7 @@ const normalizarData = (value) => {
   if (!value) return ''
   const text = String(value).trim()
   if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text
-  const m = text.match(/(\d{2})[\/-](\d{2})[\/-](\d{4})/)
+  const m = text.match(/(\d{2})[/-](\d{2})[/-](\d{4})/)
   return m ? `${m[3]}-${m[2]}-${m[1]}` : ''
 }
 
@@ -83,27 +83,27 @@ const firstMatch = (text, patterns) => {
   return null
 }
 
-const extractNf = (texto) => {
+export const extractNf = (texto) => {
   const t = limparTextoOcr(texto)
   const result = {}
 
   const numero = firstMatch(t, [
     /N[uú]mero\s+(?:da\s+)?(?:NFS[-\s]?e|Nota(?:\s+Fiscal)?)[^\d]{0,25}(\d{2,15})/i,
     /(?:NFS[-\s]?e|Nota Fiscal)[^\d]{0,25}(\d{3,15})/i,
-    /N[º°o]\s*[:.\-]?\s*(\d{3,15})/i,
+    /N[º°o]\s*[:.-]?\s*(\d{3,15})/i,
     /(?:NF|NFS)\s*[-:]\s*(\d{3,15})/i,
   ])
   if (numero) result.nota_fiscal = numero[1].replace(/^0+/, '') || numero[1]
 
   const codigo = firstMatch(t, [
-    /C[oó]digo\s+(?:de\s+)?Verifica[cç][aã]o\s*[:\-]?\s*([A-Z0-9][A-Z0-9.\/-]{3,30})/i,
-    /Verifica[cç][aã]o\s*[:\-]?\s*([A-Z0-9][A-Z0-9.\/-]{3,30})/i,
+    /C[oó]digo\s+(?:de\s+)?Verifica[cç][aã]o\s*[:-]?\s*([A-Z0-9][A-Z0-9./-]{3,30})/i,
+    /Verifica[cç][aã]o\s*[:-]?\s*([A-Z0-9][A-Z0-9./-]{3,30})/i,
   ])
   if (codigo) result.codigo_verificacao = codigo[1].replace(/[.,;]+$/, '').toUpperCase()
 
   const dataHora = firstMatch(t, [
-    /Data\s+e\s+Hora\s+de\s+Emiss[aã]o\s*[:\-]?\s*(\d{2}[\/-]\d{2}[\/-]\d{4})\s*(?:[àa]s?)?\s*(\d{2}:\d{2}(?::\d{2})?)/i,
-    /Emiss[aã]o\s*[:\-]?\s*(\d{2}[\/-]\d{2}[\/-]\d{4})\s*(\d{2}:\d{2}(?::\d{2})?)/i,
+    /Data\s+e\s+Hora\s+de\s+Emiss[aã]o\s*[:-]?\s*(\d{2}[/-]\d{2}[/-]\d{4})\s*(?:[àa]s?)?\s*(\d{2}:\d{2}(?::\d{2})?)/i,
+    /Emiss[aã]o\s*[:-]?\s*(\d{2}[/-]\d{2}[/-]\d{4})\s*(\d{2}:\d{2}(?::\d{2})?)/i,
   ])
   if (dataHora) {
     result.data_emissao = normalizarData(dataHora[1])
@@ -111,8 +111,8 @@ const extractNf = (texto) => {
   }
   if (!result.data_emissao) {
     const data = firstMatch(t, [
-      /(?:Data\s+(?:da\s+)?Emiss[aã]o|Emitida?\s+em|Emiss[aã]o)\s*[:\-]?\s*(\d{2}[\/-]\d{2}[\/-]\d{4})/i,
-      /Data\s+de\s+Gera[cç][aã]o\s*[:\-]?\s*(\d{2}[\/-]\d{2}[\/-]\d{4})/i,
+      /(?:Data\s+(?:da\s+)?Emiss[aã]o|Emitida?\s+em|Emiss[aã]o)\s*[:-]?\s*(\d{2}[/-]\d{2}[/-]\d{4})/i,
+      /Data\s+de\s+Gera[cç][aã]o\s*[:-]?\s*(\d{2}[/-]\d{2}[/-]\d{4})/i,
     ])
     if (data) result.data_emissao = normalizarData(data[1])
   }
@@ -127,20 +127,20 @@ const extractNf = (texto) => {
   if (valor) result.valor_total = String(parseMoney(valor[1]) ?? '')
 
   const protocolo = firstMatch(t, [
-    /Identificador\s+Nacional\s*[:\-]?\s*(\d{6,20})/i,
-    /PROTOCOLO\s*[:\-]?\s*(\d{6,20})/i,
+    /Identificador\s+Nacional\s*[:-]?\s*(\d{6,20})/i,
+    /PROTOCOLO\s*[:-]?\s*(\d{6,20})/i,
   ])
   if (protocolo) result.protocolo = protocolo[1]
 
   const lote = firstMatch(t, [
-    /LOTE\s*(?:DE\s+PROCESSAMENTO)?\s*[:\-]?\s*(\d{2,20})/i,
-    /N[uú]mero\s+do\s+Lote\s*[:\-]?\s*(\d{2,20})/i,
+    /LOTE\s*(?:DE\s+PROCESSAMENTO)?\s*[:-]?\s*(\d{2,20})/i,
+    /N[uú]mero\s+do\s+Lote\s*[:-]?\s*(\d{2,20})/i,
   ])
   if (lote) result.lote = lote[1]
 
   const venc = firstMatch(t, [
-    /Vencimento\s*[:\-]?\s*(\d{2}[\/-]\d{2}[\/-]\d{4})/i,
-    /Data\s+de\s+Vencimento(?:\s+do\s+ISS)?[^\d]*(\d{2}[\/-]\d{2}[\/-]\d{4})/i,
+    /Vencimento\s*[:-]?\s*(\d{2}[/-]\d{2}[/-]\d{4})/i,
+    /Data\s+de\s+Vencimento(?:\s+do\s+ISS)?[^\d]*(\d{2}[/-]\d{2}[/-]\d{4})/i,
   ])
   if (venc) result.vencimento = normalizarData(venc[1])
 
@@ -153,16 +153,16 @@ const extractNf = (texto) => {
     /(?:DADOS\s+DO\s+)?TOMADOR([\s\S]*?)(?=DISCRIMINA[ÇC][ÃA]O|SERVI[ÇC]OS|$)/i,
   ])?.[1] || ''
 
-  const cnpjPrestador = firstMatch(prestador, [/(?:CPF\s*\/\s*CNPJ|CNPJ)\s*[:\-]?\s*([\d.\/-]{11,22})/i])
+  const cnpjPrestador = firstMatch(prestador, [/(?:CPF\s*/\s*CNPJ|CNPJ)\s*[:-]?\s*([\d./-]{11,22})/i])
   if (cnpjPrestador) result.cnpj_emitente = cnpjPrestador[1].replace(/\s/g, '').trim()
-  const nomePrestador = firstMatch(prestador, [/(?:Nome\s*\/\s*Raz[aã]o\s+Social|Raz[aã]o\s+Social|Nome)\s*[:\-]?\s*([^\n]{3,120})/i])
+  const nomePrestador = firstMatch(prestador, [/(?:Nome\s*/\s*Raz[aã]o\s+Social|Raz[aã]o\s+Social|Nome)\s*[:-]?\s*([^\n]{3,120})/i])
   if (nomePrestador) result.nome_emitente = nomePrestador[1].trim()
-  const im = firstMatch(prestador, [/Inscri[cç][aã]o\s+Municipal\s*[:\-]?\s*([\d.\/-]+)/i])
+  const im = firstMatch(prestador, [/Inscri[cç][aã]o\s+Municipal\s*[:-]?\s*([\d./-]+)/i])
   if (im) result.inscricao_municipal_emitente = im[1].trim()
 
-  const cnpjTomador = firstMatch(tomador, [/(?:CPF\s*\/\s*CNPJ|CNPJ)\s*[:\-]?\s*([\d.\/-]{11,22})/i])
+  const cnpjTomador = firstMatch(tomador, [/(?:CPF\s*/\s*CNPJ|CNPJ)\s*[:-]?\s*([\d./-]{11,22})/i])
   if (cnpjTomador) result.cnpj_intermediario = cnpjTomador[1].replace(/\s/g, '').trim()
-  const nomeTomador = firstMatch(tomador, [/(?:Nome\s*\/\s*Raz[aã]o\s+Social|Raz[aã]o\s+Social|Nome)\s*[:\-]?\s*([^\n]{3,120})/i])
+  const nomeTomador = firstMatch(tomador, [/(?:Nome\s*/\s*Raz[aã]o\s+Social|Raz[aã]o\s+Social|Nome)\s*[:-]?\s*([^\n]{3,120})/i])
   if (nomeTomador) result.nome_intermediario = nomeTomador[1].trim()
 
   const tributos = {
@@ -171,7 +171,7 @@ const extractNf = (texto) => {
     irrf_valor: [/\bIRRF\b(?:\s*\(R\$\))?[^\d]{0,20}([\d.]+,\d{2})/i],
     csll_valor: [/\bCSLL\b(?:\s*\(R\$\))?[^\d]{0,20}([\d.]+,\d{2})/i],
     cofins_valor: [/\bCOFINS\b(?:\s*\(R\$\))?[^\d]{0,20}([\d.]+,\d{2})/i],
-    pis_valor: [/\bPIS(?:\s*\/\s*PASEP)?\b(?:\s*\(R\$\))?[^\d]{0,20}([\d.]+,\d{2})/i],
+    pis_valor: [/\bPIS(?:\s*/\s*PASEP)?\b(?:\s*\(R\$\))?[^\d]{0,20}([\d.]+,\d{2})/i],
   }
   Object.entries(tributos).forEach(([key, patterns]) => {
     const match = firstMatch(t, patterns)
@@ -180,7 +180,7 @@ const extractNf = (texto) => {
 
   const discr = firstMatch(t, [
     /DISCRIMINA[ÇC][ÃA]O\s+DE\s+SERVI[ÇC]OS([\s\S]*?)(?=VALOR\s+TOTAL|TRIBUT|OUTRAS\s+INFORMA|$)/i,
-    /DESCRI[ÇC][ÃA]O\s+(?:DOS\s+)?SERVI[ÇC]OS\s*[:\-]?([\s\S]*?)(?=VALOR\s+TOTAL|TRIBUT|OUTRAS\s+INFORMA|$)/i,
+    /DESCRI[ÇC][ÃA]O\s+(?:DOS\s+)?SERVI[ÇC]OS\s*[:-]?([\s\S]*?)(?=VALOR\s+TOTAL|TRIBUT|OUTRAS\s+INFORMA|$)/i,
   ])
   if (discr) result.discriminacao = discr[1].replace(/^(?:-|\*|•|\d+\.)\s*/gm, '').replace(/\s+/g, ' ').trim().slice(0, 1000)
 
@@ -563,7 +563,7 @@ export default function UploadNotaFiscalV2() {
             <section className="rounded-xl border bg-white p-4 shadow-sm"><div className="mb-3 flex items-center justify-between"><h2 className="flex items-center gap-2 text-sm font-semibold text-gray-800"><Scan className="h-4 w-4 text-sky-600" />Documento da NFS-e</h2><span className="flex items-center gap-1 text-xs text-gray-400"><ShieldCheck className="h-3.5 w-3.5" />Anexo privado</span></div><div className="rounded-xl border-2 border-dashed border-gray-200 bg-gray-50/60 p-6 text-center">{processing ? <><Loader className="mx-auto h-9 w-9 animate-spin text-sky-600" /><p className="mt-2 text-sm font-medium text-gray-700">Lendo documento...</p><div className="mx-auto mt-3 h-2 max-w-md overflow-hidden rounded-full bg-gray-200"><div className="h-full bg-sky-600 transition-all" style={{ width: `${ocrProgress}%` }} /></div></> : formData.arquivo ? <div><div className="flex items-center justify-center gap-3">{formData.arquivo.type.includes('pdf') ? <File className="h-9 w-9 text-rose-500" /> : <Image className="h-9 w-9 text-emerald-500" />}<div className="text-left"><p className="text-sm font-semibold">{formData.arquivo.name}</p><p className="text-xs text-gray-500">{(formData.arquivo.size / 1024).toFixed(1)} KB</p></div></div><button type="button" disabled={somenteVisualizacao} onClick={() => setField('arquivo', null)} className="mt-3 rounded-lg border px-3 py-1.5 text-sm hover:bg-white disabled:opacity-50"><X className="mr-1 inline h-4 w-4" />Remover</button></div> : <><Upload className="mx-auto h-10 w-10 text-gray-400" /><p className="mt-2 text-sm font-medium text-gray-700">PDF ou imagem da nota fiscal</p><p className="mt-1 text-xs text-gray-500">Consulta fiscal oficial quando disponível; depois texto estruturado do PDF e OCR como fallback.</p><input ref={fileInputRef} id="nf-file" type="file" accept=".pdf,.jpg,.jpeg,.png,.bmp,.tif,.tiff,.gif" className="hidden" onChange={handleFile} /><label htmlFor="nf-file" className={`mt-4 inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2 text-sm font-medium text-white ${somenteVisualizacao ? 'pointer-events-none opacity-50' : 'cursor-pointer hover:bg-sky-700'}`}><Scan className="h-4 w-4" />Selecionar e ler</label></>}</div></section>
 
             <form onSubmit={handleSubmit} className="rounded-xl border bg-white shadow-sm">
-              <div className="flex gap-2 overflow-x-auto border-b px-4 pt-3">{[['dados','Dados da NF',FileText],['tributos','Tributos da NF',Wallet],['vinculos','Vínculos',Layers]].map(([key,label,Icon]) => <button key={key} type="button" onClick={() => setTab(key)} className={`flex shrink-0 items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium ${tab === key ? 'border-sky-600 text-sky-700' : 'border-transparent text-gray-500 hover:text-gray-800'}`}><Icon className="h-4 w-4" />{label}</button>)}</div>
+              <div className="flex gap-2 overflow-x-auto border-b px-4 pt-3">{[['dados','Dados da NF',FileText],['tributos','Tributos da NF',Wallet],['vinculos','Vínculos',Layers]].map(([key,label,Icon]) => <button key={key} type="button" onClick={() => setTab(key)} className={`flex shrink-0 items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium ${tab === key ? 'border-sky-600 text-sky-700' : 'border-transparent text-gray-500 hover:text-gray-800'}`}><_Icon className="h-4 w-4" />{label}</button>)}</div>
               <div className="p-4">
                 {tab === 'dados' && <div className="grid gap-4 sm:grid-cols-2"><Field icon={Hash} label="Número da Nota Fiscal *" disabled={somenteVisualizacao} value={formData.nota_fiscal} onChange={(v) => setField('nota_fiscal', v)} /><Field icon={CheckCircle} label="Código de Verificação" disabled={somenteVisualizacao} value={formData.codigo_verificacao} onChange={(v) => setField('codigo_verificacao', v)} /><Field icon={Calendar} type="date" label="Data de Emissão" disabled={somenteVisualizacao} value={formData.data_emissao} onChange={(v) => setField('data_emissao', v)} /><Field icon={Clock} type="time" label="Hora de Emissão" disabled={somenteVisualizacao} value={formData.hora_emissao} onChange={(v) => setField('hora_emissao', v)} /><Field icon={DollarSign} type="number" step="0.01" label="Valor Total (R$)" disabled={somenteVisualizacao} value={formData.valor_total} onChange={(v) => setField('valor_total', v)} /><Field icon={Calendar} type="date" label="Vencimento" disabled={somenteVisualizacao} value={formData.vencimento} onChange={(v) => setField('vencimento', v)} /><Field icon={Building2} label="CNPJ Emitente" disabled={somenteVisualizacao} value={formData.cnpj_emitente} onChange={(v) => setField('cnpj_emitente', v)} /><Field icon={Building2} label="Nome Emitente" disabled={somenteVisualizacao} value={formData.nome_emitente} onChange={(v) => setField('nome_emitente', v)} /><Field icon={Hash} label="Inscrição Municipal" disabled={somenteVisualizacao} value={formData.inscricao_municipal_emitente} onChange={(v) => setField('inscricao_municipal_emitente', v)} /><Field icon={CreditCard} label="CNPJ Tomador / Intermediário" disabled={somenteVisualizacao} value={formData.cnpj_intermediario} onChange={(v) => setField('cnpj_intermediario', v)} /><Field icon={CreditCard} label="Nome Tomador / Intermediário" disabled={somenteVisualizacao} value={formData.nome_intermediario} onChange={(v) => setField('nome_intermediario', v)} /><Field icon={Hash} label="Protocolo" disabled={somenteVisualizacao} value={formData.protocolo} onChange={(v) => setField('protocolo', v)} /><Field icon={Layers} label="Lote" disabled={somenteVisualizacao} value={formData.lote} onChange={(v) => setField('lote', v)} /><div className="sm:col-span-2"><label className="mb-1 block text-xs font-medium text-gray-600">Discriminação dos serviços</label><textarea rows={4} disabled={somenteVisualizacao} value={formData.discriminacao} onChange={(e) => setField('discriminacao', e.target.value)} className="w-full resize-none rounded-xl border border-gray-200 px-3 py-2 text-sm focus:border-sky-500 focus:ring-2 focus:ring-sky-100 disabled:bg-gray-50" /></div></div>}
                 {tab === 'tributos' && <div><div className="mb-4 rounded-xl border border-sky-100 bg-sky-50 p-3 text-sm text-sky-800"><Wallet className="mr-2 inline h-4 w-4" />Estes valores pertencem à <strong>Nota Fiscal</strong> e permanecem separados dos tributos retidos pela operadora no demonstrativo TISS.</div><div className="grid gap-4 sm:grid-cols-3">{TAX_KEYS.map((key) => <Field key={key} icon={DollarSign} type="number" step="0.01" label={`${key.toUpperCase()} (R$)`} disabled={somenteVisualizacao} value={formData[`${key}_valor`]} onChange={(v) => setField(`${key}_valor`, v)} />)}</div></div>}
@@ -588,7 +588,7 @@ export default function UploadNotaFiscalV2() {
   )
 }
 
-function InfoCard({ icon: Icon, label, value }) { return <div className="rounded-xl border bg-white p-4 shadow-sm"><div className="flex items-center gap-2 text-xs text-gray-500"><Icon className="h-4 w-4 text-sky-500" />{label}</div><p className="mt-1 font-semibold text-gray-900">{value || '—'}</p></div> }
-function Field({ label, icon: Icon, value, onChange, disabled, type = 'text', step }) { return <div><label className="mb-1 block text-xs font-medium text-gray-600">{label}</label><div className="relative"><Icon className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" /><input type={type} step={step} disabled={disabled} value={value ?? ''} onChange={(e) => onChange(e.target.value)} className="w-full rounded-xl border border-gray-200 py-2 pl-9 pr-3 text-sm focus:border-sky-500 focus:ring-2 focus:ring-sky-100 disabled:bg-gray-50 disabled:text-gray-600" /></div></div> }
+function InfoCard({ icon: _Icon, label, value }) { return <div className="rounded-xl border bg-white p-4 shadow-sm"><div className="flex items-center gap-2 text-xs text-gray-500"><_Icon className="h-4 w-4 text-sky-500" />{label}</div><p className="mt-1 font-semibold text-gray-900">{value || '—'}</p></div> }
+function Field({ label, icon: _Icon, value, onChange, disabled, type = 'text', step }) { return <div><label className="mb-1 block text-xs font-medium text-gray-600">{label}</label><div className="relative"><_Icon className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" /><input type={type} step={step} disabled={disabled} value={value ?? ''} onChange={(e) => onChange(e.target.value)} className="w-full rounded-xl border border-gray-200 py-2 pl-9 pr-3 text-sm focus:border-sky-500 focus:ring-2 focus:ring-sky-100 disabled:bg-gray-50 disabled:text-gray-600" /></div></div> }
 function Summary({ label, value }) { return <div className="flex items-start justify-between gap-4"><span className="text-gray-500">{label}</span><strong className="text-right text-gray-900">{value}</strong></div> }
-function Modal({ title, icon: Icon, children, onClose, wide = false }) { return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3"><div className={`max-h-[92vh] w-full overflow-hidden rounded-2xl bg-white shadow-2xl ${wide ? 'max-w-3xl' : 'max-w-lg'}`}><div className="flex items-center justify-between border-b px-5 py-4"><h3 className="flex items-center gap-2 font-bold text-gray-900"><Icon className="h-5 w-5 text-sky-600" />{title}</h3><button onClick={onClose} className="rounded-lg p-1.5 hover:bg-gray-100"><X className="h-5 w-5" /></button></div><div className="max-h-[calc(92vh-68px)] overflow-y-auto p-5">{children}</div></div></div> }
+function Modal({ title, icon: _Icon, children, onClose, wide = false }) { return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3"><div className={`max-h-[92vh] w-full overflow-hidden rounded-2xl bg-white shadow-2xl ${wide ? 'max-w-3xl' : 'max-w-lg'}`}><div className="flex items-center justify-between border-b px-5 py-4"><h3 className="flex items-center gap-2 font-bold text-gray-900"><_Icon className="h-5 w-5 text-sky-600" />{title}</h3><button onClick={onClose} className="rounded-lg p-1.5 hover:bg-gray-100"><X className="h-5 w-5" /></button></div><div className="max-h-[calc(92vh-68px)] overflow-y-auto p-5">{children}</div></div></div> }
