@@ -534,7 +534,7 @@ Eficiência: ${conciliacao?.valor_cobrado > 0 ? ((conciliacao?.valor_pago / conc
   }
 
   const paymentStatus = getPaymentStatus()
-  const saldoReceber = (conciliacao?.valor_cobrado || 0) - (conciliacao?.valor_pago || 0)
+  const _saldoReceber = (conciliacao?.valor_cobrado || 0) - (conciliacao?.valor_pago || 0)
   const taxaGlosa = conciliacao?.valor_cobrado > 0 ? ((stats.glosas.valor / conciliacao.valor_cobrado) * 100).toFixed(2) : 0
   const taxaRecuperacao = stats.glosas.valor > 0 ? ((stats.recursos.valorDeferido / stats.glosas.valor) * 100).toFixed(2) : 0
   const taxaRecurso = stats.glosas.valor > 0 ? ((stats.recursos.valorSolicitado / stats.glosas.valor) * 100).toFixed(2) : 0
