@@ -1402,7 +1402,7 @@ const UsuariosTab = ({ setShowSuccess }) => {
     setInviteData({ email: '', role: 'usuario', nome: '' })
   }
 
-  const handleRemoveUser = async (userId) => {
+  const handleRemoveUser = async () => {
     if (await swalConfirmText('Deseja remover este usuário?')) {
       setShowSuccess('Usuário removido com sucesso!')
     }
