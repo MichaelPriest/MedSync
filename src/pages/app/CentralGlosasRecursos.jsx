@@ -49,7 +49,7 @@ export default function CentralGlosasRecursos() {
     setLoading(false)
   }, [tenantAtual?.id])
 
-  useEffect(() => { carregar() }, [tenantAtual?.id])
+  useEffect(() => { carregar() }, [carregar])
 
   const itens = useMemo(() => montarCentralGlosas({ glosas, recursos, conciliacoes }), [glosas, recursos, conciliacoes])
   const totais = useMemo(() => totaisCentralGlosas(itens), [itens])
