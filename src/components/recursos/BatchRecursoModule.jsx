@@ -132,7 +132,7 @@ const ModalEditarProtocolo = ({ isOpen, onClose, onSave, guia, protocoloAtual })
         <form onSubmit={handleSubmit} className="p-4 space-y-4">
           <div>
             <label className="block text-xs font-medium text-gray-700 mb-1">
-              Número do Protocolo *
+              Protocolo do recurso recebido da operadora *
             </label>
             <input
               type="text"
@@ -750,7 +750,7 @@ export default function BatchRecursoModule({
     }
 
     if (!protocoloGeral.trim()) {
-      notify.error('Informe o número do protocolo geral antes de registrar os recursos.')
+      notify.error('Informe o número do protocolo do faturamento/conta original antes de registrar os recursos.')
       return
     }
 
@@ -895,9 +895,10 @@ const handleBaixarXml = async (enviarWebservice = false) => {
     const codigoPrestador = codigosPrestador[0]
     const registroANS = conciliacao?.convenios?.registro_ans || '0000000'
     const nomeOperadora = conciliacao?.convenios?.nome || ''
-    // No layout de recurso de glosa, numeroProtocolo é o protocolo recebido
-    // pela conciliação (ex.: 340226822186), não o identificador curto do metadata.
-    const protocoloGlosa = String(conciliacao?.protocolo || protocolosGlosa[0])
+    // O XML referencia o protocolo original do faturamento/conta glosada.
+    // O protocolo atribuído pela operadora ao recurso é registrado separadamente
+    // em recursos.numero_protocolo após o envio/retorno.
+    const protocoloGlosa = String(protocolosGlosa[0])
     
     // Construir XML manualmente para evitar problemas
     let xml = '<?xml version="1.0" encoding="ISO-8859-1"?>\n'
@@ -1392,7 +1393,7 @@ const handleBaixarXml = async (enviarWebservice = false) => {
                   </div>
                   <div>
                     <label className="text-xs font-medium text-amber-800 mb-1 block flex items-center gap-2">
-                      <Hash className="w-3.5 h-3.5" /> Protocolo * (obrigatório)
+                      <Hash className="w-3.5 h-3.5" /> Protocolo do faturamento/conta original * (obrigatório)
                       <span className="text-[10px] text-gray-500 font-normal">(mesmo para todos os itens)</span>
                     </label>
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
@@ -1400,7 +1401,7 @@ const handleBaixarXml = async (enviarWebservice = false) => {
                         type="text"
                         value={protocoloGeral}
                         onChange={(e) => setProtocoloGeral(e.target.value.toUpperCase())}
-                        placeholder="Ex: PROTO-2024-001 ou REC12345678"
+                        placeholder="Protocolo original informado no faturamento"
                         className="flex-1 border border-amber-300 rounded-lg px-3 py-1.5 text-sm font-mono focus:ring-2 focus:ring-amber-500 focus:border-transparent"
                         required
                       />
@@ -1436,7 +1437,7 @@ const handleBaixarXml = async (enviarWebservice = false) => {
                       {protocoloGeral && (
                         <span className="text-green-600 font-medium flex items-center gap-1">
                           <FileCheck className="w-3 h-3" />
-                          Protocolo: {protocoloGeral}
+                          Protocolo da conta original: {protocoloGeral}
                         </span>
                       )}
                       {!protocoloGeral && (

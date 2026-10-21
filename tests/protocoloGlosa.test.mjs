@@ -54,3 +54,15 @@ test('informa conflito quando o lote tem mais de um protocolo de glosa possível
     metadata: { protocolo: 'P-1', protocolos: [{ numero: 'P-2' }] },
   }), { protocolo: '', conflito: true })
 })
+
+
+test('prioriza coluna numero_protocolo_origem para gerar recurso sem usar protocolo de retorno', () => {
+  assert.deepEqual(resolverProtocoloGlosa(
+    {
+      numero_protocolo: 'PROTOCOLO-OPERADORA-RECURSO',
+      numero_protocolo_origem: 'PROTOCOLO-FATURAMENTO',
+      metadata: { origem: 'XML_RECURSO_GLOSA' },
+    },
+    { protocolo: 'PROTOCOLO-CONCILIACAO' },
+  ), { protocolo: 'PROTOCOLO-FATURAMENTO', conflito: false })
+})

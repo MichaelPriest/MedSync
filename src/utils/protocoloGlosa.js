@@ -10,6 +10,7 @@ export function resolverProtocoloGlosa(recurso = {}, conciliacao = {}) {
   const glosaMeta = recurso.glosas?.metadata || {}
   const recursoMeta = recurso.metadata || {}
   const protocoloExplicito = [
+    recurso.numero_protocolo_origem,
     glosaMeta.numero_protocolo,
     glosaMeta.protocolo,
     recursoMeta.numero_protocolo_glosa,
