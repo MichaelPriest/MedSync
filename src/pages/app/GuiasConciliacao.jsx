@@ -1,5 +1,5 @@
 import { swalConfirmText, swalInfo } from '../../lib/swal'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { buscarTodasPaginas } from '../../lib/supabase/queryAllPages'
@@ -602,21 +602,7 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
   const [possuiRecurso, setPossuiRecurso] = useState(false)
   const [recursoInfo, setRecursoInfo] = useState(null)
   
-  useEffect(() => {
-    if (guia && isOpen) {
-      carregarInfoRecurso()
-      
-      if (guia.valor_pago_guia > 0) {
-        setValorPago(guia.valor_pago_guia.toString())
-        setEditando(true)
-      } else {
-        setValorPago('')
-        setEditando(false)
-      }
-    }
-  }, [guia, isOpen])
-  
-  const carregarInfoRecurso = async () => {
+  const carregarInfoRecurso = useCallback(async () => {
     if (!guia?.id) return
     
     try {
@@ -639,7 +625,21 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
       console.error('Erro ao buscar recurso:', error)
       setPossuiRecurso(false)
     }
-  }
+  }, [guia?.id])
+  
+  useEffect(() => {
+    if (guia && isOpen) {
+      void carregarInfoRecurso()
+      
+      if (guia.valor_pago_guia > 0) {
+        setValorPago(guia.valor_pago_guia.toString())
+        setEditando(true)
+      } else {
+        setValorPago('')
+        setEditando(false)
+      }
+    }
+  }, [guia, isOpen, carregarInfoRecurso])
   
   if (!isOpen || !guia) return null
   
