@@ -1,3 +1,7 @@
+-- Autoriza o recálculo financeiro interno disparado pelo gatilho durante esta migration.
+-- O escopo é transacional e não altera o papel SQL da conexão.
+SELECT set_config('request.jwt.claim.role', 'service_role', true);
+
 -- Corrige glosas legadas que permaneceram pendentes após a decisão final do recurso.
 -- Mantém os registros para auditoria; não altera valores financeiros nem remove histórico.
 UPDATE public.glosas AS g
