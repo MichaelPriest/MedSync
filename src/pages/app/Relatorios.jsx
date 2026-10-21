@@ -3123,7 +3123,6 @@ export default function Relatorios() {
       } else if (tipo === 'pagamentos_por_data') {
         const relatorioPagamentos = await gerarRelatorioPagamentos(conciliacoes, { dataRecebimentoInicio: dataRecebimentoInicio || null, dataRecebimentoFim: dataRecebimentoFim || null })
         const pagamentosPorData = []
-        let _totalBrutoGeral = 0, _totalTributosOperadoraGeral = 0, _totalTributosNFGeral = 0
         relatorioPagamentos.pagamentos.forEach(p => {
           if (p.pagamentosPorData && p.pagamentosPorData.length > 0) {
             p.pagamentosPorData.forEach(item => {
@@ -3165,9 +3164,6 @@ export default function Relatorios() {
                 numeroDemonstrativo: item.numeroDemonstrativo || '',
                 status: item.status_calculado || p.status || 'N/A'
               })
-              totalBrutoGeral += valorBruto
-              _totalTributosOperadoraGeral += tributosOperadora
-              _totalTributosNFGeral += tributosNF
             })
           } else if (p.pagamentoReal) {
             const datas = [...new Set(p.pagamentoReal.split(',').map(d => d.trim()).filter(Boolean))]
@@ -3201,9 +3197,6 @@ export default function Relatorios() {
                 numeroDemonstrativo: '',
                 status: p.status || 'N/A'
               })
-              totalBrutoGeral += valorBruto
-              _totalTributosOperadoraGeral += tributosOperadora
-              _totalTributosNFGeral += tributosNF
             }
           }
         })
