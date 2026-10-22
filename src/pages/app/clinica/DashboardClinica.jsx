@@ -2,9 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ArrowRight, BarChart3, Building2, CalendarDays, CheckCircle2, CircleDollarSign,
-  FileText, Plus, Stethoscope, UsersRound, Zap, UserRound, Search, Tablet,
-  ListTodo, Monitor, Radio, UserCog, BookOpen, ShieldCheck, Layers3,
-  FileWarning, WalletCards, Boxes, Package, DoorOpen, FileSpreadsheet, Settings
+  FileText, Plus, Stethoscope, UsersRound, Zap, UserRound
 } from 'lucide-react'
 import {
   Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis
@@ -39,68 +37,6 @@ const statusTone = {
   autorizada: 'emerald',
 }
 
-const moduleGroups = [
-  {
-    title: 'Início e recepção',
-    description: 'Organize a chegada, a agenda e a chamada dos pacientes.',
-    items: [
-      { to: '/clinica/recepcao-tablet', label: 'Recepção', description: 'Check-in e recepção em tablet', icon: Tablet },
-      { to: '/clinica/agenda', label: 'Agenda', description: 'Consultas, procedimentos e encaixes', icon: CalendarDays },
-      { to: '/clinica/fila-chamadas', label: 'Fila de chamadas', description: 'Gerenciar a fila de pacientes', icon: ListTodo },
-      { to: '/clinica/painel-chamadas', label: 'Painel de chamadas / TV', description: 'Exibir chamadas para pacientes', icon: Monitor },
-      { to: '/clinica/transmissao', label: 'Transmissão do painel', description: 'Configurar a transmissão do painel', icon: Radio },
-    ],
-  },
-  {
-    title: 'Assistência ao paciente',
-    description: 'Acompanhe cadastros, profissionais e cuidado assistencial.',
-    items: [
-      { to: '/clinica/pacientes', label: 'Pacientes', description: 'Cadastro e dados assistenciais', icon: UsersRound },
-      { to: '/clinica/profissionais', label: 'Profissionais', description: 'Equipe, conselhos e especialidades', icon: UserCog },
-      { to: '/clinica/atendimentos', label: 'Atendimentos', description: 'Fluxo de atendimento clínico', icon: Stethoscope },
-      { to: '/clinica/prontuario', label: 'Prontuário', description: 'Evoluções e registros clínicos', icon: BookOpen },
-    ],
-  },
-  {
-    title: 'Convênios e TISS',
-    description: 'Gerencie autorizações, faturamento e retorno de glosas.',
-    items: [
-      { to: '/clinica/autorizacoes', label: 'Autorizações', description: 'Autorizações junto às operadoras', icon: ShieldCheck },
-      { to: '/clinica/faturamento-tiss', label: 'Faturamento TISS', description: 'Guias e fila de faturamento', icon: FileText },
-      { to: '/clinica/lotes-tiss', label: 'Lotes TISS', description: 'Composição e acompanhamento de lotes', icon: Layers3 },
-      { to: '/clinica/glosas-recursos', label: 'Glosas e recursos', description: 'Analisar glosas e acompanhar recursos', icon: FileWarning },
-    ],
-  },
-  {
-    title: 'Financeiro e suprimentos',
-    description: 'Controle financeiro, compras e catálogo de itens da clínica.',
-    items: [
-      { to: '/clinica/financeiro', label: 'Financeiro da clínica', description: 'Receitas, despesas e fluxo financeiro', icon: WalletCards },
-      { to: '/clinica/compras-estoque', label: 'Compras e estoque', description: 'Fornecedores, estoque e transferências', icon: Boxes },
-      { to: '/clinica/catalogo-itens', label: 'Cadastro de itens', description: 'Materiais, medicamentos, taxas e procedimentos', icon: Package },
-    ],
-  },
-  {
-    title: 'Cadastros e administração',
-    description: 'Mantenha a estrutura e os parâmetros da operação atualizados.',
-    items: [
-      { to: '/clinica/estrutura-fisica', label: 'Estrutura física', description: 'Prédios, andares, setores e salas', icon: DoorOpen },
-      { to: '/clinica/unidades', label: 'Unidades', description: 'Cadastro e gestão de unidades', icon: Building2 },
-      { to: '/clinica/convenios', label: 'Convênios', description: 'Operadoras e vínculos de atendimento', icon: ShieldCheck },
-      { to: '/clinica/tabelas', label: 'Tabelas TISS', description: 'Tabelas e códigos utilizados no faturamento', icon: FileSpreadsheet },
-      { to: '/clinica/contratos', label: 'Contratos e tabelas', description: 'Regras contratuais e tabelas negociadas', icon: FileText },
-      { to: '/clinica/configuracoes', label: 'Configurações da clínica', description: 'Parâmetros e preferências do módulo', icon: Settings },
-    ],
-  },
-  {
-    title: 'Relatórios e acompanhamento',
-    description: 'Consulte indicadores operacionais e relatórios da clínica.',
-    items: [
-      { to: '/clinica/relatorios', label: 'Relatórios da clínica', description: 'Agenda, atendimentos, lotes e indicadores', icon: BarChart3 },
-    ],
-  },
-]
-
 const dayKey = (value) => {
   const d = new Date(value)
   if (Number.isNaN(d.getTime())) return ''
@@ -114,7 +50,6 @@ export default function DashboardClinica() {
   const [agenda, setAgenda] = useState([])
   const [guias, setGuias] = useState([])
   const [loading, setLoading] = useState(true)
-  const [moduleSearch, setModuleSearch] = useState('')
 
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
@@ -183,12 +118,9 @@ export default function DashboardClinica() {
 
   const quickLinks = [
     { to: '/clinica/agenda', label: 'Novo agendamento', description: 'Agendar consulta ou procedimento', icon: CalendarDays, tone: 'blue' },
-    { to: '/clinica/pacientes', label: 'Novo paciente', description: 'Cadastrar paciente', icon: UserRound, tone: 'blue' },
-    { to: '/clinica/faturamento-tiss', label: 'Emitir guia TISS', description: 'Gerar guia de consulta ou procedimento', icon: FileText, tone: 'amber' },
-    { to: '/clinica/atendimentos', label: 'Registrar atendimento', description: 'Abrir prontuário', icon: Stethoscope, tone: 'emerald' },
-    { to: '/clinica/relatorios', label: 'Ver relatórios', description: 'Agenda, lotes, glosas e indicadores', icon: BarChart3, tone: 'violet' },
+    { to: '/clinica/atendimentos', label: 'Registrar atendimento', description: 'Abrir fluxo assistencial', icon: Stethoscope, tone: 'emerald' },
+    { to: '/clinica/faturamento-tiss', label: 'Faturamento TISS', description: 'Revisar guias e faturamento', icon: FileText, tone: 'amber' },
   ]
-
   return (
     <ClinicPage>
       <section className="relative overflow-hidden rounded-3xl border border-blue-200/70 bg-gradient-to-br from-[#0b56e8] via-[#356df3] to-indigo-600 p-5 text-white shadow-[0_18px_50px_rgba(37,99,235,0.20)] sm:p-6 lg:p-7">
@@ -241,72 +173,34 @@ export default function DashboardClinica() {
             {cards.map((card) => <ClinicMetricCard key={card.label} {...card} />)}
           </section>
 
-          <section className="space-y-4">
-            <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-5">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-[0.12em] text-blue-600">Navegação completa</p>
-                <h2 className="mt-1 text-lg font-extrabold tracking-tight text-slate-900">Todos os módulos da Clínica</h2>
-                <p className="mt-1 text-sm text-slate-500">Acesse as páginas do produto por fluxo de trabalho, sem misturar os módulos da Conciliação.</p>
-              </div>
-              <label className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 sm:max-w-sm">
-                <Search className="h-4 w-4 shrink-0 text-slate-400" />
-                <input
-                  type="search"
-                  value={moduleSearch}
-                  onChange={(event) => setModuleSearch(event.target.value)}
-                  placeholder="Buscar página ou funcionalidade..."
-                  aria-label="Buscar módulos da Clínica"
-                  className="min-w-0 flex-1 bg-transparent py-2 text-sm text-slate-800 outline-none placeholder:text-slate-400"
-                />
-                {moduleSearch && (
-                  <button type="button" onClick={() => setModuleSearch('')} className="text-xs font-semibold text-blue-600">Limpar</button>
-                )}
-              </label>
-            </div>
-            <div className="space-y-5">
-              {moduleGroups.map((group) => {
-                const query = moduleSearch.trim().toLocaleLowerCase('pt-BR')
-                const items = group.items.filter((item) =>
-                  !query || [item.label, item.description, group.title].some((value) => value.toLocaleLowerCase('pt-BR').includes(query))
-                )
-                if (!items.length) return null
-                return (
-                  <div key={group.title}>
-                    <div className="mb-2">
-                      <h3 className="text-sm font-bold text-slate-800">{group.title}</h3>
-                      <p className="mt-0.5 text-xs text-slate-500">{group.description}</p>
-                    </div>
-                    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                      {items.map(({ to, label, description, icon: Icon }) => (
-                        <Link
-                          key={to}
-                          to={to}
-                          className="group flex min-h-[100px] items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
-                        >
-                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700 transition group-hover:bg-blue-600 group-hover:text-white">
-                            <Icon className="h-5 w-5" />
-                          </span>
-                          <span className="min-w-0 flex-1">
-                            <span className="block text-sm font-bold text-slate-900">{label}</span>
-                            <span className="mt-1 block text-xs leading-5 text-slate-500">{description}</span>
-                          </span>
-                          <ArrowRight className="mt-1 h-4 w-4 shrink-0 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-blue-600" />
-                        </Link>
-                      ))}
-                    </div>
-                  </div>
-                )
-              })}
-              {moduleGroups.every((group) => group.items.every((item) =>
-                ![item.label, item.description, group.title].some((value) => value.toLocaleLowerCase('pt-BR').includes(moduleSearch.trim().toLocaleLowerCase('pt-BR')))
-              )) && (
-                <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-10 text-center">
-                  <Search className="mx-auto h-6 w-6 text-slate-400" />
-                  <p className="mt-2 text-sm font-semibold text-slate-800">Nenhuma página encontrada</p>
-                  <p className="mt-1 text-xs text-slate-500">Tente buscar por agenda, pacientes, TISS, estoque ou relatórios.</p>
+          <section className="grid gap-4 lg:grid-cols-3">
+            <ClinicPanel title="Agenda do dia" description="Volume de atendimentos agendados para hoje." icon={CalendarDays}>
+              <div className="flex items-end justify-between gap-3">
+                <div>
+                  <p className="text-3xl font-extrabold tracking-tight text-slate-900">{agendaHoje.length}</p>
+                  <p className="mt-1 text-xs text-slate-500">itens exibidos na agenda de hoje</p>
                 </div>
-              )}
-            </div>
+                <Link to="/clinica/agenda" className="text-xs font-semibold text-[#0757f2]">Analisar agenda →</Link>
+              </div>
+            </ClinicPanel>
+            <ClinicPanel title="Faturamento pendente" description="Guias ainda não canceladas que precisam de acompanhamento." icon={FileText}>
+              <div className="flex items-end justify-between gap-3">
+                <div>
+                  <p className="text-3xl font-extrabold tracking-tight text-slate-900">{guiasAbertas.length}</p>
+                  <p className="mt-1 text-xs text-slate-500">guias listadas para revisão</p>
+                </div>
+                <Link to="/clinica/faturamento-tiss" className="text-xs font-semibold text-[#0757f2]">Acompanhar guias →</Link>
+              </div>
+            </ClinicPanel>
+            <ClinicPanel title="Valor pronto para faturar" description="Total informado pelo resumo operacional da Clínica." icon={CircleDollarSign}>
+              <div className="flex items-end justify-between gap-3">
+                <div>
+                  <p className="text-2xl font-extrabold tracking-tight text-slate-900">{money(resumo?.valorProntoFaturar)}</p>
+                  <p className="mt-1 text-xs text-slate-500">valor disponível no resumo atual</p>
+                </div>
+                <Link to="/clinica/relatorios" className="text-xs font-semibold text-[#0757f2]">Ver indicadores →</Link>
+              </div>
+            </ClinicPanel>
           </section>
 
           <section className="grid gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(330px,0.75fr)]">
@@ -332,7 +226,7 @@ export default function DashboardClinica() {
               </div>
             </ClinicPanel>
 
-            <ClinicPanel title="Atalhos rápidos" description="Acesse as principais funcionalidades." icon={Zap}>
+            <ClinicPanel title="Ações prioritárias" description="Ações operacionais essenciais, sem substituir a visão de gestão." icon={Zap}>
               <div className="space-y-2">
                 {quickLinks.map(({ to, label, description, icon: Icon, tone }) => (
                   <Link key={to + label} to={to} className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-3 transition hover:border-blue-200 hover:bg-blue-50/30">
