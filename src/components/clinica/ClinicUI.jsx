@@ -133,7 +133,7 @@ export function ClinicPage({ children, className = '' }) {
       onInvalidCapture={handleInvalid}
       onInputCapture={handleInput}
       onChangeCapture={handleInput}
-      className={`relative min-h-full overflow-x-clip bg-[#f7f9fd] p-3 sm:p-4 md:p-5 lg:p-6 animate-in fade-in duration-300 [&_form]:accent-[#0757f2] [&_form_textarea]:resize-y ${className}`}
+      className={`clinic-app relative min-h-full overflow-x-clip bg-[#f7f9fd] p-3 sm:p-4 md:p-5 lg:p-6 animate-in fade-in duration-300 [&_form]:accent-[#0757f2] [&_form_textarea]:resize-y ${className}`}
     >
       <div className="pointer-events-none absolute inset-x-0 top-0 h-56 bg-[radial-gradient(circle_at_18%_0%,rgba(59,130,246,0.10),transparent_34%),radial-gradient(circle_at_82%_0%,rgba(99,102,241,0.08),transparent_30%)]" />
       <div className="relative mx-auto max-w-[1680px] space-y-5">
