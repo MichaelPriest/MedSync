@@ -2214,8 +2214,16 @@ export default function Recursos() {
       return
     }
 
-    if (!protocoloGeral) {
-      notify.error('Informe o número do protocolo geral para registrar os recursos.')
+    const protocoloOrigem = [
+      conciliacao?.protocolo,
+      conciliacao?.numero_protocolo,
+      conciliacao?.metadata?.protocolo,
+      conciliacao?.metadata?.numero_protocolo,
+      protocoloGeral
+    ].map(valor => String(valor ?? '').trim()).find(Boolean) || null
+
+    if (!protocoloOrigem) {
+      notify.error('O protocolo do faturamento não foi encontrado na conciliação. Confira o cadastro da conciliação; não é necessário digitá-lo novamente.')
       return
     }
 
@@ -2273,7 +2281,7 @@ export default function Recursos() {
           guia_tiss_id: item.glosa?.guia_tiss_id || null,
           unidade_id: conciliacao.unidade_id,
           numero_protocolo: null,
-          numero_protocolo_origem: protocoloGeral,
+          numero_protocolo_origem: protocoloOrigem,
           data_abertura: hoje,
           valor_solicitado: valorSolicitado,
           valor_deferido: 0,
@@ -2316,15 +2324,10 @@ export default function Recursos() {
       }
 
       if (valorTotalLote > 0) {
-        const { error: protocoloError } = await supabase
-          .from('conciliacoes')
-          .update({ protocolo: protocoloGeral })
-          .eq('id', id)
-        if (protocoloError) throw protocoloError
         await recalcularRecursosConciliacao(supabase, id)
       }
 
-      notify.success(`${recursosInseridos} recurso(s) registrados! Protocolo: ${protocoloGeral} | Total: R$ ${valorTotalLote.toFixed(2)}`)
+      notify.success(`${recursosInseridos} recurso(s) registrados! Protocolo de origem: ${protocoloOrigem} | Total: R$ ${valorTotalLote.toFixed(2)}`)
       carregarDados()
     } catch (error) {
       console.error('Erro ao salvar recursos em lote:', error)
