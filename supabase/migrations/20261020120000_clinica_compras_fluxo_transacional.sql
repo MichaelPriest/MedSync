@@ -267,7 +267,7 @@ begin
       lote=coalesce(v_lote,lote),validade=coalesce(v_validade,validade) where id=v_item_id;
     insert into public.clinica_estoque_saldos(tenant_id,unidade_id,produto_id,lote,validade,quantidade,custo_unitario)
     values(v_compra.tenant_id,v_compra.unidade_id,v_produto,v_lote,v_validade,v_quantidade,v_custo)
-    on conflict (tenant_id,unidade_id,produto_id,(coalesce(lote,'')),(coalesce(validade,date '0001-01-01')))
+    on conflict (tenant_id,unidade_id,produto_id,lote,validade)
     do update set quantidade=public.clinica_estoque_saldos.quantidade+excluded.quantidade,
       custo_unitario=excluded.custo_unitario,updated_at=now();
     insert into public.clinica_estoque_movimentos(tenant_id,unidade_id,produto_id,tipo,quantidade,custo_unitario,lote,validade,origem_tipo,origem_id,observacao,created_by)
