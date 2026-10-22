@@ -736,3 +736,83 @@ textarea:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
+
+/* =============================================
+   MEDSYNC CLÍNICA — MODO ESCURO
+   Aplicado a todas as páginas que usam ClinicPage,
+   respeitando o tema persistido pelo seletor global.
+   ============================================= */
+html[data-theme-mode='dark'] .clinic-app {
+  background-color: var(--surface-muted) !important;
+  color: var(--text-default);
+}
+html[data-theme-mode='dark'] .clinic-app .bg-white,
+html[data-theme-mode='dark'] .clinic-app .bg-white\/95,
+html[data-theme-mode='dark'] .clinic-app .bg-white\/90,
+html[data-theme-mode='dark'] .clinic-app .bg-white\/85,
+html[data-theme-mode='dark'] .clinic-app .bg-white\/80 {
+  background-color: var(--surface) !important;
+}
+html[data-theme-mode='dark'] .clinic-app .bg-slate-50,
+html[data-theme-mode='dark'] .clinic-app .bg-slate-50\/70,
+html[data-theme-mode='dark'] .clinic-app .bg-slate-50\/80,
+html[data-theme-mode='dark'] .clinic-app .bg-gray-50,
+html[data-theme-mode='dark'] .clinic-app .bg-blue-50 {
+  background-color: var(--surface-soft) !important;
+}
+html[data-theme-mode='dark'] .clinic-app [class*="from-white"],
+html[data-theme-mode='dark'] .clinic-app [class*="via-white"],
+html[data-theme-mode='dark'] .clinic-app [class*="to-slate-50"] {
+  background-image: none !important;
+  background-color: var(--surface) !important;
+}
+html[data-theme-mode='dark'] .clinic-app .border-slate-100,
+html[data-theme-mode='dark'] .clinic-app .border-slate-200,
+html[data-theme-mode='dark'] .clinic-app .border-slate-200\/80,
+html[data-theme-mode='dark'] .clinic-app .border-slate-200\/70,
+html[data-theme-mode='dark'] .clinic-app .border-white\/80,
+html[data-theme-mode='dark'] .clinic-app .border-blue-100 {
+  border-color: var(--border) !important;
+}
+html[data-theme-mode='dark'] .clinic-app .text-slate-950,
+html[data-theme-mode='dark'] .clinic-app .text-slate-900,
+html[data-theme-mode='dark'] .clinic-app .text-slate-800,
+html[data-theme-mode='dark'] .clinic-app .text-slate-700 {
+  color: var(--text-strong) !important;
+}
+html[data-theme-mode='dark'] .clinic-app .text-slate-600,
+html[data-theme-mode='dark'] .clinic-app .text-slate-500,
+html[data-theme-mode='dark'] .clinic-app .text-slate-400 {
+  color: var(--text-muted) !important;
+}
+html[data-theme-mode='dark'] .clinic-app input:not([type="checkbox"]):not([type="radio"]),
+html[data-theme-mode='dark'] .clinic-app select,
+html[data-theme-mode='dark'] .clinic-app textarea {
+  background-color: var(--surface-soft) !important;
+  color: var(--text-default) !important;
+  border-color: var(--border-strong) !important;
+}
+html[data-theme-mode='dark'] .clinic-app input::placeholder,
+html[data-theme-mode='dark'] .clinic-app textarea::placeholder {
+  color: var(--text-muted) !important;
+}
+html[data-theme-mode='dark'] .clinic-app table thead,
+html[data-theme-mode='dark'] .clinic-app .divide-y > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--border) !important;
+}
+html[data-theme-mode='dark'] .clinic-app .hover\\:bg-slate-50:hover,
+html[data-theme-mode='dark'] .clinic-app .hover\\:bg-blue-50:hover,
+html[data-theme-mode='dark'] .clinic-app .hover\\:bg-gray-50:hover {
+  background-color: var(--surface-hover) !important;
+}
+html[data-theme-mode='dark'] .clinic-app .shadow-sm,
+html[data-theme-mode='dark'] .clinic-app .shadow-md,
+html[data-theme-mode='dark'] .clinic-app [class*="shadow-[0_"] {
+  --tw-shadow-color: rgb(0 0 0 / 0.25);
+}
+html[data-theme-mode='dark'] .clinic-app .recharts-cartesian-grid line {
+  stroke: var(--border) !important;
+}
+html[data-theme-mode='dark'] .clinic-app .recharts-text {
+  fill: var(--text-muted) !important;
+}
