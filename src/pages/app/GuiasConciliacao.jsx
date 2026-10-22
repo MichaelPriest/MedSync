@@ -1012,15 +1012,7 @@ export default function GuiasConciliacao() {
     pendentes: 0, pagas: 0, emRecurso: 0, totalRecursos: 0 
   })
 
-  useEffect(() => {
-    carregarDados()
-  }, [id])
-
-  useEffect(() => {
-    filtrarGuias()
-  }, [guias, searchTerm, statusFilter])
-
-  const carregarRecursosInfo = async (guiasList) => {
+  const carregarRecursosInfo = useCallback(async (guiasList) => {
     try {
       const recursosMap = {}
       const ids = (guiasList || []).map((guia) => guia.id).filter(Boolean)
@@ -1048,9 +1040,9 @@ export default function GuiasConciliacao() {
       console.error('Erro ao carregar recursos:', error)
       return {}
     }
-  }
+  }, [])
 
-  const carregarDados = async () => {
+  const carregarDados = useCallback(async () => {
     setLoading(true)
     try {
       const { data: conc, error: concError } = await supabase
@@ -1094,9 +1086,9 @@ export default function GuiasConciliacao() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [id, carregarRecursosInfo])
 
-  const filtrarGuias = () => {
+  const filtrarGuias = useCallback(() => {
     let filtered = [...guias]
 
     if (searchTerm) {
@@ -1113,7 +1105,15 @@ export default function GuiasConciliacao() {
     }
 
     setFilteredGuias(filtered)
-  }
+  }, [guias, searchTerm, statusFilter])
+
+  useEffect(() => {
+    carregarDados()
+  }, [carregarDados])
+
+  useEffect(() => {
+    filtrarGuias()
+  }, [filtrarGuias])
 
   const handleSelectGuia = (guiaId) => {
     const newSelected = new Set(selectedGuias)
