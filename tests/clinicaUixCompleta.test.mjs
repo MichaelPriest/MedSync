@@ -96,37 +96,18 @@ test('topbar mantém seletor de unidade e busca todos os modulos da Clinica', ()
   }
 })
 
-test('dashboard da Clínica disponibiliza atalhos para todas as páginas operacionais', () => {
-  for (const route of [
-    '/clinica/recepcao-tablet',
-    '/clinica/agenda',
-    '/clinica/fila-chamadas',
-    '/clinica/painel-chamadas',
-    '/clinica/transmissao',
-    '/clinica/pacientes',
-    '/clinica/profissionais',
-    '/clinica/atendimentos',
-    '/clinica/prontuario',
-    '/clinica/autorizacoes',
-    '/clinica/faturamento-tiss',
-    '/clinica/lotes-tiss',
-    '/clinica/glosas-recursos',
-    '/clinica/financeiro',
-    '/clinica/compras-estoque',
-    '/clinica/catalogo-itens',
-    '/clinica/estrutura-fisica',
-    '/clinica/unidades',
-    '/clinica/convenios',
-    '/clinica/tabelas',
-    '/clinica/contratos',
-    '/clinica/configuracoes',
-    '/clinica/relatorios',
-  ]) {
-    assert.ok(dashboard.includes(`to: '${route}'`), 'Dashboard precisa incluir ' + route)
-  }
-  assert.match(dashboard, /Todos os módulos da Clínica/)
-  assert.match(dashboard, /Buscar página ou funcionalidade/)
-  assert.match(dashboard, /Navegação completa/)
+test('dashboard da Clínica prioriza indicadores e acompanhamento de gestão', () => {
+  assert.match(dashboard, /Visão de gestão|Agenda do dia/)
+  assert.match(dashboard, /Faturamento pendente/)
+  assert.match(dashboard, /Valor pronto para faturar/)
+  assert.match(dashboard, /Fluxo operacional/)
+  assert.match(dashboard, /Próximos atendimentos/)
+  assert.match(dashboard, /Guias em aberto/)
+  assert.doesNotMatch(dashboard, /Todos os módulos da Clínica/)
+  assert.doesNotMatch(dashboard, /Buscar página ou funcionalidade/)
+  assert.match(dashboard, /Ações prioritárias/)
+  assert.match(dashboard, /agendaHoje\.slice\(0, 5\)/)
+  assert.match(dashboard, /guiasAbertas\.slice\(0, 5\)/)
 })
 
 test('dashboard agenda e atendimentos usam superfícies operacionais sem imagens fixas pesadas', () => {
