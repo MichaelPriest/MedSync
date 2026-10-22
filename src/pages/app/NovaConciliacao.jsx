@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
@@ -826,12 +826,6 @@ export default function NovaConciliacao() {
   const [valorFormatado, setValorFormatado] = useState('')
 
   useEffect(() => {
-    if (tenantAtual?.id) {
-      carregarConvenios()
-    }
-  }, [tenantAtual])
-
-  useEffect(() => {
     setFormData(prev => ({ ...prev, tipo_atendimento: atendimentoFromPreNotaType(formData.pre_nota_tipo) }))
   }, [formData.pre_nota_tipo])
 
@@ -851,7 +845,7 @@ export default function NovaConciliacao() {
       : { ...prev, data_previsao_pagamento: prevista })
   }, [convenios, formData.convenio_id, formData.data_apresentacao, pdfSolusImportacao])
 
-  const carregarConvenios = async () => {
+  const carregarConvenios = useCallback(async () => {
     try {
       const { data, error } = await supabase
         .from('convenios')
@@ -864,7 +858,11 @@ export default function NovaConciliacao() {
     } catch (error) {
       console.error('Erro ao carregar convênios:', error)
     }
-  }
+  }, [tenantAtual?.id])
+
+  useEffect(() => {
+    if (tenantAtual?.id) carregarConvenios()
+  }, [tenantAtual?.id, carregarConvenios])
 
   const buscarConvenioPorRegistroANS = async (registroANS) => {
     if (!registroANS || !tenantAtual?.id) return null
