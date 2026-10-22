@@ -372,7 +372,7 @@ export default function FaturamentoClinicaTiss() {
       .finally(() => active && setDetalheLoading(false))
 
     return () => { active = false }
-  }, [selecionada?.id, selecionada?.atendimento_id, tenantAtual?.id])
+  }, [selecionada, tenantAtual?.id])
 
   const stats = useMemo(() => {
     const prontas = guias.filter((g) => g.status === 'pronta_envio')
