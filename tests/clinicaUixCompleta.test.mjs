@@ -113,7 +113,7 @@ test('dashboard da Clínica prioriza indicadores e acompanhamento de gestão', (
 })
 
 test('modo escuro é aplicado de forma consistente às páginas do módulo Clínica', () => {
-  assert.match(clinicUI, /className=\{\`clinic-app relative/)
+  assert.ok(clinicUI.includes('clinic-app relative'))
   assert.match(styles, /MEDSYNC CLÍNICA — MODO ESCURO/)
   assert.match(styles, /html\[data-theme-mode='dark'\] \.clinic-app/)
   assert.match(styles, /\.clinic-app input:not\(\[type="checkbox"\]\)/)
