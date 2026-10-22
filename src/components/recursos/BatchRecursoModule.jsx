@@ -186,7 +186,12 @@ export default function BatchRecursoModule({
   const [selectedMap, setSelectedMap] = useState({})
   const [formById, setFormById] = useState({})
   const [massJustificativa, setMassJustificativa] = useState('')
-  const [protocoloGeral, setProtocoloGeral] = useState('')
+  const protocoloGeral = [
+    conciliacao?.protocolo,
+    conciliacao?.numero_protocolo,
+    conciliacao?.metadata?.protocolo,
+    conciliacao?.metadata?.numero_protocolo
+  ].map(valor => String(valor ?? '').trim()).find(Boolean) || ''
   const [expanded, setExpanded] = useState(true)
   const [guiasInfo, setGuiasInfo] = useState({})
   const [loadingGuias, setLoadingGuias] = useState(false)
@@ -749,8 +754,8 @@ export default function BatchRecursoModule({
       return
     }
 
-    if (!protocoloGeral.trim()) {
-      notify.error('Informe o número do protocolo do faturamento/conta original antes de registrar os recursos.')
+    if (!protocoloGeral) {
+      notify.error('O protocolo do faturamento não foi encontrado na conciliação. Confira o cadastro da conciliação.')
       return
     }
 
@@ -760,7 +765,7 @@ export default function BatchRecursoModule({
       if (!confirmar) return
     }
     
-    await onSubmit(selecionadas, null, protocoloGeral.trim())
+    await onSubmit(selecionadas, null, protocoloGeral)
     
     setSelectedMap({})
     setFormById({})
@@ -1391,61 +1396,41 @@ const handleBaixarXml = async (enviarWebservice = false) => {
                       placeholder="Digite a justificativa para aplicar..."
                     />
                   </div>
-                  <div>
-                    <label className="text-xs font-medium text-amber-800 mb-1 block flex items-center gap-2">
-                      <Hash className="w-3.5 h-3.5" /> Protocolo do faturamento/conta original * (obrigatório)
-                      <span className="text-[10px] text-gray-500 font-normal">(mesmo para todos os itens)</span>
-                    </label>
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
-                      <input
-                        type="text"
-                        value={protocoloGeral}
-                        onChange={(e) => setProtocoloGeral(e.target.value.toUpperCase())}
-                        placeholder="Protocolo original informado no faturamento"
-                        className="flex-1 border border-amber-300 rounded-lg px-3 py-1.5 text-sm font-mono focus:ring-2 focus:ring-amber-500 focus:border-transparent"
-                        required
-                      />
-                      <div className="flex w-full flex-col gap-1 sm:w-auto sm:shrink-0">
-                        <select
-                          value={modoAplicacao}
-                          onChange={(e) => setModoAplicacao(e.target.value)}
-                          className="w-full rounded border bg-white px-2 py-1 text-xs"
-                        >
-                          <option value="selecionados">Apenas selecionados ({totalSelecionadas})</option>
-                          <option value="filtrados">Todos os filtrados ({itensFiltrados.length})</option>
-                        </select>
-                        <button 
-                          type="button" 
-                          onClick={aplicarJustificativaEmMassa} 
-                          className="flex w-full items-center justify-center gap-2 rounded-lg bg-amber-600 px-4 py-2 text-sm text-white transition hover:bg-amber-700 disabled:opacity-50 sm:py-1"
-                          disabled={
-                            (modoAplicacao === 'selecionados' && totalSelecionadas === 0) ||
-                            (modoAplicacao === 'filtrados' && itensFiltrados.length === 0)
-                          }
-                        >
-                          <Send className="w-3.5 h-3.5" />
-                          Aplicar Justificativa
-                        </button>
-                      </div>
+                  <div className="space-y-3">
+                    <div className="rounded-lg border border-amber-300 bg-white px-3 py-2">
+                      <p className="text-xs font-medium text-amber-800">Protocolo do faturamento vinculado à conciliação</p>
+                      {protocoloGeral ? (
+                        <p className="mt-1 break-all font-mono text-sm text-gray-800">{protocoloGeral}</p>
+                      ) : (
+                        <p className="mt-1 text-xs text-red-600">Protocolo não localizado na conciliação. Corrija o cadastro antes de registrar recursos.</p>
+                      )}
                     </div>
-                    <div className="mt-1 text-xs text-amber-700 flex items-center gap-2 flex-wrap">
-                      <span>
-                        {modoAplicacao === 'selecionados' 
-                          ? `Aplicará a justificativa nos ${totalSelecionadas} item(ns) selecionados.` 
-                          : `Aplicará a justificativa em todos os ${itensFiltrados.length} item(ns) visíveis.`}
-                      </span>
-                      {protocoloGeral && (
-                        <span className="text-green-600 font-medium flex items-center gap-1">
-                          <FileCheck className="w-3 h-3" />
-                          Protocolo da conta original: {protocoloGeral}
-                        </span>
-                      )}
-                      {!protocoloGeral && (
-                        <span className="text-red-500 font-medium flex items-center gap-1">
-                          <AlertCircle className="w-3 h-3" />
-                          Protocolo obrigatório
-                        </span>
-                      )}
+                    <div className="flex flex-col gap-2">
+                      <select
+                        value={modoAplicacao}
+                        onChange={(e) => setModoAplicacao(e.target.value)}
+                        className="w-full rounded border bg-white px-2 py-1 text-xs"
+                      >
+                        <option value="selecionados">Apenas selecionados ({totalSelecionadas})</option>
+                        <option value="filtrados">Todos os filtrados ({itensFiltrados.length})</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={aplicarJustificativaEmMassa}
+                        className="flex w-full items-center justify-center gap-2 rounded-lg bg-amber-600 px-4 py-2 text-sm text-white transition hover:bg-amber-700 disabled:opacity-50"
+                        disabled={
+                          (modoAplicacao === 'selecionados' && totalSelecionadas === 0) ||
+                          (modoAplicacao === 'filtrados' && itensFiltrados.length === 0)
+                        }
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                        Aplicar Justificativa
+                      </button>
+                    </div>
+                    <div className="text-xs text-amber-700">
+                      {modoAplicacao === 'selecionados'
+                        ? `Aplicará a justificativa nos ${totalSelecionadas} item(ns) selecionados.`
+                        : `Aplicará a justificativa em todos os ${itensFiltrados.length} item(ns) visíveis.`}
                     </div>
                   </div>
                 </div>
