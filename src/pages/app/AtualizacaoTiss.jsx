@@ -20,7 +20,8 @@ const formatResult = (value) => {
   return parts.length ? parts.join(' · ') : 'Solicitação concluída e encaminhada ao processamento TISS.'
 }
 
-function ActionCard({ icon: Icon, title, description, children, disabled, loading, onSubmit, buttonLabel }) {
+function ActionCard({ icon: _Icon, title, description, children, disabled, loading, onSubmit, buttonLabel }) {
+  const Icon = _Icon
   return (
     <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
       <div className="flex items-start gap-3">

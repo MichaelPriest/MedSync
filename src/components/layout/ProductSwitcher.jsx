@@ -28,7 +28,7 @@ export default function ProductSwitcher({ collapsed = false, onNavigate }) {
   if (collapsed) {
     return (
       <div className="space-y-1 px-2 pb-2">
-        {available.map(({ key, label, short, to, icon: Icon }) => (
+        {available.map(({ key, label, short, to, icon: _Icon }) => (
           <NavLink
             key={key}
             to={to}
@@ -36,7 +36,7 @@ export default function ProductSwitcher({ collapsed = false, onNavigate }) {
             title={`MedSync ${label}`}
             className={({ isActive }) => `flex h-10 w-full items-center justify-center rounded-xl border text-xs font-bold transition ${isActive ? 'border-sky-200 bg-sky-50 text-sky-700' : 'border-transparent text-slate-500 hover:bg-slate-50'}`}
           >
-            <Icon className="h-4 w-4" />
+            <_Icon className="h-4 w-4" />
             <span className="sr-only">{short}</span>
           </NavLink>
         ))}
@@ -52,14 +52,14 @@ export default function ProductSwitcher({ collapsed = false, onNavigate }) {
           {activeProducts.length > 1 && <span className="text-[10px] text-emerald-600">contratados</span>}
         </div>
         <div className={`grid gap-1 ${available.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
-          {available.map(({ key, label, to, icon: Icon }) => (
+          {available.map(({ key, label, to, icon: _Icon }) => (
             <NavLink
               key={key}
               to={to}
               onClick={onNavigate}
               className={({ isActive }) => `flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-semibold transition ${isActive ? 'bg-white text-sky-700 shadow-sm ring-1 ring-slate-200' : 'text-slate-500 hover:bg-white/70 hover:text-slate-700'}`}
             >
-              <Icon className="h-3.5 w-3.5" />
+              <_Icon className="h-3.5 w-3.5" />
               {label}
             </NavLink>
           ))}

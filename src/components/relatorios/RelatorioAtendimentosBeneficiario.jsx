@@ -8,7 +8,7 @@ const dataBR = (valor) => {
   return Number.isNaN(data.getTime()) ? 'N/A' : data.toLocaleDateString('pt-BR')
 }
 
-const Card = ({ titulo, valor, icon: Icon }) => (
+const Card = ({ titulo, valor }) => (
   <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
     <div className="flex items-center justify-between gap-3">
       <div>
@@ -22,10 +22,10 @@ const Card = ({ titulo, valor, icon: Icon }) => (
 
 export default function RelatorioAtendimentosBeneficiario({ data }) {
   const [busca, setBusca] = useState('')
-  const atendimentos = data?.atendimentos || []
   const totais = data?.totais || {}
 
   const filtrados = useMemo(() => {
+    const atendimentos = data?.atendimentos || []
     const termo = busca.trim().toLowerCase()
     if (!termo) return atendimentos
     return atendimentos.filter(item => [
@@ -40,7 +40,7 @@ export default function RelatorioAtendimentosBeneficiario({ data }) {
       item.convenio,
       item.unidade
     ].some(valor => String(valor || '').toLowerCase().includes(termo)))
-  }, [atendimentos, busca])
+  }, [data?.atendimentos, busca])
 
   return (
     <div>

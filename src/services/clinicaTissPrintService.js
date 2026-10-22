@@ -437,7 +437,7 @@ async function renderOutrasDespesas(doc, dados) {
 
 async function renderHonorario(doc, dados) {
   await header(doc, dados, 'GUIA DE HONORÁRIOS')
-  const { beneficiario: b = {}, paciente: p = {}, profissional: pr = {}, atendimento: a = {}, autorizacao: au = {}, itens = [] } = dados
+  const { beneficiario: b = {}, paciente: p = {}, profissional: pr = {}, atendimento: a = {}, autorizacao: _au = {}, itens = [] } = dados
   const proc = itens.filter((row) => row.tipo_lancamento !== 'outra_despesa')
   let y = 28
   field(doc, 8, y, 35, 11, '1 - Registro ANS', registroAns(dados))

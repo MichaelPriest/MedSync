@@ -22,17 +22,8 @@ export default function Notificacoes() {
   const [searchTerm, setSearchTerm] = useState('')
   const [stats, setStats] = useState({ total: 0, naoLidas: 0, semana: 0, mes: 0, porTipo: {} })
   const [showStats, setShowStats] = useState(false)
-  const [selectedNotif, setSelectedNotif] = useState(null)
-  const [sidebarOpen, setSidebarOpen] = useState(false)
 
-  useEffect(() => {
-    if (profile?.id && tenantAtual?.id) {
-      carregarNotificacoes()
-      carregarEstatisticas()
-    }
-  }, [profile, tenantAtual])
-
-  const carregarNotificacoes = async () => {
+  const carregarNotificacoes = useCallback(async () => {
     setLoading(true)
     try {
       const filters = {}
@@ -54,16 +45,23 @@ export default function Notificacoes() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [profile?.id, tenantAtual?.id, filtro, tipoFiltro, prioridadeFiltro])
 
-  const carregarEstatisticas = async () => {
+  const carregarEstatisticas = useCallback(async () => {
     try {
       const estatisticas = await notificacaoService.getEstatisticas(profile.id, tenantAtual.id)
       setStats(estatisticas)
     } catch (error) {
       console.error('Erro ao carregar estatísticas:', error)
     }
-  }
+  }, [profile?.id, tenantAtual?.id])
+
+  useEffect(() => {
+    if (profile?.id && tenantAtual?.id) {
+      void carregarNotificacoes()
+      void carregarEstatisticas()
+    }
+  }, [profile?.id, tenantAtual?.id, carregarNotificacoes, carregarEstatisticas])
 
   const handleMarcarComoLida = async (id) => {
     await notificacaoService.marcarComoLida(id)
@@ -168,7 +166,7 @@ export default function Notificacoes() {
 
   const naoLidas = notificacoes.filter(n => !n.lida).length
 
-  const StatCard = ({ title, value, icon: Icon, color, trend }) => (
+  const StatCard = ({ title, value, icon: _Icon, color, trend }) => (
     <div className="group rounded-2xl border border-gray-100 bg-white p-4 shadow-sm transition-all duration-300 hover:shadow-md sm:p-6">
       <div className="flex items-center justify-between">
         <div>
@@ -352,7 +350,7 @@ export default function Notificacoes() {
               </div>
             ) : (
               <div className="divide-y divide-gray-100">
-                {notificacoesFiltradas.map((notif, index) => (
+                {notificacoesFiltradas.map((notif, _index) => (
                   <div
                     key={notif.id}
                     className={`group relative transition-all duration-200 hover:bg-gray-50 ${

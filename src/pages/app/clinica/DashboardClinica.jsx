@@ -155,10 +155,10 @@ export default function DashboardClinica() {
               { label: 'Agenda hoje', value: loading ? '—' : (resumo?.agendaHoje || 0), icon: CalendarDays },
               { label: 'Em atendimento', value: loading ? '—' : (resumo?.atendimentosAbertos || 0), icon: Stethoscope },
               { label: 'Guias prontas', value: loading ? '—' : (resumo?.guiasProntas || 0), icon: CheckCircle2 },
-            ].map(({ label, value, icon: Icon }) => (
+            ].map(({ label, value, icon: _Icon }) => (
               <div key={label} className="rounded-2xl border border-white/20 bg-white/12 p-4 backdrop-blur-md">
                 <div className="flex items-center justify-between gap-3">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/15"><Icon className="h-4 w-4" /></span>
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/15"><_Icon className="h-4 w-4" /></span>
                   <strong className="text-2xl font-extrabold tracking-[-0.03em]">{value}</strong>
                 </div>
                 <p className="mt-3 text-[10px] font-bold uppercase tracking-[0.08em] text-blue-100">{label}</p>
@@ -201,7 +201,7 @@ export default function DashboardClinica() {
 
             <ClinicPanel title="Atalhos rápidos" description="Acesse as principais funcionalidades." icon={Zap}>
               <div className="space-y-2">
-                {quickLinks.map(({ to, label, description, icon: Icon, tone }) => (
+                {quickLinks.map(({ to, label, description, icon: _Icon, tone }) => (
                   <Link key={to + label} to={to} className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-3 transition hover:border-blue-200 hover:bg-blue-50/30">
                     <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${tone === 'amber' ? 'bg-amber-50 text-amber-600' : tone === 'emerald' ? 'bg-emerald-50 text-emerald-600' : tone === 'violet' ? 'bg-violet-50 text-violet-600' : 'bg-blue-50 text-[#0757f2]'}`}>
                       <Icon className="h-4 w-4" />

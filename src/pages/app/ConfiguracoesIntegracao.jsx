@@ -123,7 +123,7 @@ const Campo = ({ label, children, hint, required = false }) => (
   </label>
 )
 
-const SectionTitle = ({ icon: Icon, title, description }) => (
+const SectionTitle = ({ icon: _Icon, title, description }) => (
   <div className="flex items-start gap-3 border-b border-slate-100 px-5 py-4">
     <div className="rounded-xl bg-blue-50 p-2 text-blue-700"><Icon className="h-5 w-5" /></div>
     <div>
@@ -133,7 +133,7 @@ const SectionTitle = ({ icon: Icon, title, description }) => (
   </div>
 )
 
-const StatusCard = ({ icon: Icon, label, value, tone = 'slate' }) => {
+const StatusCard = ({ icon: _Icon, label, value, tone = 'slate' }) => {
   const tones = {
     slate: 'border-slate-200 bg-white text-slate-700',
     green: 'border-emerald-200 bg-emerald-50 text-emerald-800',
@@ -184,7 +184,7 @@ export default function ConfiguracoesIntegracao() {
   const versoesDisponiveis = isOrizon ? ORIZON_VERSOES : (isSulAmerica ? SULAMERICA_VERSOES : TISS_VERSOES_SUPORTADAS)
   const currentScopeKey = convenioId ? `${convenioId}:${unidadeId || 'DEFAULT'}` : ''
   const canTest = Boolean(config.url_status_protocolo || config.url_base) && loadedScopeKey === currentScopeKey && !loading
-  const unitPayload = unidadeId ? { unidade_id: unidadeId } : {}
+  const unitPayload = useMemo(() => (unidadeId ? { unidade_id: unidadeId } : {}), [unidadeId])
   const scopeLabel = unidadeId
     ? (config.configuracao_especifica ? `Configuração própria · ${unidadeSelecionada?.nome || 'Unidade'}` : `Usando padrão · ${unidadeSelecionada?.nome || 'Unidade'}`)
     : 'Configuração padrão da operadora'
@@ -239,7 +239,7 @@ export default function ConfiguracoesIntegracao() {
     }
     void loadConfig()
     return () => { active = false }
-  }, [convenioId, unidadeId, reloadRevision])
+  }, [convenioId, unidadeId, reloadRevision, unitPayload])
 
   useEffect(() => {
     let active = true

@@ -900,9 +900,9 @@ export default function AtendimentosClinica() {
                       ['Documentos', Paperclip, 'documentos'],
                       ['Guias TISS', FilePlus2, 'guias'],
                       ['Histórico completo', Activity, 'historico'],
-                    ].map(([label,Icon,target]) => (
+                    ].map(([label,_Icon,target]) => (
                       <button key={target} type="button" onClick={() => setTab(target)} className={`flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-left text-[11px] font-medium xl:w-full ${tab===target ? 'bg-blue-50 text-[#0757f2]' : 'text-slate-600 hover:bg-white'}`}>
-                        <Icon className="h-3.5 w-3.5" />{label}
+                        <_Icon className="h-3.5 w-3.5" />{label}
                       </button>
                     ))}
                   </aside>

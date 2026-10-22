@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, CheckCircle2, FlaskConical, Loader2, Network, Plus, RefreshCw, Save, Server, ShieldCheck, Trash2, Wifi } from 'lucide-react'
 import { supabase } from '../../lib/supabase/client'
 import { swalClose, swalConfirm, swalError, swalLoading, swalSuccess } from '../../lib/swal'
@@ -30,15 +30,15 @@ export default function OrizonProviderPanel({ convenioId, onApplied, onProviderC
   const [lastTest, setLastTest] = useState(null)
   const [feedback, setFeedback] = useState(null)
 
-  const publishProvider = (data) => {
+  const publishProvider = useCallback((data) => {
     const isOrizon = data?.integration_provider === 'ORIZON'
     setProvider(isOrizon ? data : null)
     setMode(isOrizon ? 'ORIZON' : 'DIRECT')
     setProviderCodes(isOrizon && Array.isArray(data?.prestador_codigos) ? data.prestador_codigos : [])
     onProviderChange?.(isOrizon ? data : null)
-  }
+  }, [onProviderChange])
 
-  const loadTestReference = async (providerData) => {
+  const loadTestReference = useCallback(async (providerData) => {
     setTestProtocol('')
     setTestProviderCode('')
     setTestReference(null)
@@ -61,9 +61,9 @@ export default function OrizonProviderPanel({ convenioId, onApplied, onProviderC
     setTestProtocol(String(data.protocolo).trim())
     setTestProviderCode(rowCode || fallbackCode)
     setTestReference({ id: data.id, lote: data.numero_lote || '', updated_at: data.updated_at || null })
-  }
+  }, [convenioId])
 
-  const load = async () => {
+  const load = useCallback(async () => {
     publishProvider(null)
     setDocumentsEnabled(false)
     setFeedback(null)
@@ -91,9 +91,9 @@ export default function OrizonProviderPanel({ convenioId, onApplied, onProviderC
     } finally {
       setLoading(false)
     }
-  }
+  }, [convenioId, loadTestReference, publishProvider])
 
-  useEffect(() => { void load() }, [convenioId])
+  useEffect(() => { void load() }, [load])
 
   const apply = async () => {
     if (!convenioId) return

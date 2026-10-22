@@ -118,7 +118,7 @@ const Tooltip = ({ children, content }) => {
 // =============================================
 // COMPONENTE: StatCard
 // =============================================
-const StatCard = ({ label, value, icon: Icon, color }) => {
+const StatCard = ({ label, value, icon: _Icon, color }) => {
   const colors = {
     blue: 'border-blue-500 bg-blue-50 text-blue-600',
     green: 'border-green-500 bg-green-50 text-green-600',
@@ -138,7 +138,7 @@ const StatCard = ({ label, value, icon: Icon, color }) => {
           <p className="text-xl font-bold text-gray-900 mt-1">{value}</p>
         </div>
         <div className={`p-2 rounded-lg ${colors[color] || colors.blue}`}>
-          <Icon className="w-5 h-5" />
+          <_Icon className="w-5 h-5" />
         </div>
       </div>
     </div>
@@ -188,25 +188,7 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
   const [tipoProtocolo, setTipoProtocolo] = useState('recebimento')
   const [recursoExpandido, setRecursoExpandido] = useState(null)
   
-  useEffect(() => {
-    if (guia && isOpen) {
-      carregarInfoRecurso()
-      
-      if (guia.valor_pago_guia > 0) {
-        setValorPago(guia.valor_pago_guia.toString())
-        setEditando(true)
-      } else {
-        setValorPago('')
-        setEditando(false)
-      }
-      
-      setNumeroProtocolo(guia.protocolo_recebimento || '')
-      setDataProtocolo(guia.data_protocolo_recebimento || new Date().toISOString().split('T')[0])
-      setTipoProtocolo(guia.tipo_protocolo_recebimento || 'recebimento')
-    }
-  }, [guia, isOpen])
-  
-  const carregarInfoRecurso = async () => {
+  const carregarInfoRecurso = useCallback(async () => {
     if (!guia?.id) return
     
     try {
@@ -215,7 +197,7 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
         `metadata->>numero_guia_origem.eq.${guia.numero_guia_operadora}`
       ].filter(Boolean).join(',')
       
-      const { data: recursosList, error } = await supabase
+      const { data: recursosList } = await supabase
         .from('recursos')
         .select('*')
         .eq('conciliacao_id', guia.conciliacao_id)
@@ -254,8 +236,24 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
       console.error('Erro ao buscar recurso:', error)
       setPossuiRecurso(false)
     }
-  }
-  
+  }, [guia])
+
+  useEffect(() => {
+    if (guia && isOpen) {
+      carregarInfoRecurso()
+      if (guia.valor_pago_guia > 0) {
+        setValorPago(guia.valor_pago_guia.toString())
+        setEditando(true)
+      } else {
+        setValorPago('')
+        setEditando(false)
+      }
+      setNumeroProtocolo(guia.protocolo_recebimento || '')
+      setDataProtocolo(guia.data_protocolo_recebimento || new Date().toISOString().split('T')[0])
+      setTipoProtocolo(guia.tipo_protocolo_recebimento || 'recebimento')
+    }
+  }, [guia, isOpen, carregarInfoRecurso])
+
   if (!isOpen || !guia) return null
   
   const valorInformado = Number(guia.valor_informado_guia) || 0
@@ -333,7 +331,7 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
                     {mostrarDetalhesRecursos ? 'Ocultar' : 'Ver detalhes e justificativas'}
                   </button>
                 </div>
-                {mostrarDetalhesRecursos && recursoInfo.recursos?.map((rec, idx) => {
+                {mostrarDetalhesRecursos && recursoInfo.recursos?.map((rec) => {
                   const isExpanded = recursoExpandido === rec.id
                   return (
                     <div key={rec.id} className="mt-2 text-xs border-t border-blue-100 pt-2 first:border-t-0 first:pt-0">
@@ -630,7 +628,7 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
     const linhasRecursos = recursosDaGuia.map(recurso => `<tr><td>${escapar(recurso.numero_protocolo || '-')}</td><td>${escapar(recurso.status)}</td><td class="valor">${escapar(formatarValor(recurso.valor_solicitado))}</td><td class="valor">${escapar(formatarValor(recurso.valor_deferido))}</td><td>${escapar(recurso.parecer || '-')}</td></tr>`).join('')
     const janela = window.open('', '_blank', 'width=1000,height=800')
     if (!janela) { notify.error('Permita pop-ups para imprimir a guia.'); return }
-    janela.document.write(`<!doctype html><html><head><title>Guia ${escapar(guia.numero_guia_prestador || guia.numero_guia_operadora)}</title><style>@page{size:A4;margin:12mm}body{font-family:Arial,sans-serif;color:#111;font-size:12px}h1{font-size:20px;margin:0}h2{font-size:14px;border-bottom:1px solid #bbb;padding-bottom:4px;margin-top:20px}.cabecalho{display:flex;justify-content:space-between;margin-bottom:20px}.grade{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.campo{border:1px solid #ddd;padding:8px}.rotulo{font-size:10px;color:#666}.valor{font-weight:bold;text-align:right}table{width:100%;border-collapse:collapse}th,td{border:1px solid #ccc;padding:6px;text-align:left}th{background:#f3f4f6}.rodape{margin-top:24px;font-size:10px;color:#666;text-align:center}@media print{button{display:none}}</style></head><body><div class="cabecalho"><div><h1>Visualização da Guia</h1><div>MedSync • Documento para conferência</div></div><div>Impresso em ${escapar(new Date().toLocaleString('pt-BR'))}</div></div><h2>Identificação</h2><div class="grade"><div class="campo"><div class="rotulo">Guia prestador</div>${escapar(guia.numero_guia_prestador || '-')}</div><div class="campo"><div class="rotulo">Guia operadora</div>${escapar(guia.numero_guia_operadora || '-')}</div><div class="campo"><div class="rotulo">Beneficiário</div>${escapar(guia.nome_beneficiario || '-')}</div><div class="campo"><div class="rotulo">Senha</div>${escapar(guia.senha || '-')}</div><div class="campo"><div class="rotulo">Carteira</div>${escapar(guia.numero_carteira || '-')}</div><div class="campo"><div class="rotulo">Status</div>${escapar(guia.status_conciliacao || '-')}</div></div><h2>Valores</h2><div class="grade"><div class="campo"><div class="rotulo">Informado</div>${escapar(formatarValor(guia.valor_informado_guia))}</div><div class="campo"><div class="rotulo">Pago</div>${escapar(formatarValor(guia.valor_pago_guia))}</div><div class="campo"><div class="rotulo">Glosa</div>${escapar(formatarValor(guia.valor_glosa_guia))}</div><div class="campo"><div class="rotulo">Glosa aceita</div>${escapar(formatarValor(guia.valor_glosa_aceito))}</div></div><h2>Procedimentos</h2><table><thead><tr><th>Seq.</th><th>Código</th><th>Descrição</th><th>Data</th><th>Valor</th><th>Glosa</th></tr></thead><tbody>${linhasProcedimentos || '<tr><td colspan="6">Nenhum procedimento</td></tr>'}</tbody></table><h2>Recursos</h2><table><thead><tr><th>Protocolo</th><th>Status</th><th>Solicitado</th><th>Deferido</th><th>Parecer</th></tr></thead><tbody>${linhasRecursos || '<tr><td colspan="5">Nenhum recurso</td></tr>'}</tbody></table><div class="rodape">Documento gerado pelo MedSync</div><script>window.onload=()=>{window.print()}<\/script></body></html>`)
+    janela.document.write(`<!doctype html><html><head><title>Guia ${escapar(guia.numero_guia_prestador || guia.numero_guia_operadora)}</title><style>@page{size:A4;margin:12mm}body{font-family:Arial,sans-serif;color:#111;font-size:12px}h1{font-size:20px;margin:0}h2{font-size:14px;border-bottom:1px solid #bbb;padding-bottom:4px;margin-top:20px}.cabecalho{display:flex;justify-content:space-between;margin-bottom:20px}.grade{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.campo{border:1px solid #ddd;padding:8px}.rotulo{font-size:10px;color:#666}.valor{font-weight:bold;text-align:right}table{width:100%;border-collapse:collapse}th,td{border:1px solid #ccc;padding:6px;text-align:left}th{background:#f3f4f6}.rodape{margin-top:24px;font-size:10px;color:#666;text-align:center}@media print{button{display:none}}</style></head><body><div class="cabecalho"><div><h1>Visualização da Guia</h1><div>MedSync • Documento para conferência</div></div><div>Impresso em ${escapar(new Date().toLocaleString('pt-BR'))}</div></div><h2>Identificação</h2><div class="grade"><div class="campo"><div class="rotulo">Guia prestador</div>${escapar(guia.numero_guia_prestador || '-')}</div><div class="campo"><div class="rotulo">Guia operadora</div>${escapar(guia.numero_guia_operadora || '-')}</div><div class="campo"><div class="rotulo">Beneficiário</div>${escapar(guia.nome_beneficiario || '-')}</div><div class="campo"><div class="rotulo">Senha</div>${escapar(guia.senha || '-')}</div><div class="campo"><div class="rotulo">Carteira</div>${escapar(guia.numero_carteira || '-')}</div><div class="campo"><div class="rotulo">Status</div>${escapar(guia.status_conciliacao || '-')}</div></div><h2>Valores</h2><div class="grade"><div class="campo"><div class="rotulo">Informado</div>${escapar(formatarValor(guia.valor_informado_guia))}</div><div class="campo"><div class="rotulo">Pago</div>${escapar(formatarValor(guia.valor_pago_guia))}</div><div class="campo"><div class="rotulo">Glosa</div>${escapar(formatarValor(guia.valor_glosa_guia))}</div><div class="campo"><div class="rotulo">Glosa aceita</div>${escapar(formatarValor(guia.valor_glosa_aceito))}</div></div><h2>Procedimentos</h2><table><thead><tr><th>Seq.</th><th>Código</th><th>Descrição</th><th>Data</th><th>Valor</th><th>Glosa</th></tr></thead><tbody>${linhasProcedimentos || '<tr><td colspan="6">Nenhum procedimento</td></tr>'}</tbody></table><h2>Recursos</h2><table><thead><tr><th>Protocolo</th><th>Status</th><th>Solicitado</th><th>Deferido</th><th>Parecer</th></tr></thead><tbody>${linhasRecursos || '<tr><td colspan="5">Nenhum recurso</td></tr>'}</tbody></table><div class="rodape">Documento gerado pelo MedSync</div><script>window.onload=()=>{window.print()}</script></body></html>`)
     janela.document.close()
   }
 
@@ -962,7 +960,7 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
                   <p className="text-sm text-gray-500">Nenhum recurso registrado para esta guia.</p>
                 ) : (
                   <div className="space-y-3 max-h-96 overflow-y-auto">
-                    {recursosDaGuia.map((recurso, idx) => (
+                    {recursosDaGuia.map((recurso) => (
                       <div key={recurso.id} className="bg-white rounded-lg border border-purple-100 p-3 shadow-sm">
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <div className="flex-1">
@@ -1495,6 +1493,61 @@ export default function RecebimentoRecurso() {
   // =============================================
   // CARREGAR DADOS OTIMIZADO
   // =============================================
+  // CARREGAR RECURSOS INFO OTIMIZADO
+  // =============================================
+  const carregarRecursosInfoOtimizado = useCallback(async (guiasList, conciliacaoId) => {
+    if (!guiasList || guiasList.length === 0) return {}
+
+    // Buscar TODOS os recursos da conciliação de uma vez
+    const { data: allRecursos } = await supabase
+      .from('recursos')
+      .select('*')
+      .eq('conciliacao_id', conciliacaoId)
+      .order('created_at', { ascending: false })
+
+    if (!allRecursos || allRecursos.length === 0) return {}
+
+    const recursosMap = {}
+    
+    for (const guia of guiasList) {
+      // Filtrar recursos localmente (em vez de fazer consulta por guia)
+      let recursosFiltrados = allRecursos.filter(r => {
+        const guiaOrigem = r.metadata?.numero_guia_origem
+        if (!guiaOrigem) return false
+        return guiaOrigem === guia.numero_guia_prestador || 
+               guiaOrigem === guia.numero_guia_operadora
+      })
+
+      // Filtrar por senha
+      if (guia.senha) {
+        recursosFiltrados = recursosFiltrados.filter(r => {
+          const senha = r.metadata?.senha
+          return !senha || senha === guia.senha
+        })
+      }
+
+      if (recursosFiltrados.length > 0) {
+        const valorTotalSolicitado = recursosFiltrados.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
+        const valorTotalDeferido = recursosFiltrados.reduce((sum, r) => sum + (r.valor_deferido || 0), 0)
+        const valorTotalIndeferido = recursosFiltrados.reduce((sum, r) => sum + (Number(r.metadata?.valor_indeferido) || 0), 0)
+        
+        recursosMap[guia.id] = {
+          id: guia.id,
+          quantidade_recursos: recursosFiltrados.length,
+          valor_solicitado_total: valorTotalSolicitado,
+          valor_deferido_total: valorTotalDeferido,
+          valor_indeferido_total: valorTotalIndeferido,
+          protocolo_recurso: recursosFiltrados.find(r => r.numero_protocolo)?.numero_protocolo || '',
+          recursos: recursosFiltrados,
+          status: recursosFiltrados.some(r => r.status === 'deferido') ? 'deferido' :
+                  recursosFiltrados.some(r => r.status === 'parcialmente_deferido') ? 'parcialmente_deferido' : 'aberto'
+        }
+      }
+    }
+
+    return recursosMap
+  }, [])
+
   const carregarDados = useCallback(async (forceRefresh = false) => {
     // Verificar cache
     const cacheValido = dataCache.lastUpdate && 
@@ -1600,63 +1653,10 @@ export default function RecebimentoRecurso() {
     } finally {
       setLoading(false)
     }
-  }, [id, dataCache])
+  }, [id, dataCache, carregarRecursosInfoOtimizado])
 
   // =============================================
-  // CARREGAR RECURSOS INFO OTIMIZADO
-  // =============================================
-  const carregarRecursosInfoOtimizado = useCallback(async (guiasList, conciliacaoId) => {
-    if (!guiasList || guiasList.length === 0) return {}
 
-    // Buscar TODOS os recursos da conciliação de uma vez
-    const { data: allRecursos } = await supabase
-      .from('recursos')
-      .select('*')
-      .eq('conciliacao_id', conciliacaoId)
-      .order('created_at', { ascending: false })
-
-    if (!allRecursos || allRecursos.length === 0) return {}
-
-    const recursosMap = {}
-    
-    for (const guia of guiasList) {
-      // Filtrar recursos localmente (em vez de fazer consulta por guia)
-      let recursosFiltrados = allRecursos.filter(r => {
-        const guiaOrigem = r.metadata?.numero_guia_origem
-        if (!guiaOrigem) return false
-        return guiaOrigem === guia.numero_guia_prestador || 
-               guiaOrigem === guia.numero_guia_operadora
-      })
-
-      // Filtrar por senha
-      if (guia.senha) {
-        recursosFiltrados = recursosFiltrados.filter(r => {
-          const senha = r.metadata?.senha
-          return !senha || senha === guia.senha
-        })
-      }
-
-      if (recursosFiltrados.length > 0) {
-        const valorTotalSolicitado = recursosFiltrados.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
-        const valorTotalDeferido = recursosFiltrados.reduce((sum, r) => sum + (r.valor_deferido || 0), 0)
-        const valorTotalIndeferido = recursosFiltrados.reduce((sum, r) => sum + (Number(r.metadata?.valor_indeferido) || 0), 0)
-        
-        recursosMap[guia.id] = {
-          id: guia.id,
-          quantidade_recursos: recursosFiltrados.length,
-          valor_solicitado_total: valorTotalSolicitado,
-          valor_deferido_total: valorTotalDeferido,
-          valor_indeferido_total: valorTotalIndeferido,
-          protocolo_recurso: recursosFiltrados.find(r => r.numero_protocolo)?.numero_protocolo || '',
-          recursos: recursosFiltrados,
-          status: recursosFiltrados.some(r => r.status === 'deferido') ? 'deferido' :
-                  recursosFiltrados.some(r => r.status === 'parcialmente_deferido') ? 'parcialmente_deferido' : 'aberto'
-        }
-      }
-    }
-
-    return recursosMap
-  }, [])
 
   // =============================================
   // FILTRAR GUIAS
@@ -1811,7 +1811,7 @@ export default function RecebimentoRecurso() {
   // =============================================
   // FUNÇÕES DE AÇÃO (mantidas do original)
   // =============================================
-  const handleSelectAll = () => {
+  const _handleSelectAll = () => {
     if (selectedGuias.size === filteredGuias.length) {
       setSelectedGuias(new Set())
     } else {
@@ -1819,7 +1819,7 @@ export default function RecebimentoRecurso() {
     }
   }
 
-  const handleSelectGuia = (guiaId) => {
+  const _handleSelectGuia = (guiaId) => {
     const newSelected = new Set(selectedGuias)
     if (newSelected.has(guiaId)) {
       newSelected.delete(guiaId)
@@ -2137,7 +2137,7 @@ export default function RecebimentoRecurso() {
   // =============================================
   useEffect(() => {
     carregarDados()
-  }, [id])
+  }, [carregarDados])
 
   useEffect(() => {
     filtrarGuias()

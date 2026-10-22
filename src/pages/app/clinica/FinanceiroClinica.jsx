@@ -75,13 +75,12 @@ export default function FinanceiroClinica() {
   useEffect(() => { void carregar() }, [carregar])
 
   const ciclo = dados?.cicloConvenios || {}
-  const todasConciliacoes = ciclo.conciliacoes || []
-  const conciliacoes = useMemo(
-    () => unidadeAtual?.id
+  const conciliacoes = useMemo(() => {
+    const todasConciliacoes = ciclo.conciliacoes || []
+    return unidadeAtual?.id
       ? todasConciliacoes.filter((item) => item.unidade_id === unidadeAtual.id)
-      : todasConciliacoes,
-    [todasConciliacoes, unidadeAtual?.id],
-  )
+      : todasConciliacoes
+  }, [ciclo.conciliacoes, unidadeAtual?.id])
 
   const conciliacaoIds = useMemo(
     () => new Set(conciliacoes.map((item) => item.id)),

@@ -55,7 +55,7 @@ export default function ClinicaTissNav() {
       </div>
 
       <div className="flex gap-1.5 overflow-x-auto px-2 py-2 scrollbar-thin">
-        {visible.map(({ to, label, icon: Icon, end }) => (
+        {visible.map(({ to, label, icon: _Icon, end }) => (
           <NavLink
             key={to}
             to={to}
@@ -66,7 +66,7 @@ export default function ClinicaTissNav() {
                 : 'text-slate-600 hover:-translate-y-0.5 hover:bg-slate-100 hover:text-slate-950'}`
             }
           >
-            <Icon className="h-4 w-4 transition-transform group-hover:scale-110" />
+            <_Icon className="h-4 w-4 transition-transform group-hover:scale-110" />
             {label}
           </NavLink>
         ))}

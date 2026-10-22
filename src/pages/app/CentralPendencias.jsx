@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, CalendarClock, FileWarning, Filter, RefreshCw, Receipt, Search, ShieldAlert, WalletCards } from 'lucide-react'
 import { supabase } from '../../lib/supabase/client'
@@ -63,16 +63,16 @@ export default function CentralPendencias() {
   const [busca, setBusca] = useState('')
   const [severidade, setSeveridade] = useState('todas')
 
-  const carregar = async () => {
+  const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
     setLoading(true)
     const { data, error } = await supabase.from('conciliacoes').select('*, unidades(id,nome), convenios(id,nome,tolerancia_atraso_dias,limite_glosa_percentual,limite_diferenca_pagamento_percentual,prazo_pagamento_dias,prazo_recurso_glosa_dias), recursos(id,status,valor_solicitado,valor_deferido)').eq('tenant_id', tenantAtual.id).order('updated_at', { ascending: false }).limit(500)
     if (error) console.error('Erro ao carregar pendências:', error)
     setRows(data || [])
     setLoading(false)
-  }
+  }, [tenantAtual?.id])
 
-  useEffect(() => { void carregar() }, [tenantAtual?.id])
+  useEffect(() => { void carregar() }, [carregar])
 
   const pendencias = useMemo(() => rows.flatMap((row) => classificarPendencias(row).map((p) => ({ ...p, id: `${row.id}-${p.codigo}`, row }))), [rows])
   const filtradas = useMemo(() => pendencias.filter((item) => {

@@ -1,5 +1,5 @@
 import { swalInfo } from '../../lib/swal'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { buscarTodasPaginas } from '../../lib/supabase/queryAllPages'
@@ -111,7 +111,7 @@ const Timeline = ({ conciliacao, stats }) => {
 // =============================================
 // COMPONENTE: PerformanceIndicators
 // =============================================
-const PerformanceIndicators = ({ conciliacao, stats, taxaGlosa, taxaRecurso, taxaRecuperacao }) => {
+const PerformanceIndicators = ({ conciliacao, stats, _taxaGlosa, _taxaRecurso, _taxaRecuperacao }) => {
   const eficienciaFinanceira = conciliacao?.valor_cobrado > 0 
     ? ((conciliacao?.valor_pago || 0) / conciliacao.valor_cobrado * 100).toFixed(1) : 0
   const taxaRecursoSucesso = stats.recursos.valorSolicitado > 0
@@ -358,11 +358,7 @@ export default function ResumoConciliacao() {
     guias: { count: 0, comGlosa: 0, conciliadas: 0, pendentes: 0, pagas: 0, valorTotal: 0, valorPago: 0 }
   })
 
-  useEffect(() => {
-    carregarDados()
-  }, [id])
-
-  const carregarDados = async () => {
+  const carregarDados = useCallback(async () => {
     setLoading(true)
     try {
       const { data: conc } = await supabase
@@ -441,7 +437,11 @@ export default function ResumoConciliacao() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [id])
+
+  useEffect(() => {
+    carregarDados()
+  }, [carregarDados])
 
   const handleExportar = () => {
     const dados = {
@@ -534,10 +534,10 @@ Eficiência: ${conciliacao?.valor_cobrado > 0 ? ((conciliacao?.valor_pago / conc
   }
 
   const paymentStatus = getPaymentStatus()
-  const saldoReceber = (conciliacao?.valor_cobrado || 0) - (conciliacao?.valor_pago || 0)
-  const taxaGlosa = conciliacao?.valor_cobrado > 0 ? ((stats.glosas.valor / conciliacao.valor_cobrado) * 100).toFixed(2) : 0
-  const taxaRecuperacao = stats.glosas.valor > 0 ? ((stats.recursos.valorDeferido / stats.glosas.valor) * 100).toFixed(2) : 0
-  const taxaRecurso = stats.glosas.valor > 0 ? ((stats.recursos.valorSolicitado / stats.glosas.valor) * 100).toFixed(2) : 0
+  const _saldoReceber = (conciliacao?.valor_cobrado || 0) - (conciliacao?.valor_pago || 0)
+  const _taxaGlosa = conciliacao?.valor_cobrado > 0 ? ((stats.glosas.valor / conciliacao.valor_cobrado) * 100).toFixed(2) : 0
+  const _taxaRecuperacao = stats.glosas.valor > 0 ? ((stats.recursos.valorDeferido / stats.glosas.valor) * 100).toFixed(2) : 0
+  const _taxaRecurso = stats.glosas.valor > 0 ? ((stats.recursos.valorSolicitado / stats.glosas.valor) * 100).toFixed(2) : 0
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -599,7 +599,7 @@ Eficiência: ${conciliacao?.valor_cobrado > 0 ? ((conciliacao?.valor_pago / conc
             <div className="bg-gradient-to-br from-red-50 to-red-100 rounded-lg p-4 border border-red-200">
               <div className="flex items-center gap-2 mb-2"><AlertCircle className="w-5 h-5 text-red-600" /><span className="text-sm font-medium text-gray-700">Valor Glosa</span></div>
               <p className="text-2xl font-bold text-red-600">R$ {stats.glosas.valor.toLocaleString('pt-BR')}</p>
-              <div className="flex items-center gap-1 mt-1"><p className="text-xs text-red-500">Taxa: {taxaGlosa}%</p><Tooltip content="Percentual do valor cobrado que foi glosado"><HelpCircle className="w-3 h-3 text-gray-400" /></Tooltip></div>
+              <div className="flex items-center gap-1 mt-1"><p className="text-xs text-red-500">Taxa: {_taxaGlosa}%</p><Tooltip content="Percentual do valor cobrado que foi glosado"><HelpCircle className="w-3 h-3 text-gray-400" /></Tooltip></div>
             </div>
 
             <div className="bg-gradient-to-br from-orange-50 to-orange-100 rounded-lg p-4 border border-orange-200">
@@ -611,13 +611,13 @@ Eficiência: ${conciliacao?.valor_cobrado > 0 ? ((conciliacao?.valor_pago / conc
             <div className="bg-gradient-to-br from-purple-50 to-purple-100 rounded-lg p-4 border border-purple-200">
               <div className="flex items-center gap-2 mb-2"><Scale className="w-5 h-5 text-purple-600" /><span className="text-sm font-medium text-gray-700">Recurso Solicitado</span></div>
               <p className="text-2xl font-bold text-purple-600">R$ {stats.recursos.valorSolicitado.toLocaleString('pt-BR')}</p>
-              <div className="flex items-center gap-1 mt-1"><p className="text-xs text-purple-500">Contestação: {taxaRecurso}%</p><Tooltip content="Percentual do valor glosado que foi contestado"><HelpCircle className="w-3 h-3 text-gray-400" /></Tooltip></div>
+              <div className="flex items-center gap-1 mt-1"><p className="text-xs text-purple-500">Contestação: {_taxaRecurso}%</p><Tooltip content="Percentual do valor glosado que foi contestado"><HelpCircle className="w-3 h-3 text-gray-400" /></Tooltip></div>
             </div>
           
             <div className="bg-gradient-to-br from-green-50 to-green-100 rounded-lg p-4 border border-green-200">
               <div className="flex items-center gap-2 mb-2"><CheckCircle className="w-5 h-5 text-green-600" /><span className="text-sm font-medium text-gray-700">Recurso Deferido (Pago)</span></div>
               <p className="text-2xl font-bold text-green-600">R$ {stats.recursos.valorDeferido.toLocaleString('pt-BR')}</p>
-              <div className="flex items-center gap-1 mt-1"><p className="text-xs text-green-500">Recuperação: {taxaRecuperacao}%</p><Tooltip content="Percentual do valor recursado que foi efetivamente pago"><HelpCircle className="w-3 h-3 text-gray-400" /></Tooltip></div>
+              <div className="flex items-center gap-1 mt-1"><p className="text-xs text-green-500">Recuperação: {_taxaRecuperacao}%</p><Tooltip content="Percentual do valor recursado que foi efetivamente pago"><HelpCircle className="w-3 h-3 text-gray-400" /></Tooltip></div>
             </div>
           
             <div className="bg-gradient-to-br from-orange-50 to-orange-100 rounded-lg p-4 border border-orange-200">
@@ -674,7 +674,7 @@ Eficiência: ${conciliacao?.valor_cobrado > 0 ? ((conciliacao?.valor_pago / conc
           )}
 
           {/* Performance Indicators */}
-          <PerformanceIndicators conciliacao={conciliacao} stats={stats} taxaGlosa={taxaGlosa} taxaRecurso={taxaRecurso} taxaRecuperacao={taxaRecuperacao} />
+          <PerformanceIndicators conciliacao={conciliacao} stats={stats} _taxaGlosa={_taxaGlosa} _taxaRecurso={_taxaRecurso} _taxaRecuperacao={_taxaRecuperacao} />
 
           {/* Informações Gerais e Nota Fiscal */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">

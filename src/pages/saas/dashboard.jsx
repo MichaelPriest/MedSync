@@ -85,7 +85,7 @@ export default function DashboardSaaS() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {cards.map(({ label, value, detail, icon: Icon, tone }) => <div key={label} className="rounded-2xl border bg-white p-5 shadow-sm"><div className={`mb-4 inline-flex rounded-xl p-2.5 ${tone}`}><Icon className="h-5 w-5" /></div><p className="text-2xl font-bold text-gray-900">{value}</p><p className="text-sm font-medium text-gray-700">{label}</p><p className="mt-1 text-xs text-gray-400">{detail}</p></div>)}
+        {cards.map(({ label, value, detail, icon: _Icon, tone }) => <div key={label} className="rounded-2xl border bg-white p-5 shadow-sm"><div className={`mb-4 inline-flex rounded-xl p-2.5 ${tone}`}><_Icon className="h-5 w-5" /></div><p className="text-2xl font-bold text-gray-900">{value}</p><p className="text-sm font-medium text-gray-700">{label}</p><p className="mt-1 text-xs text-gray-400">{detail}</p></div>)}
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[1.3fr_1fr]">

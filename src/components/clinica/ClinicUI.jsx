@@ -174,7 +174,8 @@ export function ClinicPageHeader({
   )
 }
 
-export function ClinicPanel({ title, description, icon: Icon, action, children, className = '', contentClassName = '' }) {
+export function ClinicPanel({ title, description, icon: _Icon, action, children, className = '', contentClassName = '' }) {
+  const Icon = _Icon
   return (
     <section className={`overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 shadow-[0_8px_28px_rgba(15,23,42,0.045)] ${className}`}>
       {(title || description || action) && (
@@ -413,11 +414,11 @@ export function ClinicStatusBadge({ children, tone = 'slate', dot = true }) {
   )
 }
 
-export function ClinicEmptyState({ title = 'Nenhum registro encontrado', description, icon: Icon = Inbox, action }) {
+export function ClinicEmptyState({ title = 'Nenhum registro encontrado', description, icon: _Icon = Inbox, action }) {
   return (
     <div className="flex min-h-52 flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-gradient-to-b from-slate-50/70 to-white px-5 py-10 text-center">
       <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-50 to-indigo-50 text-blue-600 shadow-sm ring-1 ring-blue-100">
-        <Icon className="h-6 w-6" />
+        <_Icon className="h-6 w-6" />
       </div>
       <p className="mt-4 font-bold text-slate-800">{title}</p>
       {description && <p className="mt-1 max-w-md text-sm leading-6 text-slate-500">{description}</p>}

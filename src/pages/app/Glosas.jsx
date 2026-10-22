@@ -1,5 +1,5 @@
 import { swalConfirmText, swalInfo } from '../../lib/swal'
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { useParams, useNavigate, Link, useLocation } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { abrirAnexoPrivado } from '../../services/anexosService'
@@ -771,8 +771,8 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
   const [guiasCompletas, setGuiasCompletas] = useState([])
   const [showPreview, setShowPreview] = useState(false)
   const [versaoPadrao, setVersaoPadrao] = useState('')
-  const [demonstrativosList, setDemonstrativosList] = useState([])
-  const [dadosDemonstrativo, setDadosDemonstrativo] = useState({
+  const [, setDemonstrativosList] = useState([])
+  const [, setDadosDemonstrativo] = useState({
     registroANS: '',
     numeroDemonstrativo: '',
     nomeOperadora: '',
@@ -1671,9 +1671,7 @@ export default function Glosas() {
     observacoes: ''
   })
 
-  useEffect(() => { carregarDados() }, [id])
-
-  const carregarDados = async () => {
+  const carregarDados = useCallback(async () => {
     setLoading(true)
     try {
       const { data: conc } = await supabase
@@ -1718,7 +1716,11 @@ export default function Glosas() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [id])
+
+  useEffect(() => {
+    void carregarDados()
+  }, [carregarDados])
 
   const buscarDescricaoGlosaOnline = async (codigo) => {
     if (!codigo || codigo.length < 2) {

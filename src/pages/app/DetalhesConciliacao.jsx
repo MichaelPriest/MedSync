@@ -1,6 +1,6 @@
 import { swalConfirmText, swalInfo } from '../../lib/swal'
 // src/pages/app/DetalhesConciliacao.jsx
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { buscarTodasPaginas } from '../../lib/supabase/queryAllPages'
@@ -11,7 +11,6 @@ import HistoricoObservacoes from '../../components/conciliacao/HistoricoObservac
 import { calcularResumoFinanceiroConciliacao, extrairDemonstrativosSolusConciliacao } from '../../utils/detalhesConciliacaoFinanceiro.js'
 import * as XLSX from 'xlsx'
 import jsPDF from 'jspdf'
-import autoTable from 'jspdf-autotable'
 import {
   FileText, Building2, CreditCard, Calendar,
   DollarSign, RefreshCw, AlertCircle, Edit,
@@ -93,15 +92,7 @@ const PreNotasAssociadas = ({ conciliacaoId, convenioId, tenantId, notaFiscalNum
   const [loading, setLoading] = useState(true)
   const [expanded, setExpanded] = useState(true)
 
-  useEffect(() => {
-    if (convenioId && notaFiscalNumero) {
-      carregarPreNotas()
-    } else {
-      setLoading(false)
-    }
-  }, [convenioId, notaFiscalNumero])
-
-  const carregarPreNotas = async () => {
+  const carregarPreNotas = useCallback(async () => {
     setLoading(true)
     try {
       const { data, error } = await supabase
@@ -143,7 +134,15 @@ const PreNotasAssociadas = ({ conciliacaoId, convenioId, tenantId, notaFiscalNum
     } finally {
       setLoading(false)
     }
-  }
+  }, [tenantId, convenioId, conciliacaoId, notaFiscalNumero])
+
+  useEffect(() => {
+    if (convenioId && notaFiscalNumero) {
+      void carregarPreNotas()
+    } else {
+      setLoading(false)
+    }
+  }, [convenioId, notaFiscalNumero, carregarPreNotas])
 
   if (loading) {
     return (
@@ -248,7 +247,6 @@ const PreNotasAssociadas = ({ conciliacaoId, convenioId, tenantId, notaFiscalNum
 // =============================================
 const StatusBadge = ({ status, valorPago, valorInformado, statusRecurso }) => {
   let finalStatus = status
-  let displayStatus = status
 
   const statusMap = {
     'conciliada': { label: '✅ Conciliada', style: 'bg-emerald-100 text-emerald-700 border-emerald-200' },
@@ -267,22 +265,16 @@ const StatusBadge = ({ status, valorPago, valorInformado, statusRecurso }) => {
 
   if (statusRecurso === 'deferido') {
     finalStatus = 'deferido'
-    displayStatus = 'deferido'
   } else if (statusRecurso === 'indeferido') {
     finalStatus = 'indeferido'
-    displayStatus = 'indeferido'
   } else if (statusRecurso === 'em_analise' || statusRecurso === 'aberto') {
     finalStatus = 'em_recurso'
-    displayStatus = 'em_recurso'
   } else if (status === 'conciliada_com_glosa') {
     finalStatus = 'conciliada_com_glosa'
-    displayStatus = 'conciliada_com_glosa'
   } else if (status === 'com_glosa') {
     finalStatus = 'com_glosa'
-    displayStatus = 'com_glosa'
   } else if (status === 'parcial') {
     finalStatus = 'parcial'
-    displayStatus = 'parcial'
   }
 
   if (valorPago !== undefined && valorPago > 0) {
@@ -290,10 +282,8 @@ const StatusBadge = ({ status, valorPago, valorInformado, statusRecurso }) => {
     const informado = Number(valorInformado) || 0
     if (pago >= informado && !statusRecurso && status !== 'conciliada_com_glosa') {
       finalStatus = 'conciliada'
-      displayStatus = 'conciliada'
     } else if (pago > 0 && pago < informado && !statusRecurso) {
       finalStatus = 'parcial'
-      displayStatus = 'parcial'
     }
   }
 
@@ -341,7 +331,7 @@ const PagamentoRealizadoBadge = ({ dataPagamentoRealizada }) => {
 // =============================================
 // COMPONENTE: InfoCard (com tooltip)
 // =============================================
-const InfoCard = ({ title, value, icon: Icon, color, subtitle, tooltip }) => {
+const InfoCard = ({ title, value, icon: _Icon, color, subtitle, tooltip }) => {
   const gradients = {
     blue: 'from-sky-100 to-indigo-100',
     green: 'from-emerald-100 to-teal-100',
@@ -834,11 +824,7 @@ export default function DetalhesConciliacao() {
   const [copied, setCopied] = useState(false)
   const [showExportMenu, setShowExportMenu] = useState(false)
 
-  useEffect(() => {
-    carregarDados()
-  }, [id])
-
-  const carregarDados = async () => {
+  const carregarDados = useCallback(async () => {
     setLoading(true)
     try {
       const [concResult, glosasResult, recursosResult, anexosResult, guiasResult] = await Promise.all([
@@ -882,7 +868,11 @@ export default function DetalhesConciliacao() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [id])
+
+  useEffect(() => {
+    void carregarDados()
+  }, [carregarDados])
 
   const handleCopyId = () => {
     navigator.clipboard?.writeText(id)

@@ -1,5 +1,5 @@
 import { swalConfirmText, swalInfo } from '../../lib/swal'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { buscarTodasPaginas } from '../../lib/supabase/queryAllPages'
@@ -602,21 +602,7 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
   const [possuiRecurso, setPossuiRecurso] = useState(false)
   const [recursoInfo, setRecursoInfo] = useState(null)
   
-  useEffect(() => {
-    if (guia && isOpen) {
-      carregarInfoRecurso()
-      
-      if (guia.valor_pago_guia > 0) {
-        setValorPago(guia.valor_pago_guia.toString())
-        setEditando(true)
-      } else {
-        setValorPago('')
-        setEditando(false)
-      }
-    }
-  }, [guia, isOpen])
-  
-  const carregarInfoRecurso = async () => {
+  const carregarInfoRecurso = useCallback(async () => {
     if (!guia?.id) return
     
     try {
@@ -639,7 +625,21 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
       console.error('Erro ao buscar recurso:', error)
       setPossuiRecurso(false)
     }
-  }
+  }, [guia?.id])
+  
+  useEffect(() => {
+    if (guia && isOpen) {
+      void carregarInfoRecurso()
+      
+      if (guia.valor_pago_guia > 0) {
+        setValorPago(guia.valor_pago_guia.toString())
+        setEditando(true)
+      } else {
+        setValorPago('')
+        setEditando(false)
+      }
+    }
+  }, [guia, isOpen, carregarInfoRecurso])
   
   if (!isOpen || !guia) return null
   
@@ -1012,15 +1012,7 @@ export default function GuiasConciliacao() {
     pendentes: 0, pagas: 0, emRecurso: 0, totalRecursos: 0 
   })
 
-  useEffect(() => {
-    carregarDados()
-  }, [id])
-
-  useEffect(() => {
-    filtrarGuias()
-  }, [guias, searchTerm, statusFilter])
-
-  const carregarRecursosInfo = async (guiasList) => {
+  const carregarRecursosInfo = useCallback(async (guiasList) => {
     try {
       const recursosMap = {}
       const ids = (guiasList || []).map((guia) => guia.id).filter(Boolean)
@@ -1048,9 +1040,9 @@ export default function GuiasConciliacao() {
       console.error('Erro ao carregar recursos:', error)
       return {}
     }
-  }
+  }, [])
 
-  const carregarDados = async () => {
+  const carregarDados = useCallback(async () => {
     setLoading(true)
     try {
       const { data: conc, error: concError } = await supabase
@@ -1094,9 +1086,9 @@ export default function GuiasConciliacao() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [id, carregarRecursosInfo])
 
-  const filtrarGuias = () => {
+  const filtrarGuias = useCallback(() => {
     let filtered = [...guias]
 
     if (searchTerm) {
@@ -1113,7 +1105,15 @@ export default function GuiasConciliacao() {
     }
 
     setFilteredGuias(filtered)
-  }
+  }, [guias, searchTerm, statusFilter])
+
+  useEffect(() => {
+    carregarDados()
+  }, [carregarDados])
+
+  useEffect(() => {
+    filtrarGuias()
+  }, [filtrarGuias])
 
   const handleSelectGuia = (guiaId) => {
     const newSelected = new Set(selectedGuias)

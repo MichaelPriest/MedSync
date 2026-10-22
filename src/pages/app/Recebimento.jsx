@@ -1,5 +1,5 @@
 import { swalConfirmText, swalInfo } from '../../lib/swal'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { abrirAnexoPrivado } from '../../services/anexosService'
@@ -120,9 +120,7 @@ export default function Recebimento() {
   const dataHoje = new Date().toISOString().split('T')[0]
   const [formData, setFormData] = useState({ valor_pago: '', valor_tributos: '', data_pagamento_realizada: dataHoje, observacoes: '' })
 
-  useEffect(() => { carregarDados() }, [id])
-
-  const carregarDados = async () => {
+  const carregarDados = useCallback(async () => {
     setLoading(true)
     try {
       const { data: conc } = await supabase.from('conciliacoes').select('*, unidades(nome), convenios(nome)').eq('id', id).single()
@@ -136,7 +134,9 @@ export default function Recebimento() {
       const { data: anex } = await supabase.from('anexos').select('*').eq('conciliacao_id', id).order('created_at', { ascending: false })
       setAnexos(anex || [])
     } catch (error) { console.error('Erro:', error) } finally { setLoading(false) }
-  }
+  }, [id, dataHoje])
+
+  useEffect(() => { void carregarDados() }, [carregarDados])
 
   const registroJaExiste = Boolean(conciliacao?.data_pagamento_realizada) || Number(conciliacao?.valor_pago || 0) > 0 || Number(conciliacao?.valor_tributos || 0) > 0
   const somenteVisualizacao = registroJaExiste && !editando

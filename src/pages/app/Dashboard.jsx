@@ -1,9 +1,8 @@
 // =============================================
 // ARQUIVO: Dashboard.jsx (COMPLETO E CORRIGIDO - EVOLUÇÃO DO FATURAMENTO)
 // =============================================
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
 import { 
@@ -402,7 +401,7 @@ const DonutChart = ({ data, title, colors = ['#3b82f6', '#8b5cf6', '#10b981', '#
 // =============================================
 // COMPONENTE: MetricCardAvancado
 // =============================================
-const MetricCardAvancado = ({ title, value, subtitle, icon: Icon, color, change, changeLabel, onClick }) => {
+const MetricCardAvancado = ({ title, value, subtitle, icon: _Icon, color, change, changeLabel, onClick }) => {
   const gradients = {
     blue: 'from-sky-100 to-indigo-100',
     green: 'from-emerald-100 to-teal-100',
@@ -455,7 +454,7 @@ const MetricCardAvancado = ({ title, value, subtitle, icon: Icon, color, change,
 // =============================================
 // COMPONENTE: QuickStatCard
 // =============================================
-const QuickStatCard = ({ title, value, subtitle, icon: Icon, color, onClick, loading }) => {
+const QuickStatCard = ({ title, value, subtitle, icon: _Icon, color, onClick, loading }) => {
   const gradients = {
     yellow: 'from-amber-500 to-orange-500',
     blue: 'from-sky-500 to-indigo-500',
@@ -520,7 +519,7 @@ const QuickStatCard = ({ title, value, subtitle, icon: Icon, color, onClick, loa
 // =============================================
 // COMPONENTE: MetricCard
 // =============================================
-const MetricCard = ({ title, value, icon: Icon, color, change, prefix = '', suffix = '' }) => {
+const MetricCard = ({ title, value, icon: _Icon, color, change, prefix = '', suffix = '' }) => {
   const gradients = {
     blue: 'from-sky-500 to-indigo-500',
     green: 'from-emerald-500 to-teal-500',
@@ -811,13 +810,7 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao, onNavigate, te
   const [detalhesCompletos, setDetalhesCompletos] = useState(null)
   const [loading, setLoading] = useState(false)
 
-  useEffect(() => {
-    if (isOpen && conciliacao) {
-      carregarDetalhesCompletos()
-    }
-  }, [isOpen, conciliacao])
-
-  const carregarDetalhesCompletos = async () => {
+  const carregarDetalhesCompletos = useCallback(async () => {
     setLoading(true)
     try {
       const { data: glosas } = await supabase
@@ -861,7 +854,13 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao, onNavigate, te
     } finally {
       setLoading(false)
     }
-  }
+  }, [conciliacao])
+
+  useEffect(() => {
+    if (isOpen && conciliacao) {
+      void carregarDetalhesCompletos()
+    }
+  }, [isOpen, conciliacao, carregarDetalhesCompletos])
 
   if (!isOpen || !conciliacao) return null
 
@@ -1108,13 +1107,7 @@ const ModalDetalhesGlosa = ({ isOpen, onClose, glosa, navigate, tenantAtual, uni
   const [guiaInfo, setGuiaInfo] = useState(null)
   const [loading, setLoading] = useState(false)
 
-  useEffect(() => {
-    if (isOpen && glosa?.guia_tiss_id) {
-      carregarInfoGuia()
-    }
-  }, [isOpen, glosa])
-
-  const carregarInfoGuia = async () => {
+  const carregarInfoGuia = useCallback(async () => {
     setLoading(true)
     try {
       const { data: guia, error } = await supabase
@@ -1141,7 +1134,13 @@ const ModalDetalhesGlosa = ({ isOpen, onClose, glosa, navigate, tenantAtual, uni
     } finally {
       setLoading(false)
     }
-  }
+  }, [glosa?.guia_tiss_id])
+
+  useEffect(() => {
+    if (isOpen && glosa?.guia_tiss_id) {
+      void carregarInfoGuia()
+    }
+  }, [isOpen, glosa?.guia_tiss_id, carregarInfoGuia])
 
   if (!isOpen || !glosa) return null
 
@@ -1568,11 +1567,11 @@ export default function Dashboard() {
   const [conveniosDisponiveis, setConveniosDisponiveis] = useState([])
   const [loadingConvenios, setLoadingConvenios] = useState(true)
   
-  const [conciliacoesPendentesData, setConciliacoesPendentesData] = useState([])
-  const [conciliacoesSemProtocoloData, setConciliacoesSemProtocoloData] = useState([])
-  const [conciliacoesSemNotaData, setConciliacoesSemNotaData] = useState([])
-  const [todasGlosasData, setTodasGlosasData] = useState([])
-  const [recursosData, setRecursosData] = useState([])
+  const [, setConciliacoesPendentesData] = useState([])
+  const [, setConciliacoesSemProtocoloData] = useState([])
+  const [, setConciliacoesSemNotaData] = useState([])
+  const [, setTodasGlosasData] = useState([])
+  const [, setRecursosData] = useState([])
   
   // Dados para os modais (SEM PERÍODO)
   const [dadosModais, setDadosModais] = useState({
@@ -1603,7 +1602,7 @@ export default function Dashboard() {
     taxa_glosa: 0
   })
   
-  const [quickStats, setQuickStats] = useState({
+  const [, setQuickStats] = useState({
     glosas_abertas: 0,
     pagamentos_pendentes: 0,
     recursos_abertos: 0,
@@ -2063,7 +2062,7 @@ export default function Dashboard() {
     // Usar o ano mais recente ou o selecionado
     const anoParaBuscar = anoGraficoSelecionado || anos[0]
     
-    const mesesNomes = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
+    const _mesesNomes = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
     const resultado = []
     
     for (let i = 0; i < 12; i++) {

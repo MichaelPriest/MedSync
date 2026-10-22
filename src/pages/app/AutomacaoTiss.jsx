@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, Bot, Clock3, RefreshCw, ShieldCheck } from 'lucide-react'
 import { supabase } from '../../lib/supabase/client'
 import { useTenant } from '../../contexts/TenantContext'
@@ -21,7 +21,7 @@ export default function AutomacaoTiss() {
   const [loading, setLoading] = useState(false)
   const [configs, setConfigs] = useState([])
 
-  const carregar = async () => {
+  const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
     setLoading(true)
     const { data, error } = await supabase
@@ -33,9 +33,9 @@ export default function AutomacaoTiss() {
     if (error) console.error('Erro ao carregar automação TISS:', error)
     setConfigs(data || [])
     setLoading(false)
-  }
+  }, [tenantAtual?.id])
 
-  useEffect(() => { carregar() }, [tenantAtual?.id])
+  useEffect(() => { carregar() }, [carregar])
   const resumo = useMemo(() => resumirAutomacoesTiss(configs), [configs])
 
   return <div className="min-h-screen bg-gray-50 p-4 md:p-6">

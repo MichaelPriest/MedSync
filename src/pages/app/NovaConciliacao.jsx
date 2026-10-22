@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
@@ -65,7 +65,7 @@ const buscarRegraConvenioUnidade = async ({ tenantId, convenioId, unidadeId }) =
 // =============================================
 // FUNÇÕES DE VALIDAÇÃO
 // =============================================
-const validarCNPJ = (cnpj) => {
+const _validarCNPJ = (cnpj) => {
   const cnpjLimpo = cnpj.replace(/[^\d]/g, '')
   if (cnpjLimpo.length !== 14) return false
   if (/^(\d)\1{13}$/.test(cnpjLimpo)) return false
@@ -98,7 +98,7 @@ const validarCNPJ = (cnpj) => {
   return resultado === parseInt(digitos.charAt(1))
 }
 
-const formatarCNPJ = (value) => {
+const _formatarCNPJ = (value) => {
   const cnpjLimpo = value.replace(/[^\d]/g, '')
   if (cnpjLimpo.length <= 2) return cnpjLimpo
   if (cnpjLimpo.length <= 5) return cnpjLimpo.replace(/^(\d{2})(\d{0,3})/, '$1.$2')
@@ -516,7 +516,7 @@ const ResumoImportacao = ({ qtdGuias, valorTotal, convenioNome, unidadeNome }) =
 // COMPONENTE: Modal de Importação XML (MODERNIZADO)
 // =============================================
 const ModalImportarXML = ({ isOpen, onClose, onPreview }) => {
-  const [file, setFile] = useState(null)
+  const [, setFile] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [preview, setPreview] = useState(null)
@@ -826,12 +826,6 @@ export default function NovaConciliacao() {
   const [valorFormatado, setValorFormatado] = useState('')
 
   useEffect(() => {
-    if (tenantAtual?.id) {
-      carregarConvenios()
-    }
-  }, [tenantAtual])
-
-  useEffect(() => {
     setFormData(prev => ({ ...prev, tipo_atendimento: atendimentoFromPreNotaType(formData.pre_nota_tipo) }))
   }, [formData.pre_nota_tipo])
 
@@ -851,7 +845,7 @@ export default function NovaConciliacao() {
       : { ...prev, data_previsao_pagamento: prevista })
   }, [convenios, formData.convenio_id, formData.data_apresentacao, pdfSolusImportacao])
 
-  const carregarConvenios = async () => {
+  const carregarConvenios = useCallback(async () => {
     try {
       const { data, error } = await supabase
         .from('convenios')
@@ -864,7 +858,11 @@ export default function NovaConciliacao() {
     } catch (error) {
       console.error('Erro ao carregar convênios:', error)
     }
-  }
+  }, [tenantAtual?.id])
+
+  useEffect(() => {
+    if (tenantAtual?.id) carregarConvenios()
+  }, [tenantAtual?.id, carregarConvenios])
 
   const buscarConvenioPorRegistroANS = async (registroANS) => {
     if (!registroANS || !tenantAtual?.id) return null

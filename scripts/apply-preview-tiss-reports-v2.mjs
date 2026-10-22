@@ -8,11 +8,6 @@ const replaceRequired = (source, search, replacement, label) => {
   return source.replace(search, replacement)
 }
 
-const replaceRegexRequired = (source, regex, replacement, label) => {
-  if (!regex.test(source)) throw new Error(`Âncora regex ausente: ${label}`)
-  return source.replace(regex, replacement)
-}
-
 let rel = fs.readFileSync(relatoriosPath, 'utf8')
 
 if (!rel.includes("from '../../utils/tissPagamento'")) {

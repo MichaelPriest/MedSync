@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { CalendarRange, RefreshCw } from 'lucide-react'
 import { supabase } from '../../lib/supabase/client'
 import { useTenant } from '../../contexts/TenantContext'
@@ -12,7 +12,7 @@ export default function FechamentoMensal() {
   const [loading, setLoading] = useState(false)
   const [conciliacoes, setConciliacoes] = useState([])
 
-  const carregar = async () => {
+  const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
     setLoading(true)
     const { data, error } = await supabase
@@ -23,9 +23,9 @@ export default function FechamentoMensal() {
     if (error) console.error('Erro ao carregar fechamento mensal:', error)
     setConciliacoes(data || [])
     setLoading(false)
-  }
+  }, [tenantAtual?.id])
 
-  useEffect(() => { carregar() }, [tenantAtual?.id])
+  useEffect(() => { carregar() }, [carregar])
   const meses = useMemo(() => montarFechamentoMensal(conciliacoes), [conciliacoes])
 
   const columns = useMemo(() => [

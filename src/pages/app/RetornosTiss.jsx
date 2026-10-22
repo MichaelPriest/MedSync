@@ -42,7 +42,7 @@ const formatDateTime = (value) => {
 const shortHash = (value) => value ? `${value.slice(0, 10)}…${value.slice(-6)}` : '—'
 const classificacao = (item) => String(item?.metadata?.classificacao_retorno || '')
 
-const SummaryCard = ({ icon: Icon, label, value, helper, iconClass }) => (
+const SummaryCard = ({ icon: _Icon, label, value, helper, iconClass }) => (
   <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
     <div className="flex items-start justify-between gap-3">
       <div>
@@ -50,7 +50,7 @@ const SummaryCard = ({ icon: Icon, label, value, helper, iconClass }) => (
         <p className="mt-2 text-2xl font-bold text-gray-900">{value}</p>
         <p className="mt-1 text-xs text-gray-500">{helper}</p>
       </div>
-      <div className={`rounded-xl p-2.5 ${iconClass}`}><Icon className="h-5 w-5" /></div>
+      <div className={`rounded-xl p-2.5 ${iconClass}`}><_Icon className="h-5 w-5" /></div>
     </div>
   </div>
 )

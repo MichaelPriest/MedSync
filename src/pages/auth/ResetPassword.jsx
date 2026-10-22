@@ -45,7 +45,7 @@ export default function ResetPassword() {
           
           if (tokenHash && type === 'recovery') {
             // Tentar definir a sessão manualmente
-            const { data, error: verifyError } = await supabase.auth.verifyOtp({
+            const { error: verifyError } = await supabase.auth.verifyOtp({
               token_hash: tokenHash,
               type: 'recovery'
             })

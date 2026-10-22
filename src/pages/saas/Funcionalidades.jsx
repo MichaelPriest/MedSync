@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
 import { Check, Gauge, Layers3, RefreshCw, Save, ShieldCheck, X } from 'lucide-react'
 import { saasAdminService } from '../../services/saasAdminService'
@@ -15,7 +15,7 @@ export default function FuncionalidadesSaaS() {
   const [productKey, setProductKey] = useState('conciliacao')
   const [matrix, setMatrix] = useState({})
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true)
     try {
       const data = await saasAdminService.loadFeatureMatrix()
@@ -23,8 +23,8 @@ export default function FuncionalidadesSaaS() {
       setPlans(data.plans)
       setProducts(data.products || [])
       setProductFeatures(data.productFeatures || [])
-      if (data.products?.length && !data.products.some((item) => item.product_key === productKey)) {
-        setProductKey(data.products[0].product_key)
+      if (data.products?.length) {
+        setProductKey((current) => data.products.some((item) => item.product_key === current) ? current : data.products[0].product_key)
       }
       setMatrix(Object.fromEntries(data.entitlements.map((item) => [keyOf(item.plan_id, item.feature_key), {
         enabled: item.enabled === true,
@@ -37,9 +37,9 @@ export default function FuncionalidadesSaaS() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [])
 
-  useEffect(() => { void load() }, [])
+  useEffect(() => { void load() }, [load])
 
   const productPlanos = useMemo(
     () => plans.filter((plan) => (plan.produto_key || 'conciliacao') === productKey),

@@ -1,5 +1,5 @@
 import { swalConfirmText, swalInfo } from '../../lib/swal'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
@@ -473,7 +473,7 @@ const EmpresaTab = ({ tenant, onSave, loading, setShowSuccess }) => {
 // =============================================
 const UnidadesTab = ({ tenant, setShowSuccess }) => {
   const [unidades, setUnidades] = useState([])
-  const [loading, setLoading] = useState(true)
+  const [_loading, setLoading] = useState(true)
   const [showModal, setShowModal] = useState(false)
   const [editando, setEditando] = useState(null)
   const [loadingCEP, setLoadingCEP] = useState(false)
@@ -489,15 +489,15 @@ const UnidadesTab = ({ tenant, setShowSuccess }) => {
     status: 'ativo' 
   })
 
-  useEffect(() => {
-    carregarUnidades()
-  }, [tenant])
-
-  const carregarUnidades = async () => {
+  const carregarUnidades = useCallback(async () => {
     const { data } = await supabase.from('unidades').select('*').eq('tenant_id', tenant?.id).order('nome')
     setUnidades(data || [])
     setLoading(false)
-  }
+  }, [tenant?.id])
+
+  useEffect(() => {
+    void carregarUnidades()
+  }, [carregarUnidades])
 
   const handleCepBlur = async () => {
     if (formData.cep) {
@@ -643,20 +643,20 @@ const UnidadesTab = ({ tenant, setShowSuccess }) => {
 // =============================================
 const ConveniosTab = ({ tenant, setShowSuccess }) => {
   const [convenios, setConvenios] = useState([])
-  const [loading, setLoading] = useState(true)
+  const [_loading, setLoading] = useState(true)
   const [showModal, setShowModal] = useState(false)
   const [editando, setEditando] = useState(null)
   const [formData, setFormData] = useState({ nome: '', codigo: '', registro_ans: '', status: 'ativo' })
 
-  useEffect(() => {
-    carregarConvenios()
-  }, [tenant])
-
-  const carregarConvenios = async () => {
+  const carregarConvenios = useCallback(async () => {
     const { data } = await supabase.from('convenios').select('*').eq('tenant_id', tenant?.id).order('nome')
     setConvenios(data || [])
     setLoading(false)
-  }
+  }, [tenant?.id])
+
+  useEffect(() => {
+    void carregarConvenios()
+  }, [carregarConvenios])
 
   const handleSalvar = async (e) => {
     e.preventDefault()
@@ -1103,11 +1103,7 @@ const UsuariosTab = ({ tenant, setShowSuccess }) => {
     return data
   }
 
-  useEffect(() => {
-    carregarUsuarios()
-  }, [tenant])
-
-  const carregarUsuarios = async () => {
+  const carregarUsuarios = useCallback(async () => {
     setLoading(true)
     try {
       const { data, error } = await supabase
@@ -1124,7 +1120,11 @@ const UsuariosTab = ({ tenant, setShowSuccess }) => {
     } finally {
       setLoading(false)
     }
-  }
+  }, [tenant?.id])
+
+  useEffect(() => {
+    void carregarUsuarios()
+  }, [carregarUsuarios])
 
   const handleSalvar = async (e) => {
     e.preventDefault()
@@ -1816,7 +1816,9 @@ const IntegracoesTab = ({ onNavigate }) => {
         </p>
 
         <div className="space-y-4">
-          {integrationLinks.map(({ title, description, action, path, icon: Icon }) => (
+          {integrationLinks.map(({ title, description, action, path, icon: _Icon }) => {
+            const Icon = _Icon
+            return (
             <section key={path} className="bg-white rounded-xl border p-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-start gap-3">
                 <div className="rounded-lg bg-blue-50 p-2 text-blue-700"><Icon className="w-5 h-5" /></div>
@@ -1834,7 +1836,8 @@ const IntegracoesTab = ({ onNavigate }) => {
                 <ExternalLink className="h-4 w-4" />
               </button>
             </section>
-          ))}
+            )
+          })}
         </div>
 
         <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
@@ -1853,7 +1856,7 @@ export default function ConfiguracoesSistema() {
   const { tenantAtual } = useTenant()
   const navigate = useNavigate()
   const [activeTab, setActiveTab] = useState('empresa')
-  const [loading, setLoading] = useState(false)
+  const [loading, _setLoading] = useState(false)
   const [showSuccess, setShowSuccess] = useState('')
 
   return (

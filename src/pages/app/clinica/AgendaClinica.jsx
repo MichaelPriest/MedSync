@@ -22,7 +22,6 @@ import { clinicSuccess } from '../../../lib/clinicFeedback'
 import {
   addMinutesToLocalInput,
   agendaRangeIso,
-  buildAgendaSlots,
   durationForType,
   formatDateKey,
   parseDateKey,
@@ -79,6 +78,23 @@ const hhmm = (dateLike) => new Date(dateLike).toLocaleTimeString('pt-BR', { hour
 
 const sameLocalDate = (dateLike, dateKey) => formatDateKey(new Date(dateLike)) === dateKey
 
+function buildAgendaSlots(start, end, step, duration) {
+  const toMinutes = (value) => {
+    const [hours, minutes] = String(value || '').split(':').map(Number);
+    return (hours || 0) * 60 + (minutes || 0);
+  };
+  const startMinutes = toMinutes(start);
+  const endMinutes = toMinutes(end);
+  const interval = Number(step);
+  const slotDuration = Number(duration);
+  if (!Number.isFinite(interval) || interval <= 0 || endMinutes <= startMinutes) return [];
+  const slots = [];
+  for (let minute = startMinutes; minute + slotDuration <= endMinutes; minute += interval) {
+    slots.push(`${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`);
+  }
+  return slots;
+}
+
 export default function AgendaClinica() {
   const { tenantAtual, unidadeAtual, unidades } = useTenant()
   const [pacientes, setPacientes] = useState([])
@@ -96,15 +112,6 @@ export default function AgendaClinica() {
   const agendaConfig = useMemo(
     () => resolveAgendaConfigRows(configRows, unidadeAtual?.id || null),
     [configRows, unidadeAtual?.id],
-  )
-  const slots = useMemo(
-    () => buildAgendaSlots(
-      agendaConfig.agendaHoraInicio,
-      agendaConfig.agendaHoraFim,
-      agendaConfig.agendaIntervaloMinutos,
-      agendaConfig.agendaIntervaloMinutos,
-    ),
-    [agendaConfig],
   )
 
   const carregar = useCallback(async () => {

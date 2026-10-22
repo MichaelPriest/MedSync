@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, CheckCircle2, FileWarning, Filter, RefreshCw, Search, ShieldCheck } from 'lucide-react'
 import { supabase } from '../../lib/supabase/client'
@@ -32,7 +32,7 @@ export default function CentralGlosasRecursos() {
   const [busca, setBusca] = useState('')
   const [filtro, setFiltro] = useState('todos')
 
-  const carregar = async () => {
+  const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
     setLoading(true)
     const [g, r, c] = await Promise.all([
@@ -47,9 +47,9 @@ export default function CentralGlosasRecursos() {
     setRecursos(r.data || [])
     setConciliacoes(c.data || [])
     setLoading(false)
-  }
+  }, [tenantAtual?.id])
 
-  useEffect(() => { carregar() }, [tenantAtual?.id])
+  useEffect(() => { carregar() }, [carregar])
 
   const itens = useMemo(() => montarCentralGlosas({ glosas, recursos, conciliacoes }), [glosas, recursos, conciliacoes])
   const totais = useMemo(() => totaisCentralGlosas(itens), [itens])

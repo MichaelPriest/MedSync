@@ -63,7 +63,9 @@ const Info = ({ label, value, mono = false, children }) => (
   </div>
 )
 
-const Section = ({ title, icon: Icon, children, action }) => (
+const Section = ({ title, icon: _Icon, children, action }) => {
+  const Icon = _Icon
+  return (
   <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
     <div className="mb-5 flex items-center justify-between gap-3">
       <div className="flex items-center gap-2"><Icon className="h-5 w-5 text-blue-600" /><h2 className="font-semibold text-gray-900">{title}</h2></div>
@@ -71,7 +73,8 @@ const Section = ({ title, icon: Icon, children, action }) => (
     </div>
     {children}
   </section>
-)
+  )
+}
 
 export default function DetalheRetornoTiss() {
   const { id } = useParams()
@@ -99,8 +102,11 @@ export default function DetalheRetornoTiss() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tenantAtual?.id, id])
 
-  const metadata = mensagem?.metadata && typeof mensagem.metadata === 'object' ? mensagem.metadata : {}
   const leitura = useMemo(() => obterLeituraHumanaTiss(mensagem || {}), [mensagem])
+  const metadata = useMemo(
+    () => mensagem?.metadata && typeof mensagem.metadata === 'object' ? mensagem.metadata : {},
+    [mensagem?.metadata],
+  )
   const metadataEntries = useMemo(
     () => Object.entries(metadata).filter(([, value]) => value !== null && value !== undefined && value !== ''),
     [metadata],

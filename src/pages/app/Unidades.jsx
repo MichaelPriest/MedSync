@@ -1,6 +1,5 @@
 import { swalConfirmText } from '../../lib/swal'
-import { useState, useEffect, useRef } from 'react'
-import { useAuth } from '../../contexts/AuthContext'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
@@ -39,7 +38,7 @@ const StatusBadge = ({ status }) => {
 // =============================================
 // COMPONENTE: StatCard Moderno
 // =============================================
-const StatCard = ({ title, value, icon: Icon, color, onClick, active }) => {
+const StatCard = ({ title, value, icon: _Icon, color, onClick, active }) => {
   const gradients = {
     blue: 'from-sky-500 to-indigo-500',
     green: 'from-emerald-500 to-teal-500',
@@ -61,7 +60,7 @@ const StatCard = ({ title, value, icon: Icon, color, onClick, active }) => {
           <p className={`text-2xl font-bold mt-1 ${active ? `bg-gradient-to-r ${gradient} bg-clip-text text-transparent` : 'text-gray-900'}`}>{value}</p>
         </div>
         <div className={`p-3 rounded-xl bg-gradient-to-r ${gradient} shadow-md`}>
-          <Icon className="w-5 h-5 text-white" />
+          <_Icon className="w-5 h-5 text-white" />
         </div>
       </div>
     </div>
@@ -595,18 +594,10 @@ export default function Unidades() {
   const [stats, setStats] = useState({ total: 0, ativos: 0, inativos: 0 })
 
   useEffect(() => {
-    if (tenantAtual?.id) carregarUnidades()
-  }, [tenantAtual])
-
-  useEffect(() => {
     localStorage.setItem('unidades_view_mode', viewMode)
   }, [viewMode])
 
-  useEffect(() => {
-    filtrarUnidades()
-  }, [searchTerm, statusFilter, unidades])
-
-  const carregarUnidades = async () => {
+  const carregarUnidades = useCallback(async () => {
     setLoading(true)
     try {
       const { data, error } = await supabase
@@ -631,9 +622,9 @@ export default function Unidades() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [tenantAtual?.id])
 
-  const filtrarUnidades = () => {
+  const filtrarUnidades = useCallback(() => {
     let filtered = [...unidades]
     
     if (searchTerm) {
@@ -649,7 +640,15 @@ export default function Unidades() {
     }
     
     setFilteredUnidades(filtered)
-  }
+  }, [unidades, searchTerm, statusFilter])
+
+  useEffect(() => {
+    if (tenantAtual?.id) carregarUnidades()
+  }, [tenantAtual?.id, carregarUnidades])
+
+  useEffect(() => {
+    filtrarUnidades()
+  }, [filtrarUnidades])
 
   const handleEdit = (unidade) => {
     setUnidadeSelecionada(unidade)

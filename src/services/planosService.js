@@ -315,7 +315,7 @@ const newestSubscriptionForProduct = (subscriptions, productKey) => (
   subscriptions.find((subscription) => String(subscription.produto_key || 'conciliacao') === productKey) || null
 )
 
-const resolveProductAccess = async ({ tenant, product, subscriptions, legacySlug }) => {
+const resolveProductAccess = async ({ tenant: _tenant, product, subscriptions, legacySlug }) => {
   const productKey = product.product_key
   const subscription = product.assinatura_id
     ? subscriptions.find((item) => item.id === product.assinatura_id) || null
