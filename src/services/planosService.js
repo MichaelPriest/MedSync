@@ -29,7 +29,12 @@ const isClinicPreviewEnvironment = () => {
   if (String(import.meta.env.VITE_CLINICA_PREVIEW || '').toLowerCase() === 'true') return true
   if (typeof window === 'undefined') return false
   const host = String(window.location?.hostname || '').toLowerCase()
-  return host.endsWith('.vercel.app') || host === 'medsync-clinica-dev.onrender.com'
+  return host.endsWith('.vercel.app') || [
+    'medsync-clinica-dev.onrender.com',
+    'medsync-clinica-integracao-test.onrender.com',
+    'medsync-clinica-dashboard-test.onrender.com',
+    'medsync-clinica-preview.onrender.com',
+  ].includes(host)
 }
 
 const CLINICA_PREVIEW_EMAILS = new Set([
