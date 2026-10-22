@@ -96,6 +96,17 @@ export default function DashboardClinica() {
     [guias]
   )
 
+  const pontosAtencao = useMemo(() => {
+    const hoje = dayKey(new Date())
+    const agendaSemProfissional = agenda.filter((item) =>
+      dayKey(item.inicio) === hoje && !item.clinica_profissionais?.nome
+    ).length
+    const guiasSemStatus = guias.filter((guia) =>
+      guia.status == null || String(guia.status).trim() === ''
+    ).length
+    return { agendaSemProfissional, guiasSemStatus }
+  }, [agenda, guias])
+
   const chartData = useMemo(() => {
     return Array.from({ length: 7 }, (_, index) => {
       const date = new Date()
@@ -202,6 +213,35 @@ export default function DashboardClinica() {
               </div>
             </ClinicPanel>
           </section>
+
+          <ClinicPanel
+            title="Pontos de atenção"
+            description="Pendências identificadas nos dados carregados para esta unidade."
+            icon={CheckCircle2}
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
+                  <CalendarDays className="h-4 w-4" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-2xl font-extrabold text-slate-900">{pontosAtencao.agendaSemProfissional}</p>
+                  <p className="text-xs leading-5 text-slate-600">Atendimentos de hoje sem profissional vinculado</p>
+                  <Link to="/clinica/agenda" className="mt-1 inline-block text-xs font-semibold text-[#0757f2]">Revisar agenda →</Link>
+                </div>
+              </div>
+              <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
+                  <FileText className="h-4 w-4" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-2xl font-extrabold text-slate-900">{pontosAtencao.guiasSemStatus}</p>
+                  <p className="text-xs leading-5 text-slate-600">Guias sem status informado</p>
+                  <Link to="/clinica/faturamento-tiss" className="mt-1 inline-block text-xs font-semibold text-[#0757f2]">Revisar faturamento →</Link>
+                </div>
+              </div>
+            </div>
+          </ClinicPanel>
 
           <section className="grid gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(330px,0.75fr)]">
             <ClinicPanel
