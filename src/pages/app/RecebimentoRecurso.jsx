@@ -188,25 +188,7 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
   const [tipoProtocolo, setTipoProtocolo] = useState('recebimento')
   const [recursoExpandido, setRecursoExpandido] = useState(null)
   
-  useEffect(() => {
-    if (guia && isOpen) {
-      carregarInfoRecurso()
-      
-      if (guia.valor_pago_guia > 0) {
-        setValorPago(guia.valor_pago_guia.toString())
-        setEditando(true)
-      } else {
-        setValorPago('')
-        setEditando(false)
-      }
-      
-      setNumeroProtocolo(guia.protocolo_recebimento || '')
-      setDataProtocolo(guia.data_protocolo_recebimento || new Date().toISOString().split('T')[0])
-      setTipoProtocolo(guia.tipo_protocolo_recebimento || 'recebimento')
-    }
-  }, [guia, isOpen])
-  
-  const carregarInfoRecurso = async () => {
+  const carregarInfoRecurso = useCallback(async () => {
     if (!guia?.id) return
     
     try {
@@ -254,8 +236,24 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
       console.error('Erro ao buscar recurso:', error)
       setPossuiRecurso(false)
     }
-  }
-  
+  }, [guia])
+
+  useEffect(() => {
+    if (guia && isOpen) {
+      carregarInfoRecurso()
+      if (guia.valor_pago_guia > 0) {
+        setValorPago(guia.valor_pago_guia.toString())
+        setEditando(true)
+      } else {
+        setValorPago('')
+        setEditando(false)
+      }
+      setNumeroProtocolo(guia.protocolo_recebimento || '')
+      setDataProtocolo(guia.data_protocolo_recebimento || new Date().toISOString().split('T')[0])
+      setTipoProtocolo(guia.tipo_protocolo_recebimento || 'recebimento')
+    }
+  }, [guia, isOpen, carregarInfoRecurso])
+
   if (!isOpen || !guia) return null
   
   const valorInformado = Number(guia.valor_informado_guia) || 0
@@ -1495,6 +1493,61 @@ export default function RecebimentoRecurso() {
   // =============================================
   // CARREGAR DADOS OTIMIZADO
   // =============================================
+  // CARREGAR RECURSOS INFO OTIMIZADO
+  // =============================================
+  const carregarRecursosInfoOtimizado = useCallback(async (guiasList, conciliacaoId) => {
+    if (!guiasList || guiasList.length === 0) return {}
+
+    // Buscar TODOS os recursos da conciliação de uma vez
+    const { data: allRecursos } = await supabase
+      .from('recursos')
+      .select('*')
+      .eq('conciliacao_id', conciliacaoId)
+      .order('created_at', { ascending: false })
+
+    if (!allRecursos || allRecursos.length === 0) return {}
+
+    const recursosMap = {}
+    
+    for (const guia of guiasList) {
+      // Filtrar recursos localmente (em vez de fazer consulta por guia)
+      let recursosFiltrados = allRecursos.filter(r => {
+        const guiaOrigem = r.metadata?.numero_guia_origem
+        if (!guiaOrigem) return false
+        return guiaOrigem === guia.numero_guia_prestador || 
+               guiaOrigem === guia.numero_guia_operadora
+      })
+
+      // Filtrar por senha
+      if (guia.senha) {
+        recursosFiltrados = recursosFiltrados.filter(r => {
+          const senha = r.metadata?.senha
+          return !senha || senha === guia.senha
+        })
+      }
+
+      if (recursosFiltrados.length > 0) {
+        const valorTotalSolicitado = recursosFiltrados.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
+        const valorTotalDeferido = recursosFiltrados.reduce((sum, r) => sum + (r.valor_deferido || 0), 0)
+        const valorTotalIndeferido = recursosFiltrados.reduce((sum, r) => sum + (Number(r.metadata?.valor_indeferido) || 0), 0)
+        
+        recursosMap[guia.id] = {
+          id: guia.id,
+          quantidade_recursos: recursosFiltrados.length,
+          valor_solicitado_total: valorTotalSolicitado,
+          valor_deferido_total: valorTotalDeferido,
+          valor_indeferido_total: valorTotalIndeferido,
+          protocolo_recurso: recursosFiltrados.find(r => r.numero_protocolo)?.numero_protocolo || '',
+          recursos: recursosFiltrados,
+          status: recursosFiltrados.some(r => r.status === 'deferido') ? 'deferido' :
+                  recursosFiltrados.some(r => r.status === 'parcialmente_deferido') ? 'parcialmente_deferido' : 'aberto'
+        }
+      }
+    }
+
+    return recursosMap
+  }, [])
+
   const carregarDados = useCallback(async (forceRefresh = false) => {
     // Verificar cache
     const cacheValido = dataCache.lastUpdate && 
@@ -1600,63 +1653,10 @@ export default function RecebimentoRecurso() {
     } finally {
       setLoading(false)
     }
-  }, [id, dataCache])
+  }, [id, dataCache, carregarRecursosInfoOtimizado])
 
   // =============================================
-  // CARREGAR RECURSOS INFO OTIMIZADO
-  // =============================================
-  const carregarRecursosInfoOtimizado = useCallback(async (guiasList, conciliacaoId) => {
-    if (!guiasList || guiasList.length === 0) return {}
 
-    // Buscar TODOS os recursos da conciliação de uma vez
-    const { data: allRecursos } = await supabase
-      .from('recursos')
-      .select('*')
-      .eq('conciliacao_id', conciliacaoId)
-      .order('created_at', { ascending: false })
-
-    if (!allRecursos || allRecursos.length === 0) return {}
-
-    const recursosMap = {}
-    
-    for (const guia of guiasList) {
-      // Filtrar recursos localmente (em vez de fazer consulta por guia)
-      let recursosFiltrados = allRecursos.filter(r => {
-        const guiaOrigem = r.metadata?.numero_guia_origem
-        if (!guiaOrigem) return false
-        return guiaOrigem === guia.numero_guia_prestador || 
-               guiaOrigem === guia.numero_guia_operadora
-      })
-
-      // Filtrar por senha
-      if (guia.senha) {
-        recursosFiltrados = recursosFiltrados.filter(r => {
-          const senha = r.metadata?.senha
-          return !senha || senha === guia.senha
-        })
-      }
-
-      if (recursosFiltrados.length > 0) {
-        const valorTotalSolicitado = recursosFiltrados.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
-        const valorTotalDeferido = recursosFiltrados.reduce((sum, r) => sum + (r.valor_deferido || 0), 0)
-        const valorTotalIndeferido = recursosFiltrados.reduce((sum, r) => sum + (Number(r.metadata?.valor_indeferido) || 0), 0)
-        
-        recursosMap[guia.id] = {
-          id: guia.id,
-          quantidade_recursos: recursosFiltrados.length,
-          valor_solicitado_total: valorTotalSolicitado,
-          valor_deferido_total: valorTotalDeferido,
-          valor_indeferido_total: valorTotalIndeferido,
-          protocolo_recurso: recursosFiltrados.find(r => r.numero_protocolo)?.numero_protocolo || '',
-          recursos: recursosFiltrados,
-          status: recursosFiltrados.some(r => r.status === 'deferido') ? 'deferido' :
-                  recursosFiltrados.some(r => r.status === 'parcialmente_deferido') ? 'parcialmente_deferido' : 'aberto'
-        }
-      }
-    }
-
-    return recursosMap
-  }, [])
 
   // =============================================
   // FILTRAR GUIAS
@@ -2137,7 +2137,7 @@ export default function RecebimentoRecurso() {
   // =============================================
   useEffect(() => {
     carregarDados()
-  }, [id])
+  }, [carregarDados])
 
   useEffect(() => {
     filtrarGuias()
