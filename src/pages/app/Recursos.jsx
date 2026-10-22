@@ -3,7 +3,7 @@ import { swalConfirmText } from '../../lib/swal'
 // Recursos.jsx - COMPLETO COM TODOS OS COMPONENTES
 // =============================================
 
-import { useState, useEffect, useRef, useMemo } from 'react'
+import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { useParams, useNavigate, Link, useLocation } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
@@ -2012,11 +2012,90 @@ export default function Recursos() {
   const [modalProtocoloOpen, setModalProtocoloOpen] = useState(false)
   const [recursoProtocolo, setRecursoProtocolo] = useState(null)
 
-  useEffect(() => {
-    carregarDados()
-  }, [id])
+  const carregarItensDisponiveis = useCallback(async (glosasList) => {
+    const itens = []
+    const guiasInfo = {}
 
-  const carregarDados = async () => {
+    const guiasIds = [...new Set(glosasList.filter(g => g.guia_tiss_id).map(g => g.guia_tiss_id))]
+    if (guiasIds.length > 0) {
+      const { data } = await supabase
+        .from('guias_tiss')
+        .select('id, numero_guia_prestador, numero_guia_operadora, senha, itens, nome_beneficiario, codigo_prestador_operadora, nome_operadora, registro_ans')
+        .in('id', guiasIds)
+
+      data.forEach(guia => {
+        let itensArray = []
+        if (guia.itens) {
+          if (typeof guia.itens === 'string') {
+            try { itensArray = JSON.parse(guia.itens) } catch (e) { itensArray = [] }
+          } else if (Array.isArray(guia.itens)) {
+            itensArray = guia.itens
+          }
+        }
+        guiasInfo[guia.id] = {
+          numero: guia.numero_guia_prestador,
+          numeroOperadora: guia.numero_guia_operadora,
+          senha: guia.senha,
+          beneficiario: guia.nome_beneficiario,
+          itens: itensArray,
+          codigoPrestador: guia.codigo_prestador_operadora || '',
+          nomeOperadora: guia.nome_operadora || '',
+          registroANS: guia.registro_ans || ''
+        }
+      })
+    }
+
+    for (const glosa of glosasList) {
+      const guiaInfo = glosa?.guia_tiss_id ? guiasInfo[glosa.guia_tiss_id] : null
+      const numeroGuia = guiaInfo?.numero || glosa.metadata?.numero_guia || 'SEM GUIA'
+
+      let itemEncontrado = null
+      if (guiaInfo && guiaInfo.itens && guiaInfo.itens.length > 0) {
+        if (glosa.sequencial_item) {
+          itemEncontrado = guiaInfo.itens.find(item =>
+            String(item.sequencial_item) === String(glosa.sequencial_item)
+          )
+        }
+        if (!itemEncontrado && glosa.codigo_glosa) {
+          itemEncontrado = guiaInfo.itens.find(item =>
+            item.codigo_glosa === glosa.codigo_glosa
+          )
+        }
+        if (!itemEncontrado) {
+          itemEncontrado = guiaInfo.itens.find(item => item.valor_glosa > 0) || guiaInfo.itens[0]
+        }
+      }
+
+      const valorGlosa = glosa.valor || itemEncontrado?.valor_glosa || 0
+      const idUnico = `${glosa.id}_${glosa.sequencial_item || '1'}`
+
+      itens.push({
+        id: idUnico,
+        glosaId: glosa.id,
+        glosa: glosa,
+        numeroGuia: numeroGuia,
+        numeroGuiaOperadora: guiaInfo?.numeroOperadora || glosa?.metadata?.numero_guia_operadora || '',
+        senha: guiaInfo?.senha || glosa?.metadata?.senha || '',
+        beneficiario: guiaInfo?.beneficiario || '',
+        codigoPrestador: guiaInfo?.codigoPrestador || '',
+        nomeOperadora: guiaInfo?.nomeOperadora || '',
+        registroANS: guiaInfo?.registroANS || '',
+        sequencial_item: glosa.sequencial_item || itemEncontrado?.sequencial_item || '1',
+        codigo_procedimento: itemEncontrado?.codigo_procedimento || glosa?.metadata?.codigo_procedimento || '',
+        descricao_procedimento: itemEncontrado?.descricao_procedimento || glosa.descricao || '',
+        data_realizacao: itemEncontrado?.data_realizacao || glosa.data_identificacao || '',
+        codigo_tabela: itemEncontrado?.codigo_tabela || glosa?.metadata?.codigo_tabela || '00',
+        grau_participacao: itemEncontrado?.grau_participacao || glosa?.metadata?.grau_participacao || '00',
+        valor: valorGlosa,
+        codigo_glosa: glosa.codigo_glosa || itemEncontrado?.codigo_glosa || '',
+        descricao_glosa: glosa.descricao || ''
+      })
+    }
+
+    setItensDisponiveis(itens)
+  }, []
+
+  const carregarDados = useCallback(async () => {
     setLoading(true)
     setLoadingProgress({ etapa: 'Carregando conciliação...', progresso: 10 })
     try {
@@ -2104,92 +2183,13 @@ export default function Recursos() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [id, carregarItensDisponiveis])
 
-  const carregarItensDisponiveis = async (glosasList) => {
-    const itens = []
-    const guiasInfo = {}
+  useEffect(() => {
+    carregarDados()
+  }, [carregarDados])
 
-    const guiasIds = [...new Set(glosasList.filter(g => g.guia_tiss_id).map(g => g.guia_tiss_id))]
-    if (guiasIds.length > 0) {
-      const { data } = await supabase
-        .from('guias_tiss')
-        .select('id, numero_guia_prestador, numero_guia_operadora, senha, itens, nome_beneficiario, codigo_prestador_operadora, nome_operadora, registro_ans')
-        .in('id', guiasIds)
 
-      data.forEach(guia => {
-        let itensArray = []
-        if (guia.itens) {
-          if (typeof guia.itens === 'string') {
-            try { itensArray = JSON.parse(guia.itens) } catch (e) { itensArray = [] }
-          } else if (Array.isArray(guia.itens)) {
-            itensArray = guia.itens
-          }
-        }
-        guiasInfo[guia.id] = {
-          numero: guia.numero_guia_prestador,
-          numeroOperadora: guia.numero_guia_operadora,
-          senha: guia.senha,
-          beneficiario: guia.nome_beneficiario,
-          itens: itensArray,
-          codigoPrestador: guia.codigo_prestador_operadora || '',
-          nomeOperadora: guia.nome_operadora || '',
-          registroANS: guia.registro_ans || ''
-        }
-      })
-    }
-
-    for (const glosa of glosasList) {
-      const guiaInfo = glosa?.guia_tiss_id ? guiasInfo[glosa.guia_tiss_id] : null
-      const numeroGuia = guiaInfo?.numero || glosa.metadata?.numero_guia || 'SEM GUIA'
-
-      let itemEncontrado = null
-      if (guiaInfo && guiaInfo.itens && guiaInfo.itens.length > 0) {
-        if (glosa.sequencial_item) {
-          itemEncontrado = guiaInfo.itens.find(item =>
-            String(item.sequencial_item) === String(glosa.sequencial_item)
-          )
-        }
-        if (!itemEncontrado && glosa.codigo_glosa) {
-          itemEncontrado = guiaInfo.itens.find(item =>
-            item.codigo_glosa === glosa.codigo_glosa
-          )
-        }
-        if (!itemEncontrado) {
-          itemEncontrado = guiaInfo.itens.find(item => item.valor_glosa > 0) || guiaInfo.itens[0]
-        }
-      }
-
-      const valorGlosa = glosa.valor || itemEncontrado?.valor_glosa || 0
-      const idUnico = `${glosa.id}_${glosa.sequencial_item || '1'}`
-
-      itens.push({
-        id: idUnico,
-        glosaId: glosa.id,
-        glosa: glosa,
-        numeroGuia: numeroGuia,
-        numeroGuiaOperadora: guiaInfo?.numeroOperadora || glosa?.metadata?.numero_guia_operadora || '',
-        senha: guiaInfo?.senha || glosa?.metadata?.senha || '',
-        beneficiario: guiaInfo?.beneficiario || '',
-        codigoPrestador: guiaInfo?.codigoPrestador || '',
-        nomeOperadora: guiaInfo?.nomeOperadora || '',
-        registroANS: guiaInfo?.registroANS || '',
-        sequencial_item: glosa.sequencial_item || itemEncontrado?.sequencial_item || '1',
-        codigo_procedimento: itemEncontrado?.codigo_procedimento || glosa?.metadata?.codigo_procedimento || '',
-        descricao_procedimento: itemEncontrado?.descricao_procedimento || glosa.descricao || '',
-        data_realizacao: itemEncontrado?.data_realizacao || glosa.data_identificacao || '',
-        codigo_tabela: itemEncontrado?.codigo_tabela || glosa?.metadata?.codigo_tabela || '00',
-        grau_participacao: itemEncontrado?.grau_participacao || glosa?.metadata?.grau_participacao || '00',
-        valor: valorGlosa,
-        codigo_glosa: glosa.codigo_glosa || itemEncontrado?.codigo_glosa || '',
-        descricao_glosa: glosa.descricao || ''
-      })
-    }
-
-    setItensDisponiveis(itens)
-  }
-
-  // =============================================
   // HANDLERS (mantidos do original)
   // =============================================
   const handleSalvarRecursosLote = async (selecionadas, _xmlLote = null, protocoloGeral = null) => {
