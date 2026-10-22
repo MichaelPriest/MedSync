@@ -31,6 +31,8 @@ const agendaBoard = read('src/components/clinica/ClinicAgendaBoard.jsx')
 const sidebar = read('src/components/layout/AppSidebar.jsx')
 const header = read('src/components/layout/AppHeader.jsx')
 const dashboard = read('src/pages/app/clinica/DashboardClinica.jsx')
+const styles = read('src/index.css')
+const clinicUI = read('src/components/clinica/ClinicUI.jsx')
 const agenda = read('src/pages/app/clinica/AgendaClinica.jsx')
 const atendimentos = read('src/pages/app/clinica/AtendimentosClinica.jsx')
 const glosasLegacy = read('src/pages/app/Glosas.jsx')
@@ -108,6 +110,16 @@ test('dashboard da Clínica prioriza indicadores e acompanhamento de gestão', (
   assert.match(dashboard, /Ações prioritárias/)
   assert.match(dashboard, /agendaHoje\.slice\(0, 5\)/)
   assert.match(dashboard, /guiasAbertas\.slice\(0, 5\)/)
+})
+
+test('modo escuro é aplicado de forma consistente às páginas do módulo Clínica', () => {
+  assert.match(clinicUI, /className=\{\`clinic-app relative/)
+  assert.match(styles, /MEDSYNC CLÍNICA — MODO ESCURO/)
+  assert.match(styles, /html\[data-theme-mode='dark'\] \.clinic-app/)
+  assert.match(styles, /\.clinic-app input:not\(\[type="checkbox"\]\)/)
+  assert.match(styles, /\.clinic-app \.recharts-cartesian-grid line/)
+  assert.match(sidebar, /onClick=\{toggleTheme\}/)
+  assert.match(sidebar, /isDarkMode \? 'Claro' : 'Escuro'/)
 })
 
 test('dashboard agenda e atendimentos usam superfícies operacionais sem imagens fixas pesadas', () => {
