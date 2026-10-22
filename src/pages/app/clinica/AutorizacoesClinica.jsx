@@ -132,7 +132,7 @@ export default function AutorizacoesClinica() {
 
   useEffect(() => {
     void carregarItensSelecionada(selecionada)
-  }, [carregarItensSelecionada, selecionada?.id, selecionada?.ultima_autorizacao?.id])
+  }, [carregarItensSelecionada, selecionada])
 
   useEffect(() => {
     const a = selecionada?.ultima_autorizacao
@@ -144,7 +144,7 @@ export default function AutorizacoesClinica() {
       protocolo: a?.resposta?.protocolo || selecionada?.protocolo || '',
       observacao: a?.resposta?.observacao || '',
     })
-  }, [selecionada?.id, selecionada?.ultima_autorizacao?.id])
+  }, [selecionada])
 
   const atualizarItemForm = (guiaItemId, patch) => {
     setItemForms((current) => ({
