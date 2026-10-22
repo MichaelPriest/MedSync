@@ -88,11 +88,11 @@ export default function DashboardClinica() {
 
   const agendaHoje = useMemo(() => {
     const key = dayKey(new Date())
-    return agenda.filter((item) => dayKey(item.inicio) === key).slice(0, 5)
+    return agenda.filter((item) => dayKey(item.inicio) === key)
   }, [agenda])
 
   const guiasAbertas = useMemo(
-    () => guias.filter((g) => g.status !== 'cancelada').slice(0, 5),
+    () => guias.filter((g) => g.status !== 'cancelada'),
     [guias]
   )
 
@@ -178,7 +178,7 @@ export default function DashboardClinica() {
               <div className="flex items-end justify-between gap-3">
                 <div>
                   <p className="text-3xl font-extrabold tracking-tight text-slate-900">{agendaHoje.length}</p>
-                  <p className="mt-1 text-xs text-slate-500">itens exibidos na agenda de hoje</p>
+                  <p className="mt-1 text-xs text-slate-500">atendimentos agendados para hoje</p>
                 </div>
                 <Link to="/clinica/agenda" className="text-xs font-semibold text-[#0757f2]">Analisar agenda →</Link>
               </div>
@@ -187,7 +187,7 @@ export default function DashboardClinica() {
               <div className="flex items-end justify-between gap-3">
                 <div>
                   <p className="text-3xl font-extrabold tracking-tight text-slate-900">{guiasAbertas.length}</p>
-                  <p className="mt-1 text-xs text-slate-500">guias listadas para revisão</p>
+                  <p className="mt-1 text-xs text-slate-500">guias não canceladas</p>
                 </div>
                 <Link to="/clinica/faturamento-tiss" className="text-xs font-semibold text-[#0757f2]">Acompanhar guias →</Link>
               </div>
@@ -252,7 +252,7 @@ export default function DashboardClinica() {
             >
               {agendaHoje.length ? (
                 <div className="divide-y divide-slate-100">
-                  {agendaHoje.map((item) => (
+                  {agendaHoje.slice(0, 5).map((item) => (
                     <Link key={item.id} to="/clinica/agenda" className="grid grid-cols-[58px_minmax(0,1fr)_auto] items-center gap-3 py-3">
                       <span className="text-sm font-bold text-slate-700">{new Date(item.inicio).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>
                       <div className="min-w-0">
@@ -275,7 +275,7 @@ export default function DashboardClinica() {
             >
               {guiasAbertas.length ? (
                 <div className="divide-y divide-slate-100">
-                  {guiasAbertas.map((guia) => (
+                  {guiasAbertas.slice(0, 5).map((guia) => (
                     <Link key={guia.id} to="/clinica/faturamento-tiss" className="flex items-center gap-3 py-3">
                       <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-violet-50 text-violet-600">
                         <FileText className="h-4 w-4" />
