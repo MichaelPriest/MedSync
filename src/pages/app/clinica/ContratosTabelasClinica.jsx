@@ -179,7 +179,7 @@ export default function ContratosTabelasClinica() {
     }
   }, [tenantAtual?.id])
 
-  useEffect(() => { void carregarTabelaDetalhe(tabelaSelecionada) }, [carregarTabelaDetalhe, tabelaSelecionada?.id])
+  useEffect(() => { void carregarTabelaDetalhe(tabelaSelecionada) }, [carregarTabelaDetalhe, tabelaSelecionada])
 
   const tabelasFiltradas = useMemo(() => {
     const termo = buscaTabela.trim().toLowerCase()
