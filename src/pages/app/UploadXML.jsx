@@ -1,5 +1,5 @@
 import { swalInfo } from '../../lib/swal'
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { 
@@ -1258,11 +1258,7 @@ export default function UploadXML() {
   const [processingError, setProcessingError] = useState(null)
   const [processLogs, setProcessLogs] = useState([])
 
-  useEffect(() => {
-    carregarConciliacao()
-  }, [id])
-
-  const carregarConciliacao = async () => {
+  const carregarConciliacao = useCallback(async () => {
     try {
       const { data } = await supabase
         .from('conciliacoes')
@@ -1275,7 +1271,11 @@ export default function UploadXML() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [id])
+
+  useEffect(() => {
+    carregarConciliacao()
+  }, [carregarConciliacao])
 
   const handleFileChange = async (e) => {
     const file = e.target.files[0]
