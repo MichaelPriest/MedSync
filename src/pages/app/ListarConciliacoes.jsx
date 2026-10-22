@@ -1,5 +1,5 @@
 import { swalInfo } from '../../lib/swal'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { buscarTodasPaginas } from '../../lib/supabase/queryAllPages'
@@ -921,15 +921,7 @@ export default function ListarConciliacoes() {
     parciais: 0
   })
 
-  useEffect(() => {
-    carregarDados()
-  }, [id])
-
-  useEffect(() => {
-    filtrarGuias()
-  }, [searchTerm, statusFilter, guias])
-
-  const carregarDados = async () => {
+  const carregarDados = useCallback(async () => {
     setLoading(true)
     try {
       // Carregar conciliação
@@ -988,9 +980,9 @@ export default function ListarConciliacoes() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [id])
 
-  const filtrarGuias = () => {
+  const filtrarGuias = useCallback(() => {
     let filtered = [...guias]
     
     if (searchTerm) {
@@ -1019,7 +1011,15 @@ export default function ListarConciliacoes() {
     }
     
     setFilteredGuias(filtered)
-  }
+  }, [guias, searchTerm, statusFilter])
+
+  useEffect(() => {
+    carregarDados()
+  }, [carregarDados])
+
+  useEffect(() => {
+    filtrarGuias()
+  }, [filtrarGuias])
 
   const handleViewGuia = (guia) => {
     setGuiaSelecionada(guia)
