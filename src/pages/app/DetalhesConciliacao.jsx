@@ -1051,17 +1051,18 @@ const exportToExcel = async () => {
     const wsGuias = XLSX.utils.json_to_sheet(dadosGuias)
     wsGuias['!cols'] = [{ wch: 20 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 15 }]
 
-    // ABA 6: NOTA FISCAL
-    let dadosNotaFiscal = []
-    if (notaFiscal) {
-      dadosNotaFiscal = [{
-        'Número': notaFiscalNumero || 'N/A',
-        'Valor Total': notaFiscal.valor_total || 0,
-        'Data Emissão': notaFiscal.data_emissao || 'N/A',
-        'Código Verificação': notaFiscal.codigo_verificacao || 'N/A',
-        'URL': notaFiscal.url_arquivo || 'N/A'
-      }]
-    }
+    // ABA 6: NOTAS FISCAIS (todas as notas vinculadas à conciliação)
+    const dadosNotaFiscal = notasFiscais.map((nota, index) => {
+      const nf = typeof nota === 'string' ? { numero: nota } : (nota || {})
+      return {
+        'Item': index + 1,
+        'Número': nf.numero || nf.nota_fiscal || 'N/A',
+        'Valor Total': Number(nf.valor_total || 0),
+        'Data Emissão': nf.data_emissao || 'N/A',
+        'Código Verificação': nf.codigo_verificacao || 'N/A',
+        'URL': nf.url_arquivo || 'N/A'
+      }
+    })
     const wsNotaFiscal = XLSX.utils.json_to_sheet(dadosNotaFiscal)
     wsNotaFiscal['!cols'] = [{ wch: 20 }, { wch: 18 }, { wch: 15 }, { wch: 20 }, { wch: 50 }]
 
@@ -1081,7 +1082,7 @@ const exportToExcel = async () => {
     XLSX.utils.book_append_sheet(workbook, wsGlosas, 'Glosas')
     XLSX.utils.book_append_sheet(workbook, wsRecursos, 'Recursos')
     XLSX.utils.book_append_sheet(workbook, wsGuias, 'Guias TISS')
-    XLSX.utils.book_append_sheet(workbook, wsNotaFiscal, 'Nota Fiscal')
+    XLSX.utils.book_append_sheet(workbook, wsNotaFiscal, 'Notas Fiscais')
     XLSX.utils.book_append_sheet(workbook, wsAnexos, 'Anexos')
 
     XLSX.writeFile(workbook, `relatorio_conciliacao_${conciliacao.numero_lote}_${new Date().toISOString().split('T')[0]}.xlsx`)
