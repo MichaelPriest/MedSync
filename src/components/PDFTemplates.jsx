@@ -110,8 +110,18 @@ const gerarLogoHTML = (logoUrl, nome, tipo = 'convenio') => {
 // FUNÇÃO: Buscar nota fiscal de múltiplas fontes
 // =============================================
 const getNotaFiscal = (item, anexos = []) => {
-  // 1. Tentar buscar do metadata da conciliação
-  let notaFiscal = item.metadata?.nota_fiscal || item.conciliacoes?.metadata?.nota_fiscal
+  // Priorizar a lista completa; manter compatibilidade com registros antigos.
+  const metadata = item.metadata || item.conciliacoes?.metadata || {}
+  const notasSalvas = Array.isArray(metadata.notas_fiscais) && metadata.notas_fiscais.length
+    ? metadata.notas_fiscais
+    : [metadata.nota_fiscal].filter(Boolean)
+  let notaFiscal = notasSalvas.length
+    ? {
+        ...((typeof notasSalvas[0] === 'object' && notasSalvas[0]) || {}),
+        numero: [...new Set(notasSalvas.map((nota) => typeof nota === 'string' ? nota : (nota?.numero || nota?.nf || nota?.nota_fiscal_numero)).filter(Boolean).map(String))].join(', '),
+        notas: notasSalvas
+      }
+    : null
   
   // 2. Se não encontrou no metadata, buscar dos anexos
   if (!notaFiscal && anexos && anexos.length > 0) {

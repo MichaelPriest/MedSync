@@ -88,13 +88,24 @@ export default function DashboardClinica() {
 
   const agendaHoje = useMemo(() => {
     const key = dayKey(new Date())
-    return agenda.filter((item) => dayKey(item.inicio) === key).slice(0, 5)
+    return agenda.filter((item) => dayKey(item.inicio) === key)
   }, [agenda])
 
   const guiasAbertas = useMemo(
-    () => guias.filter((g) => g.status !== 'cancelada').slice(0, 5),
+    () => guias.filter((g) => g.status !== 'cancelada'),
     [guias]
   )
+
+  const pontosAtencao = useMemo(() => {
+    const hoje = dayKey(new Date())
+    const agendaSemProfissional = agenda.filter((item) =>
+      dayKey(item.inicio) === hoje && !item.clinica_profissionais?.nome
+    ).length
+    const guiasSemStatus = guias.filter((guia) =>
+      guia.status == null || String(guia.status).trim() === ''
+    ).length
+    return { agendaSemProfissional, guiasSemStatus }
+  }, [agenda, guias])
 
   const chartData = useMemo(() => {
     return Array.from({ length: 7 }, (_, index) => {
@@ -118,12 +129,9 @@ export default function DashboardClinica() {
 
   const quickLinks = [
     { to: '/clinica/agenda', label: 'Novo agendamento', description: 'Agendar consulta ou procedimento', icon: CalendarDays, tone: 'blue' },
-    { to: '/clinica/pacientes', label: 'Novo paciente', description: 'Cadastrar paciente', icon: UserRound, tone: 'blue' },
-    { to: '/clinica/faturamento-tiss', label: 'Emitir guia TISS', description: 'Gerar guia de consulta ou procedimento', icon: FileText, tone: 'amber' },
-    { to: '/clinica/atendimentos', label: 'Registrar atendimento', description: 'Abrir prontuário', icon: Stethoscope, tone: 'emerald' },
-    { to: '/clinica/relatorios', label: 'Ver relatórios', description: 'Agenda, lotes, glosas e indicadores', icon: BarChart3, tone: 'violet' },
+    { to: '/clinica/atendimentos', label: 'Registrar atendimento', description: 'Abrir fluxo assistencial', icon: Stethoscope, tone: 'emerald' },
+    { to: '/clinica/faturamento-tiss', label: 'Faturamento TISS', description: 'Revisar guias e faturamento', icon: FileText, tone: 'amber' },
   ]
-
   return (
     <ClinicPage>
       <section className="relative overflow-hidden rounded-3xl border border-blue-200/70 bg-gradient-to-br from-[#0b56e8] via-[#356df3] to-indigo-600 p-5 text-white shadow-[0_18px_50px_rgba(37,99,235,0.20)] sm:p-6 lg:p-7">
@@ -176,6 +184,65 @@ export default function DashboardClinica() {
             {cards.map((card) => <ClinicMetricCard key={card.label} {...card} />)}
           </section>
 
+          <section className="grid gap-4 lg:grid-cols-3">
+            <ClinicPanel title="Agenda do dia" description="Volume de atendimentos agendados para hoje." icon={CalendarDays}>
+              <div className="flex items-end justify-between gap-3">
+                <div>
+                  <p className="text-3xl font-extrabold tracking-tight text-slate-900">{agendaHoje.length}</p>
+                  <p className="mt-1 text-xs text-slate-500">atendimentos agendados para hoje</p>
+                </div>
+                <Link to="/clinica/agenda" className="text-xs font-semibold text-[#0757f2]">Analisar agenda →</Link>
+              </div>
+            </ClinicPanel>
+            <ClinicPanel title="Faturamento pendente" description="Guias ainda não canceladas que precisam de acompanhamento." icon={FileText}>
+              <div className="flex items-end justify-between gap-3">
+                <div>
+                  <p className="text-3xl font-extrabold tracking-tight text-slate-900">{guiasAbertas.length}</p>
+                  <p className="mt-1 text-xs text-slate-500">guias não canceladas</p>
+                </div>
+                <Link to="/clinica/faturamento-tiss" className="text-xs font-semibold text-[#0757f2]">Acompanhar guias →</Link>
+              </div>
+            </ClinicPanel>
+            <ClinicPanel title="Valor pronto para faturar" description="Total informado pelo resumo operacional da Clínica." icon={CircleDollarSign}>
+              <div className="flex items-end justify-between gap-3">
+                <div>
+                  <p className="text-2xl font-extrabold tracking-tight text-slate-900">{money(resumo?.valorProntoFaturar)}</p>
+                  <p className="mt-1 text-xs text-slate-500">valor disponível no resumo atual</p>
+                </div>
+                <Link to="/clinica/relatorios" className="text-xs font-semibold text-[#0757f2]">Ver indicadores →</Link>
+              </div>
+            </ClinicPanel>
+          </section>
+
+          <ClinicPanel
+            title="Pontos de atenção"
+            description="Pendências identificadas nos dados carregados para esta unidade."
+            icon={CheckCircle2}
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
+                  <CalendarDays className="h-4 w-4" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-2xl font-extrabold text-slate-900">{pontosAtencao.agendaSemProfissional}</p>
+                  <p className="text-xs leading-5 text-slate-600">Atendimentos de hoje sem profissional vinculado</p>
+                  <Link to="/clinica/agenda" className="mt-1 inline-block text-xs font-semibold text-[#0757f2]">Revisar agenda →</Link>
+                </div>
+              </div>
+              <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
+                  <FileText className="h-4 w-4" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-2xl font-extrabold text-slate-900">{pontosAtencao.guiasSemStatus}</p>
+                  <p className="text-xs leading-5 text-slate-600">Guias sem status informado</p>
+                  <Link to="/clinica/faturamento-tiss" className="mt-1 inline-block text-xs font-semibold text-[#0757f2]">Revisar faturamento →</Link>
+                </div>
+              </div>
+            </div>
+          </ClinicPanel>
+
           <section className="grid gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(330px,0.75fr)]">
             <ClinicPanel
               title="Fluxo operacional"
@@ -199,7 +266,7 @@ export default function DashboardClinica() {
               </div>
             </ClinicPanel>
 
-            <ClinicPanel title="Atalhos rápidos" description="Acesse as principais funcionalidades." icon={Zap}>
+            <ClinicPanel title="Ações prioritárias" description="Ações operacionais essenciais, sem substituir a visão de gestão." icon={Zap}>
               <div className="space-y-2">
                 {quickLinks.map(({ to, label, description, icon: Icon, tone }) => (
                   <Link key={to + label} to={to} className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-3 transition hover:border-blue-200 hover:bg-blue-50/30">
@@ -225,7 +292,7 @@ export default function DashboardClinica() {
             >
               {agendaHoje.length ? (
                 <div className="divide-y divide-slate-100">
-                  {agendaHoje.map((item) => (
+                  {agendaHoje.slice(0, 5).map((item) => (
                     <Link key={item.id} to="/clinica/agenda" className="grid grid-cols-[58px_minmax(0,1fr)_auto] items-center gap-3 py-3">
                       <span className="text-sm font-bold text-slate-700">{new Date(item.inicio).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>
                       <div className="min-w-0">
@@ -248,7 +315,7 @@ export default function DashboardClinica() {
             >
               {guiasAbertas.length ? (
                 <div className="divide-y divide-slate-100">
-                  {guiasAbertas.map((guia) => (
+                  {guiasAbertas.slice(0, 5).map((guia) => (
                     <Link key={guia.id} to="/clinica/faturamento-tiss" className="flex items-center gap-3 py-3">
                       <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-violet-50 text-violet-600">
                         <FileText className="h-4 w-4" />

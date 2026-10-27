@@ -513,8 +513,16 @@ export default function AppSidebar() {
         )}
 
         <div className="mb-3 flex items-center gap-2">
-          <button type="button" onClick={toggleTheme} className={`flex items-center justify-center rounded-xl px-3 py-2 text-sm text-gray-600 transition hover:bg-gray-50 ${collapsed ? 'w-full' : 'flex-1 gap-2'}`} title="Alternar tema">
-            {isDarkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}{!collapsed && <span>{isDarkMode ? 'Claro' : 'Escuro'}</span>}
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={isDarkMode ? "Ativar modo claro" : "Ativar modo escuro"}
+            aria-pressed={isDarkMode}
+            className={`flex items-center justify-center rounded-xl border px-3 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 ${isDarkMode ? "border-slate-600 bg-slate-800 text-slate-100 hover:bg-slate-700" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"} ${collapsed ? "w-full" : "flex-1 gap-2"}`}
+            title={isDarkMode ? "Ativar modo claro" : "Ativar modo escuro"}
+          >
+            {isDarkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            {!collapsed && <span>{isDarkMode ? "Modo claro" : "Modo escuro"}</span>}
           </button>
         </div>
 

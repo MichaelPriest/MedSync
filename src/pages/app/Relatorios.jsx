@@ -92,23 +92,22 @@ const calcularTributoNF = (valorBruto) => {
 // FUNÇÕES DE EXTRAÇÃO
 // =============================================
 const getNotaFiscalConciliacao = (conciliacao) => {
-  const notaFiscal = conciliacao?.metadata?.nota_fiscal ||
-    conciliacao?.nota_fiscal ||
-    conciliacao?.nota_fiscal_numero ||
-    conciliacao?.numero_nota_fiscal
-  if (!notaFiscal) return 'N/A'
-  if (typeof notaFiscal === 'string') return notaFiscal.trim() || 'N/A'
-  if (typeof notaFiscal === 'object') {
-    const numero = notaFiscal.numero || notaFiscal.nf || notaFiscal.nota_fiscal_numero || notaFiscal.notaFiscalNumero
-    if (numero && String(numero).trim()) return String(numero).trim()
-    if (notaFiscal.url_arquivo) {
-      const partes = notaFiscal.url_arquivo.split('/')
-      return partes[partes.length - 1] || 'arquivo'
+  const metadata = conciliacao?.metadata || {}
+  const notas = Array.isArray(metadata.notas_fiscais) && metadata.notas_fiscais.length
+    ? metadata.notas_fiscais
+    : [metadata.nota_fiscal || conciliacao?.nota_fiscal || conciliacao?.nota_fiscal_numero || conciliacao?.numero_nota_fiscal].filter(Boolean)
+  const numeros = notas.map((nota) => {
+    if (!nota) return null
+    if (typeof nota === 'string') return nota.trim() || null
+    if (typeof nota === 'object') {
+      const numero = nota.numero || nota.nf || nota.nota_fiscal_numero || nota.notaFiscalNumero
+      if (numero && String(numero).trim()) return String(numero).trim()
+      if (nota.url_arquivo) return nota.url_arquivo.split('/').pop() || 'arquivo'
+      if (nota.data_emissao) return `NF ${formatarDataRelatorio(nota.data_emissao)}`
     }
-    if (notaFiscal.data_emissao) return `NF ${formatarDataRelatorio(notaFiscal.data_emissao)}`
-    return 'N/A'
-  }
-  return 'N/A'
+    return null
+  }).filter(Boolean)
+  return numeros.length ? [...new Set(numeros)].join(', ') : 'N/A'
 }
 
 const getProtocoloLote = (conciliacao) => {

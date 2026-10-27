@@ -1051,17 +1051,18 @@ const exportToExcel = async () => {
     const wsGuias = XLSX.utils.json_to_sheet(dadosGuias)
     wsGuias['!cols'] = [{ wch: 20 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 15 }]
 
-    // ABA 6: NOTA FISCAL
-    let dadosNotaFiscal = []
-    if (notaFiscal) {
-      dadosNotaFiscal = [{
-        'Número': notaFiscalNumero || 'N/A',
-        'Valor Total': notaFiscal.valor_total || 0,
-        'Data Emissão': notaFiscal.data_emissao || 'N/A',
-        'Código Verificação': notaFiscal.codigo_verificacao || 'N/A',
-        'URL': notaFiscal.url_arquivo || 'N/A'
-      }]
-    }
+    // ABA 6: NOTAS FISCAIS (todas as notas vinculadas à conciliação)
+    const dadosNotaFiscal = notasFiscais.map((nota, index) => {
+      const nf = typeof nota === 'string' ? { numero: nota } : (nota || {})
+      return {
+        'Item': index + 1,
+        'Número': nf.numero || nf.nota_fiscal || 'N/A',
+        'Valor Total': Number(nf.valor_total || 0),
+        'Data Emissão': nf.data_emissao || 'N/A',
+        'Código Verificação': nf.codigo_verificacao || 'N/A',
+        'URL': nf.url_arquivo || 'N/A'
+      }
+    })
     const wsNotaFiscal = XLSX.utils.json_to_sheet(dadosNotaFiscal)
     wsNotaFiscal['!cols'] = [{ wch: 20 }, { wch: 18 }, { wch: 15 }, { wch: 20 }, { wch: 50 }]
 
@@ -1081,7 +1082,7 @@ const exportToExcel = async () => {
     XLSX.utils.book_append_sheet(workbook, wsGlosas, 'Glosas')
     XLSX.utils.book_append_sheet(workbook, wsRecursos, 'Recursos')
     XLSX.utils.book_append_sheet(workbook, wsGuias, 'Guias TISS')
-    XLSX.utils.book_append_sheet(workbook, wsNotaFiscal, 'Nota Fiscal')
+    XLSX.utils.book_append_sheet(workbook, wsNotaFiscal, 'Notas Fiscais')
     XLSX.utils.book_append_sheet(workbook, wsAnexos, 'Anexos')
 
     XLSX.writeFile(workbook, `relatorio_conciliacao_${conciliacao.numero_lote}_${new Date().toISOString().split('T')[0]}.xlsx`)
@@ -1352,6 +1353,9 @@ const exportToPDF = () => {
   const moeda = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
   const notaFiscal = conciliacao?.metadata?.nota_fiscal
+  const notasFiscais = Array.isArray(conciliacao?.metadata?.notas_fiscais) && conciliacao.metadata.notas_fiscais.length
+    ? conciliacao.metadata.notas_fiscais
+    : (notaFiscal ? [notaFiscal] : [])
   const notaFiscalNumero = notaFiscal ? (typeof notaFiscal === 'string' ? notaFiscal : notaFiscal.numero) : null
 
   const categoriasAnexoConhecidas = new Set(['geral', 'pagamento', 'nota_fiscal', 'glosa', 'recurso', 'xml', 'xml_tiss_webservice', 'protocolo'])
@@ -1691,51 +1695,74 @@ const exportToPDF = () => {
                     </h2>
                   </div>
                   <div className="p-5">
-                    {notaFiscal ? (
-                      <div className="space-y-3">
-                        <div className="flex justify-between">
-                          <span className="text-xs text-gray-500">Número</span>
-                          <span className="font-medium text-sm text-gray-900">{notaFiscalNumero || 'N/A'}</span>
+                    {notasFiscais.length > 0 ? (
+                      <div className="space-y-4">
+                        <div className="flex items-center justify-between rounded-xl bg-amber-50 px-3 py-2">
+                          <span className="text-sm font-medium text-amber-900">Notas fiscais vinculadas</span>
+                          <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800">{notasFiscais.length}</span>
                         </div>
-                        {notaFiscal.data_emissao && (
-                          <div className="flex justify-between">
-                            <span className="text-xs text-gray-500">Data Emissão</span>
-                            <span className="font-medium text-sm text-gray-900">{formatarData(notaFiscal.data_emissao)}</span>
+                        {notasFiscais.map((nota, index) => {
+                          const nf = typeof nota === 'string' ? { numero: nota } : (nota || {})
+                          const numero = nf.numero || nf.nota_fiscal || 'N/A'
+                          const valor = Number(nf.valor_total || 0)
+                          return (
+                            <div key={`nota-fiscal-${index}-${numero}`} className="rounded-xl border border-gray-200 p-4">
+                              <div className="mb-3 flex items-center justify-between gap-3">
+                                <h3 className="text-sm font-semibold text-gray-900">Nota fiscal {index + 1}</h3>
+                                <span className="rounded-lg bg-gray-100 px-2 py-1 text-xs font-medium text-gray-700">Nº {numero}</span>
+                              </div>
+                              <div className="space-y-3">
+                                <div className="flex justify-between gap-3">
+                                  <span className="text-xs text-gray-500">Número</span>
+                                  <span className="text-right text-sm font-medium text-gray-900">{numero}</span>
+                                </div>
+                                {nf.data_emissao && (
+                                  <div className="flex justify-between gap-3">
+                                    <span className="text-xs text-gray-500">Data Emissão</span>
+                                    <span className="text-right text-sm text-gray-900">{formatarData(nf.data_emissao)}</span>
+                                  </div>
+                                )}
+                                {nf.valor_total !== undefined && nf.valor_total !== null && nf.valor_total !== '' && (
+                                  <div className="flex justify-between gap-3">
+                                    <span className="text-xs text-gray-500">Valor Total</span>
+                                    <span className="text-right text-sm font-semibold text-emerald-600">{moeda(valor)}</span>
+                                  </div>
+                                )}
+                                {nf.codigo_verificacao && (
+                                  <div className="flex justify-between gap-3">
+                                    <span className="text-xs text-gray-500">Código Verificação</span>
+                                    <span className="break-all text-right font-mono text-sm text-gray-900">{nf.codigo_verificacao}</span>
+                                  </div>
+                                )}
+                                {nf.url_arquivo && (
+                                  <button
+                                    type="button"
+                                    onClick={() => abrirAnexoPrivado(nf.url_arquivo).catch((error) => { console.error('Erro ao abrir nota fiscal:', error); void swalInfo('Aviso', 'Não foi possível abrir a nota fiscal.') })}
+                                    className="mt-1 inline-flex items-center gap-2 rounded-xl bg-sky-50 px-4 py-2 text-sm font-medium text-sky-700 transition hover:bg-sky-100"
+                                  >
+                                    <ExternalLink className="w-4 h-4" />
+                                    Visualizar anexo da NF {numero}
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          )
+                        })}
+                        {notasFiscais.some((nota) => Number((typeof nota === 'string' ? 0 : nota?.valor_total) || 0) > 0) && (
+                          <div className="flex justify-between border-t pt-3 text-sm font-semibold">
+                            <span className="text-gray-600">Total das notas fiscais</span>
+                            <span className="text-emerald-700">{moeda(notasFiscais.reduce((total, nota) => total + Number((typeof nota === 'string' ? 0 : nota?.valor_total) || 0), 0))}</span>
                           </div>
                         )}
-                        {notaFiscal.valor_total && (
-                          <div className="flex justify-between">
-                            <span className="text-xs text-gray-500">Valor Total</span>
-                            <span className="font-medium text-sm text-emerald-600">
-                              R$ {parseFloat(notaFiscal.valor_total).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                            </span>
-                          </div>
+                        {notaFiscalNumero && (
+                          <PreNotasAssociadas
+                            conciliacaoId={id}
+                            convenioId={conciliacao.convenio_id}
+                            tenantId={conciliacao.tenant_id}
+                            notaFiscalNumero={notaFiscalNumero}
+                            onNavigate={navigate}
+                          />
                         )}
-                        {notaFiscal.codigo_verificacao && (
-                          <div className="flex justify-between">
-                            <span className="text-xs text-gray-500">Código Verificação</span>
-                            <span className="font-mono text-sm text-gray-900">{notaFiscal.codigo_verificacao}</span>
-                          </div>
-                        )}
-                        {notaFiscal.url_arquivo && (
-                          <a
-                            href="#" onClick={(event) => { event.preventDefault(); abrirAnexoPrivado(notaFiscal.url_arquivo).catch((error) => { console.error('Erro ao abrir nota fiscal:', error); void swalInfo('Aviso', 'Não foi possível abrir a nota fiscal.') }) }}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="mt-3 inline-flex items-center gap-2 px-4 py-2 bg-sky-50 text-sky-700 rounded-xl hover:bg-sky-100 transition text-sm font-medium"
-                          >
-                            <ExternalLink className="w-4 h-4" />
-                            Visualizar PDF
-                          </a>
-                        )}
-
-                        <PreNotasAssociadas
-                          conciliacaoId={id}
-                          convenioId={conciliacao.convenio_id}
-                          tenantId={conciliacao.tenant_id}
-                          notaFiscalNumero={notaFiscalNumero}
-                          onNavigate={navigate}
-                        />
                       </div>
                     ) : (
                       <div className="text-center py-6">
