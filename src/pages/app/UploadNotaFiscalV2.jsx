@@ -228,6 +228,7 @@ export default function UploadNotaFiscalV2() {
   const [conciliacao, setConciliacao] = useState(null)
   const [formData, setFormData] = useState(vazio)
   const [notasDraft, setNotasDraft] = useState([vazio])
+  const [snapshotNotas, setSnapshotNotas] = useState([vazio])
   const [notaAtiva, setNotaAtiva] = useState(0)
   const [snapshot, setSnapshot] = useState(vazio)
   const [editando, setEditando] = useState(false)
@@ -274,7 +275,7 @@ export default function UploadNotaFiscalV2() {
         setConciliacao(data)
         const existentes = Array.isArray(data?.metadata?.notas_fiscais) && data.metadata.notas_fiscais.length ? data.metadata.notas_fiscais : (data?.metadata?.nota_fiscal ? [data.metadata.nota_fiscal] : [])
         const bases = (existentes.length ? existentes : [{}]).map((nota) => { const base = fromNota(nota, data?.convenios); if (!base.data_emissao) base.data_emissao = new Date().toISOString().slice(0, 10); return base })
-        setNotasDraft(bases); setNotaAtiva(0); setFormData(bases[0]); setSnapshot(bases[0])
+        setNotasDraft(bases); setSnapshotNotas(bases); setNotaAtiva(0); setFormData(bases[0]); setSnapshot(bases[0])
 
         if (data?.tenant_id && data?.convenio_id) {
           const { data: outras, error: outrasError } = await supabase.from('conciliacoes')
@@ -306,7 +307,7 @@ export default function UploadNotaFiscalV2() {
   const removerNota = (index) => { if (notasDraft.length <= 1) return; const atualizadas = notasDraft.filter((_, i) => i !== index); const proximo = Math.min(index, atualizadas.length - 1); setNotasDraft(atualizadas); setNotaAtiva(proximo); setFormData(atualizadas[proximo]) }
   const cancelarEdicao = () => {
     setFormData({ ...snapshot, arquivo: null })
-    setNotasDraft([{ ...snapshot, arquivo: null }])
+    setNotasDraft(snapshotNotas.map((nota) => ({ ...nota, arquivo: null })))
     setNotaAtiva(0)
     setOcrData(null)
     setSelecionadas([])
