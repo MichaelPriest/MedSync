@@ -227,6 +227,8 @@ export default function UploadNotaFiscalV2() {
   const [ocrProgress, setOcrProgress] = useState(0)
   const [conciliacao, setConciliacao] = useState(null)
   const [formData, setFormData] = useState(vazio)
+  const [notasDraft, setNotasDraft] = useState([vazio])
+  const [notaAtiva, setNotaAtiva] = useState(0)
   const [snapshot, setSnapshot] = useState(vazio)
   const [editando, setEditando] = useState(false)
   const [tab, setTab] = useState('dados')
@@ -239,7 +241,8 @@ export default function UploadNotaFiscalV2() {
   const [selecionarTodos, setSelecionarTodos] = useState(false)
 
   const notaExistente = conciliacao?.metadata?.nota_fiscal
-  const temNota = Boolean(typeof notaExistente === 'string' ? notaExistente : notaExistente?.numero)
+  const notasExistentes = Array.isArray(conciliacao?.metadata?.notas_fiscais) && conciliacao.metadata.notas_fiscais.length ? conciliacao.metadata.notas_fiscais : (notaExistente ? [notaExistente] : [])
+  const temNota = notasExistentes.some((nota) => Boolean(typeof nota === 'string' ? nota.trim() : nota?.numero || nota?.url_arquivo || nota?.storage_path))
   const somenteVisualizacao = temNota && !editando
   const selectedIds = useMemo(() => new Set(selecionadas.map((c) => c.id)), [selecionadas])
   const unidadesDisponiveis = useMemo(() => {
@@ -269,10 +272,9 @@ export default function UploadNotaFiscalV2() {
         if (error) throw error
         if (!alive) return
         setConciliacao(data)
-        const base = fromNota(data?.metadata?.nota_fiscal, data?.convenios)
-        if (!base.data_emissao) base.data_emissao = new Date().toISOString().slice(0, 10)
-        setFormData(base)
-        setSnapshot(base)
+        const existentes = Array.isArray(data?.metadata?.notas_fiscais) && data.metadata.notas_fiscais.length ? data.metadata.notas_fiscais : (data?.metadata?.nota_fiscal ? [data.metadata.nota_fiscal] : [])
+        const bases = (existentes.length ? existentes : [{}]).map((nota) => { const base = fromNota(nota, data?.convenios); if (!base.data_emissao) base.data_emissao = new Date().toISOString().slice(0, 10); return base })
+        setNotasDraft(bases); setNotaAtiva(0); setFormData(bases[0]); setSnapshot(bases[0])
 
         if (data?.tenant_id && data?.convenio_id) {
           const { data: outras, error: outrasError } = await supabase.from('conciliacoes')
@@ -298,9 +300,14 @@ export default function UploadNotaFiscalV2() {
     return () => { alive = false }
   }, [id])
 
-  const setField = (key, value) => setFormData((prev) => ({ ...prev, [key]: value }))
+  const setField = (key, value) => setFormData((prev) => { const next = { ...prev, [key]: value }; setNotasDraft((items) => items.map((item, index) => index === notaAtiva ? next : item)); return next })
+  const selecionarNota = (index) => { setNotasDraft((items) => items.map((item, i) => i === notaAtiva ? { ...item, ...formData } : item)); setNotaAtiva(index); setFormData(notasDraft[index] || vazio); setOcrData(null); if (fileInputRef.current) fileInputRef.current.value = '' }
+  const adicionarNota = () => { const nova = { ...vazio, data_emissao: new Date().toISOString().slice(0, 10) }; setNotasDraft((items) => [...items.map((item, index) => index === notaAtiva ? { ...item, ...formData } : item), nova]); setNotaAtiva(notasDraft.length); setFormData(nova); setEditando(true); setOcrData(null); if (fileInputRef.current) fileInputRef.current.value = '' }
+  const removerNota = (index) => { if (notasDraft.length <= 1) return; const atualizadas = notasDraft.filter((_, i) => i !== index); const proximo = Math.min(index, atualizadas.length - 1); setNotasDraft(atualizadas); setNotaAtiva(proximo); setFormData(atualizadas[proximo]) }
   const cancelarEdicao = () => {
     setFormData({ ...snapshot, arquivo: null })
+    setNotasDraft([{ ...snapshot, arquivo: null }])
+    setNotaAtiva(0)
     setOcrData(null)
     setSelecionadas([])
     setEditando(false)
@@ -455,11 +462,7 @@ export default function UploadNotaFiscalV2() {
     await processarArquivo(file)
   }
 
-  const aplicarOcr = () => {
-    if (!ocrData) return
-    setFormData((prev) => ({ ...prev, ...Object.fromEntries(Object.entries(ocrData).filter(([, v]) => v !== '' && v !== null && v !== undefined)) }))
-    setShowOcr(false)
-  }
+  const aplicarOcr = () => { if (!ocrData) return; setFormData((prev) => { const next = { ...prev, ...Object.fromEntries(Object.entries(ocrData).filter(([, v]) => v !== '' && v !== null && v !== undefined)) }; setNotasDraft((items) => items.map((item, index) => index === notaAtiva ? next : item)); return next }); setShowOcr(false) }
 
   const carregarAnexoPersistido = async (nota) => {
     if (!nota || typeof nota !== 'object') return null
@@ -510,38 +513,29 @@ export default function UploadNotaFiscalV2() {
     setSaving(true)
     try {
       const metadataAtual = conciliacao?.metadata && typeof conciliacao.metadata === 'object' ? conciliacao.metadata : {}
-      const anterior = metadataAtual.nota_fiscal && typeof metadataAtual.nota_fiscal === 'object' ? metadataAtual.nota_fiscal : {}
-      let anexo = null
-      if (formData.arquivo) {
-        anexo = await uploadAnexoPrivado({ tenantId: conciliacao.tenant_id, conciliacaoId: id, categoria: 'nota_fiscal', file: formData.arquivo, descricao: `Nota Fiscal ${formData.nota_fiscal}`, metadata: { origem: 'upload_nota_fiscal' } })
+      const existentes = Array.isArray(metadataAtual.notas_fiscais) && metadataAtual.notas_fiscais.length ? metadataAtual.notas_fiscais : (metadataAtual.nota_fiscal ? [metadataAtual.nota_fiscal] : [])
+      const rascunhos = notasDraft.map((nota, index) => index === notaAtiva ? { ...nota, ...formData } : nota)
+      const notasFiscais = []
+      for (const rascunho of rascunhos) {
+        if (!String(rascunho.nota_fiscal || '').trim()) { void swalInfo('Aviso', 'Preencha o número de todas as notas fiscais antes de salvar.'); return }
+        const anterior = existentes.find((nota) => String(nota?.numero || nota || '') === String(rascunho.nota_fiscal).trim()) || {}
+        let anexo = null
+        if (rascunho.arquivo) anexo = await uploadAnexoPrivado({ tenantId: conciliacao.tenant_id, conciliacaoId: id, categoria: 'nota_fiscal', file: rascunho.arquivo, descricao: `Nota Fiscal ${rascunho.nota_fiscal}`, metadata: { origem: 'upload_nota_fiscal' } })
+        notasFiscais.push({ ...anterior, numero: String(rascunho.nota_fiscal).trim(), codigo_verificacao: rascunho.codigo_verificacao || null, data_emissao: rascunho.data_emissao || null, hora_emissao: rascunho.hora_emissao || null, valor_total: parseMoney(rascunho.valor_total), emitente: { ...(anterior.emitente || {}), cnpj: rascunho.cnpj_emitente || null, nome: rascunho.nome_emitente || null, inscricao_municipal: rascunho.inscricao_municipal_emitente || null }, intermediario: { ...(anterior.intermediario || {}), cnpj: rascunho.cnpj_intermediario || null, nome: rascunho.nome_intermediario || null }, tributos: TAX_KEYS.reduce((acc, key) => ({ ...acc, [key]: parseMoney(rascunho[`${key}_valor`]) }), {}), protocolo: rascunho.protocolo || null, lote: rascunho.lote || null, vencimento: rascunho.vencimento || null, discriminacao: rascunho.discriminacao || null, anexo_id: anexo?.id || anterior.anexo_id || null, storage_path: anexo?.storage_path || anterior.storage_path || null, url_arquivo: anexo?.url || anterior.url_arquivo || null, data_upload: anexo ? new Date().toISOString() : (anterior.data_upload || null), atualizado_em: new Date().toISOString() })
       }
-      const notaFiscal = {
-        ...anterior,
-        numero: String(formData.nota_fiscal).trim(), codigo_verificacao: formData.codigo_verificacao || null,
-        data_emissao: formData.data_emissao || null, hora_emissao: formData.hora_emissao || null, valor_total: parseMoney(formData.valor_total),
-        emitente: { ...(anterior.emitente || {}), cnpj: formData.cnpj_emitente || null, nome: formData.nome_emitente || null, inscricao_municipal: formData.inscricao_municipal_emitente || null },
-        intermediario: { ...(anterior.intermediario || {}), cnpj: formData.cnpj_intermediario || null, nome: formData.nome_intermediario || null },
-        tributos: TAX_KEYS.reduce((acc, key) => ({ ...acc, [key]: parseMoney(formData[`${key}_valor`]) }), {}),
-        protocolo: formData.protocolo || null, lote: formData.lote || null, vencimento: formData.vencimento || null,
-        discriminacao: formData.discriminacao || null, anexo_id: anexo?.id || anterior.anexo_id || null,
-        storage_path: anexo?.storage_path || anterior.storage_path || null, url_arquivo: anexo?.url || anterior.url_arquivo || null,
-        data_upload: anexo ? new Date().toISOString() : (anterior.data_upload || null), atualizado_em: new Date().toISOString(),
-      }
+      const numeros = notasFiscais.map((nota) => nota.numero)
+      if (new Set(numeros).size !== numeros.length) { void swalInfo('Aviso', 'Há números de nota fiscal repetidos. Corrija antes de salvar.'); return }
       const idsExtras = selecionadas.map((c) => c.id)
       const ids = [id, ...idsExtras]
       for (const concId of ids) {
         const { data: row, error: fetchError } = await supabase.from('conciliacoes').select('metadata').eq('id', concId).single()
         if (fetchError) throw fetchError
         const metadata = row?.metadata && typeof row.metadata === 'object' ? row.metadata : {}
-        const { error: updateError } = await supabase.from('conciliacoes')
-          .update({ metadata: { ...metadata, nota_fiscal: notaFiscal }, updated_at: new Date().toISOString() }).eq('id', concId)
+        const { error: updateError } = await supabase.from('conciliacoes').update({ metadata: { ...metadata, nota_fiscal: notasFiscais[0], notas_fiscais: notasFiscais }, updated_at: new Date().toISOString() }).eq('id', concId)
         if (updateError) throw updateError
       }
-      if (idsExtras.length) {
-        const compartilhavel = anexo || await carregarAnexoPersistido(anterior)
-        if (compartilhavel) await clonarAnexoParaConciliacoes(compartilhavel, idsExtras)
-      }
-      void swalInfo('Nota fiscal salva', `NFS-e ${notaFiscal.numero} atualizada em ${ids.length} conciliação(ões).`)
+      if (idsExtras.length) for (const nota of notasFiscais) { const anexo = await carregarAnexoPersistido(nota); if (anexo) await clonarAnexoParaConciliacoes(anexo, idsExtras) }
+      void swalInfo('Notas fiscais salvas', `${notasFiscais.length} nota(s) fiscal(is) registrada(s) em ${ids.length} conciliação(ões).`)
       navigate('/conciliacao')
     } catch (error) {
       console.error('Erro ao salvar NF:', error)
@@ -565,7 +559,8 @@ export default function UploadNotaFiscalV2() {
             <form onSubmit={handleSubmit} className="rounded-xl border bg-white shadow-sm">
               <div className="flex gap-2 overflow-x-auto border-b px-4 pt-3">{[['dados','Dados da NF',FileText],['tributos','Tributos da NF',Wallet],['vinculos','Vínculos',Layers]].map(([key,label,Icon]) => <button key={key} type="button" onClick={() => setTab(key)} className={`flex shrink-0 items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium ${tab === key ? 'border-sky-600 text-sky-700' : 'border-transparent text-gray-500 hover:text-gray-800'}`}><Icon className="h-4 w-4" />{label}</button>)}</div>
               <div className="p-4">
-                {tab === 'dados' && <div className="grid gap-4 sm:grid-cols-2"><Field icon={Hash} label="Número da Nota Fiscal *" disabled={somenteVisualizacao} value={formData.nota_fiscal} onChange={(v) => setField('nota_fiscal', v)} /><Field icon={CheckCircle} label="Código de Verificação" disabled={somenteVisualizacao} value={formData.codigo_verificacao} onChange={(v) => setField('codigo_verificacao', v)} /><Field icon={Calendar} type="date" label="Data de Emissão" disabled={somenteVisualizacao} value={formData.data_emissao} onChange={(v) => setField('data_emissao', v)} /><Field icon={Clock} type="time" label="Hora de Emissão" disabled={somenteVisualizacao} value={formData.hora_emissao} onChange={(v) => setField('hora_emissao', v)} /><Field icon={DollarSign} type="number" step="0.01" label="Valor Total (R$)" disabled={somenteVisualizacao} value={formData.valor_total} onChange={(v) => setField('valor_total', v)} /><Field icon={Calendar} type="date" label="Vencimento" disabled={somenteVisualizacao} value={formData.vencimento} onChange={(v) => setField('vencimento', v)} /><Field icon={Building2} label="CNPJ Emitente" disabled={somenteVisualizacao} value={formData.cnpj_emitente} onChange={(v) => setField('cnpj_emitente', v)} /><Field icon={Building2} label="Nome Emitente" disabled={somenteVisualizacao} value={formData.nome_emitente} onChange={(v) => setField('nome_emitente', v)} /><Field icon={Hash} label="Inscrição Municipal" disabled={somenteVisualizacao} value={formData.inscricao_municipal_emitente} onChange={(v) => setField('inscricao_municipal_emitente', v)} /><Field icon={CreditCard} label="CNPJ Tomador / Intermediário" disabled={somenteVisualizacao} value={formData.cnpj_intermediario} onChange={(v) => setField('cnpj_intermediario', v)} /><Field icon={CreditCard} label="Nome Tomador / Intermediário" disabled={somenteVisualizacao} value={formData.nome_intermediario} onChange={(v) => setField('nome_intermediario', v)} /><Field icon={Hash} label="Protocolo" disabled={somenteVisualizacao} value={formData.protocolo} onChange={(v) => setField('protocolo', v)} /><Field icon={Layers} label="Lote" disabled={somenteVisualizacao} value={formData.lote} onChange={(v) => setField('lote', v)} /><div className="sm:col-span-2"><label className="mb-1 block text-xs font-medium text-gray-600">Discriminação dos serviços</label><textarea rows={4} disabled={somenteVisualizacao} value={formData.discriminacao} onChange={(e) => setField('discriminacao', e.target.value)} className="w-full resize-none rounded-xl border border-gray-200 px-3 py-2 text-sm focus:border-sky-500 focus:ring-2 focus:ring-sky-100 disabled:bg-gray-50" /></div></div>}
+                <div className="mb-4 rounded-xl border border-sky-100 bg-sky-50/70 p-3"><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-sm font-semibold text-slate-800">Notas fiscais desta conciliação</p><p className="text-xs text-slate-500">Cada nota possui seus próprios dados, tributos e anexo.</p></div><button type="button" disabled={somenteVisualizacao} onClick={adicionarNota} className="inline-flex items-center gap-2 rounded-lg bg-sky-600 px-3 py-2 text-sm font-medium text-white hover:bg-sky-700 disabled:opacity-50"><Receipt className="h-4 w-4" />Adicionar outra NF</button></div><div className="mt-3 flex flex-wrap gap-2">{notasDraft.map((nota, index) => <div key={`nf-${index}`} className={`flex items-center gap-1 rounded-lg border px-2 py-1 ${notaAtiva === index ? 'border-sky-500 bg-white' : 'border-slate-200 bg-white/70'}`}><button type="button" onClick={() => selecionarNota(index)} className="px-1 py-1 text-xs font-medium text-slate-700">{nota.nota_fiscal ? `NF ${nota.nota_fiscal}` : `Nova NF ${index + 1}`}</button>{!somenteVisualizacao && notasDraft.length > 1 && <button type="button" aria-label={`Remover nota fiscal ${index + 1}`} onClick={() => removerNota(index)} className="rounded p-1 text-rose-600 hover:bg-rose-50"><X className="h-3.5 w-3.5" /></button>}</div>)}</div></div>
+                 {tab === 'dados' && <div className="grid gap-4 sm:grid-cols-2"><Field icon={Hash} label="Número da Nota Fiscal *" disabled={somenteVisualizacao} value={formData.nota_fiscal} onChange={(v) => setField('nota_fiscal', v)} /><Field icon={CheckCircle} label="Código de Verificação" disabled={somenteVisualizacao} value={formData.codigo_verificacao} onChange={(v) => setField('codigo_verificacao', v)} /><Field icon={Calendar} type="date" label="Data de Emissão" disabled={somenteVisualizacao} value={formData.data_emissao} onChange={(v) => setField('data_emissao', v)} /><Field icon={Clock} type="time" label="Hora de Emissão" disabled={somenteVisualizacao} value={formData.hora_emissao} onChange={(v) => setField('hora_emissao', v)} /><Field icon={DollarSign} type="number" step="0.01" label="Valor Total (R$)" disabled={somenteVisualizacao} value={formData.valor_total} onChange={(v) => setField('valor_total', v)} /><Field icon={Calendar} type="date" label="Vencimento" disabled={somenteVisualizacao} value={formData.vencimento} onChange={(v) => setField('vencimento', v)} /><Field icon={Building2} label="CNPJ Emitente" disabled={somenteVisualizacao} value={formData.cnpj_emitente} onChange={(v) => setField('cnpj_emitente', v)} /><Field icon={Building2} label="Nome Emitente" disabled={somenteVisualizacao} value={formData.nome_emitente} onChange={(v) => setField('nome_emitente', v)} /><Field icon={Hash} label="Inscrição Municipal" disabled={somenteVisualizacao} value={formData.inscricao_municipal_emitente} onChange={(v) => setField('inscricao_municipal_emitente', v)} /><Field icon={CreditCard} label="CNPJ Tomador / Intermediário" disabled={somenteVisualizacao} value={formData.cnpj_intermediario} onChange={(v) => setField('cnpj_intermediario', v)} /><Field icon={CreditCard} label="Nome Tomador / Intermediário" disabled={somenteVisualizacao} value={formData.nome_intermediario} onChange={(v) => setField('nome_intermediario', v)} /><Field icon={Hash} label="Protocolo" disabled={somenteVisualizacao} value={formData.protocolo} onChange={(v) => setField('protocolo', v)} /><Field icon={Layers} label="Lote" disabled={somenteVisualizacao} value={formData.lote} onChange={(v) => setField('lote', v)} /><div className="sm:col-span-2"><label className="mb-1 block text-xs font-medium text-gray-600">Discriminação dos serviços</label><textarea rows={4} disabled={somenteVisualizacao} value={formData.discriminacao} onChange={(e) => setField('discriminacao', e.target.value)} className="w-full resize-none rounded-xl border border-gray-200 px-3 py-2 text-sm focus:border-sky-500 focus:ring-2 focus:ring-sky-100 disabled:bg-gray-50" /></div></div>}
                 {tab === 'tributos' && <div><div className="mb-4 rounded-xl border border-sky-100 bg-sky-50 p-3 text-sm text-sky-800"><Wallet className="mr-2 inline h-4 w-4" />Estes valores pertencem à <strong>Nota Fiscal</strong> e permanecem separados dos tributos retidos pela operadora no demonstrativo TISS.</div><div className="grid gap-4 sm:grid-cols-3">{TAX_KEYS.map((key) => <Field key={key} icon={DollarSign} type="number" step="0.01" label={`${key.toUpperCase()} (R$)`} disabled={somenteVisualizacao} value={formData[`${key}_valor`]} onChange={(v) => setField(`${key}_valor`, v)} />)}</div></div>}
                 {tab === 'vinculos' && <div className="space-y-4"><div className="rounded-xl border bg-gray-50 p-4"><div className="flex items-start justify-between gap-3"><div><h3 className="flex items-center gap-2 text-sm font-semibold"><Layers className="h-4 w-4 text-purple-600" />Conciliações que compõem a mesma NF</h3><p className="mt-1 text-xs text-gray-500">A conciliação atual já está incluída. O seletor mantém os filtros e seleção múltipla do fluxo anterior.</p></div><button type="button" disabled={somenteVisualizacao} onClick={() => { limparFiltros(); setShowLinks(true) }} className="rounded-xl bg-purple-600 px-3 py-2 text-xs font-medium text-white hover:bg-purple-700 disabled:opacity-50">Selecionar conciliações</button></div>{selecionadas.length > 0 && <div className="mt-4 space-y-2">{selecionadas.map((c) => <div key={c.id} className="flex items-center justify-between rounded-lg border bg-white p-3"><div><p className="text-sm font-medium">{c.unidades?.nome || 'Unidade'}</p><p className="text-xs text-gray-500">Lote {c.numero_lote || '—'} · {c.data_competencia ? new Date(`${String(c.data_competencia).slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR') : 'sem competência'}</p></div><p className="text-sm font-semibold text-emerald-600">R$ {moeda(c.valor_cobrado)}</p></div>)}<div className="flex justify-between border-t pt-3 text-sm"><span>Total adicional</span><strong className="text-emerald-700">R$ {moeda(totalSelecionado)}</strong></div></div>}</div></div>}
               </div>
