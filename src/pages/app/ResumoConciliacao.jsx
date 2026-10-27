@@ -691,15 +691,28 @@ Eficiência: ${conciliacao?.valor_cobrado > 0 ? ((conciliacao?.valor_pago / conc
             </div>
 
             <div className="bg-white rounded-lg border p-4">
-              <h3 className="font-semibold text-gray-900 mb-3 flex items-center gap-2 text-sm"><Receipt className="w-4 h-4 text-green-600" />Nota Fiscal</h3>
-              {conciliacao?.metadata?.nota_fiscal ? (
-                <div className="space-y-2 text-sm">
-                  <div className="flex justify-between"><span className="text-gray-600">Número:</span><span className="font-medium">{conciliacao.metadata.nota_fiscal.numero || 'N/A'}</span></div>
-                  {conciliacao.metadata.nota_fiscal.data_emissao && <div className="flex justify-between"><span className="text-gray-600">Data Emissão:</span><span className="font-medium">{new Date(conciliacao.metadata.nota_fiscal.data_emissao).toLocaleDateString('pt-BR')}</span></div>}
-                  {conciliacao.metadata.nota_fiscal.valor_total && <div className="flex justify-between"><span className="text-gray-600">Valor Total:</span><span className="font-medium text-green-600">R$ {parseFloat(conciliacao.metadata.nota_fiscal.valor_total).toLocaleString('pt-BR')}</span></div>}
-                  {conciliacao.metadata.nota_fiscal.url_arquivo && <a href={conciliacao.metadata.nota_fiscal.url_arquivo} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-1.5 text-blue-600 hover:text-blue-700 text-sm"><FileText className="w-4 h-4" /> Visualizar PDF</a>}
-                </div>
-              ) : <div className="text-center py-6"><Receipt className="w-10 h-10 text-gray-300 mx-auto mb-2" /><p className="text-sm text-gray-500">Nenhuma nota fiscal anexada</p></div>}
+              <h3 className="font-semibold text-gray-900 mb-3 flex items-center gap-2 text-sm"><Receipt className="w-4 h-4 text-green-600" />Notas Fiscais</h3>
+              {(() => {
+                const notas = Array.isArray(conciliacao?.metadata?.notas_fiscais) && conciliacao.metadata.notas_fiscais.length
+                  ? conciliacao.metadata.notas_fiscais
+                  : (conciliacao?.metadata?.nota_fiscal ? [conciliacao.metadata.nota_fiscal] : [])
+                return notas.length ? (
+                  <div className="space-y-3">
+                    <p className="text-xs text-gray-500">{notas.length} nota(s) fiscal(is) vinculada(s)</p>
+                    {notas.map((nota, index) => {
+                      const nf = typeof nota === 'string' ? { numero: nota } : (nota || {})
+                      return (
+                        <div key={`resumo-nf-${index}-${nf.numero || ''}`} className="rounded-lg border border-gray-100 p-3 space-y-2 text-sm">
+                          <div className="flex justify-between gap-3"><span className="text-gray-600">Número:</span><span className="font-medium text-right">{nf.numero || nf.nota_fiscal || 'N/A'}</span></div>
+                          {nf.data_emissao && <div className="flex justify-between gap-3"><span className="text-gray-600">Data Emissão:</span><span className="font-medium text-right">{new Date(nf.data_emissao).toLocaleDateString('pt-BR')}</span></div>}
+                          {nf.valor_total !== undefined && nf.valor_total !== null && nf.valor_total !== '' && <div className="flex justify-between gap-3"><span className="text-gray-600">Valor Total:</span><span className="font-medium text-green-600">R$ {Number(nf.valor_total || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span></div>}
+                          {nf.url_arquivo && <a href={nf.url_arquivo} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1.5 text-blue-600 hover:text-blue-700 text-sm"><FileText className="w-4 h-4" />Visualizar PDF da NF {nf.numero || ''}</a>}
+                        </div>
+                      )
+                    })}
+                  </div>
+                ) : <div className="text-center py-6"><Receipt className="w-10 h-10 text-gray-300 mx-auto mb-2" /><p className="text-sm text-gray-500">Nenhuma nota fiscal anexada</p></div>
+              })()}
             </div>
           </div>
 
