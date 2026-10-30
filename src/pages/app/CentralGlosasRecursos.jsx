@@ -164,7 +164,7 @@ export default function CentralGlosasRecursos() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Central de Glosas e Recursos</h1>
-          <p className="mt-1 text-sm text-gray-500">Conciliação por lote e glosa por item são bases diferentes. Valores deferidos são decisões administrativas, não recebimentos.</p>
+          <p className="mt-1 text-sm text-gray-500">Visão operacional somente leitura. Conciliação por lote e glosa por item são bases diferentes. Valores deferidos são decisões administrativas, não recebimentos.</p>
         </div>
         <div className="flex flex-wrap gap-2"><Link to="/conciliacao/recursos/instancias" className="rounded-xl bg-indigo-700 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-800">Réplica e Tréplica</Link><button type="button" onClick={carregar} className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Atualizar</button></div>
       </div>
