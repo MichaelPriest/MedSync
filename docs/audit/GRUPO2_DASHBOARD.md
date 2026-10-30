@@ -1,5 +1,9 @@
 # Grupo 2 — Dashboard: integridade de métricas e exportação
 
+> **Estado documental — 30/10/2026:** Registro de correções/auditoria do Dashboard. Preservar como histórico, verificando regressões no código atual; previsões de pagamento não constituem evidência de recebimento. [Índice de documentação](../README.md).
+>
+> **Rastreabilidade:** `src/pages/app/Dashboard.jsx`, `src/utils/dashboardFinance.js` e testes da pasta `tests/`.
+
 Este pacote corrige comportamentos funcionais do Dashboard Financeiro sem alterar valores persistidos.
 
 ## Tempo médio de pagamento
