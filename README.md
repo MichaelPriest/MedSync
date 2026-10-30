@@ -1,10 +1,16 @@
-# MedSync — Sistema de Conciliação Hospitalar
+# MedSync — Conciliação Hospitalar e Clínica Ambulatorial
 
-O MedSync acompanha o ciclo financeiro hospitalar depois do faturamento externo: lote, protocolo, análise da operadora, pagamento, glosa, recurso, conferência e fechamento.
+O MedSync reúne dois produtos no mesmo repositório: **Conciliação Hospitalar pós-faturamento**, que acompanha lotes, protocolos, retornos TISS, pagamentos, glosas, recursos e fechamento; e **Clínica Ambulatorial**, com pacientes, profissionais, agenda, atendimento, prontuário, autorizações, faturamento TISS, compras e estoque. O projeto também contém um backoffice SaaS multi-tenant.
 
-## Escopo
+> Revisão documental: 30/10/2026. A presença de rotas ou funções no código não confirma deploy, homologação ou disponibilidade em produção. Consulte [status e evidências](docs/STATUS_E_VALIDACAO.md).
 
-O MedSync não substitui o sistema de faturamento assistencial. Ele recebe ou localiza o lote já apresentado e integra os retornos TISS ao mesmo domínio usado pelo fluxo manual.
+## Produtos e escopo
+
+- **Conciliação:** não substitui o faturamento assistencial externo; recebe/localiza lotes já apresentados e integra retornos TISS ao ciclo manual e automático.
+- **Clínica:** suporta processos **ambulatoriais**, incluindo emissão/organização de guias e lotes TISS próprios, sem pressupor funcionalidades de internação hospitalar.
+- **SaaS:** controla tenants, acesso, planos, funcionalidades e billing sob autorização própria da plataforma.
+
+Para a separação técnica e funcional, consulte [Arquitetura Atual](docs/ARQUITETURA_ATUAL.md).
 
 ## Fluxo operacional obrigatório
 
@@ -43,6 +49,7 @@ A auditoria funcional das páginas mantém menus e atalhos alinhados às rotas p
 
 ## Tecnologias
 
+- Node.js 24.x / npm 11
 - React 18
 - Vite
 - Tailwind CSS
@@ -55,7 +62,10 @@ A auditoria funcional das páginas mantém menus e atalhos alinhados às rotas p
 ```bash
 npm install
 npm run dev
+npm run check
 ```
+
+Configure localmente `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY`. Não coloque credenciais server-side no frontend. Consulte [Guia de Desenvolvimento](docs/GUIA_DESENVOLVIMENTO.md) para testes e deploy.
 
 Antes de integrar uma PR, execute os testes e o build definidos no projeto. As mudanças são agrupadas em pacotes para reduzir builds de Preview na Vercel: revisão e testes locais, um único push do pacote, validação do Preview e somente então merge.
 
@@ -97,5 +107,7 @@ As regras atuais de negócio foram consolidadas em documentação independente d
 Esses documentos descrevem **as regras do domínio**, não a interface ou a tecnologia atual. A aplicação MedSync é apenas a implementação de referência.
 
 ## Documentação
+
+O [índice completo](docs/README.md) reúne **todos os guias do repositório**, organizados por Conciliação, TISS, Clínica, SaaS, auditoria e especificações reutilizáveis. Comece por [Guia Operacional](docs/GUIA_OPERACIONAL.md), [Arquitetura Atual](docs/ARQUITETURA_ATUAL.md) e [Status e Validação](docs/STATUS_E_VALIDACAO.md).
 
 A arquitetura e o processo TISS ficam em [docs/tiss/README.md](docs/tiss/README.md). A aplicação dos retornos na conciliação está detalhada em [docs/tiss/CONCILIATION_APPLICATION.md](docs/tiss/CONCILIATION_APPLICATION.md). As notificações automáticas por e-mail estão em [docs/tiss/EMAIL_NOTIFICATIONS.md](docs/tiss/EMAIL_NOTIFICATIONS.md). O teste seguro Orizon está documentado em [docs/tiss/ORIZON_SMOKE_TEST.md](docs/tiss/ORIZON_SMOKE_TEST.md). A identificação CNPJ/código do prestador e a matriz Orizon ficam em [docs/tiss/PROVIDER_IDENTITY.md](docs/tiss/PROVIDER_IDENTITY.md). A auditoria completa das páginas e o inventário de findings ficam em [docs/AUDITORIA_PAGINAS.md](docs/AUDITORIA_PAGINAS.md). O processo operacional também é mantido na Central de Ajuda do próprio sistema.
