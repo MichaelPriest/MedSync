@@ -38,5 +38,8 @@ export default [
       globals: globals.node,
       parserOptions: { ecmaVersion: 'latest', sourceType: 'module' },
     },
+    rules: {
+      'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]', argsIgnorePattern: '^_' }],
+    },
   },
 ]

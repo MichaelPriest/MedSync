@@ -3163,9 +3163,9 @@ export default function Relatorios() {
                 numeroDemonstrativo: item.numeroDemonstrativo || '',
                 status: item.status_calculado || p.status || 'N/A'
               })
-              totalBrutoGeral += valorBruto
-              totalTributosOperadoraGeral += tributosOperadora
-              totalTributosNFGeral += tributosNF
+              _totalBrutoGeral += valorBruto
+              _totalTributosOperadoraGeral += tributosOperadora
+              _totalTributosNFGeral += tributosNF
             })
           } else if (p.pagamentoReal) {
             const datas = [...new Set(p.pagamentoReal.split(',').map(d => d.trim()).filter(Boolean))]
@@ -3199,9 +3199,9 @@ export default function Relatorios() {
                 numeroDemonstrativo: '',
                 status: p.status || 'N/A'
               })
-              totalBrutoGeral += valorBruto
-              totalTributosOperadoraGeral += tributosOperadora
-              totalTributosNFGeral += tributosNF
+              _totalBrutoGeral += valorBruto
+              _totalTributosOperadoraGeral += tributosOperadora
+              _totalTributosNFGeral += tributosNF
             }
           }
         })

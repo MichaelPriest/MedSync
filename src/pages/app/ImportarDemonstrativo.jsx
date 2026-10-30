@@ -1393,8 +1393,8 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
 
     let statusFinal = 'processada';
     let totalGlosaGuias = null;
-    let totalRecursoDeferidoGuias = null;
-    let totalRecursoIndeferidoGuias = null;
+    let _totalRecursoDeferidoGuias = null;
+    let _totalRecursoIndeferidoGuias = null;
 
     if (guiasError) {
       console.error(`Erro ao buscar guias do lote ${conciliacao.numero_lote}:`, guiasError);
