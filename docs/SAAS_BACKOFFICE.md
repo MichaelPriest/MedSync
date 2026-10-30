@@ -1,5 +1,9 @@
 # Backoffice SaaS MedSync
 
+> **Estado documental — 30/10/2026:** Guia funcional do backoffice SaaS. A existência de páginas/planos/billing no código não demonstra gateway ativo, receita real ou liberação a todos os usuários. Privilégios de plataforma são separados do `admin_grupo` do tenant. [Índice de documentação](README.md).
+>
+> **Rastreabilidade:** `src/App.jsx`, `src/contexts/AuthContext.jsx`, `src/contexts/EntitlementsContext.jsx` e funções de billing.
+
 ## Áreas administrativas
 
 - Dashboard da Plataforma: indicadores reais de tenants, assinaturas, billing e leads.
