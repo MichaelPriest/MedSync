@@ -7,6 +7,7 @@ import { useTenant } from '../../contexts/TenantContext'
 import { notify } from '../../lib/notify'
 import { carregarCicloFinanceiroClinica } from '../../services/clinicaCicloFinanceiroService'
 import { calcularElegibilidadeReanalise, consolidarInstancias, nomeInstancia } from '../../utils/recursoInstancias'
+import { resolverRegraReanalise, verificarPrazoReanalise } from '../../utils/prazoRecursoInstancias'
 
 const moeda = (n) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const hoje = () => { const date = new Date(); return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10) }
@@ -22,6 +23,7 @@ export default function RecursoInstancias() {
   const admin = ['admin_grupo', 'admin'].includes(profile?.role)
   const [recursos, setRecursos] = useState([])
   const [instancias, setInstancias] = useState([])
+  const [regras, setRegras] = useState([])
   const [glosas, setGlosas] = useState({})
   const [eventos, setEventos] = useState([])
   const [carregando, setCarregando] = useState(false)
@@ -36,7 +38,7 @@ export default function RecursoInstancias() {
     setCarregando(true)
     setErro('')
     try {
-      const [base, etapas] = await Promise.all([
+      const [base, etapas, regrasDb] = await Promise.all([
         clinica
           ? carregarCicloFinanceiroClinica({ tenantId: tenantAtual.id }).then((ciclo) => {
             const guiasClinica = new Set((ciclo.guiasConciliacao || []).map((guia) => guia.id))
@@ -55,16 +57,19 @@ export default function RecursoInstancias() {
             .order('created_at', { ascending: false }).limit(500),
         supabase.from('recurso_instancias').select('*')
           .eq('tenant_id', tenantAtual.id).order('created_at', { ascending: false }).limit(1000),
+        supabase.from('recurso_instancia_regras').select('id,convenio_id,unidade_id,instancia,permitido,prazo_dias,canal')
+          .eq('tenant_id', tenantAtual.id).limit(2000),
       ])
       if (base.error) throw base.error
       if (etapas.error) throw etapas.error
+      if (regrasDb.error) throw regrasDb.error
       const rows = base.data || []
       const ids = [...new Set(rows.map((r) => r.glosa_id).filter(Boolean))]
       let map = {}
       // Consultas em blocos para não exceder limites de parâmetros/URL da API.
       for (let i = 0; i < ids.length; i += 100) {
         const resp = await supabase.from('glosas')
-          .select('id,codigo_glosa,descricao,valor').eq('tenant_id', tenantAtual.id)
+          .select('id,codigo_glosa,descricao,valor,convenio_id,unidade_id').eq('tenant_id', tenantAtual.id)
           .in('id', ids.slice(i, i + 100))
         if (resp.error) throw resp.error
         for (const row of resp.data || []) map[row.id] = row
@@ -73,6 +78,7 @@ export default function RecursoInstancias() {
       const idsRecursosVisiveis = new Set(rows.map((item) => item.id))
       setInstancias((etapas.data || []).filter((item) => idsRecursosVisiveis.has(item.recurso_original_id)))
       setGlosas(map)
+      setRegras(regrasDb.data || [])
     } catch (e) {
       setErro(e.message || 'Erro ao carregar as contestações.')
     } finally {
@@ -121,9 +127,15 @@ export default function RecursoInstancias() {
     setForm({
       tipo, instanciaId: item.id, recursoId: item.recurso_original_id,
       nome: nomeInstancia(item.instancia), protocolo: item.numero_protocolo || '',
-      dataProtocolo: hoje(), dataResposta: hoje(), deferido: '',
+      dataProtocolo: hoje(), dataCiencia: '', dataResposta: hoje(), deferido: '',
       indeferido: item.valor_contestado.toFixed(2), parecer: '',
       valor: item.valor_contestado,
+      regra: resolverRegraReanalise({
+        regras, convenioId: item.convenio_id, unidadeId: item.unidade_id, instancia: item.instancia,
+      }),
+      retornoAnterior: item.instancia === 3
+        ? instancias.find((r) => r.id === item.instancia_anterior_id)?.data_resposta
+        : recursos.find((r) => r.id === item.recurso_original_id)?.data_resposta,
     })
     const res = await supabase.from('recurso_instancia_eventos')
       .select('id,tipo,dados,created_at').eq('tenant_id', tenantAtual.id)
@@ -148,10 +160,22 @@ export default function RecursoInstancias() {
         if (error) throw error
         notify.success('Rascunho criado. Confira o prazo e o canal da operadora antes do protocolo.')
       } else if (form.tipo === 'protocolo') {
-        if (!form.protocolo.trim() || !form.dataProtocolo) throw new Error('Protocolo e data são obrigatórios.')
+        if (!form.protocolo.trim() || !form.dataProtocolo || !form.dataCiencia) {
+          throw new Error('Protocolo, ciência da resposta anterior e data são obrigatórios.')
+        }
+        const prazo = verificarPrazoReanalise({
+          regra: form.regra, ciencia: form.dataCiencia, protocolo: form.dataProtocolo,
+          retornoAnterior: form.retornoAnterior,
+        })
+        if (!prazo.valido) throw new Error(prazo.motivo)
+        const atual = instancias.find((r) => r.id === form.instanciaId)
+        if (form.regra.canal !== atual?.canal) {
+          throw new Error('O canal do rascunho não corresponde ao autorizado na regra da operadora.')
+        }
+        if (!form.confirmacao) throw new Error('Confirme que o protocolo foi efetivamente registrado junto à operadora.')
         const { data, error } = await supabase.from('recurso_instancias').update({
           status: 'protocolado', numero_protocolo: form.protocolo.trim(),
-          data_protocolo: form.dataProtocolo,
+          data_protocolo: form.dataProtocolo, data_ciencia: form.dataCiencia,
         }).eq('tenant_id', tenantAtual.id).eq('id', form.instanciaId).eq('status', 'rascunho').select('id')
         if (error) throw error
         if (!data?.length) throw new Error('A contestação foi alterada por outro usuário. Atualize a listagem.')
@@ -191,6 +215,7 @@ export default function RecursoInstancias() {
       </div>
       <div className="flex gap-2">
         <Link to={clinica ? "/clinica/glosas-recursos" : "/conciliacao/glosas-recursos"} className={botao}>Central de Glosas</Link>
+        {admin && <Link to={clinica ? "/clinica/recursos/regras" : "/conciliacao/recursos/regras"} className={botao}>Regras por operadora</Link>}
         <button type="button" onClick={carregar} className={botao} disabled={carregando}><RefreshCw className="mr-1 inline h-4 w-4"/>Atualizar</button>
       </div>
     </div>
@@ -247,6 +272,7 @@ export default function RecursoInstancias() {
             </div>
             <p className="mt-1 text-xs text-slate-600">Contestado: {moeda(item.valor_contestado)} · Deferido: {moeda(item.valor_deferido)} · Indeferido: {moeda(item.valor_indeferido)}</p>
             <p className="mt-1 text-xs text-slate-600">Protocolo anterior: {item.protocolo_anterior || 'Não informado'} · Novo protocolo: {item.numero_protocolo || 'Pendente'}</p>
+            <p className="mt-1 text-xs text-slate-600">Ciência: {item.data_ciencia || 'Pendente'} · Prazo contratual: {item.prazo_limite || 'A conferir'}</p>
             <div className="mt-2 flex flex-wrap gap-2">
               {admin && item.status === 'rascunho' && <button type="button" className={botao} onClick={() => abrirEtapa(item,'protocolo')}>Registrar protocolo externo</button>}
               {admin && item.status === 'protocolado' && <button type="button" className={botao} onClick={() => abrirEtapa(item,'decisao')}>Registrar resposta</button>}
@@ -282,7 +308,25 @@ export default function RecursoInstancias() {
           {form.tipo === 'protocolo' && <>
             <p className="text-sm text-amber-800">Confirme previamente com a operadora a aceitação desta instância e o cumprimento do prazo.</p>
             <label className="block text-sm font-semibold">Protocolo fornecido pela operadora<input required className={campo} value={form.protocolo} onChange={(e) => setForm({ ...form, protocolo: e.target.value })}/></label>
+            <label className="block text-sm font-semibold">Data de ciência do indeferimento anterior<input required type="date" className={campo} value={form.dataCiencia} onChange={(e) => setForm({ ...form, dataCiencia: e.target.value })}/></label>
             <label className="block text-sm font-semibold">Data do protocolo<input required type="date" className={campo} value={form.dataProtocolo} onChange={(e) => setForm({ ...form, dataProtocolo: e.target.value })}/></label>
+            <div className="rounded-lg bg-indigo-50 p-3 text-xs text-indigo-900">
+              {(() => {
+                const r = verificarPrazoReanalise({
+                  regra: form.regra, ciencia: form.dataCiencia, protocolo: form.dataProtocolo,
+                  retornoAnterior: form.retornoAnterior,
+                })
+                return <p><strong>{r.valido ? 'Prazo verificado' : 'Protocolo bloqueado'}:</strong> {r.motivo}
+                  {r.limite ? ` Vencimento: ${r.limite}.` : ''}
+                  {form.regra ? ` Canal autorizado: ${form.regra.canal}.` : ''}
+                </p>
+              })()}
+            </div>
+            <label className="flex items-start gap-2 text-xs text-slate-700">
+              <input type="checkbox" required checked={Boolean(form.confirmacao)}
+                onChange={(e) => setForm({ ...form, confirmacao: e.target.checked })}/>
+              Confirmo que a operadora recebeu a contestação no canal contratado e informou este protocolo.
+            </label>
           </>}
           {form.tipo === 'decisao' && <>
             <p className="text-sm text-slate-600">Resposta da operadora sobre {moeda(form.valor)}. Não altera o pagamento efetivo.</p>
