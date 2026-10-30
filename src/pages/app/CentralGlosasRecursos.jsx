@@ -261,16 +261,52 @@ export default function CentralGlosasRecursos() {
     },
   ], [])
 
-  return <div className="min-h-screen bg-gray-50 p-4 md:p-6">
-    <div className="mx-auto max-w-7xl space-y-5">
+  return <div className="min-h-screen bg-gray-50">
+    <header className="sticky top-0 z-30 border-b border-gray-100 bg-white px-4 py-4 shadow-sm sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Central de Glosas e Recursos</h1>
-          <p className="mt-1 text-sm text-gray-500">Visão operacional somente leitura. Conciliação por lote e glosa por item são bases diferentes. Valores deferidos são decisões administrativas, não recebimentos.</p>
+          <p className="mt-1 text-sm text-gray-500">Visão operacional somente leitura, alinhada às páginas Conciliações e Relatórios. Deferimento administrativo não representa recebimento financeiro.</p>
         </div>
-        <div className="flex flex-wrap gap-2"><Link to="/conciliacao/recursos/instancias" className="rounded-xl bg-indigo-700 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-800">Réplica e Tréplica</Link><button type="button" onClick={carregar} className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Atualizar</button></div>
+        <div className="flex flex-wrap gap-2">
+          <Link to="/conciliacao" className="rounded-xl border bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Conciliações</Link>
+          <Link to="/relatorios" className="rounded-xl border bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Relatórios</Link>
+          <Link to="/conciliacao/recursos/instancias" className="rounded-xl bg-indigo-700 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-800">Réplica e Tréplica</Link>
+          <button type="button" disabled={loading} onClick={carregar} className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 disabled:opacity-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Atualizar</button>
+        </div>
+      </div>
+    </header>
+    <main className="mx-auto max-w-[1700px] space-y-5 p-3 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-900">Indicadores financeiros por conciliação</h2>
+          <p className="text-xs text-slate-500">Mesmo critério dos Relatórios: cada lote uma única vez; valor pago exige evidência. Indicadores acompanham os filtros.</p>
+        </div>
+        <span className="rounded-full border bg-white px-3 py-1.5 text-xs font-semibold text-slate-600">{indicadores.quantidade} conciliação(ões) no filtro</span>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {[
+          ['Faturamento apresentado', dinheiro(indicadores.faturado), 'text-slate-900'],
+          ['Recebido evidenciado', dinheiro(indicadores.recebido), 'text-emerald-700'],
+          ['Glosa original (Relatórios)', dinheiro(indicadores.glosa_original), 'text-rose-700'],
+          ['Glosa atual (Conciliações)', dinheiro(indicadores.glosa_atual), 'text-rose-700'],
+          ['Total recursado', dinheiro(indicadores.recursado), 'text-sky-700'],
+          ['Deferido administrativo', dinheiro(indicadores.deferido), 'text-emerald-700'],
+          ['Indeferido administrativo', dinheiro(indicadores.indeferido), 'text-rose-700'],
+          ['Recurso em aberto', dinheiro(indicadores.recurso_aberto), 'text-amber-700'],
+        ].map(([titulo, valor, cor]) => <div key={titulo} className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{titulo}</p>
+          <p className={`mt-2 text-xl font-bold tabular-nums ${cor}`}>{valor}</p>
+        </div>)}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3">
+        <p className="text-xs text-slate-600"><strong>{indicadores.conciliacoes_com_glosa}</strong> lote(s) com glosa · <strong>{indicadores.conciliacoes_com_recurso}</strong> com recurso · <strong>{indicadores.conciliacoes_pagas}</strong> com pagamento evidenciado · <strong>{indicadores.divergencias}</strong> com divergência de origem.</p>
+        <button type="button" onClick={() => setAuditoriaAberta(v => !v)} className="rounded-lg border px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-50">
+          {auditoriaAberta ? 'Ocultar auditoria detalhada' : 'Ver auditoria dos dados e divergências'}
+        </button>
       </div>
 
+      {auditoriaAberta && <>
       <section className="space-y-2" aria-label="Indicadores consolidados por conciliação">
         <h2 className="text-lg font-semibold text-slate-900">Conciliações — valores por lote</h2>
         <p className="text-sm text-slate-600">Fonte: cadastro de conciliações. Cada lote é somado uma única vez; o valor atual pode já refletir ajustes e não deve ter o deferido subtraído novamente.</p>
@@ -327,6 +363,8 @@ export default function CentralGlosasRecursos() {
           Nenhuma dessas diferenças foi corrigida automaticamente.
         </div>}
       </section>
+
+      </>}
 
       <div className="space-y-2">
         <div>
@@ -391,6 +429,6 @@ export default function CentralGlosasRecursos() {
       <div className="rounded-2xl border border-indigo-100 bg-indigo-50 p-4 text-sm text-indigo-900">
         <FileWarning className="mr-2 inline h-4 w-4" />Esta central não materializa recebimento: deferimento é resultado administrativo do recurso e só vira pagamento quando houver evidência financeira real.
       </div>
-    </div>
+    </main>
   </div>
 }
