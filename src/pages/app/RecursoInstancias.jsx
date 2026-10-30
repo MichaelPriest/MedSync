@@ -7,6 +7,7 @@ import { useTenant } from '../../contexts/TenantContext'
 import { notify } from '../../lib/notify'
 import { carregarCicloFinanceiroClinica } from '../../services/clinicaCicloFinanceiroService'
 import RecursoInstanciaDocumentos from '../../components/recursos/RecursoInstanciaDocumentos'
+import { baixarDossiePdf } from '../../utils/recursoInstanciaDossie'
 import { calcularElegibilidadeReanalise, consolidarInstancias, nomeInstancia } from '../../utils/recursoInstancias'
 import { resolverRegraReanalise, verificarPrazoReanalise } from '../../utils/prazoRecursoInstancias'
 
@@ -29,6 +30,7 @@ export default function RecursoInstancias() {
   const [eventos, setEventos] = useState([])
   const [carregando, setCarregando] = useState(false)
   const [salvando, setSalvando] = useState(false)
+  const [gerandoDossie, setGerandoDossie] = useState('')
   const [erro, setErro] = useState('')
   const [busca, setBusca] = useState('')
   const [filtro, setFiltro] = useState('todos')
@@ -149,6 +151,30 @@ export default function RecursoInstancias() {
     setEventos(res.data || [])
   }
 
+  const exportarDossie = async (recurso, etapas) => {
+    if (!etapas.length || !tenantAtual?.id || gerandoDossie) return
+    setGerandoDossie(recurso.id)
+    try {
+      const evidencias = {}
+      for (const etapa of etapas) {
+        const { data, error } = await supabase.storage.from('recurso-instancias')
+          .list(`${tenantAtual.id}/${etapa.id}`, {
+            limit: 100, sortBy: { column: 'created_at', order: 'desc' },
+          })
+        if (error) throw error
+        evidencias[etapa.id] = (data || []).filter((item) => item.id)
+      }
+      await baixarDossiePdf({
+        recurso, glosa: glosas[recurso.glosa_id] || {}, instancias: etapas, evidencias,
+      })
+      notify.success('Dossiê administrativo gerado. Anexos privados devem ser apresentados separadamente.')
+    } catch (e) {
+      notify.error(e.message || 'Não foi possível gerar o dossiê.')
+    } finally {
+      setGerandoDossie('')
+    }
+  }
+
   const salvar = async (evento) => {
     evento.preventDefault()
     if (!form || salvando) return
@@ -253,9 +279,15 @@ export default function RecursoInstancias() {
             <p className="font-semibold text-slate-900">Glosa {glosa.codigo_glosa || '—'} · {glosa.descricao || 'Recurso de glosa'}</p>
             <p className="mt-1 text-xs text-slate-500">Protocolo original: {recurso.numero_protocolo || 'Não informado'} · Guia {recurso.metadata?.numero_guia_origem || recurso.metadata?.numero_guia || '—'}</p>
           </div>
-          {admin && elegivel.proxima && <button type="button" className="rounded-lg bg-indigo-700 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-800" onClick={() => abrirRascunho(recurso)}>
-            Criar {elegivel.proxima === 2 ? 'réplica' : 'tréplica'}
-          </button>}
+          <div className="flex flex-wrap gap-2">
+            {etapas.length > 0 && <button type="button" className={botao} disabled={Boolean(gerandoDossie)}
+              onClick={() => void exportarDossie(recurso, etapas)}>
+              {gerandoDossie === recurso.id ? 'Gerando PDF...' : 'Exportar dossiê PDF'}
+            </button>}
+            {admin && elegivel.proxima && <button type="button" className="rounded-lg bg-indigo-700 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-800" onClick={() => abrirRascunho(recurso)}>
+              Criar {elegivel.proxima === 2 ? 'réplica' : 'tréplica'}
+            </button>}
+          </div>
         </div>
         <div className="grid gap-2 text-sm sm:grid-cols-3">
           <div className="rounded-lg bg-slate-50 p-3">Valor original<p className="font-semibold">{moeda(saldo.valor_original)}</p></div>
