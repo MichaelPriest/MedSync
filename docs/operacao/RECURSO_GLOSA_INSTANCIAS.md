@@ -1,7 +1,7 @@
 # Recurso de glosa, réplica e tréplica — especificação funcional e técnica
 
 **Data:** 30/10/2026  
-**Situação:** especificação aprovada para desenvolvimento do MedSync; **a funcionalidade de 2ª e 3ª instâncias ainda não está implementada**.  
+**Situação:** implementação inicial em branch `feature/recurso-replica-treplica-mvp` (PR #206), **sem implantação no banco nem liberação de envio eletrônico**. A especificação completa continua parcialmente pendente.  
 **Escopo:** Conciliação pós-faturamento e Clínica ambulatorial, compartilhando a origem oficial de dados (`glosas`, `recursos`, `guias_tiss` e `conciliacoes`).
 
 ## Princípio
@@ -85,4 +85,4 @@ No agregado por item usar a **última decisão aplicável ao saldo residual** se
 
 ## Estado de implementação
 
-Este documento define **o comportamento pretendido** e não representa funcionalidade implantada. Implementar em branch própria com migrações revisadas e testes, sem alterar retroativamente recursos já protocolados.
+**PR #206 — MVP em revisão:** cria `recurso_instancias` (uma contestação por recurso original e etapa), `recurso_instancia_eventos` (auditoria), elegibilidade/consolidação, tela e rotas protegidas. Permite rascunho e lançamento **manual** de protocolo e resposta apenas para administradores. A alteração só entra em operação após revisão, migração, testes de segurança, configuração de operador e validação operacional. **Ainda faltam:** importação de retorno TISS por instância, automação de WebService, prazos por operadora, armazenamento de anexos e dossiê, conciliação integrada de deferimentos sucessivos nos relatórios existentes e homologação com as operadoras. A migração não foi aplicada; os dados históricos de recursos e glosas não foram alterados.
