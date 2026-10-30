@@ -120,9 +120,9 @@ export default function GlosasRecursosClinica() {
         icon={FileWarning}
         eyebrow="Clínica › Pós-faturamento"
         actions={
-          <button type="button" onClick={() => void carregar()} className={clinicSecondaryButtonClass}>
+          <><Link to="/clinica/recursos/instancias" className={clinicSecondaryButtonClass}>Réplica e Tréplica</Link><button type="button" onClick={() => void carregar()} className={clinicSecondaryButtonClass}>
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Atualizar
-          </button>
+          </button></>
         }
       />
 
