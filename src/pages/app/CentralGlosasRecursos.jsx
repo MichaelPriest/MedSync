@@ -6,6 +6,7 @@ import { useTenant } from '../../contexts/TenantContext'
 import { montarCentralGlosas, totaisCentralGlosas } from '../../lib/operacao/centralGlosas'
 import { resumirPagamentosCentral } from '../../lib/operacao/centralPagamentos'
 import { auditarFontesGlosas } from '../../lib/operacao/centralFontesGlosas'
+import { buscarTodasPaginas } from '../../lib/operacao/centralConsultaCompleta'
 import DataTable from '../../components/ui/DataTable'
 
 const dinheiro = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -40,9 +41,9 @@ export default function CentralGlosasRecursos() {
     setLoading(true)
     setErroConsulta('')
     const [g, r, c] = await Promise.all([
-      supabase.from('glosas').select('*').eq('tenant_id', tenantAtual.id).order('created_at', { ascending: false }).limit(1000),
-      supabase.from('recursos').select('*').eq('tenant_id', tenantAtual.id).order('created_at', { ascending: false }).limit(1000),
-      supabase.from('conciliacoes').select('id,numero_lote,protocolo,valor_cobrado,valor_glosa,valor_glosa_original,valor_recurso_deferido,valor_pago,data_pagamento_realizada,historico_pagamentos,unidades(nome),convenios(nome)').eq('tenant_id', tenantAtual.id).limit(1000),
+      buscarTodasPaginas(() => supabase.from('glosas').select('id,conciliacao_id,guia_tiss_id,codigo_glosa,descricao,valor,status,metadata,created_at').eq('tenant_id', tenantAtual.id).order('created_at', { ascending: false }).order('id', { ascending: false })),
+      buscarTodasPaginas(() => supabase.from('recursos').select('id,glosa_id,conciliacao_id,status,valor_solicitado,valor_deferido,valor_indeferido,created_at').eq('tenant_id', tenantAtual.id).order('created_at', { ascending: false }).order('id', { ascending: false })),
+      buscarTodasPaginas(() => supabase.from('conciliacoes').select('id,numero_lote,protocolo,valor_cobrado,valor_glosa,valor_glosa_original,valor_recurso_deferido,valor_pago,data_pagamento_realizada,historico_pagamentos,unidades(nome),convenios(nome)').eq('tenant_id', tenantAtual.id).order('created_at', { ascending: false }).order('id', { ascending: false })),
     ])
     if (g.error) console.error('Erro ao carregar glosas:', g.error)
     if (r.error) console.error('Erro ao carregar recursos:', r.error)
