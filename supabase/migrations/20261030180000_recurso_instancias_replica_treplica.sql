@@ -211,6 +211,7 @@ set search_path = ''
 as $$
 declare
   v_origem public.recursos%rowtype;
+  v_glosa public.glosas%rowtype;
   v_anterior public.recurso_instancias%rowtype;
   v_status text;
   v_saldo numeric(15,2);
@@ -231,6 +232,14 @@ begin
     end if;
     if v_origem.glosa_id is null then
       raise exception 'Recurso original não possui glosa vinculada.';
+    end if;
+    select * into v_glosa from public.glosas
+    where id = v_origem.glosa_id and tenant_id = new.tenant_id;
+    if not found then
+      raise exception 'Glosa vinculada não pertence à organização.';
+    end if;
+    if lower(coalesce(v_glosa.status,'')) in ('aceito','aceita') or v_glosa.data_aceite is not null then
+      raise exception 'Glosa já aceita: não é permitida nova contestação.';
     end if;
     if new.status <> 'rascunho' or new.numero_protocolo is not null
        or new.data_protocolo is not null or new.data_resposta is not null
@@ -316,6 +325,12 @@ begin
     end if;
 
     if old.status = 'rascunho' and new.status = 'protocolado' then
+      select * into v_glosa from public.glosas
+      where id = new.glosa_id and tenant_id = new.tenant_id;
+      if not found or lower(coalesce(v_glosa.status,'')) in ('aceito','aceita')
+         or v_glosa.data_aceite is not null then
+        raise exception 'Glosa já aceita ou indisponível para nova contestação.';
+      end if;
       if new.data_ciencia is null
          or new.data_ciencia > current_date
          or new.data_protocolo is null
