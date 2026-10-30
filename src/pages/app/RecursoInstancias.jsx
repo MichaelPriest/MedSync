@@ -292,9 +292,9 @@ export default function RecursoInstancias() {
     {!carregando && !erro && listagem.length === 0 && <div className="rounded-xl border bg-white p-8 text-center text-sm text-slate-500">Nenhum recurso corresponde aos filtros. A lista inicial inclui os 500 recursos mais recentes.</div>}
     {listagem.map((recurso) => {
       const etapas = porRecurso.get(recurso.id) || []
+      const glosa = glosas[recurso.glosa_id] || {}
       const elegivel = calcularElegibilidadeReanalise({ recurso, glosa, instancias: etapas })
       const saldo = consolidarInstancias(recurso, etapas)
-      const glosa = glosas[recurso.glosa_id] || {}
       return <section key={recurso.id} className="space-y-3 rounded-xl border bg-white p-4 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
