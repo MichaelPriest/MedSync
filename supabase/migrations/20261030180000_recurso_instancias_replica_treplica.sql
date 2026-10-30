@@ -1,6 +1,28 @@
 -- Recurso de glosa em instâncias: réplica (2) e tréplica (3).
 -- MVP: rascunho, protocolo externo e registro manual auditado de decisão.
 -- NÃO cria envio TISS automático nem altera 'recursos', 'glosas' ou conciliações.
+-- Prazo específico por operadora, unidade e instância (apenas DIAS CORRIDOS).
+-- A ausência de configuração bloqueia protocolização, mas não criação de rascunho.
+create table if not exists public.recurso_instancia_regras (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id),
+  convenio_id uuid not null references public.convenios(id),
+  unidade_id uuid references public.unidades(id),
+  instancia smallint not null check (instancia in (2,3)),
+  permitido boolean not null default false,
+  prazo_dias integer not null check (prazo_dias between 0 and 3650),
+  canal text not null check (canal in ('portal','manual')),
+  observacoes text,
+  updated_by uuid references auth.users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+-- NULL na unidade indica regra geral do convênio, sobrescrita pela unidade.
+create unique index if not exists uq_recurso_regras_escopo
+  on public.recurso_instancia_regras
+    (tenant_id, convenio_id, coalesce(unidade_id,'00000000-0000-0000-0000-000000000000'::uuid), instancia);
+create index if not exists idx_recurso_regras_tenant
+  on public.recurso_instancia_regras (tenant_id, convenio_id, instancia);
 create table if not exists public.recurso_instancias (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null references public.tenants(id),
@@ -23,6 +45,10 @@ create table if not exists public.recurso_instancias (
   parecer_operadora text,
   data_protocolo date,
   data_resposta date,
+  data_ciencia date,
+  prazo_limite date,
+  regra_id uuid references public.recurso_instancia_regras(id),
+  convenio_id uuid references public.convenios(id),
   created_by uuid not null references auth.users(id),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -51,16 +77,74 @@ create table if not exists public.recurso_instancia_eventos (
 create index if not exists idx_recurso_instancia_eventos_historico
   on public.recurso_instancia_eventos (tenant_id, instancia_id, created_at);
 
+alter table public.recurso_instancia_regras enable row level security;
 alter table public.recurso_instancias enable row level security;
 alter table public.recurso_instancia_eventos enable row level security;
 
+revoke all on public.recurso_instancia_regras from anon, authenticated;
 revoke all on public.recurso_instancias from anon, authenticated;
 revoke all on public.recurso_instancia_eventos from anon, authenticated;
+grant select, insert, update on public.recurso_instancia_regras to authenticated;
 grant select, insert on public.recurso_instancias to authenticated;
 grant update (justificativa, status, numero_protocolo, data_protocolo, data_resposta,
-              valor_deferido, valor_indeferido, parecer_operadora)
+              data_ciencia, valor_deferido, valor_indeferido, parecer_operadora)
   on public.recurso_instancias to authenticated;
 grant select on public.recurso_instancia_eventos to authenticated;
+
+drop policy if exists recurso_regras_select_tenant on public.recurso_instancia_regras;
+create policy recurso_regras_select_tenant on public.recurso_instancia_regras
+  for select to authenticated using (exists (
+    select 1 from public.profiles p
+    where p.id = (select auth.uid())
+      and p.tenant_id = recurso_instancia_regras.tenant_id
+      and coalesce(p.status,'ativo') = 'ativo'
+  ));
+
+drop policy if exists recurso_regras_insert_tenant on public.recurso_instancia_regras;
+create policy recurso_regras_insert_tenant on public.recurso_instancia_regras
+  for insert to authenticated with check (exists (
+    select 1 from public.profiles p
+    where p.id = (select auth.uid())
+      and p.tenant_id = recurso_instancia_regras.tenant_id
+      and coalesce(p.status,'ativo') = 'ativo'
+      and p.role in ('admin_grupo','admin')
+  ));
+
+drop policy if exists recurso_regras_update_tenant on public.recurso_instancia_regras;
+create policy recurso_regras_update_tenant on public.recurso_instancia_regras
+  for update to authenticated
+  using (exists (
+    select 1 from public.profiles p
+    where p.id = (select auth.uid()) and p.tenant_id = recurso_instancia_regras.tenant_id
+      and coalesce(p.status,'ativo') = 'ativo' and p.role in ('admin_grupo','admin')
+  ))
+  with check (exists (
+    select 1 from public.profiles p
+    where p.id = (select auth.uid()) and p.tenant_id = recurso_instancia_regras.tenant_id
+      and coalesce(p.status,'ativo') = 'ativo' and p.role in ('admin_grupo','admin')
+  ));
+
+-- Proteção de integridade da regra: convênio e unidade devem pertencer ao mesmo tenant.
+create or replace function private.validar_regra_recurso_instancia()
+returns trigger language plpgsql security invoker set search_path = '' as $
+begin
+  if not exists (select 1 from public.convenios c
+     where c.id = new.convenio_id and c.tenant_id = new.tenant_id) then
+    raise exception 'Convênio não pertence à organização.';
+  end if;
+  if new.unidade_id is not null and not exists (select 1 from public.unidades u
+     where u.id = new.unidade_id and u.tenant_id = new.tenant_id) then
+    raise exception 'Unidade não pertence à organização.';
+  end if;
+  new.updated_at := now();
+  new.updated_by := (select auth.uid());
+  return new;
+end;
+$;
+drop trigger if exists validar_regra_recurso_instancia on public.recurso_instancia_regras;
+create trigger validar_regra_recurso_instancia
+  before insert or update on public.recurso_instancia_regras
+  for each row execute function private.validar_regra_recurso_instancia();
 
 drop policy if exists recurso_instancias_select_tenant on public.recurso_instancias;
 create policy recurso_instancias_select_tenant on public.recurso_instancias
@@ -121,6 +205,8 @@ declare
   v_status text;
   v_saldo numeric(15,2);
   v_role text;
+  v_convenio uuid;
+  v_regra public.recurso_instancia_regras%rowtype;
 begin
   if (select auth.uid()) is null then
     raise exception 'É necessário estar autenticado para operar a contestação.';
@@ -142,6 +228,15 @@ begin
       raise exception 'Uma contestação nova precisa iniciar como rascunho sem resultado.';
     end if;
 
+    select coalesce(g.convenio_id, c.convenio_id) into v_convenio
+      from public.glosas g
+      left join public.conciliacoes c
+        on c.id = g.conciliacao_id and c.tenant_id = g.tenant_id
+      where g.id = v_origem.glosa_id and g.tenant_id = new.tenant_id;
+    if v_convenio is null then
+      raise exception 'Convênio de origem não identificado para a contestação.';
+    end if;
+    new.convenio_id := v_convenio;
     new.conciliacao_id := v_origem.conciliacao_id;
     new.glosa_id := v_origem.glosa_id;
     new.guia_tiss_id := v_origem.guia_tiss_id;
@@ -177,7 +272,7 @@ begin
 
   if tg_op = 'UPDATE' then
     if (to_jsonb(new) - array['status','justificativa','numero_protocolo','data_protocolo',
-       'data_resposta','valor_deferido','valor_indeferido','parecer_operadora','updated_at']::text[])
+       'data_resposta','data_ciencia','regra_id','prazo_limite','valor_deferido','valor_indeferido','parecer_operadora','updated_at']::text[])
        is distinct from
        (to_jsonb(old) - array['status','justificativa','numero_protocolo','data_protocolo',
        'data_resposta','valor_deferido','valor_indeferido','parecer_operadora','updated_at']::text[]) then
@@ -205,6 +300,44 @@ begin
     end if;
 
     if old.status = 'rascunho' and new.status = 'protocolado' then
+      if new.data_ciencia is null
+         or new.data_ciencia > current_date
+         or new.data_protocolo is null
+         or new.data_protocolo < new.data_ciencia then
+        raise exception 'Informe ciência da decisão e data de protocolo coerentes.';
+      end if;
+      if new.instancia = 2 and exists (
+        select 1 from public.recursos r
+        where r.id = new.recurso_original_id and r.tenant_id = new.tenant_id
+          and r.data_resposta is not null and new.data_ciencia < r.data_resposta
+      ) then
+        raise exception 'Ciência não pode ser anterior ao retorno da primeira instância.';
+      end if;
+      if new.instancia = 3 and exists (
+        select 1 from public.recurso_instancias i
+        where i.id = new.instancia_anterior_id and i.tenant_id = new.tenant_id
+          and i.data_resposta is not null and new.data_ciencia < i.data_resposta
+      ) then
+        raise exception 'Ciência não pode ser anterior ao retorno da réplica.';
+      end if;
+      select * into v_regra from public.recurso_instancia_regras cfg
+      where cfg.tenant_id = new.tenant_id
+        and cfg.convenio_id = new.convenio_id
+        and cfg.instancia = new.instancia
+        and (cfg.unidade_id = new.unidade_id or cfg.unidade_id is null)
+      order by (cfg.unidade_id is not null) desc
+      limit 1;
+      if not found or not coalesce(v_regra.permitido,false) then
+        raise exception 'Réplica/tréplica não autorizada: configure a regra do convênio/unidade e instância.';
+      end if;
+      if v_regra.canal <> new.canal then
+        raise exception 'Canal não autorizado pela regra contratual da operadora.';
+      end if;
+      new.regra_id := v_regra.id;
+      new.prazo_limite := new.data_ciencia + v_regra.prazo_dias;
+      if new.data_protocolo > new.prazo_limite then
+        raise exception 'Prazo contratual vencido em % para esta instância.', new.prazo_limite;
+      end if;
       if nullif(btrim(coalesce(new.numero_protocolo,'')), '') is null or new.data_protocolo is null
          or nullif(btrim(coalesce(new.protocolo_anterior,'')), '') is null then
         raise exception 'Registro de protocolo exige protocolo anterior, novo protocolo e data.';
@@ -215,6 +348,9 @@ begin
     elsif old.status = 'protocolado' and new.status in ('deferido','indeferido','parcialmente_deferido') then
       if new.numero_protocolo is distinct from old.numero_protocolo
          or new.data_protocolo is distinct from old.data_protocolo
+         or new.data_ciencia is distinct from old.data_ciencia
+         or new.regra_id is distinct from old.regra_id
+         or new.prazo_limite is distinct from old.prazo_limite
          or new.justificativa is distinct from old.justificativa then
         raise exception 'Protocolo, data de envio e justificativa não podem mudar após protocolização.';
       end if;
@@ -268,7 +404,10 @@ begin
       'valor_contestado', new.valor_contestado,
       'valor_deferido', new.valor_deferido,
       'valor_indeferido', new.valor_indeferido,
-      'numero_protocolo', new.numero_protocolo
+      'numero_protocolo', new.numero_protocolo,
+      'data_ciencia', new.data_ciencia,
+      'prazo_limite', new.prazo_limite,
+      'regra_id', new.regra_id
     )
   );
   return new;
@@ -280,6 +419,7 @@ create trigger auditar_recurso_instancia
   after insert or update on public.recurso_instancias
   for each row execute function private.auditar_recurso_instancia();
 
+revoke all on function private.validar_regra_recurso_instancia() from public, anon, authenticated;
 revoke all on function private.validar_recurso_instancia() from public, anon, authenticated;
 revoke all on function private.auditar_recurso_instancia() from public, anon, authenticated;
 
