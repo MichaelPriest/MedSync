@@ -7,6 +7,7 @@
 - Corrigido o enquadramento do projeto: **Conciliação pós-faturamento** e **Clínica ambulatorial com faturamento TISS** são produtos/domínios distintos no mesmo repositório.
 - Estabelecida a diferença entre rotas presentes no código, migrations no repositório, deploy efetivo, permissão por tenant e homologação com operadora.
 - Acrescentadas referências de rastreabilidade e estado documental aos guias existentes, preservando seu conteúdo técnico e a data dos registros históricos.
+- Atualizado `src/data/manualUsuario.js`: sete novos capítulos na Central de Ajuda cobrindo painel da Clínica, pacientes/profissionais, agenda/recepção, prontuário, autorizações/elegibilidade, guias/lotes e financeiro/estoque.
 - Referências utilizadas: `package.json`, `src/App.jsx`, `src/data/manualUsuario.js`, `src/lib/supabase/client.js`, `supabase/config.toml`, `vercel.json`, `.github/workflows/quality.yml` e `.github/workflows/deploy-tiss-runtime.yml`.
 
 ## Limites da revisão
