@@ -1,5 +1,9 @@
 # MedSync Clínica — Plano técnico: Financeiro, Compras, Estoque e Fornecedores
 
+> **Estado documental — 30/10/2026:** Plano técnico de Clínica Ambulatorial. Separar requisitos propostos dos recursos efetivamente implementados: confirmar tabelas, RPCs, telas, transições e permissões na versão/ambiente de destino antes de declarar conclusão. [Índice de documentação](README.md).
+>
+> **Rastreabilidade:** `src/pages/app/clinica/`, `src/services/` e migrations `clinica_*`.
+
 ## Escopo
 Módulo ambulatorial multi-tenant, com estoque central e por unidade, transferências rastreáveis e integração financeira controlada à Conciliação TISS.
 
