@@ -72,14 +72,14 @@ function discover(timeoutMs = 1800) {
   return new Promise((resolve) => {
     const socket = dgram.createSocket({ type: 'udp4', reuseAddr: true })
     const found = new Set()
-    const finish = () => { try { socket.close() } catch {} resolve([...found]) }
+    const finish = () => { try { socket.close() } catch { /* fechamento do socket é idempotente */ } resolve([...found]) }
     socket.on('message', (message) => {
       const location = message.toString().match(/^LOCATION:\s*(.+)$/im)?.[1]?.trim()
       if (location) found.add(location)
     })
     socket.on('error', finish)
     socket.bind(() => {
-      try { socket.setBroadcast(true) } catch {}
+      try { socket.setBroadcast(true) } catch { /* rede pode negar broadcast; descoberta deve continuar */ }
       const search = Buffer.from('M-SEARCH * HTTP/1.1\\r\\nHOST: 239.255.255.250:1900\\r\\nMAN: "ssdp:discover"\\r\\nMX: 2\\r\\nST: urn:schemas-upnp-org:device:MediaRenderer:1\\r\\n\\r\\n')
       socket.send(search, 1900, '239.255.255.250', () => {})
       setTimeout(finish, timeoutMs).unref()

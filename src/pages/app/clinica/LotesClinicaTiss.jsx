@@ -41,7 +41,7 @@ import { planejarLotesTiss } from '../../../lib/clinica/tissLotePlanner'
 const money = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
 const encodeIso88591Xml = (xml) => {
-  const safeXml = String(xml || '').replace(/[^\x00-\xFF]/gu, (char) => {
+  const safeXml = String(xml || '').replace(/[\u0100-\u{10FFFF}]/gu, (char) => {
     const codePoint = char.codePointAt(0)
     return `&#x${codePoint.toString(16).toUpperCase()};`
   })

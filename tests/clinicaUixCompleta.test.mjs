@@ -119,7 +119,8 @@ test('modo escuro é aplicado de forma consistente às páginas do módulo Clín
   assert.match(styles, /\.clinic-app input:not\(\[type="checkbox"\]\)/)
   assert.match(styles, /\.clinic-app \.recharts-cartesian-grid line/)
   assert.match(sidebar, /onClick=\{toggleTheme\}/)
-  assert.match(sidebar, /isDarkMode \? 'Claro' : 'Escuro'/)
+  assert.match(sidebar, /isDarkMode \? "Modo claro" : "Modo escuro"/)
+  assert.match(sidebar, /aria-pressed=\{isDarkMode\}/)
 })
 
 test('dashboard agenda e atendimentos usam superfícies operacionais sem imagens fixas pesadas', () => {

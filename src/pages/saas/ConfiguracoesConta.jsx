@@ -13,6 +13,7 @@ import {
   Upload, Download, Trash2, Edit, Eye, EyeOff,
   MapPin, Hash, AtSign, Smartphone, Globe2,
   Facebook, Twitter, Linkedin, Instagram, Youtube,
+  Monitor, Droplet, Leaf, Flower2,
   Heart, Coffee, Star, Zap, Award, TrendingUp,
   Clock, Loader, LayoutGrid, Palette, Sparkles,
   Database, Server, Cloud, Key, Fingerprint, QrCode,
