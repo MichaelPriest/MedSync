@@ -3,21 +3,20 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { buildSync } from 'esbuild'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const sourcePath = path.join(root, 'supabase/functions/_shared/tiss.ts')
 const out = path.join(os.tmpdir(), `medsync-orizon-manual-identity-${process.pid}.mjs`)
-const bundle = spawnSync(process.execPath, [
-  path.join(root, 'node_modules/esbuild/bin/esbuild'),
-  sourcePath,
-  '--bundle',
-  '--platform=node',
-  '--format=esm',
-  `--outfile=${out}`,
-], { cwd: root, encoding: 'utf8' })
-assert.equal(bundle.status, 0, bundle.stderr || bundle.stdout)
+buildSync({
+  entryPoints: [sourcePath],
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  outfile: out,
+  logLevel: 'silent',
+})
 const tiss = await import(`${pathToFileURL(out).href}?v=${Date.now()}`)
 process.on('exit', () => fs.rmSync(out, { force: true }))
 
