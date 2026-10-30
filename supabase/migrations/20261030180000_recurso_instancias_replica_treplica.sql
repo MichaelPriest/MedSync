@@ -128,6 +128,16 @@ create policy recurso_regras_update_tenant on public.recurso_instancia_regras
 create or replace function private.validar_regra_recurso_instancia()
 returns trigger language plpgsql security invoker set search_path = '' as $
 begin
+  if tg_op = 'UPDATE' and (
+    new.id is distinct from old.id
+    or new.tenant_id is distinct from old.tenant_id
+    or new.convenio_id is distinct from old.convenio_id
+    or new.unidade_id is distinct from old.unidade_id
+    or new.instancia is distinct from old.instancia
+    or new.created_at is distinct from old.created_at
+  ) then
+    raise exception 'A identidade da regra contratual não pode ser alterada.';
+  end if;
   if not exists (select 1 from public.convenios c
      where c.id = new.convenio_id and c.tenant_id = new.tenant_id) then
     raise exception 'Convênio não pertence à organização.';
@@ -240,6 +250,9 @@ begin
     new.data_ciencia := null;
     new.prazo_limite := null;
     new.regra_id := null;
+    new.parecer_operadora := null;
+    new.created_at := now();
+    new.updated_at := now();
     new.conciliacao_id := v_origem.conciliacao_id;
     new.glosa_id := v_origem.glosa_id;
     new.guia_tiss_id := v_origem.guia_tiss_id;
@@ -346,7 +359,8 @@ begin
          or nullif(btrim(coalesce(new.protocolo_anterior,'')), '') is null then
         raise exception 'Registro de protocolo exige protocolo anterior, novo protocolo e data.';
       end if;
-      if new.valor_deferido <> 0 or new.valor_indeferido <> 0 or new.data_resposta is not null then
+      if new.valor_deferido <> 0 or new.valor_indeferido <> 0 or new.data_resposta is not null
+         or nullif(btrim(coalesce(new.parecer_operadora,'')), '') is not null then
         raise exception 'Não registrar valores de resposta na protocolização.';
       end if;
     elsif old.status = 'protocolado' and new.status in ('deferido','indeferido','parcialmente_deferido') then
