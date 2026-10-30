@@ -9,7 +9,7 @@ import { carregarCicloFinanceiroClinica } from '../../services/clinicaCicloFinan
 import { calcularElegibilidadeReanalise, consolidarInstancias, nomeInstancia } from '../../utils/recursoInstancias'
 
 const moeda = (n) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
-const hoje = () => new Date().toLocaleDateString('en-CA')
+const hoje = () => { const date = new Date(); return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10) }
 const resultado = (s) => ({ rascunho: 'Rascunho', protocolado: 'Protocolado', deferido: 'Deferido', parcialmente_deferido: 'Parcialmente deferido', indeferido: 'Indeferido' })[s] || s
 const botao = 'rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50'
 const campo = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900'
@@ -149,11 +149,12 @@ export default function RecursoInstancias() {
         notify.success('Rascunho criado. Confira o prazo e o canal da operadora antes do protocolo.')
       } else if (form.tipo === 'protocolo') {
         if (!form.protocolo.trim() || !form.dataProtocolo) throw new Error('Protocolo e data são obrigatórios.')
-        const { error } = await supabase.from('recurso_instancias').update({
+        const { data, error } = await supabase.from('recurso_instancias').update({
           status: 'protocolado', numero_protocolo: form.protocolo.trim(),
           data_protocolo: form.dataProtocolo,
-        }).eq('tenant_id', tenantAtual.id).eq('id', form.instanciaId).eq('status', 'rascunho')
+        }).eq('tenant_id', tenantAtual.id).eq('id', form.instanciaId).eq('status', 'rascunho').select('id')
         if (error) throw error
+        if (!data?.length) throw new Error('A contestação foi alterada por outro usuário. Atualize a listagem.')
         notify.success('Protocolo externo registrado com histórico de auditoria.')
       } else if (form.tipo === 'decisao') {
         const deferido = Number(form.deferido)
@@ -164,11 +165,12 @@ export default function RecursoInstancias() {
         }
         if (!form.dataResposta || !form.parecer.trim()) throw new Error('Informe a data e o parecer da operadora.')
         const status = deferido === 0 ? 'indeferido' : indeferido === 0 ? 'deferido' : 'parcialmente_deferido'
-        const { error } = await supabase.from('recurso_instancias').update({
+        const { data, error } = await supabase.from('recurso_instancias').update({
           status, valor_deferido: deferido, valor_indeferido: indeferido,
           parecer_operadora: form.parecer.trim(), data_resposta: form.dataResposta,
-        }).eq('tenant_id', tenantAtual.id).eq('id', form.instanciaId).eq('status', 'protocolado')
+        }).eq('tenant_id', tenantAtual.id).eq('id', form.instanciaId).eq('status', 'protocolado').select('id')
         if (error) throw error
+        if (!data?.length) throw new Error('A contestação foi alterada por outro usuário. Atualize a listagem.')
         notify.success('Decisão registrada. Valores originais do faturamento foram preservados.')
       }
       setForm(null)
