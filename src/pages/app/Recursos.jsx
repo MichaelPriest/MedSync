@@ -2007,7 +2007,7 @@ export default function Recursos() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [itensDisponiveis, setItensDisponiveis] = useState([])
   const [indiceItemAtual, setIndiceItemAtual] = useState(0)
-  const [justificativasPorItem, setJustificativasPorItem: _setJustificativasPorItem] = useState({})
+  const [justificativasPorItem, _setJustificativasPorItem] = useState({})
   const [abaAtiva, setAbaAtiva] = useState('recursos')
   const [modalProtocoloOpen, setModalProtocoloOpen] = useState(false)
   const [recursoProtocolo, setRecursoProtocolo] = useState(null)

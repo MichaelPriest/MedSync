@@ -1603,7 +1603,7 @@ export default function Dashboard() {
     taxa_glosa: 0
   })
   
-  const [quickStats: _quickStats, setQuickStats] = useState({
+  const [_quickStats, setQuickStats] = useState({
     glosas_abertas: 0,
     pagamentos_pendentes: 0,
     recursos_abertos: 0,
