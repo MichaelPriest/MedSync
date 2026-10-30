@@ -24,6 +24,25 @@ assert.equal(parcial.etapa, 'parcialmente_deferido')
 assert.equal(parcial.valor_deferido, 600)
 assert.equal(parcial.saldo_glosa_administrativo, 400)
 
+// Duplicidade administrativa: dois deferimentos de R$ 160 vinculados a
+// uma única glosa de R$ 160 não podem virar R$ 320 no indicador.
+const duplicados = resumirGlosa({
+  glosa: { id: 'g-3052', codigo_glosa: '3052', valor: 160 },
+  recursos: [
+    { id: 'r-1', glosa_id: 'g-3052', status: 'deferido', valor_solicitado: 160, valor_deferido: 160 },
+    { id: 'r-2', glosa_id: 'g-3052', status: 'deferido', valor_solicitado: 160, valor_deferido: 160 },
+  ],
+})
+assert.equal(duplicados.valor_deferido_registrado, 320)
+assert.equal(duplicados.valor_deferido, 160)
+assert.equal(duplicados.valor_deferido_excedente, 160)
+assert.equal(duplicados.saldo_glosa_administrativo, 0)
+const comExcesso = totaisCentralGlosas([duplicados, duplicados])
+assert.equal(comExcesso.total_deferido, 320)
+assert.equal(comExcesso.total_deferido_excedente, 320)
+assert.equal(comExcesso.glosas_com_excesso, 2)
+assert.equal(comExcesso.saldo_glosa_administrativo, 0)
+
 const total = totaisCentralGlosas([semRecurso, parcial])
 assert.equal(total.total_glosado, 2000)
 assert.equal(total.total_deferido, 600)
@@ -37,7 +56,9 @@ const page = fs.readFileSync(new URL('../src/pages/app/CentralGlosasRecursos.jsx
 assert.match(page, /Central de Glosas e Recursos/)
 assert.match(page, /somente leitura/i)
 assert.match(page, /não comprovam recebimento financeiro/i)
-assert.match(page, /Deferido em recurso/)
+assert.match(page, /Deferido considerado/)
+assert.match(page, /total_deferido_excedente/)
+assert.match(page, /glosas_com_excesso/)
 assert.doesNotMatch(page, /numero_lote,protocolo,competencia,/)
 assert.match(page, /numero_lote,protocolo,valor_cobrado,valor_glosa/)
 assert.match(page, /glosa\?\.conciliacao_id/)
