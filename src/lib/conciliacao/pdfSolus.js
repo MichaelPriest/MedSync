@@ -169,7 +169,7 @@ export const parseSolusReportText = (rawText = '') => {
   const lines = text.split('\n').map(normalizeSpaces).filter(Boolean)
   const asciiText = normalizeAscii(text)
 
-  const cnpjPrestador = firstMatch(asciiText, /\bCNPJ:\s*([\d.\/-]{14,})/i)
+  const cnpjPrestador = firstMatch(asciiText, /\bCNPJ:\s*([\d./-]{14,})/i)
   const vencimento = dateBrToIso(firstMatch(asciiText, /VENCIMENTO:\s*(\d{2}\/\d{2}\/\d{4})/i))
   const dataEmissao = dateBrToIso(firstMatch(asciiText, /DT\.\s*EMISSAO:\s*(\d{2}\/\d{2}\/\d{4})/i))
   const nota = firstMatch(text, /NOTA\s*S?\s*:\s*([^\n]+)/i).split(' ')[0]
@@ -177,7 +177,7 @@ export const parseSolusReportText = (rawText = '') => {
   const lotes = [...new Set(loteText.split('|').map((item) => item.trim()).filter(Boolean))]
 
   const operadoraNome = firstMatch(text, /RECEBI\s+EMOS\s+EM\s+[^\n]*?DO\s+A\s+([\s\S]+?),\s*EMPRESA\s+REGISTRADA/i)
-  const operadoraCnpj = firstMatch(text, /EMPRESA\s+REGISTRADA\s+CONFORME\s+CNPJ\s*([\d.\/-]{14,})/i)
+  const operadoraCnpj = firstMatch(text, /EMPRESA\s+REGISTRADA\s+CONFORME\s+CNPJ\s*([\d./-]{14,})/i)
   const recebimentoRaw = firstMatch(text, /RECEBI\s+EMOS\s+EM\s+([^\s]+)\s+DO\s+A/i)
   const recebimentoPreenchido = /^\d{2}\/\d{2}\/\d{4}$/.test(recebimentoRaw)
 

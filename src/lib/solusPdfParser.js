@@ -68,7 +68,7 @@ const looksLikeProviderHeading = (line, prestadorNome = '') => {
 
 const parseDetailLine = (line, provider) => {
   const normalized = normalizeSpaces(line)
-  const match = normalized.match(/^(.*?)\s+(\d{5,})\s+(\d{5,})\s+(\d{2}\/\d{2}\/\d{2})\s+(.+?)\s+([A-Z0-9.\/-]{4,})\s+([\d.,]+)\s+([\d.]+,\d{2})$/i)
+  const match = normalized.match(/^(.*?)\s+(\d{5,})\s+(\d{5,})\s+(\d{2}\/\d{2}\/\d{2})\s+(.+?)\s+([A-Z0-9./-]{4,})\s+([\d.,]+)\s+([\d.]+,\d{2})$/i)
   if (!match) return null
 
   const [, evento, guia, conta, dataAtendimentoRaw, middleRaw, procedimento, quantidadeRaw, valorRaw] = match

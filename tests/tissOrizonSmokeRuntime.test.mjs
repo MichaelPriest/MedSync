@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { buildSync } from 'esbuild'
 import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -43,17 +43,15 @@ test('override diagnóstico compara HOMOLOG e PRODUCTION sem persistir configura
 
 test('Edge Function de smoke Orizon gera bundle válido', () => {
   const out = path.join(os.tmpdir(), `medsync-orizon-smoke-${process.pid}.mjs`)
-  const result = spawnSync(process.execPath, [
-    path.join(root, 'node_modules/esbuild/bin/esbuild'),
-    sourcePath,
-    '--bundle',
-    '--platform=neutral',
-    '--format=esm',
-    '--external:https://*',
-    '--external:npm:*',
-    `--outfile=${out}`,
-  ], { cwd: root, encoding: 'utf8' })
-  assert.equal(result.status, 0, result.stderr || result.stdout)
+  buildSync({
+    entryPoints: [sourcePath],
+    bundle: true,
+    platform: 'neutral',
+    format: 'esm',
+    external: ['https://*', 'npm:*'],
+    outfile: out,
+    logLevel: 'silent',
+  })
   assert.ok(fs.existsSync(out))
   fs.rmSync(out, { force: true })
 })

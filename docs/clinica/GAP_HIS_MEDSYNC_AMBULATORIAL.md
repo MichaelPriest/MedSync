@@ -1,5 +1,9 @@
 # Gap analysis — HIS-MEDSYNC × MedSync Clínica (somente ambulatorial)
 
+> **Estado documental — 30/10/2026:** **Snapshot de gap analysis de 24/09/2026**, elaborado para uma branch de Clínica. A tabela descreve progresso e pendências daquele momento, não um diagnóstico automático da `main` em 30/10; conferir se os gaps permanecem abertos. O escopo continua exclusivamente ambulatorial. [Índice de documentação](../README.md).
+>
+> **Rastreabilidade:** `src/App.jsx`, `src/pages/app/clinica/`, `src/services/clinica*` e migrations `clinica_*`.
+
 Data da análise: 2026-09-24  
 Branch alvo: `feat/clinica-tiss-core`  
 Referências funcionais: `MichaelPriest/HIS-MEDSYNC` e `MichaelPriest/FaturamentoTiss/tiss-faturamento`

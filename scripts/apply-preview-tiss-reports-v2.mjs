@@ -8,7 +8,7 @@ const replaceRequired = (source, search, replacement, label) => {
   return source.replace(search, replacement)
 }
 
-const replaceRegexRequired = (source, regex, replacement, label) => {
+const _replaceRegexRequired = (source, regex, replacement, label) => {
   if (!regex.test(source)) throw new Error(`Âncora regex ausente: ${label}`)
   return source.replace(regex, replacement)
 }

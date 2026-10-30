@@ -1,5 +1,9 @@
 # Correção de abertura de anexos privados
 
+> **Estado documental — 30/10/2026:** Registro de correção de abertura de arquivos; manter como histórico técnico. O bucket `anexos` permanece privado e acessível por URL assinada; não reverter o controle de acesso para contornar o bloqueador de pop-up. [Índice de documentação](README.md).
+>
+> **Rastreabilidade:** `src/lib/supabase/client.js` e `src/services/anexosService.js`.
+
 O bucket `anexos` permanece privado. A abertura usa URL assinada temporária.
 
 ## Problema

@@ -1,5 +1,9 @@
 # Grupo 3 — Orizon/Fature: autenticação e identidade do remetente
 
+> **Estado documental — 30/10/2026:** Registro histórico de revisão da autenticação Orizon/Fature. Não inferir que credenciais, ambientes, certificados ou identidades de prestador estão homologados na produção; testar sem publicar dados sensíveis. [Índice de documentação](../README.md).
+>
+> **Rastreabilidade:** `supabase/functions/_shared/tissProviders/orizon.ts`, `supabase/functions/_shared/tissTransport.ts` e `docs/tiss/PROVIDER_IDENTITY.md`.
+
 ## Referência funcional
 
 Os manuais oficiais Orizon/Fature TISS 4.02.00 e 4.03.00 descrevem dois modos de autenticação:

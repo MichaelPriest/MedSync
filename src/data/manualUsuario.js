@@ -305,6 +305,103 @@ export const manualCapitulos = [
       apontar('Revise a lista de notificações e abra o item relacionado quando houver ação operacional.', 'notificacoes-lista', { zoom: 1.05, cursorAnchor: { x: 0.35, y: 0.25 } }),
       apontar('Quando apropriado, marque todas as notificações pendentes como lidas.', 'notificacoes-marcar-todas', { zoom: 1.12 })
     ]
+  },
+  {
+    id: 'clinica-inicio',
+    grupo: 'Clínica — primeiros passos',
+    titulo: 'Visão geral da Clínica',
+    rota: '/clinica',
+    resumo: 'Conheça o fluxo assistencial ambulatorial e os indicadores da unidade.',
+    passos: [
+      explicar('O produto Clínica é ambulatorial e reúne agenda, atendimento, prontuário, autorizações, guias TISS e operações administrativas.'),
+      explicar('Confirme a unidade ativa antes de interpretar agenda, indicadores, guias e valores.'),
+      explicar('Use os atalhos da Clínica para chegar ao módulo desejado. O acesso depende do plano, do tenant e das permissões.'),
+      explicar('O painel não substitui a revisão da autorização, a documentação clínica ou a conferência de faturamento.')
+    ]
+  },
+  {
+    id: 'clinica-pacientes',
+    grupo: 'Clínica — cadastros',
+    titulo: 'Pacientes e profissionais',
+    rota: '/clinica/pacientes',
+    resumo: 'Mantenha cadastros com atenção à identificação e ao sigilo dos dados assistenciais.',
+    passos: [
+      explicar('Pesquise o paciente antes de criar outro cadastro, evitando duplicidade de dados e guias.'),
+      explicar('Confirme identificação, dados de contato, convênio e beneficiário somente com informações verificadas.'),
+      explicar('Acesse Profissionais em /clinica/profissionais para conferir conselho, CBO, especialidade e vínculo quando aplicável.'),
+      explicar('Respeite as permissões, não compartilhe fichas ou documentos de pacientes fora do ambiente autorizado.')
+    ],
+    alertas: ['Dados pessoais e de saúde são sensíveis. Utilize apenas informações necessárias ao atendimento.']
+  },
+  {
+    id: 'clinica-agenda',
+    grupo: 'Clínica — assistência',
+    titulo: 'Agenda, recepção e chamadas',
+    rota: '/clinica/agenda',
+    resumo: 'Organize os agendamentos e acompanhe o ingresso do paciente no atendimento.',
+    passos: [
+      explicar('Abra a Agenda e filtre pelo período, unidade e profissional conforme os controles disponíveis.'),
+      explicar('Confira conflitos e disponibilidade antes de confirmar ou reagendar horários.'),
+      explicar('Use Recepção e o Painel de Chamadas para acompanhar a chegada e o fluxo operacional do paciente.'),
+      explicar('Confirme o vínculo correto entre paciente, profissional, horário e atendimento antes de avançar.')
+    ]
+  },
+  {
+    id: 'clinica-prontuario',
+    grupo: 'Clínica — assistência',
+    titulo: 'Atendimentos e prontuário',
+    rota: '/clinica/atendimentos',
+    resumo: 'Registre o atendimento ambulatorial e seus documentos clínicos.',
+    passos: [
+      explicar('Localize o atendimento do paciente e confira os dados do episódio e a unidade.'),
+      explicar('Acesse Prontuário em /clinica/prontuario conforme o perfil autorizado.'),
+      explicar('Registre história clínica, evolução, hipóteses, prescrições, exames e anexos somente quando aplicável ao atendimento.'),
+      explicar('Confira profissional responsável, data, assinatura e status antes de concluir; registros assinados não devem ser alterados indevidamente.'),
+      explicar('Antes de finalizar, revise pendências clínicas e requisitos para emissão da guia.')
+    ],
+    alertas: ['Não inclua dados reais de pacientes em capturas ou exemplos de suporte não autorizados.']
+  },
+  {
+    id: 'clinica-autorizacoes',
+    grupo: 'Clínica — faturamento TISS',
+    titulo: 'Autorizações e elegibilidade',
+    rota: '/clinica/autorizacoes',
+    resumo: 'Confirme a situação da cobertura e das autorizações antes de faturar.',
+    passos: [
+      explicar('Selecione o atendimento e o convênio corretos antes de consultar o status de autorização ou elegibilidade.'),
+      explicar('Confirme número de guia, prestador, beneficiário, período e itens/quantidades quando o retorno permitir.'),
+      explicar('Não interprete ausência de erro técnico como autorização concedida.'),
+      explicar('Em caso de negativa, ambiguidade ou retorno incompleto, mantenha a pendência e revise o contrato/portal da operadora.')
+    ]
+  },
+  {
+    id: 'clinica-guias-lotes',
+    grupo: 'Clínica — faturamento TISS',
+    titulo: 'Guias e lotes ambulatoriais',
+    rota: '/clinica/faturamento-tiss',
+    resumo: 'Revise procedimentos, preços e prontidão da guia antes de organizar lotes.',
+    passos: [
+      explicar('Localize as guias geradas pelos atendimentos e confira beneficiário, prestador, convênio e unidade.'),
+      explicar('Valide códigos TUSS, procedimentos e outras despesas, quantidades, itens executados e regras contratuais aplicáveis.'),
+      explicar('Confira exigências de autorização e pendências antes de permitir o envio.'),
+      explicar('Em /clinica/lotes-tiss, confirme a competência, operadora e versão TISS do lote antes da transmissão.'),
+      explicar('O retorno financeiro pós-faturamento deve seguir para a Conciliação sem duplicar pagamentos ou glosas.')
+    ],
+    alertas: ['Ter um XML gerado não significa que a operadora aceitou o lote nem que a conta foi paga.']
+  },
+  {
+    id: 'clinica-financeiro-estoque',
+    grupo: 'Clínica — gestão',
+    titulo: 'Financeiro, compras e estoque',
+    rota: '/clinica/financeiro',
+    resumo: 'Acompanhe registros financeiros e a cadeia de suprimentos com rastreabilidade.',
+    passos: [
+      explicar('No Financeiro da Clínica, confira período, unidade, origem e status antes de analisar valores.'),
+      explicar('Não trate previsão de pagamento, cobrança ou lançamento assistencial como recebimento comprovado.'),
+      explicar('Em /clinica/compras-estoque, siga as etapas de solicitação, aprovação, pedido e conferência de recebimento previstas para sua função.'),
+      explicar('Registre entradas, saídas e transferências com unidade e justificativa corretas; mantenha o inventário auditável.'),
+      explicar('Use relatórios da Clínica para revisão administrativa, preservando o sigilo e as permissões.')
+    ]
   }
 ]
 

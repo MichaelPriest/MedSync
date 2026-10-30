@@ -21,7 +21,7 @@ test('observações deixam de ser um bloco bruto e ganham histórico pesquisáve
   assert.match(page, /HistoricoObservacoes/)
   assert.match(page, /Histórico \/ Logs/)
   assert.match(page, /onAbrirCompleto=\{\(\) => setActiveTab\('historico'\)\}/)
-  assert.doesNotMatch(page, /whitespace-pre-wrap max-h-60 overflow-y-auto\}\>\{conciliacao\.observacoes\}/)
+  assert.doesNotMatch(page, /whitespace-pre-wrap max-h-60 overflow-y-auto\}>\{conciliacao\.observacoes\}/)
 })
 
 test('glosa efetiva cruza recursos persistidos e metadata legado', () => {

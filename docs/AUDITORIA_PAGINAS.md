@@ -1,6 +1,6 @@
 # Auditoria completa de páginas — MedSync
 
-Este documento acompanha a revisão funcional, de segurança, integridade de dados, UX, performance e consistência das páginas do MedSync.
+Este documento registra os achados e pacotes da auditoria funcional, de segurança, integridade de dados, UX, performance e consistência das páginas do MedSync. **É um histórico de auditoria:** findings e contagens refletem a época do levantamento e devem ser reavaliados no código/ambiente atual antes de qualquer correção.
 
 ## Regras da auditoria
 

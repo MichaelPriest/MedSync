@@ -1,5 +1,9 @@
 # Orizon/Fature — TISS 4.02.00
 
+> **Estado documental — 30/10/2026:** Anotações sobre manual/WSDL Orizon 4.02.00 com precedência do contrato técnico citado no texto. Endpoint de homologação e produção devem permanecer distintos; a anotação não equivale a teste de credencial, certificado ou resposta válida. [Índice de documentação](../README.md).
+>
+> **Rastreabilidade:** `supabase/functions/_shared/tissProviders/orizon.ts` e documentação técnica controlada.
+
 Referência operacional para homologação do Bradesco/Bloomy.
 
 > Atualização de 11/09/2026: o manual oficial **Fature Integração Técnica Webservice — TISS 4.02.00**, versão emitida em outubro/2025, passa a prevalecer sobre a anotação antiga extraída de um WSDL isolado.

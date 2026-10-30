@@ -1,5 +1,9 @@
 # Identificação do prestador no WebService TISS
 
+> **Estado documental — 30/10/2026:** Regra crítica: no `choice` TISS, CNPJ, CPF e código da operadora são identificadores alternativos. Múltiplos códigos válidos exigem escopo determinado ou revisão; não adotar primeiro código por aproximação. Confirmar contratos e vigências em cada operação. [Índice de documentação](../README.md).
+>
+> **Rastreabilidade:** `supabase/functions/_shared/tissCredentials.ts`, `supabase/functions/_shared/tissTransport.ts` e adapter do provedor.
+
 ## Regra da ANS
 
 No Componente de Comunicação TISS 4.03.00, a identificação do prestador não é um campo único que sempre represente o código cadastrado na operadora.

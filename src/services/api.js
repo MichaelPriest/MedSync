@@ -73,7 +73,7 @@ export const dashboardService = {
       glosasQuery = glosasQuery.eq('unidade_id', unidadeId)
     }
     
-    const { count: glosasAbertas, error: glosasError } = await glosasQuery
+    const { count: glosasAbertas, error: _glosasError } = await glosasQuery
     
     // Pagamentos pendentes (conciliações não conciliadas)
     let pagamentosQuery = supabase
@@ -86,7 +86,7 @@ export const dashboardService = {
       pagamentosQuery = pagamentosQuery.eq('unidade_id', unidadeId)
     }
     
-    const { count: pagamentosPendentes, error: pagamentosError } = await pagamentosQuery
+    const { count: pagamentosPendentes, error: _pagamentosError } = await pagamentosQuery
     
     // Recursos em aberto
     let recursosQuery = supabase
@@ -99,7 +99,7 @@ export const dashboardService = {
       recursosQuery = recursosQuery.eq('unidade_id', unidadeId)
     }
     
-    const { count: recursosAbertos, error: recursosError } = await recursosQuery
+    const { count: recursosAbertos, error: _recursosError } = await recursosQuery
     
     // Sem protocolo (conciliações sem numero_lote)
     let semProtocoloQuery = supabase
@@ -112,7 +112,7 @@ export const dashboardService = {
       semProtocoloQuery = semProtocoloQuery.eq('unidade_id', unidadeId)
     }
     
-    const { count: semProtocolo, error: protocoloError } = await semProtocoloQuery
+    const { count: semProtocolo, error: _protocoloError } = await semProtocoloQuery
     
     return {
       glosas_abertas: glosasAbertas || 0,

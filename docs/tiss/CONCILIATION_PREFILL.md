@@ -1,5 +1,9 @@
 # Nova Conciliação — consulta assistida por WebService
 
+> **Estado documental — 30/10/2026:** Guia da consulta assistida antes do cadastro. A opção deve respeitar identidade de prestador/unidade/convênio e correspondência exata de lote/protocolo. Retorno ambíguo ou incompleto não autoriza criação automática nem aplicação financeira. [Índice de documentação](../README.md).
+>
+> **Rastreabilidade:** `supabase/functions/tiss-conciliation-prefill/`, `src/pages/app/NovaConciliacao.jsx` e `src/components/tiss/ConciliacaoWebserviceAssist.jsx`.
+
 ## Objetivo
 
 Permitir que o usuário confirme um lote/protocolo diretamente no WebService antes de criar a conciliação, inclusive quando o lote existe no portal da operadora mas ainda não existe no MedSync.

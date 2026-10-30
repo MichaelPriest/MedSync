@@ -15,7 +15,7 @@ import {
   ClinicSearch,
   ClinicStatusBadge,
   clinicFieldClass,
-  clinicPrimaryButtonClass,
+  _clinicPrimaryButtonClass,
   clinicSecondaryButtonClass,
 } from '../../../components/clinica/ClinicUI'
 import ClinicDataTable from '../../../components/clinica/ClinicDataTable'

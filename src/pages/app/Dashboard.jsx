@@ -1,9 +1,9 @@
 // =============================================
 // ARQUIVO: Dashboard.jsx (COMPLETO E CORRIGIDO - EVOLUÇÃO DO FATURAMENTO)
 // =============================================
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef as _useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useAuth } from '../../contexts/AuthContext'
+import { useAuth as _useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
 import { 
@@ -1568,11 +1568,11 @@ export default function Dashboard() {
   const [conveniosDisponiveis, setConveniosDisponiveis] = useState([])
   const [loadingConvenios, setLoadingConvenios] = useState(true)
   
-  const [conciliacoesPendentesData, setConciliacoesPendentesData] = useState([])
-  const [conciliacoesSemProtocoloData, setConciliacoesSemProtocoloData] = useState([])
-  const [conciliacoesSemNotaData, setConciliacoesSemNotaData] = useState([])
-  const [todasGlosasData, setTodasGlosasData] = useState([])
-  const [recursosData, setRecursosData] = useState([])
+  const [_conciliacoesPendentesData, setConciliacoesPendentesData] = useState([])
+  const [_conciliacoesSemProtocoloData, setConciliacoesSemProtocoloData] = useState([])
+  const [_conciliacoesSemNotaData, setConciliacoesSemNotaData] = useState([])
+  const [_todasGlosasData, setTodasGlosasData] = useState([])
+  const [_recursosData, setRecursosData] = useState([])
   
   // Dados para os modais (SEM PERÍODO)
   const [dadosModais, setDadosModais] = useState({
@@ -1603,7 +1603,7 @@ export default function Dashboard() {
     taxa_glosa: 0
   })
   
-  const [quickStats, setQuickStats] = useState({
+  const [_quickStats, setQuickStats] = useState({
     glosas_abertas: 0,
     pagamentos_pendentes: 0,
     recursos_abertos: 0,
@@ -2063,7 +2063,7 @@ export default function Dashboard() {
     // Usar o ano mais recente ou o selecionado
     const anoParaBuscar = anoGraficoSelecionado || anos[0]
     
-    const mesesNomes = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
+    const _mesesNomes = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
     const resultado = []
     
     for (let i = 0; i < 12; i++) {

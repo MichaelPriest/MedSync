@@ -141,7 +141,7 @@ const ModalBaixaParcial = ({ isOpen, onClose, onConfirm, guia, loading }) => {
   
   if (!isOpen || !guia) return null
   
-  const valorMaximo = (guia.valor_informado_guia || 0) - (guia.valor_glosa_guia || 0)
+  const _valorMaximo = (guia.valor_informado_guia || 0) - (guia.valor_glosa_guia || 0)
   const valorPendente = (guia.valor_informado_guia || 0) - (guia.valor_pago_guia || 0) - (guia.valor_glosa_guia || 0)
   
   const handleConfirm = () => {
@@ -242,7 +242,7 @@ const ModalBaixaParcial = ({ isOpen, onClose, onConfirm, guia, loading }) => {
 const ModalDetalhesGuia = ({ isOpen, onClose, guia, conciliacao, onBaixaParcial }) => {
   const [copied, setCopied] = useState(false)
   const [showBaixaParcial, setShowBaixaParcial] = useState(false)
-  const [loading, setLoading] = useState(false)
+  const [loading, _setLoading] = useState(false)
   
   if (!isOpen || !guia) return null
 
@@ -696,7 +696,7 @@ const EspelhoConta = ({ conciliacao, guias, glosas, recursos, onClose }) => {
               </tr>
             </thead>
             <tbody>
-              {guias.map((guia, idx) => {
+              {guias.map((guia, _idx) => {
                 const percentualPago = guia.valor_informado_guia > 0 
                   ? ((guia.valor_pago_guia || 0) / guia.valor_informado_guia * 100).toFixed(1)
                   : 0
@@ -757,7 +757,7 @@ const EspelhoConta = ({ conciliacao, guias, glosas, recursos, onClose }) => {
                 </tr>
               </thead>
               <tbody>
-                {glosas.map((glosa, idx) => (
+                {glosas.map((glosa, _idx) => (
                   <tr key={glosa.id} className="hover:bg-gray-50">
                     <td className="border p-2 font-mono">{glosa.codigo_glosa || 'N/A'}</td>
                     <td className="border p-2">{glosa.descricao || '-'}</td>
@@ -812,7 +812,7 @@ const EspelhoConta = ({ conciliacao, guias, glosas, recursos, onClose }) => {
                 </tr>
               </thead>
               <tbody>
-                {recursos.map((recurso, idx) => (
+                {recursos.map((recurso, _idx) => (
                   <tr key={recurso.id} className="hover:bg-gray-50">
                     <td className="border p-2 font-mono">{recurso.numero_protocolo || 'N/A'}</td>
                     <td className="border p-2">{recurso.justificativa || '-'}</td>
@@ -898,7 +898,7 @@ const EspelhoConta = ({ conciliacao, guias, glosas, recursos, onClose }) => {
 export default function ListarConciliacoes() {
   const { id } = useParams()
   const [loading, setLoading] = useState(true)
-  const [processing, setProcessing] = useState(false)
+  const [_processing, setProcessing] = useState(false)
   const [conciliacao, setConciliacao] = useState(null)
   const [guias, setGuias] = useState([])
   const [filteredGuias, setFilteredGuias] = useState([])

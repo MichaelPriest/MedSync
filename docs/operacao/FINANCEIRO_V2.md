@@ -1,6 +1,6 @@
 # Ciclo Operacional/Financeiro V2
 
-> Desenvolvimento da PR #112. Não liberar em produção sem autorização explícita.
+> **Histórico:** documento originado na PR #112. As rotas desta fase aparecem no `src/App.jsx` da `main` consultada em 30/10/2026; isso **não comprova ativação, aplicação de migrations ou homologação em produção**. A liberação continua condicionada à validação técnica e autorização operacional.
 
 ## Objetivo
 
@@ -119,4 +119,4 @@ A visão executiva oferece filtros por período, convênio e unidade; tendência
 
 ## Regra de release
 
-A PR permanece Draft e fora da `main` até autorização explícita. Migrations e deploy de produção não fazem parte da validação de desenvolvimento e não devem ser executados antecipadamente.
+A presença dos componentes na `main` **não libera automaticamente** as funcionalidades para produção. Antes de habilitar persistência bancária, executar migrations ou liberar módulos financeiros, concluir o checklist, validar RLS e evidências de recebimento em ambiente isolado, registrar aprovação explícita e confirmar o estado real da implantação. Consulte [status e evidências](../STATUS_E_VALIDACAO.md).

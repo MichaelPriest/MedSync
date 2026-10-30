@@ -1,5 +1,9 @@
 # Teste seguro do WebService Orizon
 
+> **Estado documental — 30/10/2026:** Procedimento de teste **somente leitura**. Sucesso técnico não é aprovação de sincronização financeira automática; registrar versão, ambiente e identidade de prestador com dados mascarados, evitando mutações, pagamentos e glosas. [Índice de documentação](../README.md).
+>
+> **Rastreabilidade:** `supabase/functions/tiss-orizon-smoke/`, `supabase/functions/_shared/tissProviders/orizon.ts` e `supabase/config.toml`.
+
 ## Objetivo
 
 Validar conectividade, credencial, identidade do prestador e resposta TISS do endpoint de **status de protocolo** sem gerar retorno financeiro, criar conciliação ou alterar pagamento/glosa/recurso.

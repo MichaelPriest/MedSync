@@ -1,5 +1,9 @@
 # SulAmérica — TISS Faturamento 4.03.00
 
+> **Estado documental — 30/10/2026:** Resumo técnico fundamentado no material fornecido da SulAmérica 4.03.00. A disponibilidade de endpoint ou documentação de faturamento **não** demonstra que Conciliação/Clínica já está homologada para envio ou retorno; validar cada operação de forma controlada. [Índice de documentação](../README.md).
+>
+> **Rastreabilidade:** `supabase/functions/_shared/tissTransport.ts`, configurações por convênio e testes reais de homologação.
+
 Baseado no arquivo fornecido **Documentação Técnica_ TISS - Faturamento 4.03.00-210526-175941.pdf**.
 
 ## Operações documentadas

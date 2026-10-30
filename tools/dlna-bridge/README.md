@@ -1,5 +1,9 @@
 # MedSync DLNA Bridge (local)
 
+> **Estado documental — 30/10/2026:** Guia do componente **local** de descoberta/controle DLNA da Clínica. A execução depende de máquina na rede da TV, não do servidor Vercel. Token e origens confiáveis são obrigatórios; não expor o bridge na internet. [Índice de documentação](../../docs/README.md).
+>
+> **Rastreabilidade:** `tools/dlna-bridge/server.mjs` e o script `npm run dlna:bridge`.
+
 O painel web não pode descobrir dispositivos DLNA diretamente: navegadores bloqueiam SSDP/UDP e o Render não está na rede local da clínica. Este componente Node.js roda no computador que está na mesma rede da TV e faz a descoberta UPnP/SSDP e os comandos AVTransport.
 
 ## Requisitos

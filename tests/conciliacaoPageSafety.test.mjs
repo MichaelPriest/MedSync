@@ -12,7 +12,7 @@ test('página usa o modelo central de evidência financeira', () => {
 })
 
 test('finalização administrativa não fabrica pagamento', () => {
-  const finalizer = page.match(/const handleFinalizar = async \(\) => \{([\s\S]*?)\n  \}\n\n  const handleDelete/)?.[1] || ''
+  const finalizer = page.match(/const handleFinalizar = async \(\) => \{([\s\S]*?)\n {2}\}\n\n {2}const handleDelete/)?.[1] || ''
   assert.ok(finalizer.length > 0, 'handleFinalizar deve continuar identificável para a regressão')
   assert.doesNotMatch(finalizer, /data_pagamento_realizada\s*:/)
   assert.doesNotMatch(finalizer, /valor_pago\s*:/)

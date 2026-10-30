@@ -1,6 +1,6 @@
 import { swalConfirmText, swalInfo } from '../../lib/swal'
 import { useState, useEffect } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
+import { useNavigate as _useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
@@ -13,6 +13,7 @@ import {
   Upload, Download, Trash2, Edit, Eye, EyeOff,
   MapPin, Hash, AtSign, Smartphone, Globe2,
   Facebook, Twitter, Linkedin, Instagram, Youtube,
+  Monitor, Droplet, Leaf, Flower2,
   Heart, Coffee, Star, Zap, Award, TrendingUp,
   Clock, Loader, LayoutGrid, Palette, Sparkles,
   Database, Server, Cloud, Key, Fingerprint, QrCode,
@@ -1402,7 +1403,7 @@ const UsuariosTab = ({ setShowSuccess }) => {
     setInviteData({ email: '', role: 'usuario', nome: '' })
   }
 
-  const handleRemoveUser = async (userId) => {
+  const handleRemoveUser = async (_userId) => {
     if (await swalConfirmText('Deseja remover este usuário?')) {
       setShowSuccess('Usuário removido com sucesso!')
     }

@@ -65,7 +65,7 @@ const normalizarData = (value) => {
   if (!value) return ''
   const text = String(value).trim()
   if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text
-  const m = text.match(/(\d{2})[\/-](\d{2})[\/-](\d{4})/)
+  const m = text.match(/(\d{2})[/-](\d{2})[/-](\d{4})/)
   return m ? `${m[3]}-${m[2]}-${m[1]}` : ''
 }
 
@@ -83,27 +83,27 @@ const firstMatch = (text, patterns) => {
   return null
 }
 
-const extractNf = (texto) => {
+const _extractNf = (texto) => {
   const t = limparTextoOcr(texto)
   const result = {}
 
   const numero = firstMatch(t, [
     /N[uú]mero\s+(?:da\s+)?(?:NFS[-\s]?e|Nota(?:\s+Fiscal)?)[^\d]{0,25}(\d{2,15})/i,
     /(?:NFS[-\s]?e|Nota Fiscal)[^\d]{0,25}(\d{3,15})/i,
-    /N[º°o]\s*[:.\-]?\s*(\d{3,15})/i,
+    /N[º°o]\s*[:.-]?\s*(\d{3,15})/i,
     /(?:NF|NFS)\s*[-:]\s*(\d{3,15})/i,
   ])
   if (numero) result.nota_fiscal = numero[1].replace(/^0+/, '') || numero[1]
 
   const codigo = firstMatch(t, [
-    /C[oó]digo\s+(?:de\s+)?Verifica[cç][aã]o\s*[:\-]?\s*([A-Z0-9][A-Z0-9.\/-]{3,30})/i,
-    /Verifica[cç][aã]o\s*[:\-]?\s*([A-Z0-9][A-Z0-9.\/-]{3,30})/i,
+    /C[oó]digo\s+(?:de\s+)?Verifica[cç][aã]o\s*[:-]?\s*([A-Z0-9][A-Z0-9./-]{3,30})/i,
+    /Verifica[cç][aã]o\s*[:-]?\s*([A-Z0-9][A-Z0-9./-]{3,30})/i,
   ])
   if (codigo) result.codigo_verificacao = codigo[1].replace(/[.,;]+$/, '').toUpperCase()
 
   const dataHora = firstMatch(t, [
-    /Data\s+e\s+Hora\s+de\s+Emiss[aã]o\s*[:\-]?\s*(\d{2}[\/-]\d{2}[\/-]\d{4})\s*(?:[àa]s?)?\s*(\d{2}:\d{2}(?::\d{2})?)/i,
-    /Emiss[aã]o\s*[:\-]?\s*(\d{2}[\/-]\d{2}[\/-]\d{4})\s*(\d{2}:\d{2}(?::\d{2})?)/i,
+    /Data\s+e\s+Hora\s+de\s+Emiss[aã]o\s*[:-]?\s*(\d{2}[/-]\d{2}[/-]\d{4})\s*(?:[àa]s?)?\s*(\d{2}:\d{2}(?::\d{2})?)/i,
+    /Emiss[aã]o\s*[:-]?\s*(\d{2}[/-]\d{2}[/-]\d{4})\s*(\d{2}:\d{2}(?::\d{2})?)/i,
   ])
   if (dataHora) {
     result.data_emissao = normalizarData(dataHora[1])
@@ -111,8 +111,8 @@ const extractNf = (texto) => {
   }
   if (!result.data_emissao) {
     const data = firstMatch(t, [
-      /(?:Data\s+(?:da\s+)?Emiss[aã]o|Emitida?\s+em|Emiss[aã]o)\s*[:\-]?\s*(\d{2}[\/-]\d{2}[\/-]\d{4})/i,
-      /Data\s+de\s+Gera[cç][aã]o\s*[:\-]?\s*(\d{2}[\/-]\d{2}[\/-]\d{4})/i,
+      /(?:Data\s+(?:da\s+)?Emiss[aã]o|Emitida?\s+em|Emiss[aã]o)\s*[:-]?\s*(\d{2}[/-]\d{2}[/-]\d{4})/i,
+      /Data\s+de\s+Gera[cç][aã]o\s*[:-]?\s*(\d{2}[/-]\d{2}[/-]\d{4})/i,
     ])
     if (data) result.data_emissao = normalizarData(data[1])
   }
@@ -127,20 +127,20 @@ const extractNf = (texto) => {
   if (valor) result.valor_total = String(parseMoney(valor[1]) ?? '')
 
   const protocolo = firstMatch(t, [
-    /Identificador\s+Nacional\s*[:\-]?\s*(\d{6,20})/i,
-    /PROTOCOLO\s*[:\-]?\s*(\d{6,20})/i,
+    /Identificador\s+Nacional\s*[:-]?\s*(\d{6,20})/i,
+    /PROTOCOLO\s*[:-]?\s*(\d{6,20})/i,
   ])
   if (protocolo) result.protocolo = protocolo[1]
 
   const lote = firstMatch(t, [
-    /LOTE\s*(?:DE\s+PROCESSAMENTO)?\s*[:\-]?\s*(\d{2,20})/i,
-    /N[uú]mero\s+do\s+Lote\s*[:\-]?\s*(\d{2,20})/i,
+    /LOTE\s*(?:DE\s+PROCESSAMENTO)?\s*[:-]?\s*(\d{2,20})/i,
+    /N[uú]mero\s+do\s+Lote\s*[:-]?\s*(\d{2,20})/i,
   ])
   if (lote) result.lote = lote[1]
 
   const venc = firstMatch(t, [
-    /Vencimento\s*[:\-]?\s*(\d{2}[\/-]\d{2}[\/-]\d{4})/i,
-    /Data\s+de\s+Vencimento(?:\s+do\s+ISS)?[^\d]*(\d{2}[\/-]\d{2}[\/-]\d{4})/i,
+    /Vencimento\s*[:-]?\s*(\d{2}[/-]\d{2}[/-]\d{4})/i,
+    /Data\s+de\s+Vencimento(?:\s+do\s+ISS)?[^\d]*(\d{2}[/-]\d{2}[/-]\d{4})/i,
   ])
   if (venc) result.vencimento = normalizarData(venc[1])
 
@@ -153,16 +153,16 @@ const extractNf = (texto) => {
     /(?:DADOS\s+DO\s+)?TOMADOR([\s\S]*?)(?=DISCRIMINA[ÇC][ÃA]O|SERVI[ÇC]OS|$)/i,
   ])?.[1] || ''
 
-  const cnpjPrestador = firstMatch(prestador, [/(?:CPF\s*\/\s*CNPJ|CNPJ)\s*[:\-]?\s*([\d.\/-]{11,22})/i])
+  const cnpjPrestador = firstMatch(prestador, [/(?:CPF\s*\/\s*CNPJ|CNPJ)\s*[:-]?\s*([\d./-]{11,22})/i])
   if (cnpjPrestador) result.cnpj_emitente = cnpjPrestador[1].replace(/\s/g, '').trim()
-  const nomePrestador = firstMatch(prestador, [/(?:Nome\s*\/\s*Raz[aã]o\s+Social|Raz[aã]o\s+Social|Nome)\s*[:\-]?\s*([^\n]{3,120})/i])
+  const nomePrestador = firstMatch(prestador, [/(?:Nome\s*\/\s*Raz[aã]o\s+Social|Raz[aã]o\s+Social|Nome)\s*[:-]?\s*([^\n]{3,120})/i])
   if (nomePrestador) result.nome_emitente = nomePrestador[1].trim()
-  const im = firstMatch(prestador, [/Inscri[cç][aã]o\s+Municipal\s*[:\-]?\s*([\d.\/-]+)/i])
+  const im = firstMatch(prestador, [/Inscri[cç][aã]o\s+Municipal\s*[:-]?\s*([\d./-]+)/i])
   if (im) result.inscricao_municipal_emitente = im[1].trim()
 
-  const cnpjTomador = firstMatch(tomador, [/(?:CPF\s*\/\s*CNPJ|CNPJ)\s*[:\-]?\s*([\d.\/-]{11,22})/i])
+  const cnpjTomador = firstMatch(tomador, [/(?:CPF\s*\/\s*CNPJ|CNPJ)\s*[:-]?\s*([\d./-]{11,22})/i])
   if (cnpjTomador) result.cnpj_intermediario = cnpjTomador[1].replace(/\s/g, '').trim()
-  const nomeTomador = firstMatch(tomador, [/(?:Nome\s*\/\s*Raz[aã]o\s+Social|Raz[aã]o\s+Social|Nome)\s*[:\-]?\s*([^\n]{3,120})/i])
+  const nomeTomador = firstMatch(tomador, [/(?:Nome\s*\/\s*Raz[aã]o\s+Social|Raz[aã]o\s+Social|Nome)\s*[:-]?\s*([^\n]{3,120})/i])
   if (nomeTomador) result.nome_intermediario = nomeTomador[1].trim()
 
   const tributos = {
@@ -180,7 +180,7 @@ const extractNf = (texto) => {
 
   const discr = firstMatch(t, [
     /DISCRIMINA[ÇC][ÃA]O\s+DE\s+SERVI[ÇC]OS([\s\S]*?)(?=VALOR\s+TOTAL|TRIBUT|OUTRAS\s+INFORMA|$)/i,
-    /DESCRI[ÇC][ÃA]O\s+(?:DOS\s+)?SERVI[ÇC]OS\s*[:\-]?([\s\S]*?)(?=VALOR\s+TOTAL|TRIBUT|OUTRAS\s+INFORMA|$)/i,
+    /DESCRI[ÇC][ÃA]O\s+(?:DOS\s+)?SERVI[ÇC]OS\s*[:-]?([\s\S]*?)(?=VALOR\s+TOTAL|TRIBUT|OUTRAS\s+INFORMA|$)/i,
   ])
   if (discr) result.discriminacao = discr[1].replace(/^(?:-|\*|•|\d+\.)\s*/gm, '').replace(/\s+/g, ' ').trim().slice(0, 1000)
 

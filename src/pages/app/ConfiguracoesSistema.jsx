@@ -473,7 +473,7 @@ const EmpresaTab = ({ tenant, onSave, loading, setShowSuccess }) => {
 // =============================================
 const UnidadesTab = ({ tenant, setShowSuccess }) => {
   const [unidades, setUnidades] = useState([])
-  const [loading, setLoading] = useState(true)
+  const [_loading, setLoading] = useState(true)
   const [showModal, setShowModal] = useState(false)
   const [editando, setEditando] = useState(null)
   const [loadingCEP, setLoadingCEP] = useState(false)
@@ -643,7 +643,7 @@ const UnidadesTab = ({ tenant, setShowSuccess }) => {
 // =============================================
 const ConveniosTab = ({ tenant, setShowSuccess }) => {
   const [convenios, setConvenios] = useState([])
-  const [loading, setLoading] = useState(true)
+  const [_loading, setLoading] = useState(true)
   const [showModal, setShowModal] = useState(false)
   const [editando, setEditando] = useState(null)
   const [formData, setFormData] = useState({ nome: '', codigo: '', registro_ans: '', status: 'ativo' })
@@ -1853,7 +1853,7 @@ export default function ConfiguracoesSistema() {
   const { tenantAtual } = useTenant()
   const navigate = useNavigate()
   const [activeTab, setActiveTab] = useState('empresa')
-  const [loading, setLoading] = useState(false)
+  const [loading, _setLoading] = useState(false)
   const [showSuccess, setShowSuccess] = useState('')
 
   return (

@@ -1,5 +1,9 @@
 # Guia de Implementação em Outro Sistema de Conciliação
 
+> **Estado documental — 30/10/2026:** Roteiro para **reimplementar** o domínio fora do MedSync. As etapas são recomendações de projeto, não uma garantia de funcionalidades já presentes no sistema-alvo; exigir isolamento por tenant, trilha auditável e testes antes do primeiro lote financeiro. [Índice de documentação](../README.md).
+>
+> **Rastreabilidade:** `MOTOR_CONCILIACAO_REUTILIZAVEL.md`, `MODELO_DADOS_CONCILIACAO_REUTILIZAVEL.md` e matriz de testes.
+
 > Roteiro prático para reconstruir as lógicas atuais de conciliação em uma aplicação nova, sem depender do MedSync ou da stack atual.
 
 ## 1. O que deve ser reaproveitado

@@ -312,7 +312,7 @@ const salvarGuia = async (guiaData, conciliacaoId) => {
 // =============================================
 const salvarGlosa = async (glosaData, conciliacaoId) => {
   try {
-    const { data: existingGlosa, error: findError } = await supabase
+    const { data: existingGlosa, error: _findError } = await supabase
       .from('glosas')
       .select('id')
       .eq('conciliacao_id', conciliacaoId)
@@ -1243,7 +1243,7 @@ export default function UploadXML() {
   const [showPreview, setShowPreview] = useState(false)
   const [guiasSalvas, setGuiasSalvas] = useState([])
   const [glosasSalvas, setGlosasSalvas] = useState([])
-  const [demonstrativosSalvos, setDemonstrativosSalvos] = useState([])
+  const [_demonstrativosSalvos, setDemonstrativosSalvos] = useState([])
   const [processStats, setProcessStats] = useState({
     totalDemonstrativos: 0,
     totalGuias: 0,

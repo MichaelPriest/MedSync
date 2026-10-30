@@ -61,8 +61,11 @@ test('DLNA bridge health, token gate and temporary media serving', async (t) => 
     assert.equal(mediaResponse.headers.get('content-type'), 'audio/mpeg')
     assert.deepEqual(Buffer.from(await mediaResponse.arrayBuffer()), bytes)
   } finally {
-    try { fs.unlinkSync(storedPath) } catch (error) {
-      if (error.code !== 'ENOENT') throw error
+    const cleanup = () => {
+      try { fs.unlinkSync(storedPath) } catch (error) {
+        if (error.code !== 'ENOENT') throw error
+      }
     }
+    cleanup()
   }
 })

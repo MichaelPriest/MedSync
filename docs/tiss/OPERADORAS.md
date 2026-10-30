@@ -1,5 +1,9 @@
 # Operadoras e canais TISS
 
+> **Estado documental — 30/10/2026:** Matriz histórica/operacional de canais TISS. Flags como integração ativa e sincronização automática devem ser confrontadas com a configuração vigente no tenant/unidade e com retorno real; endpoints documentados não certificam homologação. [Índice de documentação](../README.md).
+>
+> **Rastreabilidade:** `supabase/functions/_shared/tissProviders/`, `supabase/migrations/` e `supabase/functions/integracao-convenio/`.
+
 Registro operacional sem segredos. Login, senha, chave de transmissão e certificados não são documentados aqui; apenas a existência da configuração pode ser indicada.
 
 ## Unimed Seguradora S.A. — ANS 000701

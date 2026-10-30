@@ -1275,7 +1275,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
       })
     })
     return Object.values(mapa)
-      .map(({ lotes, ...item }) => item)
+      .map(({ lotes: _lotes, ...item }) => item)
       .sort((a, b) => a.data.localeCompare(b.data))
   }, [linhasFiltradas])
 
@@ -2681,7 +2681,7 @@ const gerarRelatorioGuias = async (conciliacoes, tipo) => {
 // COMPONENTE PRINCIPAL
 // =============================================
 export default function Relatorios() {
-  const { profile } = useAuth()
+  const { profile: _profile } = useAuth()
   const { tenantAtual, unidades } = useTenant()
   const [loading, setLoading] = useState(false)
   const [periodo, setPeriodo] = useState('mes')
@@ -3121,7 +3121,7 @@ export default function Relatorios() {
       } else if (tipo === 'pagamentos_por_data') {
         const relatorioPagamentos = await gerarRelatorioPagamentos(conciliacoes, { dataRecebimentoInicio: dataRecebimentoInicio || null, dataRecebimentoFim: dataRecebimentoFim || null })
         const pagamentosPorData = []
-        let totalBrutoGeral = 0, totalTributosOperadoraGeral = 0, totalTributosNFGeral = 0
+        let _totalBrutoGeral = 0, _totalTributosOperadoraGeral = 0, _totalTributosNFGeral = 0
         relatorioPagamentos.pagamentos.forEach(p => {
           if (p.pagamentosPorData && p.pagamentosPorData.length > 0) {
             p.pagamentosPorData.forEach(item => {
@@ -3163,9 +3163,9 @@ export default function Relatorios() {
                 numeroDemonstrativo: item.numeroDemonstrativo || '',
                 status: item.status_calculado || p.status || 'N/A'
               })
-              totalBrutoGeral += valorBruto
-              totalTributosOperadoraGeral += tributosOperadora
-              totalTributosNFGeral += tributosNF
+              _totalBrutoGeral += valorBruto
+              _totalTributosOperadoraGeral += tributosOperadora
+              _totalTributosNFGeral += tributosNF
             })
           } else if (p.pagamentoReal) {
             const datas = [...new Set(p.pagamentoReal.split(',').map(d => d.trim()).filter(Boolean))]
@@ -3199,9 +3199,9 @@ export default function Relatorios() {
                 numeroDemonstrativo: '',
                 status: p.status || 'N/A'
               })
-              totalBrutoGeral += valorBruto
-              totalTributosOperadoraGeral += tributosOperadora
-              totalTributosNFGeral += tributosNF
+              _totalBrutoGeral += valorBruto
+              _totalTributosOperadoraGeral += tributosOperadora
+              _totalTributosNFGeral += tributosNF
             }
           }
         })
@@ -3229,7 +3229,7 @@ export default function Relatorios() {
         processedData = await gerarRelatorioGuias(conciliacoes, 'guias_pagas')
       } else if (tipo === 'faturamento') {
         let total = 0, totalTributos = 0
-        const porUnidade = {}, porConvenio = {}, detalhes = []
+        const porUnidade = {}, porConvenio = {}, _detalhes = []
         conciliacoes?.forEach(c => {
           const v = c.valor_cobrado || 0
           total += v

@@ -1,5 +1,9 @@
 # Notificações por e-mail das atualizações TISS
 
+> **Estado documental — 30/10/2026:** Contrato de notificação assíncrona e idempotente: mudança real de estado do lote gera aviso, mas falha de SMTP **nunca** desfaz processamento financeiro. Confirmar fila, retry e destinatários por tenant no runtime antes de declarar envio em produção. [Índice de documentação](../README.md).
+>
+> **Rastreabilidade:** `api/tiss-email-send.js`, `supabase/functions/tiss-email-notifier/`, `supabase/functions/tiss-email-authorize/` e migrations da fila.
+
 ## Objetivo
 
 Quando um retorno coletado automaticamente pelo WebService TISS é processado com sucesso, o MedSync gera uma notificação por e-mail para os usuários ativos da mesma organização. O e-mail é um resumo operacional da atualização e não participa do cálculo financeiro.

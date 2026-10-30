@@ -1,6 +1,6 @@
 # Upload Nota Fiscal V2
 
-A tela `/conciliacao/nota-fiscal/:id` mantém o padrão visual do MedSync e passa a tratar criação e edição da NFS-e no mesmo fluxo.
+A tela `/conciliacao/upload-nota-fiscal/:id` mantém o padrão visual do MedSync e passa a tratar criação e edição da NFS-e no mesmo fluxo.
 
 ## Regras principais
 
