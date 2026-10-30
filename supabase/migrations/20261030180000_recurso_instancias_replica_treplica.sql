@@ -275,7 +275,7 @@ begin
        'data_resposta','data_ciencia','regra_id','prazo_limite','valor_deferido','valor_indeferido','parecer_operadora','updated_at']::text[])
        is distinct from
        (to_jsonb(old) - array['status','justificativa','numero_protocolo','data_protocolo',
-       'data_resposta','valor_deferido','valor_indeferido','parecer_operadora','updated_at']::text[]) then
+       'data_resposta','data_ciencia','regra_id','prazo_limite','valor_deferido','valor_indeferido','parecer_operadora','updated_at']::text[]) then
       raise exception 'Identidade e valor da contestação são imutáveis.';
     end if;
 
