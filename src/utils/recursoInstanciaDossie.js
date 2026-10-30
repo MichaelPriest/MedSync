@@ -1,3 +1,5 @@
+import { consolidarInstancias } from './recursoInstancias'
+
 // Dossiê administrativo em PDF. Não equivale a XML TISS nem a protocolo validado.
 // Não incorpora documentos clínicos ao PDF; eles permanecem no Storage privado.
 const dinheiro = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -10,6 +12,7 @@ const seguro = (valor, limite = 4000) => String(valor ?? '').slice(0, limite) ||
 const nomeEtapa = (n) => n === 2 ? '2ª instância - Réplica' : '3ª instância - Tréplica'
 
 export function montarDadosDossie({ recurso = {}, glosa = {}, instancias = [], evidencias = {} } = {}) {
+  const totais = consolidarInstancias(recurso, instancias)
   const etapas = [...instancias].filter((e) => [2, 3].includes(Number(e.instancia)))
     .sort((a, b) => Number(a.instancia) - Number(b.instancia))
     .map((e) => ({
@@ -39,7 +42,9 @@ export function montarDadosDossie({ recurso = {}, glosa = {}, instancias = [], e
     protocoloInicial: seguro(recurso.numero_protocolo, 150),
     valorOriginal: dinheiro(recurso.valor_solicitado),
     deferidoOriginal: dinheiro(recurso.valor_deferido),
-    indeferidoOriginal: dinheiro(recurso.valor_indeferido),
+    indeferidoOriginal: dinheiro(totais.indeferido_original),
+    deferidoAcumulado: dinheiro(totais.deferido_acumulado),
+    indeferidoResidual: dinheiro(totais.indeferido_residual),
     etapas,
     aviso: 'Documento administrativo para conferência. NÃO comprova envio, protocolo ou aceite TISS. Evidências relacionadas ficam em arquivos privados separados.',
   }
@@ -69,13 +74,16 @@ export async function baixarDossiePdf({ recurso, glosa, instancias, evidencias }
   }
   add(d.titulo.toUpperCase(), { size: 15, bold: true, space: 5 })
   add('Identificação da glosa', { size: 12, bold: true, space: 2 })
+  add(`Identificador do recurso no MedSync: ${d.recursoId}`)
   add(`Código da glosa: ${d.glosa}`)
   add(`Descrição: ${d.descricao}`)
   add(`Guia de origem: ${d.guia}`)
   add(`Protocolo do recurso inicial: ${d.protocoloInicial}`)
   add(`Valor do recurso original: ${d.valorOriginal}`)
   add(`Deferido na 1ª instância: ${d.deferidoOriginal}`)
-  add(`Indeferido na 1ª instância: ${d.indeferidoOriginal}`, { space: 5 })
+  add(`Indeferido na 1ª instância: ${d.indeferidoOriginal}`)
+  add(`Deferimento administrativo acumulado: ${d.deferidoAcumulado}`)
+  add(`Saldo indeferido residual: ${d.indeferidoResidual}`, { space: 5 })
   for (const etapa of d.etapas) {
     nextPage(32)
     add(etapa.nome, { size: 12, bold: true, space: 2 })
