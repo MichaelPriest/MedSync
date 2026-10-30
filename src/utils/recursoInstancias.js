@@ -12,7 +12,10 @@ const indeferidoOriginal = (recurso) => {
 
 export const nomeInstancia = (numero) => ({ 1: 'Recurso inicial', 2: 'Réplica', 3: 'Tréplica' })[numero] || 'Contestação'
 
-export const calcularElegibilidadeReanalise = ({ recurso, instancias = [] } = {}) => {
+export const calcularElegibilidadeReanalise = ({ recurso, glosa = {}, instancias = [] } = {}) => {
+  if (['aceito', 'aceita'].includes(String(glosa?.status || '').toLowerCase()) || glosa?.data_aceite) {
+    return { proxima: null, saldo: 0, motivo: 'Glosa aceita: não cabe reapresentação administrativa.' }
+  }
   const replica = instancias.find((row) => Number(row.instancia) === 2)
   const treplica = instancias.find((row) => Number(row.instancia) === 3)
   const valido = recurso?.id && recurso?.glosa_id && terminal(recurso.status)
