@@ -28,7 +28,7 @@ export default function RecursoInstancias() {
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState('')
   const [busca, setBusca] = useState('')
-  const [filtro, setFiltro] = useState('pendentes')
+  const [filtro, setFiltro] = useState('todos')
   const [form, setForm] = useState(null)
 
   const carregar = useCallback(async () => {
@@ -194,7 +194,7 @@ export default function RecursoInstancias() {
     </div>
     <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
       <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0"/>
-      <span><strong>Canal externo:</strong> a primeira versão não envia XML de réplica/tréplica nem concede automaticamente uma nova instância. Confirme autorização contratual, prazo e protocolo na operadora antes de registrar o envio. Deferimento não comprova pagamento.</span>
+      <span><strong>Canal externo:</strong> a primeira versão permite apenas administradores criar e registrar as contestações; não envia XML de réplica/tréplica nem concede automaticamente uma nova instância. Confirme autorização contratual, prazo e protocolo na operadora antes de registrar o envio. Deferimento não comprova pagamento.</span>
     </div>
     <div className="flex flex-wrap gap-3">
       <input className={campo + ' max-w-sm'} placeholder="Buscar glosa, protocolo, guia ou recurso" value={busca} onChange={(e) => setBusca(e.target.value)}/>
@@ -220,7 +220,7 @@ export default function RecursoInstancias() {
             <p className="font-semibold text-slate-900">Glosa {glosa.codigo_glosa || '—'} · {glosa.descricao || 'Recurso de glosa'}</p>
             <p className="mt-1 text-xs text-slate-500">Protocolo original: {recurso.numero_protocolo || 'Não informado'} · Guia {recurso.metadata?.numero_guia_origem || recurso.metadata?.numero_guia || '—'}</p>
           </div>
-          {elegivel.proxima && <button type="button" className="rounded-lg bg-indigo-700 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-800" onClick={() => abrirRascunho(recurso)}>
+          {admin && elegivel.proxima && <button type="button" className="rounded-lg bg-indigo-700 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-800" onClick={() => abrirRascunho(recurso)}>
             Criar {elegivel.proxima === 2 ? 'réplica' : 'tréplica'}
           </button>}
         </div>
