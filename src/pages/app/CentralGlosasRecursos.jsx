@@ -109,6 +109,9 @@ export default function CentralGlosasRecursos() {
         <p className="mt-1 max-w-sm text-xs text-gray-500">{row.original.glosa?.descricao || 'Sem descrição'}</p>
         {row.original.glosa?.metadata?.numero_guia && <p className="mt-1 text-xs text-slate-500">Guia {row.original.glosa.metadata.numero_guia}</p>}
         <p className="mt-1 text-[11px] text-gray-400">{row.original.recursos.length} recurso(s) vinculado(s)</p>
+        {row.original.valor_deferido_excedente > 0 && <p className="mt-1 text-xs font-semibold text-amber-700">
+          Atenção: {dinheiro(row.original.valor_deferido_excedente)} de deferimento acima do valor glosado, não somados ao indicador.
+        </p>}
       </div>,
     },
     {
@@ -125,7 +128,7 @@ export default function CentralGlosasRecursos() {
     },
     {
       accessorKey: 'valor_deferido',
-      header: 'Deferido',
+      header: 'Deferido considerado',
       meta: { align: 'right' },
       cell: ({ getValue }) => <span className="font-medium text-emerald-700">{dinheiro(getValue())}</span>,
     },
@@ -164,10 +167,19 @@ export default function CentralGlosasRecursos() {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border bg-white p-4 shadow-sm"><p className="text-xs font-medium uppercase tracking-wide text-gray-500">Total glosado</p><p className="mt-1 text-2xl font-bold text-gray-900">{dinheiro(totais.total_glosado)}</p></div>
         <div className="rounded-2xl border border-sky-100 bg-sky-50 p-4"><p className="text-xs font-medium uppercase tracking-wide text-sky-600">Em recurso</p><p className="mt-1 text-2xl font-bold text-sky-700">{totais.em_recurso}</p></div>
-        <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4"><p className="text-xs font-medium uppercase tracking-wide text-emerald-600">Deferido em recurso</p><p className="mt-1 text-2xl font-bold text-emerald-700">{dinheiro(totais.total_deferido)}</p></div>
+        <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4">
+          <p className="text-xs font-medium uppercase tracking-wide text-emerald-600">Deferido considerado</p>
+          <p className="mt-1 text-2xl font-bold text-emerald-700">{dinheiro(totais.total_deferido)}</p>
+          <p className="mt-1 text-xs text-emerald-700">Limitado ao valor de cada glosa; não representa recebimento.</p>
+        </div>
         <div className="rounded-2xl border border-rose-100 bg-rose-50 p-4"><p className="text-xs font-medium uppercase tracking-wide text-rose-600">Saldo glosado administrativo</p><p className="mt-1 text-2xl font-bold text-rose-700">{dinheiro(totais.saldo_glosa_administrativo)}</p></div>
       </div>
 
+      {totais.total_deferido_excedente > 0 && <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+        <AlertTriangle className="mr-2 inline h-4 w-4" />
+        Conferência necessária: {totais.glosas_com_excesso} glosa(s) têm {dinheiro(totais.total_deferido_excedente)} em deferimentos registrados acima do valor glosado.
+        O indicador e o saldo consideram apenas o valor da glosa. Nenhum recurso foi alterado.
+      </div>}
       <div data-manual-id="glosas-recursos-filtros" className="flex flex-col gap-3 md:flex-row">
         <div className="relative flex-1"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" /><input data-manual-id="glosas-recursos-busca" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por código, lote, protocolo, convênio ou unidade" className="w-full rounded-xl border bg-white py-2.5 pl-9 pr-3 text-sm shadow-sm outline-none focus:border-sky-500" /></div>
         <div className="flex items-center gap-2"><Filter className="h-4 w-4 text-gray-400" /><select data-manual-id="glosas-recursos-status" value={filtro} onChange={(e) => setFiltro(e.target.value)} className="rounded-xl border bg-white px-3 py-2.5 text-sm shadow-sm"><option value="todos">Todas as etapas</option>{Object.entries(ROTULOS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
