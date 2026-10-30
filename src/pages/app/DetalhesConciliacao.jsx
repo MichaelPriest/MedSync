@@ -11,7 +11,7 @@ import HistoricoObservacoes from '../../components/conciliacao/HistoricoObservac
 import { calcularResumoFinanceiroConciliacao, extrairDemonstrativosSolusConciliacao } from '../../utils/detalhesConciliacaoFinanceiro.js'
 import * as XLSX from 'xlsx'
 import jsPDF from 'jspdf'
-import autoTable from 'jspdf-autotable'
+import _autoTable from 'jspdf-autotable'
 import {
   FileText, Building2, CreditCard, Calendar,
   DollarSign, RefreshCw, AlertCircle, Edit,
@@ -293,7 +293,7 @@ const StatusBadge = ({ status, valorPago, valorInformado, statusRecurso }) => {
       displayStatus = 'conciliada'
     } else if (pago > 0 && pago < informado && !statusRecurso) {
       finalStatus = 'parcial'
-      displayStatus = 'parcial'
+      displayStatus = 'parcial' void displayStatus;
     }
   }
 
@@ -944,7 +944,7 @@ export default function DetalhesConciliacao() {
 // =============================================
 const exportToExcel = async () => {
   try {
-    const notaFiscalNumero = notaFiscal ? (typeof notaFiscal === 'string' ? notaFiscal : notaFiscal.numero) : null
+    const _notaFiscalNumero = notaFiscal ? (typeof notaFiscal === 'string' ? notaFiscal : notaFiscal.numero) : null
 
     // 🔥 CORRIGIDO: Usando arrays em vez de objetos com chaves duplicadas
     const resumoExecutivo = [

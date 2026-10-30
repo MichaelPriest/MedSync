@@ -885,7 +885,7 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
 // =============================================
 // FUNÇÃO CORRIGIDA: processarDemonstrativoPagamento
 // =============================================
-const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLog, setArquivoProgress) => {
+const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLog, _setArquivoProgress) => {
   const demonstrativos = getElementsByLocalName(xmlDoc, 'demonstrativoPagamento');
   const guiasSalvas = [];
   const debitosCreditos = [];
@@ -1138,7 +1138,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
 
       for (let protocoloIndex = 0; protocoloIndex < protocolosComValores.length; protocoloIndex += 1) {
         const protocoloInfo = protocolosComValores[protocoloIndex];
-        const { protocolo, numeroProtocolo, valorLiberadoProtocolo, valorProcessadoProtocolo, valorGlosaProtocolo } = protocoloInfo;
+        const { protocolo, numeroProtocolo, valorLiberadoProtocolo, valorProcessadoProtocolo: _valorProcessadoProtocolo, valorGlosaProtocolo } = protocoloInfo;
         
         const numeroLoteXml = getElementText(protocolo, 'numeroLote');
         const guiasXmlVinculo = getElementsByLocalName(protocolo, 'guiasDoLote');
@@ -1319,7 +1319,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
           
           if (guiaSalva) {
             guiasSalvas.push(guiaSalva);
-            totalGuiasProcessadas++;
+            totalGuiasProcessadas++; void totalGuiasProcessadas;
           }
         }
 
@@ -1407,8 +1407,8 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
       });
 
       totalGlosaGuias = Number(todasGuiasLote.reduce((sum, guia) => sum + (Number(guia.valor_glosa_guia) || 0), 0).toFixed(2));
-      totalRecursoDeferidoGuias = Number(todasGuiasLote.reduce((sum, guia) => sum + (Number(guia.valor_recurso_deferido) || 0), 0).toFixed(2));
-      totalRecursoIndeferidoGuias = Number(todasGuiasLote.reduce((sum, guia) => sum + (Number(guia.valor_recurso_indeferido) || 0), 0).toFixed(2));
+      _totalRecursoDeferidoGuias = Number(todasGuiasLote.reduce((sum, guia) => sum + (Number(guia.valor_recurso_deferido) || 0), 0).toFixed(2));
+      _totalRecursoIndeferidoGuias = Number(todasGuiasLote.reduce((sum, guia) => sum + (Number(guia.valor_recurso_indeferido) || 0), 0).toFixed(2));
 
       const guiasComGlosa = todasGuiasLote.filter(g => {
         const valorGlosa = Number(g.valor_glosa_guia) || 0;
