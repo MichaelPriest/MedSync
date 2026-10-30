@@ -293,7 +293,7 @@ const StatusBadge = ({ status, valorPago, valorInformado, statusRecurso }) => {
       displayStatus = 'conciliada'
     } else if (pago > 0 && pago < informado && !statusRecurso) {
       finalStatus = 'parcial'
-      displayStatus = 'parcial' void displayStatus;
+      displayStatus = 'parcial'; void displayStatus;
     }
   }
 
