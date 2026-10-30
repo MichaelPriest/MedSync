@@ -31,18 +31,27 @@ export default function CentralGlosasRecursos() {
   const [conciliacoes, setConciliacoes] = useState([])
   const [busca, setBusca] = useState('')
   const [filtro, setFiltro] = useState('todos')
+  const [erroConsulta, setErroConsulta] = useState('')
 
   const carregar = async () => {
     if (!tenantAtual?.id) return
     setLoading(true)
+    setErroConsulta('')
     const [g, r, c] = await Promise.all([
       supabase.from('glosas').select('*').eq('tenant_id', tenantAtual.id).order('created_at', { ascending: false }).limit(1000),
       supabase.from('recursos').select('*').eq('tenant_id', tenantAtual.id).order('created_at', { ascending: false }).limit(1000),
-      supabase.from('conciliacoes').select('id,numero_lote,protocolo,competencia,valor_cobrado,valor_glosa,unidades(nome),convenios(nome)').eq('tenant_id', tenantAtual.id).limit(1000),
+      supabase.from('conciliacoes').select('id,numero_lote,protocolo,valor_cobrado,valor_glosa,unidades(nome),convenios(nome)').eq('tenant_id', tenantAtual.id).limit(1000),
     ])
     if (g.error) console.error('Erro ao carregar glosas:', g.error)
     if (r.error) console.error('Erro ao carregar recursos:', r.error)
     if (c.error) console.error('Erro ao carregar conciliações:', c.error)
+    if (g.error || r.error || c.error) {
+      setErroConsulta([
+        g.error && `Glosas: ${g.error.message}`,
+        r.error && `Recursos: ${r.error.message}`,
+        c.error && `Conciliações: ${c.error.message}`,
+      ].filter(Boolean).join(' | '))
+    }
     setGlosas(g.data || [])
     setRecursos(r.data || [])
     setConciliacoes(c.data || [])
@@ -82,18 +91,29 @@ export default function CentralGlosasRecursos() {
       header: 'Conciliação',
       cell: ({ row }) => {
         const c = row.original.conciliacao || {}
-        return <div><p className="font-semibold text-gray-900">{c.convenios?.nome || 'Convênio'} · Lote {c.numero_lote || '—'}</p><p className="mt-1 text-xs text-gray-500">Protocolo {c.protocolo || '—'} · {c.unidades?.nome || 'Unidade não informada'}</p></div>
+        const g = row.original.glosa || {}
+        const dadosVinculoIndisponiveis = !c.id && Boolean(g.conciliacao_id)
+        return <div>
+          <p className="font-semibold text-gray-900">{c.convenios?.nome || g.metadata?.nome_operadora || 'Convênio não identificado'} · Lote {c.numero_lote || 'Não identificado'}</p>
+          <p className="mt-1 text-xs text-gray-500">Protocolo {c.protocolo || g.metadata?.protocolo || '—'} · {c.unidades?.nome || 'Unidade não identificada'}</p>
+          {dadosVinculoIndisponiveis && <p className="mt-1 text-xs font-semibold text-amber-700">Conciliação vinculada, mas dados indisponíveis na consulta</p>}
+        </div>
       },
     },
     {
       id: 'glosa',
       accessorFn: (item) => `${item.glosa?.codigo_glosa || ''} ${item.glosa?.descricao || ''}`,
       header: 'Glosa',
-      cell: ({ row }) => <div><p className="font-medium text-gray-800">Código {row.original.glosa?.codigo_glosa || '—'}</p><p className="mt-1 max-w-sm text-xs text-gray-500">{row.original.glosa?.descricao || 'Sem descrição'}</p><p className="mt-1 text-[11px] text-gray-400">{row.original.recursos.length} recurso(s) vinculado(s)</p></div>,
+      cell: ({ row }) => <div>
+        <p className="font-medium text-gray-800">Código {row.original.glosa?.codigo_glosa || '—'}</p>
+        <p className="mt-1 max-w-sm text-xs text-gray-500">{row.original.glosa?.descricao || 'Sem descrição'}</p>
+        {row.original.glosa?.metadata?.numero_guia && <p className="mt-1 text-xs text-slate-500">Guia {row.original.glosa.metadata.numero_guia}</p>}
+        <p className="mt-1 text-[11px] text-gray-400">{row.original.recursos.length} recurso(s) vinculado(s)</p>
+      </div>,
     },
     {
       accessorKey: 'valor_glosa',
-      header: 'Glosa',
+      header: 'Valor glosado',
       meta: { align: 'right' },
       cell: ({ getValue }) => <span className="font-medium text-gray-900">{dinheiro(getValue())}</span>,
     },
@@ -121,9 +141,12 @@ export default function CentralGlosasRecursos() {
       enableSorting: false,
       meta: { align: 'right' },
       cell: ({ row }) => {
-        const c = row.original.conciliacao || {}
-        if (!c.id) return <span className="text-xs text-gray-400">Sem vínculo</span>
-        return <div className="flex flex-wrap justify-end gap-2"><Link to={`/conciliacao/detalhes/${c.id}`} className="rounded-lg border px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50">Conciliação</Link><Link to={`/conciliacao/recursos/${c.id}`} className="rounded-lg border px-3 py-1.5 text-xs font-medium text-sky-700 hover:bg-sky-50">Recursos</Link></div>
+        const id = row.original.conciliacao?.id || row.original.glosa?.conciliacao_id
+        if (!id) return <span className="text-xs text-gray-400">Sem conciliação vinculada</span>
+        return <div className="flex flex-wrap justify-end gap-2">
+          <Link to={`/conciliacao/detalhes/${id}`} className="rounded-lg border px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50">Conciliação</Link>
+          <Link to={`/conciliacao/recursos/${id}`} className="rounded-lg border px-3 py-1.5 text-xs font-medium text-sky-700 hover:bg-sky-50">Recursos</Link>
+        </div>
       },
     },
   ], [])
@@ -150,6 +173,9 @@ export default function CentralGlosasRecursos() {
         <div className="flex items-center gap-2"><Filter className="h-4 w-4 text-gray-400" /><select data-manual-id="glosas-recursos-status" value={filtro} onChange={(e) => setFiltro(e.target.value)} className="rounded-xl border bg-white px-3 py-2.5 text-sm shadow-sm"><option value="todos">Todas as etapas</option>{Object.entries(ROTULOS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
       </div>
 
+      {erroConsulta && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+        Falha ao carregar parte dos dados: {erroConsulta}. Alguns vínculos podem estar incompletos.
+      </div>}
       <div data-manual-id="glosas-recursos-tabela">
       <DataTable
         data={filtrados}
