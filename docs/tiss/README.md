@@ -1,6 +1,6 @@
 # MedSync — Integração TISS pós-faturamento
 
-Este diretório documenta a camada TISS do MedSync. O MedSync **não executa o faturamento assistencial**: o ciclo começa depois que o faturamento externo gerou/apresentou lote e protocolo.
+Este diretório documenta a camada TISS da **Conciliação pós-faturamento**. Nesse domínio, o ciclo começa depois que o faturamento externo apresentou lote e protocolo. O mesmo repositório também contém o produto **Clínica Ambulatorial**, que organiza guias e lotes TISS assistenciais próprios. Os dois fluxos não devem ser confundidos nem duplicar efeitos financeiros.
 
 ## Fluxos suportados
 
