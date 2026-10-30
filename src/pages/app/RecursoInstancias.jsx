@@ -53,7 +53,7 @@ export default function RecursoInstancias() {
             }
           })
           : supabase.from('recursos')
-            .select('id,glosa_id,conciliacao_id,guia_tiss_id,numero_protocolo,status,valor_solicitado,valor_deferido,valor_indeferido,metadata,created_at')
+            .select('id,glosa_id,conciliacao_id,guia_tiss_id,numero_protocolo,data_resposta,status,valor_solicitado,valor_deferido,valor_indeferido,metadata,created_at')
             .eq('tenant_id', tenantAtual.id)
             .order('created_at', { ascending: false }).limit(500),
         supabase.from('recurso_instancias').select('*')
@@ -116,10 +116,15 @@ export default function RecursoInstancias() {
   const abrirRascunho = (recurso) => {
     const el = calcularElegibilidadeReanalise({ recurso, instancias: porRecurso.get(recurso.id) || [] })
     if (!el.proxima) return
+    const glosa = glosas[recurso.glosa_id] || {}
+    const regra = resolverRegraReanalise({
+      regras, convenioId: glosa.convenio_id, unidadeId: glosa.unidade_id, instancia: el.proxima,
+    })
     setForm({
       tipo: 'rascunho', recursoId: recurso.id, instancia: el.proxima,
       instanciaAnteriorId: el.instanciaAnteriorId,
-      saldo: el.saldo, valor: el.saldo.toFixed(2), canal: 'portal', justificativa: '',
+      saldo: el.saldo, valor: el.saldo.toFixed(2), canal: regra?.canal || 'portal', justificativa: '',
+      regra,
     })
     setEventos([])
   }
@@ -303,6 +308,13 @@ export default function RecursoInstancias() {
         </div> : <form onSubmit={salvar} className="space-y-3">
           {form.tipo === 'rascunho' && <>
             <p className="text-sm text-slate-600">Saldo indeferido elegível: <strong>{moeda(form.saldo)}</strong>. Preparação do rascunho não significa autorização de envio.</p>
+            <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">
+              {form.regra
+                ? form.regra.permitido
+                  ? `Operadora configurada: ${form.regra.prazo_dias} dias corridos, canal ${form.regra.canal}. A ciência e a data serão validadas no protocolo.`
+                  : 'A operadora possui regra que bloqueia esta instância. O rascunho não poderá ser protocolado.'
+                : 'Sem regra da operadora: o rascunho poderá ser criado, mas não protocolado.'}
+            </p>
             <label className="block text-sm font-semibold">Valor a contestar (R$)<input required type="number" min="0.01" max={form.saldo} step="0.01" className={campo} value={form.valor} onChange={(e) => setForm({ ...form, valor: e.target.value })}/></label>
             <label className="block text-sm font-semibold">Canal contratual a conferir<select className={campo} value={form.canal} onChange={(e) => setForm({ ...form, canal: e.target.value })}><option value="portal">Portal da operadora</option><option value="manual">Protocolo administrativo/manual</option></select></label>
             <label className="block text-sm font-semibold">Justificativa complementar<textarea required minLength={20} className={campo} rows={5} value={form.justificativa} onChange={(e) => setForm({ ...form, justificativa: e.target.value })} placeholder="Fundamente a nova contestação e cite os documentos..."/></label>
