@@ -1,5 +1,9 @@
 # Porto Seguro Saúde / Fundação Saúde Itaú / PortoMed — TISS 4.01.00
 
+> **Estado documental — 30/10/2026:** Registro técnico da Porto Seguro Saúde, Itaú Saúde e PortoMed, com evidências datadas de setembro/2026. **Não** inferir homologação de todas as operadoras pela versão XSD ou pelo retorno de uma delas; cada ANS/canal/ambiente requer evidência separada. [Índice de documentação](../README.md).
+>
+> **Rastreabilidade:** `supabase/functions/_shared/`, `schemas/tiss/4.01.00/` e configuração do convênio no ambiente alvo.
+
 Fonte operacional: documento **Endereços dos WebServices** e exemplos XML operacionais fornecidos para o projeto em 05/09/2026.
 
 ## Operadoras cobertas pelo material técnico
