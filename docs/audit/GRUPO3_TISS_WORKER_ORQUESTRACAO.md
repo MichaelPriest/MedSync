@@ -1,5 +1,9 @@
 # Grupo 3 — Orquestração do worker TISS
 
+> **Estado documental — 30/10/2026:** Registro histórico das invariantes de orquestração. O worker deve manter etapas auditáveis, mas uma etapa com erro técnico não autoriza inferir pagamento nem descartar retorno válido posterior. [Índice de documentação](../README.md).
+>
+> **Rastreabilidade:** `supabase/functions/tiss-sync-worker/` e `supabase/functions/processar-tiss-retorno/`.
+
 ## Objetivo
 
 Tornar explícita e auditável a ordem de sincronização automática sem transformar status técnicos em evidência financeira e sem bloquear demonstrativos válidos por causa de uma etapa anterior em revisão.
