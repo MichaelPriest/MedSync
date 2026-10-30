@@ -80,6 +80,7 @@ create policy recurso_instancias_insert_tenant on public.recurso_instancias
       select 1 from public.profiles p
       where p.id = (select auth.uid()) and p.tenant_id = recurso_instancias.tenant_id
         and coalesce(p.status,'ativo') = 'ativo'
+        and p.role in ('admin_grupo','admin')
     )
   );
 
@@ -184,6 +185,9 @@ begin
     end if;
 
     if old.status = 'rascunho' and new.status = 'rascunho' then
+      if old.created_by is distinct from (select auth.uid()) then
+        raise exception 'Apenas o autor do rascunho pode alterar a justificativa.';
+      end if;
       if (to_jsonb(new) - array['justificativa','updated_at']::text[])
          is distinct from (to_jsonb(old) - array['justificativa','updated_at']::text[]) then
         raise exception 'No rascunho, somente a justificativa pode ser editada.';
@@ -209,7 +213,13 @@ begin
         raise exception 'Não registrar valores de resposta na protocolização.';
       end if;
     elsif old.status = 'protocolado' and new.status in ('deferido','indeferido','parcialmente_deferido') then
-      if new.data_resposta is null or nullif(btrim(coalesce(new.parecer_operadora,'')), '') is null then
+      if new.numero_protocolo is distinct from old.numero_protocolo
+         or new.data_protocolo is distinct from old.data_protocolo
+         or new.justificativa is distinct from old.justificativa then
+        raise exception 'Protocolo, data de envio e justificativa não podem mudar após protocolização.';
+      end if;
+      if new.data_resposta is null or new.data_resposta < old.data_protocolo
+         or nullif(btrim(coalesce(new.parecer_operadora,'')), '') is null then
         raise exception 'Decisão exige data e parecer da operadora.';
       end if;
       if new.valor_deferido + new.valor_indeferido <> new.valor_contestado then
