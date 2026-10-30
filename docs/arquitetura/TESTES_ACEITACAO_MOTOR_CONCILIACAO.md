@@ -1,5 +1,9 @@
 # Testes de Aceitação do Motor de Conciliação Reutilizável
 
+> **Estado documental — 30/10/2026:** Matriz de cenários e critérios de aceite, não evidência de que os testes foram executados com sucesso. Para cada implementação registrar fixture, ambiente, resultado, versão e aprovação; cobrir pagamento parcial, reemissão, glosa/recurso e vínculo ambíguo. [Índice de documentação](../README.md).
+>
+> **Rastreabilidade:** `tests/`, `supabase/functions/processar-tiss-retorno/` e contrato de domínio.
+
 > Matriz de regressão para validar uma nova implementação das lógicas atuais de conciliação em qualquer tecnologia.
 
 ## 1. Objetivo
