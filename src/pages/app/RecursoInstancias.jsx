@@ -73,7 +73,7 @@ export default function RecursoInstancias() {
       // Consultas em blocos para não exceder limites de parâmetros/URL da API.
       for (let i = 0; i < ids.length; i += 100) {
         const resp = await supabase.from('glosas')
-          .select('id,codigo_glosa,descricao,valor,convenio_id,unidade_id,guia_tiss_id,metadata').eq('tenant_id', tenantAtual.id)
+          .select('id,codigo_glosa,descricao,valor,status,data_aceite,convenio_id,unidade_id,guia_tiss_id,metadata').eq('tenant_id', tenantAtual.id)
           .in('id', ids.slice(i, i + 100))
         if (resp.error) throw resp.error
         for (const row of resp.data || []) map[row.id] = row
@@ -106,7 +106,7 @@ export default function RecursoInstancias() {
     .filter((recurso) => {
       const lista = porRecurso.get(recurso.id) || []
       if (!lista.length && !['indeferido', 'parcialmente_deferido'].includes(recurso.status)) return false
-      if (filtro === 'pendentes' && !calcularElegibilidadeReanalise({ recurso, instancias: lista }).proxima) return false
+      if (filtro === 'pendentes' && !calcularElegibilidadeReanalise({ recurso, glosa: glosas[recurso.glosa_id], instancias: lista }).proxima) return false
       if (filtro === 'replica' && !lista.some((r) => r.instancia === 2)) return false
       if (filtro === 'treplica' && !lista.some((r) => r.instancia === 3)) return false
       const termo = busca.trim().toLowerCase()
@@ -117,7 +117,7 @@ export default function RecursoInstancias() {
     }), [recursos, porRecurso, filtro, busca, glosas])
 
   const abrirRascunho = (recurso) => {
-    const el = calcularElegibilidadeReanalise({ recurso, instancias: porRecurso.get(recurso.id) || [] })
+    const el = calcularElegibilidadeReanalise({ recurso, glosa: glosas[recurso.glosa_id], instancias: porRecurso.get(recurso.id) || [] })
     if (!el.proxima) return
     const glosa = glosas[recurso.glosa_id] || {}
     const regra = resolverRegraReanalise({
@@ -292,7 +292,7 @@ export default function RecursoInstancias() {
     {!carregando && !erro && listagem.length === 0 && <div className="rounded-xl border bg-white p-8 text-center text-sm text-slate-500">Nenhum recurso corresponde aos filtros. A lista inicial inclui os 500 recursos mais recentes.</div>}
     {listagem.map((recurso) => {
       const etapas = porRecurso.get(recurso.id) || []
-      const elegivel = calcularElegibilidadeReanalise({ recurso, instancias: etapas })
+      const elegivel = calcularElegibilidadeReanalise({ recurso, glosa, instancias: etapas })
       const saldo = consolidarInstancias(recurso, etapas)
       const glosa = glosas[recurso.glosa_id] || {}
       return <section key={recurso.id} className="space-y-3 rounded-xl border bg-white p-4 shadow-sm">
