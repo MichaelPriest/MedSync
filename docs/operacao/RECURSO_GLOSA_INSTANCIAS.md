@@ -99,3 +99,11 @@ No agregado por item usar a **última decisão aplicável ao saldo residual** se
 - Limites que permanecem: sem envio automático de réplica/tréplica via TISS; sem importação automática do retorno desta instância; sem prazos em dias úteis; sem dedução automática de recebimentos; sem revisão de exceções contratuais; não há confirmação de que qualquer operadora tenha autorizado 2ª ou 3ª instância.
 
 **Aviso de produção:** migrações **não executadas** no Supabase, bucket não criado, nenhum envio realizado; alterações disponíveis somente no código da branch da PR.
+
+### Dossiê administrativo em PDF (PR #206)
+
+- A tela de Réplica/Tréplica permite **Exportar dossiê PDF** por recurso com instâncias cadastradas.
+- O relatório é produzido no navegador com `jspdf`, sem subir dados sensíveis a um serviço externo. Inclui: identificação do recurso original, glosa, guia, sequência de protocolos, datas, ciência e prazo contratual, valores da instância, justificativas, pareceres, deferimento administrativo acumulado e saldo indeferido residual.
+- Os arquivos de evidência não são incorporados ao PDF; o relatório apresenta o **índice** das evidências no Storage privado. Deve-se anexar os PDFs/JPGs/PNGs separadamente no canal autorizado, com conferência do responsável.
+- Dossiê contém aviso expresso: não é recibo, XML TISS, aceitação ou prova de envio. A emissão local não altera o banco e não registra um envio.
+- `tests/recursoInstanciaDossie.test.mjs` verifica protocolos de cada instância, o índice de comprovantes e a consolidação sem dupla contagem.
