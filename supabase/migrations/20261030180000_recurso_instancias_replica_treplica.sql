@@ -126,7 +126,7 @@ create policy recurso_regras_update_tenant on public.recurso_instancia_regras
 
 -- Proteção de integridade da regra: convênio e unidade devem pertencer ao mesmo tenant.
 create or replace function private.validar_regra_recurso_instancia()
-returns trigger language plpgsql security invoker set search_path = '' as $
+returns trigger language plpgsql security invoker set search_path = '' as $$
 begin
   if tg_op = 'UPDATE' and (
     new.id is distinct from old.id
@@ -150,7 +150,7 @@ begin
   new.updated_by := (select auth.uid());
   return new;
 end;
-$;
+$$;
 drop trigger if exists validar_regra_recurso_instancia on public.recurso_instancia_regras;
 create trigger validar_regra_recurso_instancia
   before insert or update on public.recurso_instancia_regras
