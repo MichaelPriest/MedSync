@@ -237,6 +237,9 @@ begin
       raise exception 'Convênio de origem não identificado para a contestação.';
     end if;
     new.convenio_id := v_convenio;
+    new.data_ciencia := null;
+    new.prazo_limite := null;
+    new.regra_id := null;
     new.conciliacao_id := v_origem.conciliacao_id;
     new.glosa_id := v_origem.glosa_id;
     new.guia_tiss_id := v_origem.guia_tiss_id;
@@ -303,6 +306,7 @@ begin
       if new.data_ciencia is null
          or new.data_ciencia > current_date
          or new.data_protocolo is null
+         or new.data_protocolo > current_date
          or new.data_protocolo < new.data_ciencia then
         raise exception 'Informe ciência da decisão e data de protocolo coerentes.';
       end if;
@@ -354,7 +358,8 @@ begin
          or new.justificativa is distinct from old.justificativa then
         raise exception 'Protocolo, data de envio e justificativa não podem mudar após protocolização.';
       end if;
-      if new.data_resposta is null or new.data_resposta < old.data_protocolo
+      if new.data_resposta is null or new.data_resposta > current_date
+         or new.data_resposta < old.data_protocolo
          or nullif(btrim(coalesce(new.parecer_operadora,'')), '') is null then
         raise exception 'Decisão exige data e parecer da operadora.';
       end if;
