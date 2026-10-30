@@ -405,26 +405,75 @@ export default function CentralGlosasRecursos() {
         Conferência necessária: {totais.glosas_com_excesso} glosa(s) têm {dinheiro(totais.total_deferido_excedente)} em deferimentos registrados acima do valor glosado.
         O indicador e o saldo consideram apenas o valor da glosa. Nenhum recurso foi alterado.
       </div>}
-      <div data-manual-id="glosas-recursos-filtros" className="flex flex-col gap-3 md:flex-row">
-        <div className="relative flex-1"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" /><input data-manual-id="glosas-recursos-busca" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por código, lote, protocolo, convênio ou unidade" className="w-full rounded-xl border bg-white py-2.5 pl-9 pr-3 text-sm shadow-sm outline-none focus:border-sky-500" /></div>
-        <div className="flex items-center gap-2"><Filter className="h-4 w-4 text-gray-400" /><select data-manual-id="glosas-recursos-status" value={filtro} onChange={(e) => setFiltro(e.target.value)} className="rounded-xl border bg-white px-3 py-2.5 text-sm shadow-sm"><option value="todos">Todas as etapas</option>{Object.entries(ROTULOS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
+      <section data-manual-id="glosas-recursos-filtros" className="space-y-3 rounded-xl border border-gray-100 bg-white p-4 shadow-sm">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-[250px] flex-1">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+            <input data-manual-id="glosas-recursos-busca" value={busca} onChange={(e)=>setBusca(e.target.value)}
+              placeholder="Buscar lote, protocolo, convênio ou unidade"
+              className="w-full rounded-xl border border-gray-200 bg-gray-50 py-2.5 pl-10 pr-3 text-sm" />
+          </div>
+          <div className="flex items-center gap-2">
+            <Filter className="h-4 w-4 text-gray-400" />
+            {visao==='lotes' ? <select data-manual-id="glosas-recursos-status" value={statusLote} onChange={(e)=>setStatusLote(e.target.value)} className="rounded-xl border bg-white px-3 py-2.5 text-sm">
+              <option value="todos">Todas as situações</option>
+              <option value="com_glosa">Com glosa</option>
+              <option value="com_recurso">Com recurso</option>
+              <option value="pagas">Pagas com evidência</option>
+              <option value="divergencias">Com divergência</option>
+              <option value="sem_glosa">Sem glosa</option>
+            </select> : <select data-manual-id="glosas-recursos-status" value={filtro} onChange={(e)=>setFiltro(e.target.value)} className="rounded-xl border bg-white px-3 py-2.5 text-sm">
+              <option value="todos">Todas as etapas</option>
+              {Object.entries(ROTULOS).map(([valor,nome])=><option key={valor} value={valor}>{nome}</option>)}
+            </select>}
+          </div>
+          <select aria-label="Filtrar unidade" value={unidadeFiltro} onChange={(e)=>setUnidadeFiltro(e.target.value)} className="max-w-[230px] rounded-xl border bg-white px-3 py-2.5 text-sm">
+            <option value="">Todas as unidades</option>{unidadesOpcoes.map(u=><option value={u.id} key={u.id}>{u.nome}</option>)}
+          </select>
+          <select aria-label="Filtrar convênio" value={convenioFiltro} onChange={(e)=>setConvenioFiltro(e.target.value)} className="max-w-[230px] rounded-xl border bg-white px-3 py-2.5 text-sm">
+            <option value="">Todos os convênios</option>{conveniosOpcoes.map(c=><option value={c.id} key={c.id}>{c.nome}</option>)}
+          </select>
+          <button type="button" onClick={limparFiltros} className="inline-flex items-center gap-1 rounded-xl border px-3 py-2.5 text-sm font-medium text-rose-700 hover:bg-rose-50"><X className="h-4 w-4"/>Limpar</button>
+        </div>
+        <div className="flex flex-wrap items-end gap-3 border-t border-gray-100 pt-3">
+          <label className="text-xs font-medium text-slate-500">Competência inicial
+            <input type="date" value={competenciaInicio} onChange={(e)=>setCompetenciaInicio(e.target.value)} className="mt-1 block rounded-lg border px-3 py-2 text-sm text-slate-700"/>
+          </label>
+          <label className="text-xs font-medium text-slate-500">Competência final
+            <input type="date" value={competenciaFim} onChange={(e)=>setCompetenciaFim(e.target.value)} className="mt-1 block rounded-lg border px-3 py-2 text-sm text-slate-700"/>
+          </label>
+          <span className="flex-1" />
+          <div className="relative">
+            <button type="button" onClick={()=>setColunasAbertas(v=>!v)} disabled={visao!=='lotes'} className="inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm text-slate-700 disabled:opacity-40"><Columns className="h-4 w-4" />Colunas</button>
+            {colunasAbertas && visao==='lotes' && <div className="absolute right-0 z-40 mt-2 w-60 max-h-80 space-y-2 overflow-y-auto rounded-xl border bg-white p-3 shadow-xl">
+              {LOTES_COLUMNS.map(([key,label])=><label key={key} className="flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" checked={colunasVisiveis[key]!==false} onChange={(e)=>setColunasVisiveis(prev=>({...prev,[key]:e.target.checked}))}/>{label}</label>)}
+              <button type="button" className="w-full rounded-lg border p-2 text-xs" onClick={()=>setColunasVisiveis({})}>Restaurar padrão</button>
+            </div>}
+          </div>
+          <button type="button" onClick={exportarCsv} disabled={!lotesFiltrados.length} className="inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-40"><Download className="h-4 w-4"/>Exportar CSV</button>
+        </div>
+      </section>
+
+      <div data-manual-id="glosas-recursos-visualizacoes" className="flex flex-wrap gap-2">
+        <button type="button" onClick={()=>setVisao('lotes')} className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold ${visao==='lotes'?'bg-sky-600 text-white':'border bg-white text-slate-600'}`}><List className="h-4 w-4"/>Por conciliação (lotes)</button>
+        <button type="button" onClick={()=>setVisao('glosas')} className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold ${visao==='glosas'?'bg-sky-600 text-white':'border bg-white text-slate-600'}`}><LayoutGrid className="h-4 w-4"/>Itens de glosa</button>
       </div>
 
       {erroConsulta && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
-        Falha ao carregar parte dos dados: {erroConsulta}. Alguns vínculos podem estar incompletos.
+        Falha ao carregar parte dos dados: {erroConsulta}. Os totais não devem ser utilizados até corrigir a consulta.
       </div>}
-      <div data-manual-id="glosas-recursos-tabela">
-      <DataTable
-        data={filtrados}
-        columns={columns}
-        loading={loading}
-        searchable={false}
-        pageSize={25}
-        pageSizeOptions={[10, 25, 50, 100]}
-        emptyMessage="Nenhuma glosa encontrada para os filtros atuais."
-        getRowId={(row) => row.glosa.id}
-      />
-      </div>
+      {visao==='lotes' ? <div data-manual-id="glosas-recursos-tabela">
+        <DataTable data={lotesFiltrados} columns={colunasLoteAtivas} loading={loading}
+          searchable={false} pageSize={25} pageSizeOptions={[10,25,50,100]}
+          emptyMessage="Nenhuma conciliação encontrada para os filtros selecionados."
+          getRowId={(row)=>row.id}/>
+      </div> : <div data-manual-id="glosas-recursos-tabela">
+        <p className="mb-3 text-xs text-slate-600">Glosas individuais em conferência; os valores detalhados não são somados aos totais por lote.</p>
+        <DataTable data={filtrados} columns={columns} loading={loading}
+          searchable={false} pageSize={25} pageSizeOptions={[10,25,50,100]}
+          emptyMessage="Nenhuma glosa encontrada para os filtros selecionados."
+          getRowId={(row)=>row.glosa.id}/>
+      </div>}
 
       <div className="rounded-2xl border border-indigo-100 bg-indigo-50 p-4 text-sm text-indigo-900">
         <FileWarning className="mr-2 inline h-4 w-4" />Esta central não materializa recebimento: deferimento é resultado administrativo do recurso e só vira pagamento quando houver evidência financeira real.
