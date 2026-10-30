@@ -107,3 +107,10 @@ No agregado por item usar a **última decisão aplicável ao saldo residual** se
 - Os arquivos de evidência não são incorporados ao PDF; o relatório apresenta o **índice** das evidências no Storage privado. Deve-se anexar os PDFs/JPGs/PNGs separadamente no canal autorizado, com conferência do responsável.
 - Dossiê contém aviso expresso: não é recibo, XML TISS, aceitação ou prova de envio. A emissão local não altera o banco e não registra um envio.
 - `tests/recursoInstanciaDossie.test.mjs` verifica protocolos de cada instância, o índice de comprovantes e a consolidação sem dupla contagem.
+
+### Pré-checagem dos dados TISS (sem transmissão)
+
+- Em cada réplica/tréplica há o botão **Pré-checagem TISS** que verifica presença dos identificadores essenciais: protocolo original da cobrança/glosa, protocolo anterior da instância, guia prestador, guia operadora, lote, data do procedimento, tabela/procedimento, código de glosa, justificativa e valor.
+- O sistema recupera metadados da glosa/recurso e guia oficial `guias_tiss`. Campos sem origem confiável são marcados como **ausentes**, em vez de inventar valores ou misturar protocolos.
+- O relatório aponta explicitamente que é **checagem documental**; ainda falta validar XSD, versão, prestador, operadora e autorização contratual. Não envia, não importa e não registra XML.
+- Testes novos: `tests/recursoInstanciaTissPreflight.test.mjs`, além do dossiê PDF.
