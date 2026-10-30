@@ -1,5 +1,9 @@
 # Supabase runtime — TISS
 
+> **Estado documental — 30/10/2026:** **Snapshot de runtime de 10/09/2026**; não constitui inventário atual das versões publicadas. Antes de comparar ambientes, consultar o Supabase do alvo e confrontar SHA, configuração JWT, migrations e logs reais. [Índice de documentação](../README.md).
+>
+> **Rastreabilidade:** `supabase/config.toml`, `.github/workflows/deploy-tiss-runtime.yml` e runtime efetivamente implantado.
+
 Snapshot operacional atualizado em **2026-09-10** para o projeto Supabase `ocgewfyozlfrelrfpcer` (`SysConciliação`).
 
 > Este documento não contém segredos. Credenciais, chaves, certificados e tokens não devem ser versionados.
