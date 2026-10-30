@@ -77,7 +77,9 @@ assert.doesNotMatch(lib, /valor_recuperado/)
 assert.doesNotMatch(page, /\.insert\(/)
 assert.doesNotMatch(page, /\.update\(/)
 assert.doesNotMatch(page, /\.upsert\(/)
-assert.doesNotMatch(page, /valor_pago/)
+// A central agora lê valor_pago para os KPIs financeiros sem escrever pagamentos.
+assert.match(page, /valor_pago/)
+assert.doesNotMatch(page, /supabase\.from\('pagamentos'\)/)
 assert.doesNotMatch(page, /data_pagamento_realizada/)
 
 console.log('centralGlosasRecursos tests passed')
