@@ -106,7 +106,7 @@ async function soap(device, action, args) {
   if (!response.ok) throw new Error('Falha UPnP em ' + action + ': ' + (xmlText(text, 'errorDescription') || response.status))
   return text
 }
-function escapeXml(value) { return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;').replace(/'/g, '&apos;') }
+function escapeXml(value) { return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;') }
 function mimeFromName(name, fallback) {
   const ext = path.extname(name).toLowerCase()
   return ({ '.mp4':'video/mp4', '.m4v':'video/mp4', '.mkv':'video/x-matroska', '.webm':'video/webm', '.mov':'video/quicktime', '.mp3':'audio/mpeg', '.m4a':'audio/mp4', '.aac':'audio/aac', '.wav':'audio/wav', '.flac':'audio/flac', '.jpg':'image/jpeg', '.jpeg':'image/jpeg', '.png':'image/png', '.gif':'image/gif', '.webp':'image/webp' })[ext] || fallback || 'application/octet-stream'
@@ -148,7 +148,7 @@ const server = http.createServer(async (req, res) => {
       const name = path.basename(decodeURIComponent(url.pathname.slice('/media/'.length)))
       const filePath = path.join(MEDIA_DIR, name)
       if (!fs.existsSync(filePath)) { send(res, 404, { error: 'Mídia não encontrada ou removida.' }); return }
-      const ext = path.extname(name)
+      const _ext = path.extname(name)
       const type = mimeFromName(name)
       res.writeHead(200, { 'content-type': type, 'content-length': fs.statSync(filePath).size, 'cache-control': 'no-store', 'access-control-allow-origin': '*' })
       if (req.method === 'HEAD') { res.end(); return }

@@ -43,7 +43,7 @@ const clinicRuntimeError = (error) => {
   return error
 }
 
-const gerarCodigoAtendimento = () => {
+const _gerarCodigoAtendimento = () => {
   const stamp = new Date().toISOString().replace(/\D/g, '').slice(0, 14)
   return `ATD-${stamp}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`
 }
@@ -97,13 +97,13 @@ export async function buscarOutrasDespesasTuss({
   let error
 
   if (tabela === 18) {
-    ({ data, error } = await supabase.rpc('clinica_buscar_tuss18_catalogo', {
+    void ({ data, error } = await supabase.rpc('clinica_buscar_tuss18_catalogo', {
       p_busca: termo,
       p_limit: Math.max(1, Math.min(Number(limite || 30), 50)),
     }))
   } else {
     if (!tenantId || !convenioId) throw new Error('Convênio obrigatório para consultar itens comerciais.')
-    ({ data, error } = await supabase.rpc('clinica_buscar_itens_tuss_contrato', {
+    void ({ data, error } = await supabase.rpc('clinica_buscar_itens_tuss_contrato', {
       p_tenant_id: tenantId,
       p_convenio_id: convenioId,
       p_unidade_id: unidadeId || null,
@@ -1560,7 +1560,7 @@ export async function adicionarItemGuiaClinica({ tenantId, guiaId, item }) {
     if (!clean(item.codigoDespesa)) throw new Error('Selecione a categoria TISS da outra despesa.')
     if (!unidadeMedida) throw new Error('Selecione a unidade de medida TISS da despesa.')
 
-    ({ data, error } = await supabase.rpc('clinica_lancar_outra_despesa_guia_tiss_completa', {
+    void ({ data, error } = await supabase.rpc('clinica_lancar_outra_despesa_guia_tiss_completa', {
       p_tenant_id: tenantId,
       p_guia_id: guiaId,
       p_tabela_tuss: Number(codigoTabela),
@@ -1577,7 +1577,7 @@ export async function adicionarItemGuiaClinica({ tenantId, guiaId, item }) {
       p_autorizacao_funcionamento: clean(item.autorizacaoFuncionamento) || null,
     }))
   } else {
-    ({ data, error } = await supabase.rpc('clinica_lancar_item_guia_tiss_completo', {
+    void ({ data, error } = await supabase.rpc('clinica_lancar_item_guia_tiss_completo', {
       p_tenant_id: tenantId,
       p_guia_id: guiaId,
       p_codigo_tabela: codigoTabela,

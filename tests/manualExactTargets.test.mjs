@@ -86,7 +86,7 @@ test('ações dinâmicas de conciliação e configurações preservam seus IDs d
   assert.match(conciliacao, /data-manual-id=\{manualId \|\| undefined\}/)
 
   const config = read('src/pages/app/ConfiguracoesSistema.jsx')
-  assert.match(config, /data-manual-id=\{\`config-tab-\$\{item\.id\}\`\}/)
+  assert.match(config, /data-manual-id=\{`config-tab-\$\{item\.id\}`\}/)
   for (const tab of ['empresa', 'usuarios', 'seguranca', 'notificacoes', 'aparencia', 'integracoes']) {
     assert.ok(config.includes(`id: '${tab}'`), `Configurações deve manter a aba ${tab}`)
   }

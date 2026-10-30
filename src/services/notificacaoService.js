@@ -163,7 +163,7 @@ export const notificacaoService = {
       if (error) throw error
       
       // Emitir evento para atualização em tempo real
-      const { data: realtimeData, error: realtimeError } = await supabase
+      const { data: realtimeData: _realtimeData, error: realtimeError: _realtimeError } = await supabase
         .from('notificacoes')
         .select('*')
         .eq('id', data[0].id)
