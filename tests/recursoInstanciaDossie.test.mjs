@@ -20,5 +20,7 @@ test('dossiê inclui protocolos separados e evidências sem dados privados do pa
   assert.equal(d.etapas[0].arquivos[0].titulo, 'Comprovante 1 (PDF)')
   assert.equal(d.etapas[1].arquivos[0].titulo, 'Comprovante 1 (PNG)')
   assert.match(d.aviso, /NÃO comprova envio/)
-  assert.equal(d.valorOriginal, 'R$ 100,00')
+  assert.match(d.valorOriginal, /R\$\s*100,00/)
+  assert.match(d.indeferidoResidual, /R\$\s*10,00/)
+  assert.match(d.deferidoAcumulado, /R\$\s*90,00/)
 })
