@@ -1,5 +1,9 @@
 # Credenciais TISS por unidade
 
+> **Estado documental — 30/10/2026:** Contrato de resolução de identidade/credenciais: a configuração padrão do convênio não pode encobrir credenciais específicas da unidade; ausência de vínculo determinístico exige revisão. Não registrar segredos nem valores reais neste guia. [Índice de documentação](../README.md).
+>
+> **Rastreabilidade:** `supabase/functions/_shared/tissCredentials.ts`, `src/pages/app/ConfiguracoesIntegracao.jsx` e tabelas de integração.
+
 ## Objetivo
 
 O MedSync mantém uma configuração WebService TISS **padrão por operadora/convênio** e permite que cada unidade tenha credenciais, identidade de prestador e parâmetros específicos quando necessário.
