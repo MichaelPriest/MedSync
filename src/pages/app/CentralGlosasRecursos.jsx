@@ -4,6 +4,7 @@ import { AlertTriangle, CheckCircle2, FileWarning, Filter, RefreshCw, Search, Sh
 import { supabase } from '../../lib/supabase/client'
 import { useTenant } from '../../contexts/TenantContext'
 import { montarCentralGlosas, totaisCentralGlosas } from '../../lib/operacao/centralGlosas'
+import { resumirPagamentosCentral } from '../../lib/operacao/centralPagamentos'
 import DataTable from '../../components/ui/DataTable'
 
 const dinheiro = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -40,7 +41,7 @@ export default function CentralGlosasRecursos() {
     const [g, r, c] = await Promise.all([
       supabase.from('glosas').select('*').eq('tenant_id', tenantAtual.id).order('created_at', { ascending: false }).limit(1000),
       supabase.from('recursos').select('*').eq('tenant_id', tenantAtual.id).order('created_at', { ascending: false }).limit(1000),
-      supabase.from('conciliacoes').select('id,numero_lote,protocolo,valor_cobrado,valor_glosa,unidades(nome),convenios(nome)').eq('tenant_id', tenantAtual.id).limit(1000),
+      supabase.from('conciliacoes').select('id,numero_lote,protocolo,valor_cobrado,valor_glosa,valor_glosa_original,valor_pago,data_pagamento_realizada,historico_pagamentos,unidades(nome),convenios(nome)').eq('tenant_id', tenantAtual.id).limit(1000),
     ])
     if (g.error) console.error('Erro ao carregar glosas:', g.error)
     if (r.error) console.error('Erro ao carregar recursos:', r.error)
@@ -62,6 +63,7 @@ export default function CentralGlosasRecursos() {
 
   const itens = useMemo(() => montarCentralGlosas({ glosas, recursos, conciliacoes }), [glosas, recursos, conciliacoes])
   const totais = useMemo(() => totaisCentralGlosas(itens), [itens])
+  const pagamentos = useMemo(() => resumirPagamentosCentral({ conciliacoes, glosas }), [conciliacoes, glosas])
 
   const filtrados = useMemo(() => {
     const termo = busca.trim().toLowerCase()
@@ -173,6 +175,40 @@ export default function CentralGlosasRecursos() {
           <p className="mt-1 text-xs text-emerald-700">Limitado ao valor de cada glosa; não representa recebimento.</p>
         </div>
         <div className="rounded-2xl border border-rose-100 bg-rose-50 p-4"><p className="text-xs font-medium uppercase tracking-wide text-rose-600">Saldo glosado administrativo</p><p className="mt-1 text-2xl font-bold text-rose-700">{dinheiro(totais.saldo_glosa_administrativo)}</p></div>
+      </div>
+
+      <div className="space-y-2">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-900">Pagamentos registrados por conciliação</h2>
+          <p className="text-sm text-slate-600">
+            Valores por lote, com data real ou histórico de pagamento. Não são somados às glosas nem comprovam crédito bancário.
+          </p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="rounded-2xl border bg-white p-4 shadow-sm">
+            <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Total pago registrado</p>
+            <p className="mt-1 text-2xl font-bold text-slate-900">{dinheiro(pagamentos.total_pago_registrado)}</p>
+            <p className="mt-1 text-xs text-slate-500">{pagamentos.lotes_pagos} conciliação(ões) com pagamento registrado</p>
+          </div>
+          <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4">
+            <p className="text-xs font-medium uppercase tracking-wide text-emerald-700">Pago em lotes sem glosa</p>
+            <p className="mt-1 text-2xl font-bold text-emerald-800">{dinheiro(pagamentos.total_pago_sem_glosa)}</p>
+            <p className="mt-1 text-xs text-emerald-800">{pagamentos.lotes_sem_glosa} conciliação(ões) sem glosa no lote nem itens ativos</p>
+          </div>
+          <div className="rounded-2xl border border-sky-100 bg-sky-50 p-4">
+            <p className="text-xs font-medium uppercase tracking-wide text-sky-700">Pago em lotes com glosa ou divergência</p>
+            <p className="mt-1 text-2xl font-bold text-sky-800">{dinheiro(pagamentos.total_pago_com_glosa_ou_divergencia)}</p>
+            <p className="mt-1 text-xs text-sky-800">Parte do total pago, não acrescentar novamente ao valor global</p>
+          </div>
+        </div>
+        {pagamentos.lotes_divergencia_cabecalho > 0 && <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          <AlertTriangle className="mr-2 inline h-4 w-4" />
+          Conferência: {pagamentos.lotes_divergencia_cabecalho} conciliação(ões) com glosa zerada no cabeçalho, mas itens de glosa vinculados.
+          Pagamentos envolvidos: {dinheiro(pagamentos.valor_divergencia_cabecalho)}. Não classificados como pagos sem glosa.
+        </p>}
+        {pagamentos.pagamento_sem_evidencia > 0 && <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          Há {dinheiro(pagamentos.pagamento_sem_evidencia)} em valor_pago sem data real ou histórico; não incluído nos cartões de recebimento.
+        </p>}
       </div>
 
       {totais.total_deferido_excedente > 0 && <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
