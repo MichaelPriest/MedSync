@@ -1,5 +1,9 @@
 # Catálogo de erros do WebService TISS
 
+> **Estado documental — 30/10/2026:** Contrato de apresentação de erros, não um atestado de que todas as operadoras retornam os mesmos códigos. Mostrar explicação operacional e preservar detalhe técnico sanitizado, sem expor XML identificável, tokens ou segredos. [Índice de documentação](../README.md).
+>
+> **Rastreabilidade:** `src/services/integracaoTissService.js`, `src/pages/app/ConfiguracoesIntegracao.jsx` e o runtime TISS.
+
 A interface do MedSync traduz falhas técnicas do WebService para mensagens operacionais, sem esconder o código original necessário para suporte.
 
 ## Regra de exibição
