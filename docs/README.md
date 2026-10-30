@@ -9,6 +9,7 @@ A existência de uma rota, migration ou Edge Function no repositório **não con
 - [Arquitetura atual](ARQUITETURA_ATUAL.md) — componentes, fontes de verdade e limites entre Clínica e Conciliação.
 - [Guia de desenvolvimento](GUIA_DESENVOLVIMENTO.md) — ambiente, testes, revisão e implantação.
 - [Guia operacional](GUIA_OPERACIONAL.md) — uso seguro do ciclo financeiro e dos módulos ambulatoriais.
+- **Manual interativo do aplicativo:** [capítulos da Central de Ajuda](../src/data/manualUsuario.js), incluindo 7 capítulos novos da Clínica. Consulte a rota `/ajuda` conforme as permissões do tenant.
 - [Status e evidências](STATUS_E_VALIDACAO.md) — como interpretar implementação, homologação e ativação.
 - [Histórico da documentação](CHANGELOG_DOCUMENTACAO.md) — escopo da atualização e pendências de verificação.
 
