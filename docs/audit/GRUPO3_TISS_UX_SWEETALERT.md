@@ -1,5 +1,9 @@
 # Grupo 3 — UX TISS, erros de WebService e SweetAlert global
 
+> **Estado documental — 30/10/2026:** Registro histórico de revisão de UX e erros TISS. Antes de afirmar padronização global concluída, conferir as páginas e os diálogos atuais; mudanças de interface não podem alterar a evidência financeira. [Índice de documentação](../README.md).
+>
+> **Rastreabilidade:** `src/pages/app/ConfiguracoesIntegracao.jsx`, `src/pages/app/RetornosTiss.jsx` e `docs/tiss/WEBSERVICE_ERRORS.md`.
+
 ## Escopo
 
 Este pacote padroniza os diálogos do frontend e melhora a leitura operacional de falhas TISS sem alterar regras financeiras.
