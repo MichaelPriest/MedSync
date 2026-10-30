@@ -10,9 +10,15 @@
 - Atualizado `src/data/manualUsuario.js`: sete novos capítulos na Central de Ajuda cobrindo painel da Clínica, pacientes/profissionais, agenda/recepção, prontuário, autorizações/elegibilidade, guias/lotes e financeiro/estoque.
 - Referências utilizadas: `package.json`, `src/App.jsx`, `src/data/manualUsuario.js`, `src/lib/supabase/client.js`, `supabase/config.toml`, `vercel.json`, `.github/workflows/quality.yml` e `.github/workflows/deploy-tiss-runtime.yml`.
 
+## Correções complementares de CI — PR #204
+
+Após a revisão dos documentos, a PR recebeu ajustes de lint, declarações/expressões em arquivos JavaScript, teste de modo escuro e execução portátil do esbuild nos testes TISS. A validação do head da PR concluiu com sucesso: **MedSync CI, Quality Gate, Frontend Build, Validate TISS Schemas e Validate TISS 4.01 Runtime**. O merge na `main` foi registrado no commit `4bcdf058724e0e4243a20de156d3886147e82880`.
+
+O lint global segue reportando 66 avisos legados, sem erros; sua revisão está acompanhada em [issue #205](https://github.com/MichaelPriest/MedSync/issues/205).
+
 ## Limites da revisão
 
-Esta entrega é exclusivamente documental. Não modifica dados, migrações, autenticação, motores financeiros nem configuração de produção. Não certifica execução de `npm run check`, endpoint externo ou release. Toda informação operacional histórica deve ser revalidada com evidência do ambiente correspondente.
+A entrega inclui documentação e correções pontuais de código/testes para recuperar a CI. Não executa migrations, não altera dados do banco, não confirma homologação com operadoras e não comprova que o deploy da Vercel esteja concluído. A validação automática de build e testes não substitui testes funcionais com ambiente e tenant reais.
 
 ## Convenções futuras
 

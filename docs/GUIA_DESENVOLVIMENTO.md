@@ -38,6 +38,8 @@ Essas variáveis são lidas em `src/lib/supabase/client.js`. Serviços de backen
 
 O workflow [Quality Gate](../.github/workflows/quality.yml) possui seus próprios passos, que precisam ser conferidos separadamente; não presumir que o workflow equivale integralmente ao comando `npm run check`.
 
+**Situação do lint em 30/10/2026:** os erros foram resolvidos e a CI da PR #204 passou. O comando `npm run lint` continua mostrando **66 avisos** preexistentes, principalmente de hooks React/fast refresh; avisos não são fatais, erros continuam bloqueando. A limpeza das dependências React deve ser feita com revisão funcional (ver [issue #205](https://github.com/MichaelPriest/MedSync/issues/205)), antes de retornar a `--max-warnings 0`.
+
 ## Organização de modificações
 
 1. Confirmar a rota em `src/App.jsx` e a exigência de papel/entitlement.

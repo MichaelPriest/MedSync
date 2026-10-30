@@ -1,6 +1,6 @@
 # Status de implementação, homologação e validação
 
-Revisão documental: **30/10/2026**. Fonte: inspeção de arquivos na `main`; **não** houve leitura de banco de produção, testes com operadoras nem verificação de deploy nessa revisão.
+Revisão documental e correções CI: **30/10/2026**. Fonte: arquivos da `main` e GitHub Actions da PR #204. **Não** houve leitura do banco de produção, teste real com operadoras nem comprovação de deploy da Vercel nesta revisão.
 
 ## Como interpretar a documentação
 
@@ -20,7 +20,7 @@ Revisão documental: **30/10/2026**. Fonte: inspeção de arquivos na `main`; **
 | SaaS/backoffice | Rotas `/saas/*`, `/tenants`, `/dashboard-saas` e contextos de entitlement | Cobrança real habilitada em cada tenant |
 | Integração TISS | `supabase/functions`, `supabase/config.toml`, documentação por operadora | Credenciais ativas, aceitação de payload e sync homologada |
 | E-mail TISS | `api/tiss-email-send.js`, funções de notificação e fila documentada | Estado atual da fila e segredo SMTP configurado em produção |
-| Testes | `package.json` contém `lint`, `test`, `build` e `check` | Execução do Quality Gate para esta revisão documental |
+| Testes | PR #204 aprovada em cinco workflows GitHub Actions (MedSync CI, Quality Gate, Frontend Build e duas validações TISS) | Resultado do deploy Vercel e testes manuais no ambiente final |
 
 ## Pontos que exigem atenção
 
