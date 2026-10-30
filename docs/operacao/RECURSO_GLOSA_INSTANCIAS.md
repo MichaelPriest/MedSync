@@ -85,4 +85,17 @@ No agregado por item usar a **última decisão aplicável ao saldo residual** se
 
 ## Estado de implementação
 
-**PR #206 — MVP em revisão:** cria `recurso_instancias` (uma contestação por recurso original e etapa), `recurso_instancia_eventos` (auditoria), elegibilidade/consolidação, tela e rotas protegidas. Permite rascunho e lançamento **manual** de protocolo e resposta apenas para administradores. A alteração só entra em operação após revisão, migração, testes de segurança, configuração de operador e validação operacional. **Ainda faltam:** importação de retorno TISS por instância, automação de WebService, prazos por operadora, armazenamento de anexos e dossiê, conciliação integrada de deferimentos sucessivos nos relatórios existentes e homologação com as operadoras. A migração não foi aplicada; os dados históricos de recursos e glosas não foram alterados.
+**PR #206 — MVP ampliado em revisão:** cria `recurso_instancias` (uma contestação por recurso original e etapa), `recurso_instancia_eventos` (auditoria), elegibilidade/consolidação, tela e rotas protegidas. Permite rascunho e lançamento **manual** de protocolo e resposta apenas para administradores. A alteração só entra em operação após revisão, migração, testes de segurança, configuração de operador e validação operacional. **Ainda faltam:** importação de retorno TISS por instância, automação de WebService, prazos por operadora, armazenamento de anexos e dossiê, conciliação integrada de deferimentos sucessivos nos relatórios existentes e homologação com as operadoras. A migração não foi aplicada; os dados históricos de recursos e glosas não foram alterados.
+
+
+### Iteração adicional: regras contratuais e dossiê privado
+
+- `recurso_instancia_regras`: configuração específica por organização, convênio, unidade (ou regra geral) e instância 2/3. Regra por unidade prevalece mesmo quando **bloqueada**; sem autorização expressa, o banco rejeita registrar novo protocolo.
+- O administrador deve cadastrar prazo (atualmente **dias corridos**, sem regras de dias úteis/feriados), canal (`portal`/`manual`), status de permissão e cláusula/observações no menu **Regras por operadora**.
+- Na protocolização informa-se a **data da ciência** do indeferimento anterior e o protocolo externo com data. O banco fixa `regra_id` e `prazo_limite` (snapshot) e bloqueia prazo vencido, ciência anterior à decisão existente, canal incompatível e datas futuras.
+- `recurso-instancias`: bucket privado exclusivo no Supabase Storage para PDFs/JPEGs/PNGs (10 MB cada); prefixo `<tenant_id>/<instancia_id>/<uuid>.<ext>`; sem nome do paciente no caminho. Acesso de leitura exige usuário ativo do tenant; upload somente administrador enquanto `rascunho`; sem UPDATE/DELETE pelo cliente. Visualização por URL assinada por 180 segundos.
+- Telas e links: `/conciliacao/recursos/instancias`, `/clinica/recursos/instancias`, `/conciliacao/recursos/regras`, `/clinica/recursos/regras`.
+- Extensões na PR: `tests/prazoRecursoInstancias.test.mjs`, `tests/recursoInstanciasSql.test.mjs`. As verificações SQL nesses arquivos são **estáticas**; não substituem aplicar migração e exercitar RLS, Storage e prazos em homologação.
+- Limites que permanecem: sem envio automático de réplica/tréplica via TISS; sem importação automática do retorno desta instância; sem prazos em dias úteis; sem dedução automática de recebimentos; sem revisão de exceções contratuais; não há confirmação de que qualquer operadora tenha autorizado 2ª ou 3ª instância.
+
+**Aviso de produção:** migrações **não executadas** no Supabase, bucket não criado, nenhum envio realizado; alterações disponíveis somente no código da branch da PR.
