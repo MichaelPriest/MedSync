@@ -39,3 +39,12 @@ test('nunca contabiliza valores reapresentados em duplicidade', () => {
 test('legado com indeferimento sem coluna preenchida usa saldo solicitado menos deferido', () => {
   assert.equal(calcularElegibilidadeReanalise({ recurso: { ...recurso, valor_indeferido: 0 } }).saldo, 700)
 })
+
+test('bloqueia réplica de glosa já aceita, inclusive se recurso anterior estava indeferido', () => {
+  assert.equal(calcularElegibilidadeReanalise({
+    recurso, glosa: { status: 'aceito' }, instancias: [],
+  }).proxima, null)
+  assert.match(calcularElegibilidadeReanalise({
+    recurso, glosa: { status: 'pendente', data_aceite: '2026-10-29' }, instancias: [],
+  }).motivo, /Glosa aceita/)
+})
