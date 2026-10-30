@@ -312,7 +312,7 @@ const salvarGuia = async (guiaData, conciliacaoId) => {
 // =============================================
 const salvarGlosa = async (glosaData, conciliacaoId) => {
   try {
-    const { data: existingGlosa, error: findError: _findError } = await supabase
+    const { data: existingGlosa, error: _findError } = await supabase
       .from('glosas')
       .select('id')
       .eq('conciliacao_id', conciliacaoId)
