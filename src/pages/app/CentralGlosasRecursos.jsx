@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabase/client'
 import { useTenant } from '../../contexts/TenantContext'
 import { montarCentralGlosas, totaisCentralGlosas } from '../../lib/operacao/centralGlosas'
 import { resumirPagamentosCentral } from '../../lib/operacao/centralPagamentos'
+import { auditarFontesGlosas } from '../../lib/operacao/centralFontesGlosas'
 import DataTable from '../../components/ui/DataTable'
 
 const dinheiro = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -41,7 +42,7 @@ export default function CentralGlosasRecursos() {
     const [g, r, c] = await Promise.all([
       supabase.from('glosas').select('*').eq('tenant_id', tenantAtual.id).order('created_at', { ascending: false }).limit(1000),
       supabase.from('recursos').select('*').eq('tenant_id', tenantAtual.id).order('created_at', { ascending: false }).limit(1000),
-      supabase.from('conciliacoes').select('id,numero_lote,protocolo,valor_cobrado,valor_glosa,valor_glosa_original,valor_pago,data_pagamento_realizada,historico_pagamentos,unidades(nome),convenios(nome)').eq('tenant_id', tenantAtual.id).limit(1000),
+      supabase.from('conciliacoes').select('id,numero_lote,protocolo,valor_cobrado,valor_glosa,valor_glosa_original,valor_recurso_deferido,valor_pago,data_pagamento_realizada,historico_pagamentos,unidades(nome),convenios(nome)').eq('tenant_id', tenantAtual.id).limit(1000),
     ])
     if (g.error) console.error('Erro ao carregar glosas:', g.error)
     if (r.error) console.error('Erro ao carregar recursos:', r.error)
@@ -64,6 +65,7 @@ export default function CentralGlosasRecursos() {
   const itens = useMemo(() => montarCentralGlosas({ glosas, recursos, conciliacoes }), [glosas, recursos, conciliacoes])
   const totais = useMemo(() => totaisCentralGlosas(itens), [itens])
   const pagamentos = useMemo(() => resumirPagamentosCentral({ conciliacoes, glosas }), [conciliacoes, glosas])
+  const fontes = useMemo(() => auditarFontesGlosas({ conciliacoes, glosas, recursos, deferidoItensConsiderado: totais.total_deferido }), [conciliacoes, glosas, recursos, totais.total_deferido])
 
   const filtrados = useMemo(() => {
     const termo = busca.trim().toLowerCase()
@@ -118,7 +120,7 @@ export default function CentralGlosasRecursos() {
     },
     {
       accessorKey: 'valor_glosa',
-      header: 'Valor glosado',
+      header: 'Glosa detalhada',
       meta: { align: 'right' },
       cell: ({ getValue }) => <span className="font-medium text-gray-900">{dinheiro(getValue())}</span>,
     },
@@ -136,7 +138,7 @@ export default function CentralGlosasRecursos() {
     },
     {
       accessorKey: 'saldo_glosa_administrativo',
-      header: 'Saldo administrativo',
+      header: 'Saldo detalhado*',
       meta: { align: 'right' },
       cell: ({ getValue }) => <span className="font-medium text-rose-700">{dinheiro(getValue())}</span>,
     },
@@ -161,21 +163,67 @@ export default function CentralGlosasRecursos() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Central de Glosas e Recursos</h1>
-          <p className="mt-1 text-sm text-gray-500">Visão operacional somente leitura. Valores deferidos representam decisão do recurso e não comprovam recebimento financeiro.</p>
+          <p className="mt-1 text-sm text-gray-500">Conciliação por lote e glosa por item são bases diferentes. Valores deferidos são decisões administrativas, não recebimentos.</p>
         </div>
         <div className="flex flex-wrap gap-2"><Link to="/conciliacao/recursos/instancias" className="rounded-xl bg-indigo-700 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-800">Réplica e Tréplica</Link><button type="button" onClick={carregar} className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Atualizar</button></div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border bg-white p-4 shadow-sm"><p className="text-xs font-medium uppercase tracking-wide text-gray-500">Total glosado</p><p className="mt-1 text-2xl font-bold text-gray-900">{dinheiro(totais.total_glosado)}</p></div>
-        <div className="rounded-2xl border border-sky-100 bg-sky-50 p-4"><p className="text-xs font-medium uppercase tracking-wide text-sky-600">Em recurso</p><p className="mt-1 text-2xl font-bold text-sky-700">{totais.em_recurso}</p></div>
-        <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4">
-          <p className="text-xs font-medium uppercase tracking-wide text-emerald-600">Deferido considerado</p>
-          <p className="mt-1 text-2xl font-bold text-emerald-700">{dinheiro(totais.total_deferido)}</p>
-          <p className="mt-1 text-xs text-emerald-700">Limitado ao valor de cada glosa; não representa recebimento.</p>
+      <section className="space-y-2" aria-label="Indicadores consolidados por conciliação">
+        <h2 className="text-lg font-semibold text-slate-900">Conciliações — valores por lote</h2>
+        <p className="text-sm text-slate-600">Fonte: cadastro de conciliações. Cada lote é somado uma única vez; o valor atual pode já refletir ajustes e não deve ter o deferido subtraído novamente.</p>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-2xl border bg-white p-4 shadow-sm">
+            <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Glosa atual dos lotes</p>
+            <p className="mt-1 text-2xl font-bold text-slate-900">{dinheiro(fontes.glosa_atual_lotes)}</p>
+          </div>
+          <div className="rounded-2xl border bg-white p-4 shadow-sm">
+            <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Glosa original dos lotes</p>
+            <p className="mt-1 text-2xl font-bold text-slate-900">{dinheiro(fontes.glosa_original_lotes)}</p>
+          </div>
+          <div className="rounded-2xl border border-sky-100 bg-sky-50 p-4">
+            <p className="text-xs font-medium uppercase tracking-wide text-sky-700">Deferido no cadastro de recursos</p>
+            <p className="mt-1 text-2xl font-bold text-sky-800">{dinheiro(fontes.deferido_recursos)}</p>
+            <p className="mt-1 text-xs text-sky-700">Inclui recursos sem glosa_id; não representa pagamento.</p>
+          </div>
+          <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4">
+            <p className="text-xs font-medium uppercase tracking-wide text-emerald-700">Deferido consolidado nos lotes</p>
+            <p className="mt-1 text-2xl font-bold text-emerald-800">{dinheiro(fontes.deferido_lotes)}</p>
+            <p className="mt-1 text-xs text-emerald-700">Fonte distinta; conferir diferenças com recursos.</p>
+          </div>
         </div>
-        <div className="rounded-2xl border border-rose-100 bg-rose-50 p-4"><p className="text-xs font-medium uppercase tracking-wide text-rose-600">Saldo glosado administrativo</p><p className="mt-1 text-2xl font-bold text-rose-700">{dinheiro(totais.saldo_glosa_administrativo)}</p></div>
-      </div>
+      </section>
+      <section className="space-y-2" aria-label="Glosas detalhadas pendentes de conciliação entre fontes">
+        <h2 className="text-lg font-semibold text-slate-900">Glosas detalhadas — base em conferência</h2>
+        <p className="text-sm text-slate-600">Fonte: registros individuais de glosa. Não usar estes totais como saldo financeiro definitivo até reconciliar cada glosa com seu lote e demonstrativo.</p>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-2xl border border-amber-100 bg-amber-50 p-4">
+            <p className="text-xs font-medium uppercase tracking-wide text-amber-800">Soma bruta das glosas detalhadas</p>
+            <p className="mt-1 text-2xl font-bold text-amber-900">{dinheiro(fontes.glosas_detalhadas)}</p>
+          </div>
+          <div className="rounded-2xl border border-sky-100 bg-sky-50 p-4">
+            <p className="text-xs font-medium uppercase tracking-wide text-sky-700">Glosas com recurso em andamento</p>
+            <p className="mt-1 text-2xl font-bold text-sky-800">{totais.em_recurso}</p>
+            <p className="mt-1 text-xs text-sky-700">Quantidade de glosas, não quantidade de recursos.</p>
+          </div>
+          <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4">
+            <p className="text-xs font-medium uppercase tracking-wide text-emerald-700">Deferido vinculado a glosas (limitado)</p>
+            <p className="mt-1 text-2xl font-bold text-emerald-800">{dinheiro(totais.total_deferido)}</p>
+            <p className="mt-1 text-xs text-emerald-700">Não inclui recursos sem vínculo direto de glosa.</p>
+          </div>
+          <div className="rounded-2xl border border-rose-100 bg-rose-50 p-4">
+            <p className="text-xs font-medium uppercase tracking-wide text-rose-700">Saldo teórico das glosas detalhadas*</p>
+            <p className="mt-1 text-2xl font-bold text-rose-800">{dinheiro(totais.saldo_glosa_administrativo)}</p>
+            <p className="mt-1 text-xs text-rose-700">*Não reconciliado com os lotes, não representa saldo a receber.</p>
+          </div>
+        </div>
+        {(fontes.lotes_com_divergencia > 0 || fontes.qtd_recursos_sem_glosa > 0) && <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+          <AlertTriangle className="mr-2 inline h-4 w-4" />
+          Auditoria de origem: {fontes.lotes_com_divergencia} lote(s) têm soma detalhada diferente da glosa atual;
+          {fontes.lotes_detalhados_sem_glosa_cabecalho} lote(s) têm {dinheiro(fontes.valor_detalhado_sem_glosa_cabecalho)} em itens, mas glosa atual e original zeradas.
+          Há {fontes.qtd_recursos_sem_glosa} recurso(s) sem vínculo direto de glosa, com {dinheiro(fontes.deferido_recursos_sem_glosa)} de deferimentos registrados.
+          Nenhuma dessas diferenças foi corrigida automaticamente.
+        </div>}
+      </section>
 
       <div className="space-y-2">
         <div>
