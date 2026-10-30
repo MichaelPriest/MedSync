@@ -1,5 +1,9 @@
 # Modelo de Dados e Contratos do Motor de Conciliação Reutilizável
 
+> **Estado documental — 30/10/2026:** Modelo **canônico e independente de stack**, não descrição literal de todas as colunas do banco Supabase atual. Ao implementá-lo, comparar com migrations vigentes, definir precisão monetária, chaves, índices, RLS, transações e idempotência por tenant. [Índice de documentação](../README.md).
+>
+> **Rastreabilidade:** `supabase/migrations/`, `src/services/` e `MOTOR_CONCILIACAO_REUTILIZAVEL.md`.
+
 > Complemento da especificação principal em `MOTOR_CONCILIACAO_REUTILIZAVEL.md`.
 >
 > O objetivo aqui é fornecer um modelo canônico, independente de banco, framework ou linguagem, para que outro sistema consiga implementar as mesmas lógicas atuais sem depender das tabelas ou nomes internos do MedSync.
