@@ -2,7 +2,7 @@ const compact = (value = '') => String(value).replace(/\s+/g, ' ').trim()
 
 const digits = (value = '') => String(value).replace(/\D/g, '')
 
-const looksLikeDate = (value) => /^(?:\d{2}[\/-]\d{2}[\/-]\d{2,4}|\d{4}-\d{2}-\d{2})$/.test(value)
+const looksLikeDate = (value) => /^(?:\d{2}[/-]\d{2}[/-]\d{2,4}|\d{4}-\d{2}-\d{2})$/.test(value)
 const looksLikeMoney = (value) => /^\d{1,3}(?:\.\d{3})*,\d{2}$/.test(value) || /^\d+\.\d{2}$/.test(value)
 const looksLikeCpfCnpj = (value) => [11, 14].includes(digits(value).length)
 const looksLikeAns = (value) => digits(value).length === 6

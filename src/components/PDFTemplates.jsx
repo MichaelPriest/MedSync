@@ -48,7 +48,7 @@ const getCompetencia = (item) => {
   const data = item.data_competencia || item.conciliacoes?.data_competencia || item.created_at || item.data_apresentacao || item.data_inicio_fat
   if (!data) return 'Sem Competência'
   const date = new Date(data)
-  const mes = String(date.getMonth() + 1).padStart(2, '0')
+  const _mes = String(date.getMonth() + 1).padStart(2, '0')
   const ano = date.getFullYear()
   const meses = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 
                  'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
