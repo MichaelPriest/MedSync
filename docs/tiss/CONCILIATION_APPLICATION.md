@@ -1,5 +1,9 @@
 # Aplicação dos retornos TISS na conciliação
 
+> **Estado documental — 30/10/2026:** Contrato financeiro do processamento de retorno TISS. Análise materializa guias/glosas, demonstrativo de pagamento evidencia recebimento e retorno de recurso atualiza seu estágio; reemissões não somam valores de novo. Ambiguidade suspende escrita financeira. [Índice de documentação](../README.md).
+>
+> **Rastreabilidade:** `supabase/functions/processar-tiss-retorno/`, `supabase/functions/_shared/tissAutoConciliation.ts` e testes TISS.
+
 Este documento define como o MedSync deve transformar retornos TISS em dados operacionais da conciliação. A ordem e as fronteiras abaixo são parte do contrato funcional do sistema.
 
 ## 1. Status do protocolo
