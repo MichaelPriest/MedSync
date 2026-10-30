@@ -1,15 +1,33 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, CheckCircle2, FileWarning, Filter, RefreshCw, Search, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Download, FileWarning, Filter, RefreshCw, Search, ShieldCheck, Columns, List, LayoutGrid, CalendarDays, X } from 'lucide-react'
 import { supabase } from '../../lib/supabase/client'
 import { useTenant } from '../../contexts/TenantContext'
 import { montarCentralGlosas, totaisCentralGlosas } from '../../lib/operacao/centralGlosas'
 import { resumirPagamentosCentral } from '../../lib/operacao/centralPagamentos'
 import { auditarFontesGlosas } from '../../lib/operacao/centralFontesGlosas'
 import { buscarTodasPaginas } from '../../lib/operacao/centralConsultaCompleta'
+import { montarLotesGlosas, indicadoresLotesGlosas, filtrarLotesGlosas } from '../../lib/operacao/centralLotesRelatorios'
 import DataTable from '../../components/ui/DataTable'
 
 const dinheiro = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+const csvCell = (value) => {
+  const txt = String(value ?? '')
+  const safe = /^[=+@-]/.test(txt) ? `'${txt}` : txt
+  return `"${safe.replace(/"/g, '""')}"`
+}
+const LOTES_COLUMNS = [
+  ['lote', 'Lote e protocolo'], ['convenio', 'Convênio'], ['unidade', 'Unidade'],
+  ['competencia', 'Competência'], ['cobrado', 'Cobrado'],
+  ['recebido', 'Recebido evidenciado'], ['glosa_original', 'Glosa original'],
+  ['glosa_atual', 'Glosa atual'], ['recursado', 'Recursado'], ['deferido', 'Deferido'],
+  ['indeferido', 'Indeferido'], ['aberto', 'Recurso em aberto'],
+  ['status', 'Situação'], ['acoes', 'Ações'],
+]
+const statusLoteLabel = {
+  divergencia: 'Conferir dados', em_recurso: 'Em recurso',
+  com_glosa: 'Com glosa', pago: 'Pago com evidência', sem_pendencia_glosa: 'Sem glosa atual',
+}
 
 const ROTULOS = {
   glosa_sem_recurso: 'Sem recurso',
@@ -35,15 +53,24 @@ export default function CentralGlosasRecursos() {
   const [busca, setBusca] = useState('')
   const [filtro, setFiltro] = useState('todos')
   const [erroConsulta, setErroConsulta] = useState('')
+  const [visao, setVisao] = useState('lotes')
+  const [statusLote, setStatusLote] = useState('todos')
+  const [unidadeFiltro, setUnidadeFiltro] = useState('')
+  const [convenioFiltro, setConvenioFiltro] = useState('')
+  const [competenciaInicio, setCompetenciaInicio] = useState('')
+  const [competenciaFim, setCompetenciaFim] = useState('')
+  const [colunasAbertas, setColunasAbertas] = useState(false)
+  const [auditoriaAberta, setAuditoriaAberta] = useState(false)
+  const [colunasVisiveis, setColunasVisiveis] = useState({})
 
   const carregar = async () => {
     if (!tenantAtual?.id) return
     setLoading(true)
     setErroConsulta('')
     const [g, r, c] = await Promise.all([
-      buscarTodasPaginas(() => supabase.from('glosas').select('id,conciliacao_id,guia_tiss_id,codigo_glosa,descricao,valor,status,metadata,created_at').eq('tenant_id', tenantAtual.id).order('created_at', { ascending: false }).order('id', { ascending: false })),
-      buscarTodasPaginas(() => supabase.from('recursos').select('id,glosa_id,conciliacao_id,status,valor_solicitado,valor_deferido,valor_indeferido,created_at').eq('tenant_id', tenantAtual.id).order('created_at', { ascending: false }).order('id', { ascending: false })),
-      buscarTodasPaginas(() => supabase.from('conciliacoes').select('id,numero_lote,protocolo,valor_cobrado,valor_glosa,valor_glosa_original,valor_recurso_deferido,valor_pago,data_pagamento_realizada,historico_pagamentos,unidades(nome),convenios(nome)').eq('tenant_id', tenantAtual.id).order('created_at', { ascending: false }).order('id', { ascending: false })),
+      buscarTodasPaginas(() => supabase.from('glosas').select('id,conciliacao_id,guia_tiss_id,codigo_glosa,descricao,valor,status,possui_recurso,metadata,created_at').eq('tenant_id', tenantAtual.id).order('created_at', { ascending: false }).order('id', { ascending: false })),
+      buscarTodasPaginas(() => supabase.from('recursos').select('id,glosa_id,conciliacao_id,guia_tiss_id,status,valor_solicitado,valor_deferido,valor_indeferido,metadata,created_at').eq('tenant_id', tenantAtual.id).order('created_at', { ascending: false }).order('id', { ascending: false })),
+      buscarTodasPaginas(() => supabase.from('conciliacoes').select('id,unidade_id,convenio_id,numero_lote,protocolo,status,data_competencia,data_processamento,data_pagamento,valor_cobrado,valor_glosa,valor_glosa_original,valor_glosa_aceito,valor_recurso,valor_recurso_deferido,valor_recurso_indeferido,valor_recurso_em_aberto,valor_pago,data_pagamento_realizada,historico_pagamentos,metadata,unidades(nome),convenios(nome)').eq('tenant_id', tenantAtual.id).order('created_at', { ascending: false }).order('id', { ascending: false })),
     ])
     if (g.error) console.error('Erro ao carregar glosas:', g.error)
     if (r.error) console.error('Erro ao carregar recursos:', r.error)
@@ -63,21 +90,96 @@ export default function CentralGlosasRecursos() {
 
   useEffect(() => { carregar() }, [tenantAtual?.id])
 
+  const lotes = useMemo(() => montarLotesGlosas({ conciliacoes, glosas, recursos }), [conciliacoes, glosas, recursos])
+  const lotesFiltrados = useMemo(() => filtrarLotesGlosas(lotes, {
+    busca, status: statusLote, unidade: unidadeFiltro, convenio: convenioFiltro,
+    competenciaInicio, competenciaFim,
+  }), [lotes, busca, statusLote, unidadeFiltro, convenioFiltro, competenciaInicio, competenciaFim])
+  const idsFiltrados = useMemo(() => new Set(lotesFiltrados.map(c => c.id)), [lotesFiltrados])
+  const glosasFiltradas = useMemo(() => glosas.filter(g => idsFiltrados.has(g.conciliacao_id)), [glosas, idsFiltrados])
+  const recursosFiltrados = useMemo(() => recursos.filter(r => idsFiltrados.has(r.conciliacao_id)), [recursos, idsFiltrados])
   const itens = useMemo(() => montarCentralGlosas({ glosas, recursos, conciliacoes }), [glosas, recursos, conciliacoes])
-  const totais = useMemo(() => totaisCentralGlosas(itens), [itens])
-  const pagamentos = useMemo(() => resumirPagamentosCentral({ conciliacoes, glosas }), [conciliacoes, glosas])
-  const fontes = useMemo(() => auditarFontesGlosas({ conciliacoes, glosas, recursos, deferidoItensConsiderado: totais.total_deferido }), [conciliacoes, glosas, recursos, totais.total_deferido])
+  const itensFiltrados = useMemo(() => itens.filter(item => idsFiltrados.has(item.glosa?.conciliacao_id)), [itens, idsFiltrados])
+  const totais = useMemo(() => totaisCentralGlosas(itensFiltrados), [itensFiltrados])
+  const indicadores = useMemo(() => indicadoresLotesGlosas(lotesFiltrados), [lotesFiltrados])
+  const pagamentos = useMemo(() => resumirPagamentosCentral({ conciliacoes: lotesFiltrados, glosas: glosasFiltradas }), [lotesFiltrados, glosasFiltradas])
+  const fontes = useMemo(() => auditarFontesGlosas({
+    conciliacoes: lotesFiltrados, glosas: glosasFiltradas, recursos: recursosFiltrados,
+    deferidoItensConsiderado: totais.total_deferido,
+  }), [lotesFiltrados, glosasFiltradas, recursosFiltrados, totais.total_deferido])
+  const unidadesOpcoes = useMemo(() => [...new Map(conciliacoes.filter(c => c.unidade_id).map(c => [c.unidade_id, { id: c.unidade_id, nome: c.unidades?.nome || c.unidade_id }])).values()].sort((a,b)=>a.nome.localeCompare(b.nome, 'pt-BR')), [conciliacoes])
+  const conveniosOpcoes = useMemo(() => [...new Map(conciliacoes.filter(c => c.convenio_id).map(c => [c.convenio_id, { id: c.convenio_id, nome: c.convenios?.nome || c.convenio_id }])).values()].sort((a,b)=>a.nome.localeCompare(b.nome, 'pt-BR')), [conciliacoes])
+  const limparFiltros = () => {
+    setBusca(''); setStatusLote('todos'); setFiltro('todos'); setUnidadeFiltro('')
+    setConvenioFiltro(''); setCompetenciaInicio(''); setCompetenciaFim('')
+  }
+  const exportarCsv = () => {
+    const linhas = [
+      ['Lote','Protocolo','Convênio','Unidade','Competência','Cobrado','Recebido evidenciado','Glosa original','Glosa atual','Glosa detalhada','Recursado','Deferido','Indeferido','Recurso em aberto','Situação'],
+      ...lotesFiltrados.map(c => [
+        c.numero_lote,c.protocolo,c.convenios?.nome,c.unidades?.nome,c.data_competencia,
+        c.valor_cobrado,c.valor_pago_evidenciado,c.glosa_original_relatorio,c.glosa_atual,
+        c.glosa_detalhada,c.valor_recursado_consolidado,c.valor_deferido_consolidado,
+        c.valor_indeferido_consolidado,c.valor_recurso_aberto,statusLoteLabel[c.situacao_central],
+      ]),
+    ]
+    const csv = '\ufeff' + linhas.map(cols => cols.map(csvCell).join(';')).join('\r\n')
+    const url = URL.createObjectURL(new Blob([csv], {type:'text/csv;charset=utf-8'}))
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = `central-glosas-conciliacoes-${new Date().toISOString().slice(0,10)}.csv`
+    document.body.appendChild(anchor)
+    anchor.click()
+    anchor.remove()
+    URL.revokeObjectURL(url)
+  }
 
   const filtrados = useMemo(() => {
     const termo = busca.trim().toLowerCase()
-    return itens.filter((item) => {
+    return itensFiltrados.filter((item) => {
       if (filtro !== 'todos' && item.etapa !== filtro) return false
       if (!termo) return true
       const c = item.conciliacao || {}
       return [item.glosa?.codigo_glosa, item.glosa?.descricao, c.numero_lote, c.protocolo, c.convenios?.nome, c.unidades?.nome]
         .some((value) => String(value || '').toLowerCase().includes(termo))
     })
-  }, [itens, busca, filtro])
+  }, [itensFiltrados, busca, filtro])
+
+  const colunasLote = useMemo(() => [
+    { id:'lote', accessorFn:(c)=>`${c.numero_lote || ''} ${c.protocolo || ''}`,
+      header:'Lote / Protocolo',
+      cell:({row})=><div><p className="font-semibold text-slate-900">{row.original.numero_lote || 'Sem lote'}</p><p className="text-xs text-slate-500">{row.original.protocolo || 'Protocolo pendente'}</p></div> },
+    { id:'convenio', accessorFn:(c)=>c.convenios?.nome||'', header:'Convênio',
+      cell:({row})=><span className="text-slate-700">{row.original.convenios?.nome || 'Não identificado'}</span> },
+    { id:'unidade', accessorFn:(c)=>c.unidades?.nome||'', header:'Unidade',
+      cell:({row})=><span className="text-slate-600">{row.original.unidades?.nome || 'Não identificada'}</span> },
+    { id:'competencia', accessorKey:'data_competencia', header:'Competência',
+      cell:({getValue})=><span className="text-xs text-slate-600">{getValue()?String(getValue()).slice(0,7).split('-').reverse().join('/'):'—'}</span> },
+    { id:'cobrado', accessorKey:'valor_cobrado',header:'Cobrado',meta:{align:'right'},
+      cell:({getValue})=><strong className="text-slate-800">{dinheiro(getValue())}</strong> },
+    { id:'recebido', accessorKey:'valor_pago_evidenciado',header:'Recebido evidenciado',meta:{align:'right'},
+      cell:({row,getValue})=><span className={row.original.tem_pagamento_evidenciado?'font-semibold text-emerald-700':'text-slate-400'}>{row.original.tem_pagamento_evidenciado?dinheiro(getValue()):'Sem evidência'}</span> },
+    { id:'glosa_original', accessorKey:'glosa_original_relatorio',header:'Glosa original',meta:{align:'right'},
+      cell:({getValue})=><span className="text-rose-700">{dinheiro(getValue())}</span> },
+    { id:'glosa_atual', accessorKey:'glosa_atual',header:'Glosa atual',meta:{align:'right'},
+      cell:({getValue})=><strong className="text-rose-800">{dinheiro(getValue())}</strong> },
+    { id:'recursado', accessorKey:'valor_recursado_consolidado',header:'Recursado',meta:{align:'right'},
+      cell:({getValue})=><span className="text-sky-700">{dinheiro(getValue())}</span> },
+    { id:'deferido', accessorKey:'valor_deferido_consolidado',header:'Deferido',meta:{align:'right'},
+      cell:({getValue})=><span className="font-semibold text-emerald-700">{dinheiro(getValue())}</span> },
+    { id:'indeferido', accessorKey:'valor_indeferido_consolidado',header:'Indeferido',meta:{align:'right'},
+      cell:({getValue})=><span className="text-rose-700">{dinheiro(getValue())}</span> },
+    { id:'aberto', accessorKey:'valor_recurso_aberto',header:'Recurso em aberto',meta:{align:'right'},
+      cell:({getValue})=><span className="text-amber-700">{dinheiro(getValue())}</span> },
+    { id:'status', accessorKey:'situacao_central',header:'Situação',
+      cell:({getValue})=><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${getValue()==='divergencia'?'bg-amber-100 text-amber-800':getValue()==='pago'?'bg-emerald-100 text-emerald-800':'bg-slate-100 text-slate-700'}`}>{statusLoteLabel[getValue()] || getValue()}</span> },
+    { id:'acoes',header:'Ações',enableSorting:false,
+      cell:({row})=><div className="flex flex-wrap items-center gap-2">
+        <Link to={`/conciliacao/detalhes/${row.original.id}`} className="rounded-lg border px-2.5 py-1.5 text-xs font-medium text-sky-700 hover:bg-sky-50">Ver conciliação</Link>
+        {row.original.qtd_glosas>0&&<button type="button" className="rounded-lg border px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50" onClick={()=>{setVisao('glosas');setBusca(row.original.numero_lote || row.original.protocolo || '')}}>Itens de glosa ({row.original.qtd_glosas})</button>}
+      </div> },
+  ], [])
+  const colunasLoteAtivas = useMemo(() => colunasLote.filter(c => colunasVisiveis[c.id] !== false),[colunasLote,colunasVisiveis])
 
   const columns = useMemo(() => [
     {
