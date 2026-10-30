@@ -1,3 +1,5 @@
+import { temEvidenciaPagamento, valorPagoEvidenciado } from '../../utils/conciliacaoPageModel.js'
+
 // Indicadores financeiros por conciliação (lote), sem misturar os totais por glosa.
 // Não presume recebimento: exige data real ou histórico de pagamento no cadastro.
 const centavos = (valor) => {
@@ -7,9 +9,8 @@ const centavos = (valor) => {
 const reais = (valor) => valor / 100
 const status = (valor) => String(valor || '').trim().toLowerCase()
 const cancelada = (glosa) => ['cancelada', 'cancelado', 'estornada', 'estornado'].includes(status(glosa?.status))
-export const temPagamentoRegistrado = (c = {}) =>
-  Boolean(c.data_pagamento_realizada && String(c.data_pagamento_realizada).trim()) ||
-  (Array.isArray(c.historico_pagamentos) && c.historico_pagamentos.length > 0)
+// Mesma política de evidência da página Conciliações e dos Relatórios.
+export const temPagamentoRegistrado = (c = {}) => temEvidenciaPagamento(c)
 
 export function resumirPagamentosCentral({ conciliacoes = [], glosas = [] } = {}) {
   // Uma conciliação pode conter diversas glosas: nunca somar pagamento por item.
@@ -34,12 +35,14 @@ export function resumirPagamentosCentral({ conciliacoes = [], glosas = [] } = {}
   let divergencia = 0
   let semEvidencia = 0
   for (const c of concilPorId.values()) {
-    const pago = centavos(c.valor_pago)
-    if (!pago) continue
-    if (!temPagamentoRegistrado(c)) {
-      semEvidencia += pago
+    const informado = centavos(c.valor_pago)
+    const evidencia = temPagamentoRegistrado(c)
+    const pago = evidencia ? centavos(valorPagoEvidenciado(c)) : 0
+    if (!evidencia) {
+      semEvidencia += informado
       continue
     }
+    if (!pago) continue
     resumo.lotes_pagos += 1
     total += pago
     const glosaNaTabela = lotesComGlosas.has(c.id)
