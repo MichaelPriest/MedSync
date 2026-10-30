@@ -1,5 +1,9 @@
 # Fluxogramas do Motor de Conciliação Reutilizável
 
+> **Estado documental — 30/10/2026:** Diagramas de **regras de negócio reutilizáveis**, não um espelho exato do código implantado. Conferir os invariantes de análise, pagamento, retenção, glosa, recurso, idempotência e ambiguidade antes de adaptar; a notação Mermaid não executa validações. [Índice de documentação](../README.md).
+>
+> **Rastreabilidade:** `docs/tiss/CONCILIATION_APPLICATION.md`, `src/utils/` e processadores TISS.
+
 > Diagramas em Mermaid para apoiar a implementação das lógicas atuais em outro sistema de conciliação.
 >
 > Estes fluxos representam regras de negócio, não dependências do MedSync. Eles podem ser implementados em qualquer stack.
