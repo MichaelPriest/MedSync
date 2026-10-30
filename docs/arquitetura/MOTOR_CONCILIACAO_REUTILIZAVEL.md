@@ -1,5 +1,9 @@
 # Especificação Reutilizável do Motor de Conciliação
 
+> **Estado documental — 30/10/2026:** Contrato do domínio para implementações futuras. Nenhum adaptador, UI ou banco pode converter previsão/análise em recebimento, escolher vínculo ambíguo por aproximação, duplicar demonstrativo reemitido ou contabilizar recurso deferido como dinheiro recebido. [Índice de documentação](../README.md).
+>
+> **Rastreabilidade:** `docs/tiss/CONCILIATION_APPLICATION.md`, `docs/operacao/FINANCEIRO_V2.md` e os testes de aceitação.
+
 > Documento de referência para implementar, em outro sistema e em qualquer stack, as regras de negócio atualmente consolidadas no MedSync.
 >
 > O objetivo deste documento **não é copiar a aplicação MedSync**. Ele descreve as regras, invariantes, decisões, cálculos, estados, controles de segurança e casos de borda que um novo sistema de conciliação deve reproduzir para manter o mesmo comportamento funcional.
