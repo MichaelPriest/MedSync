@@ -1,5 +1,9 @@
 # Central de Atualização TISS via Webservice
 
+> **Estado documental — 30/10/2026:** Guia do disparo manual de leitura TISS, que não substitui o worker de sincronização. Uma solicitação manual ou status de protocolo sem demonstrativo financeiro não deve alterar pagamentos/glosas por inferência. [Índice de documentação](../README.md).
+>
+> **Rastreabilidade:** `src/pages/app/AtualizacaoTiss.jsx`, `supabase/functions/integracao-tiss/` e `supabase/functions/processar-tiss-retorno/`.
+
 A rota `/integracoes/tiss/atualizacao` permite solicitar manualmente atualizações ao webservice da operadora sem substituir o fluxo automático.
 
 ## Operações disponíveis
