@@ -97,7 +97,7 @@ export default function AgendaClinica() {
     () => resolveAgendaConfigRows(configRows, unidadeAtual?.id || null),
     [configRows, unidadeAtual?.id],
   )
-  const slots = useMemo(
+  const _slots = useMemo(
     () => buildAgendaSlots(
       agendaConfig.agendaHoraInicio,
       agendaConfig.agendaHoraFim,
