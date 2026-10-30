@@ -34,6 +34,7 @@ A existência de uma rota, migration ou Edge Function no repositório **não con
 ## Financeiro e operações
 
 - [Ciclo Operacional/Financeiro V2](operacao/FINANCEIRO_V2.md) — requisitos e checklist de liberação.
+- [Recurso de glosa, réplica e tréplica](operacao/RECURSO_GLOSA_INSTANCIAS.md) — especificação das três instâncias, regras TISS, saldos, elegibilidade e testes; **ainda não implementado**.
 - [Upload de nota fiscal V2](UPLOAD_NOTA_FISCAL_V2.md)
 - [Correção de abertura de anexos privados](FIX_ANEXOS_PRIVADOS_POPUP.md)
 
