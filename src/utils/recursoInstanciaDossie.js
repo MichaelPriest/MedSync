@@ -1,4 +1,4 @@
-import { consolidarInstancias } from './recursoInstancias'
+import { consolidarInstancias } from './recursoInstancias.js'
 
 // Dossiê administrativo em PDF. Não equivale a XML TISS nem a protocolo validado.
 // Não incorpora documentos clínicos ao PDF; eles permanecem no Storage privado.
