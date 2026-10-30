@@ -6,6 +6,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { notify } from '../../lib/notify'
 import { carregarCicloFinanceiroClinica } from '../../services/clinicaCicloFinanceiroService'
+import RecursoInstanciaDocumentos from '../../components/recursos/RecursoInstanciaDocumentos'
 import { calcularElegibilidadeReanalise, consolidarInstancias, nomeInstancia } from '../../utils/recursoInstancias'
 import { resolverRegraReanalise, verificarPrazoReanalise } from '../../utils/prazoRecursoInstancias'
 
@@ -278,6 +279,7 @@ export default function RecursoInstancias() {
               {admin && item.status === 'protocolado' && <button type="button" className={botao} onClick={() => abrirEtapa(item,'decisao')}>Registrar resposta</button>}
               <button type="button" className={botao} onClick={() => abrirEtapa(item,'historico')}>Ver auditoria</button>
             </div>
+            <RecursoInstanciaDocumentos instancia={item} tenantId={tenantAtual.id} podeAnexar={admin}/>
           </div>)}
         </div>
         {!elegivel.proxima && <p className="text-xs text-slate-500">{elegivel.motivo}</p>}
