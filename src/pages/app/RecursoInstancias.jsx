@@ -73,7 +73,7 @@ export default function RecursoInstancias() {
       // Consultas em blocos para não exceder limites de parâmetros/URL da API.
       for (let i = 0; i < ids.length; i += 100) {
         const resp = await supabase.from('glosas')
-          .select('id,codigo_glosa,descricao,valor,convenio_id,unidade_id,metadata').eq('tenant_id', tenantAtual.id)
+          .select('id,codigo_glosa,descricao,valor,convenio_id,unidade_id,guia_tiss_id,metadata').eq('tenant_id', tenantAtual.id)
           .in('id', ids.slice(i, i + 100))
         if (resp.error) throw resp.error
         for (const row of resp.data || []) map[row.id] = row
