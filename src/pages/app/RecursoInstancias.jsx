@@ -8,6 +8,7 @@ import { notify } from '../../lib/notify'
 import { carregarCicloFinanceiroClinica } from '../../services/clinicaCicloFinanceiroService'
 import RecursoInstanciaDocumentos from '../../components/recursos/RecursoInstanciaDocumentos'
 import { baixarDossiePdf } from '../../utils/recursoInstanciaDossie'
+import { conferirDadosTissReanalise } from '../../utils/recursoInstanciaTissPreflight'
 import { calcularElegibilidadeReanalise, consolidarInstancias, nomeInstancia } from '../../utils/recursoInstancias'
 import { resolverRegraReanalise, verificarPrazoReanalise } from '../../utils/prazoRecursoInstancias'
 
@@ -55,7 +56,7 @@ export default function RecursoInstancias() {
             }
           })
           : supabase.from('recursos')
-            .select('id,glosa_id,conciliacao_id,guia_tiss_id,numero_protocolo,data_resposta,status,valor_solicitado,valor_deferido,valor_indeferido,metadata,created_at')
+            .select('id,glosa_id,conciliacao_id,guia_tiss_id,numero_protocolo,numero_protocolo_origem,data_resposta,status,valor_solicitado,valor_deferido,valor_indeferido,metadata,created_at')
             .eq('tenant_id', tenantAtual.id)
             .order('created_at', { ascending: false }).limit(500),
         supabase.from('recurso_instancias').select('*')
@@ -72,7 +73,7 @@ export default function RecursoInstancias() {
       // Consultas em blocos para não exceder limites de parâmetros/URL da API.
       for (let i = 0; i < ids.length; i += 100) {
         const resp = await supabase.from('glosas')
-          .select('id,codigo_glosa,descricao,valor,convenio_id,unidade_id').eq('tenant_id', tenantAtual.id)
+          .select('id,codigo_glosa,descricao,valor,convenio_id,unidade_id,metadata').eq('tenant_id', tenantAtual.id)
           .in('id', ids.slice(i, i + 100))
         if (resp.error) throw resp.error
         for (const row of resp.data || []) map[row.id] = row
@@ -149,6 +150,27 @@ export default function RecursoInstancias() {
       .select('id,tipo,dados,created_at').eq('tenant_id', tenantAtual.id)
       .eq('instancia_id', item.id).order('created_at', { ascending: false }).limit(30)
     setEventos(res.data || [])
+  }
+
+  const verificarTiss = async (recurso, etapa) => {
+    try {
+      let guia = {}
+      const guideId = recurso.guia_tiss_id || glosas[recurso.glosa_id]?.guia_tiss_id
+      if (guideId) {
+        const { data, error } = await supabase.from('guias_tiss')
+          .select('id,numero_guia_prestador,numero_guia_operadora,numero_lote,numero_lote_prestador,data_inicio_fat,numero_protocolo')
+          .eq('tenant_id', tenantAtual.id).eq('id', guideId).maybeSingle()
+        if (error) throw error
+        guia = data || {}
+      }
+      const resultado = conferirDadosTissReanalise({
+        recurso, instancia: etapa, glosa: glosas[recurso.glosa_id] || {}, guia,
+      })
+      setForm({ tipo: 'tiss', nome: nomeInstancia(etapa.instancia), resultado })
+      setEventos([])
+    } catch (error) {
+      notify.error(error.message || 'Falha ao conferir os dados TISS.')
+    }
   }
 
   const exportarDossie = async (recurso, etapas) => {
@@ -314,6 +336,7 @@ export default function RecursoInstancias() {
             <div className="mt-2 flex flex-wrap gap-2">
               {admin && item.status === 'rascunho' && <button type="button" className={botao} onClick={() => abrirEtapa(item,'protocolo')}>Registrar protocolo externo</button>}
               {admin && item.status === 'protocolado' && <button type="button" className={botao} onClick={() => abrirEtapa(item,'decisao')}>Registrar resposta</button>}
+              <button type="button" className={botao} onClick={() => void verificarTiss(recurso, item)}>Pré-checagem TISS</button>
               <button type="button" className={botao} onClick={() => abrirEtapa(item,'historico')}>Ver auditoria</button>
             </div>
             <RecursoInstanciaDocumentos instancia={item} tenantId={tenantAtual.id} podeAnexar={admin}/>
@@ -327,11 +350,31 @@ export default function RecursoInstancias() {
       <div role="dialog" aria-modal="true" aria-label="Contestação de glosa" className="w-full max-w-xl space-y-4 rounded-2xl bg-white p-5 shadow-2xl">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold text-slate-900">
-            {form.tipo === 'rascunho' ? 'Criar ' + nomeInstancia(form.instancia) : form.tipo === 'protocolo' ? 'Protocolo · ' + form.nome : form.tipo === 'decisao' ? 'Resposta · ' + form.nome : 'Auditoria · ' + form.nome}
+            {form.tipo === 'rascunho' ? 'Criar ' + nomeInstancia(form.instancia) : form.tipo === 'protocolo' ? 'Protocolo · ' + form.nome : form.tipo === 'decisao' ? 'Resposta · ' + form.nome : form.tipo === 'tiss' ? 'Pré-checagem TISS · ' + form.nome : 'Auditoria · ' + form.nome}
           </h2>
           <button type="button" className={botao} onClick={() => { setForm(null); setEventos([]) }}>Fechar</button>
         </div>
-        {form.tipo === 'historico' ? <div className="max-h-80 space-y-2 overflow-y-auto">
+        {form.tipo === 'tiss' ? <div className="max-h-[70vh] space-y-3 overflow-y-auto">
+          <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+            Conferência documental preliminar, sem validação XSD, envio XML ou confirmação de reapresentação pela operadora.
+          </p>
+          <p className={form.resultado.completo ? 'text-sm font-semibold text-emerald-700' : 'text-sm font-semibold text-rose-700'}>
+            {form.resultado.completo
+              ? 'Campos básicos presentes: aguarda validação XSD e homologação da operadora.'
+              : `${form.resultado.faltantes.length} campo(s) obrigatório(s) não identificado(s).`}
+          </p>
+          <div className="space-y-1">
+            {form.resultado.campos.map((campo) => <div key={campo.id} className="flex flex-wrap items-start gap-2 rounded-lg border p-2 text-xs">
+              <span className={campo.preenchido ? 'font-semibold text-emerald-700' : 'font-semibold text-rose-700'}>
+                {campo.preenchido ? 'Identificado' : 'Ausente'}
+              </span>
+              <div className="min-w-0 flex-1"><p className="font-medium">{campo.nome}</p>
+                <p className="break-all text-slate-500">{campo.valor || 'Exige conferência no cadastro/origem'}</p>
+              </div>
+            </div>)}
+          </div>
+          {form.resultado.observacoes.map((v) => <p key={v} className="text-xs text-slate-600">{v}</p>)}
+        </div> : form.tipo === 'historico' ? <div className="max-h-80 space-y-2 overflow-y-auto">
           {eventos.length === 0 && <p className="text-sm text-slate-500">Sem eventos registrados ou sem permissão de leitura.</p>}
           {eventos.map((ev) => <div key={ev.id} className="rounded-lg border p-3 text-sm">
             <strong>{ev.tipo.replaceAll('_',' ')}</strong>
