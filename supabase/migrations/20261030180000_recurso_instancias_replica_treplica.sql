@@ -200,7 +200,7 @@ begin
     select p.role into v_role from public.profiles p
       where p.id = (select auth.uid()) and p.tenant_id = old.tenant_id
         and coalesce(p.status,'ativo') = 'ativo';
-    if v_role not in ('admin_grupo','admin') then
+    if coalesce(v_role,'') not in ('admin_grupo','admin') then
       raise exception 'Somente administrador pode registrar protocolo e decisão da operadora.';
     end if;
 
