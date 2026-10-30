@@ -25,3 +25,35 @@ test('rotas de conciliação e clínica exigem funcionalidades habilitadas', () 
   assert.match(app, /path="\/conciliacao\/recursos\/instancias" element=\{<ProtectedRoute feature="conciliacoes">/)
   assert.match(app, /path="\/clinica\/recursos\/instancias" element=\{<ProtectedRoute feature="clinica_faturamento_tiss">/)
 })
+
+const storage = readFileSync(
+  new URL('../supabase/migrations/20261030190000_recurso_instancias_documentos_privados.sql', import.meta.url),
+  'utf8',
+)
+const regras = readFileSync(new URL('../src/pages/app/RegrasRecursoInstancias.jsx', import.meta.url), 'utf8')
+
+test('protocolização exige autorização contratual, ciência e vencimento', () => {
+  assert.match(sql, /create table if not exists public\.recurso_instancia_regras/)
+  assert.match(sql, /prazo_dias integer not null/)
+  assert.match(sql, /and cfg\.instancia = new\.instancia/)
+  assert.match(sql, /order by \(cfg\.unidade_id is not null\) desc/)
+  assert.match(sql, /new\.prazo_limite := new\.data_ciencia \+ v_regra\.prazo_dias/)
+  assert.match(sql, /new\.data_protocolo > new\.prazo_limite/)
+  assert.match(sql, /if not found or not coalesce\(v_regra\.permitido,false\)/)
+  assert.match(sql, /new\.data_ciencia := null/)
+  assert.match(regras, /Operadora autoriza esta instância/)
+})
+
+test('dossiê em bucket privado com isolamento por tenant e sem escrita substitutiva', () => {
+  assert.match(storage, /'recurso-instancias'[\s\S]*?false/)
+  assert.match(storage, /10485760/)
+  assert.match(storage, /create policy recurso_instancias_documentos_select/)
+  assert.match(storage, /create policy recurso_instancias_documentos_insert/)
+  assert.match(storage, /i\.tenant_id::text = \(storage\.foldername\(name\)\)\[1\]/)
+  assert.doesNotMatch(storage, /for (update|delete) to authenticated/i)
+})
+
+test('rotas de regras exigem perfil de administrador', () => {
+  assert.match(app, /path="\/conciliacao\/recursos\/regras" element=\{<ProtectedRoute feature="conciliacoes" requiredRoles=\{ADMIN_ROLES\}>/)
+  assert.match(app, /path="\/clinica\/recursos\/regras" element=\{<ProtectedRoute feature="clinica_faturamento_tiss" requiredRoles=\{ADMIN_ROLES\}>/)
+})
