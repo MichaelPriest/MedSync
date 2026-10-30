@@ -114,3 +114,8 @@ No agregado por item usar a **última decisão aplicável ao saldo residual** se
 - O sistema recupera metadados da glosa/recurso e guia oficial `guias_tiss`. Campos sem origem confiável são marcados como **ausentes**, em vez de inventar valores ou misturar protocolos.
 - O relatório aponta explicitamente que é **checagem documental**; ainda falta validar XSD, versão, prestador, operadora e autorização contratual. Não envia, não importa e não registra XML.
 - Testes novos: `tests/recursoInstanciaTissPreflight.test.mjs`, além do dossiê PDF.
+
+### Trava de glosas aceitas
+
+- A consulta de status vigente de `glosas` inclui o estado `aceito`; qualquer glosa nesse estado, ou com `data_aceite` preenchida, **bloqueia criação de réplica/tréplica** e a passagem de rascunho para protocolo, mesmo que um recurso anterior permaneça com status `indeferido`.
+- A trava existe tanto na interface quanto no trigger PostgreSQL, para evitar que um cliente ignore as validações do navegador.
