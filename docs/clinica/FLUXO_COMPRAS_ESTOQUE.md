@@ -1,5 +1,9 @@
 # Fluxo operacional de Compras e Estoque — Clínica MedSync
 
+> **Estado documental — 30/10/2026:** Fluxo de negócio da Clínica Ambulatorial. Estados e controles descritos devem ser conferidos contra as transições transacionais, estoque por unidade e permissões efetivamente aplicadas; o documento não substitui o teste de recebimento e movimentação. [Índice de documentação](../README.md).
+>
+> **Rastreabilidade:** `src/pages/app/clinica/ComprasEstoqueClinica.jsx`, serviços de Clínica e migrations.
+
 ## Objetivo
 
 Toda compra deve percorrer um processo rastreável, desde a necessidade da unidade até o recebimento conferido e a atualização do estoque. Cadastro de fornecedor/produto e consulta de saldo não substituem esse fluxo.
