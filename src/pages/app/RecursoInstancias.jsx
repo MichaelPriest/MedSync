@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { AlertTriangle, CheckCircle2, FileText, RefreshCw, ShieldCheck } from 'lucide-react'
 import { supabase } from '../../lib/supabase/client'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { notify } from '../../lib/notify'
+import { carregarCicloFinanceiroClinica } from '../../services/clinicaCicloFinanceiroService'
 import { calcularElegibilidadeReanalise, consolidarInstancias, nomeInstancia } from '../../utils/recursoInstancias'
 
 const moeda = (n) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -16,6 +17,8 @@ const campo = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text
 export default function RecursoInstancias() {
   const { tenantAtual } = useTenant()
   const { profile } = useAuth()
+  const { pathname } = useLocation()
+  const clinica = pathname.startsWith('/clinica/')
   const admin = ['admin_grupo', 'admin'].includes(profile?.role)
   const [recursos, setRecursos] = useState([])
   const [instancias, setInstancias] = useState([])
@@ -34,10 +37,22 @@ export default function RecursoInstancias() {
     setErro('')
     try {
       const [base, etapas] = await Promise.all([
-        supabase.from('recursos')
-          .select('id,glosa_id,conciliacao_id,guia_tiss_id,numero_protocolo,status,valor_solicitado,valor_deferido,valor_indeferido,metadata,created_at')
-          .eq('tenant_id', tenantAtual.id)
-          .order('created_at', { ascending: false }).limit(500),
+        clinica
+          ? carregarCicloFinanceiroClinica({ tenantId: tenantAtual.id }).then((ciclo) => {
+            const guiasClinica = new Set((ciclo.guiasConciliacao || []).map((guia) => guia.id))
+            const glosasClinica = new Set((ciclo.glosas || [])
+              .filter((glosa) => guiasClinica.has(glosa.guia_tiss_id)).map((glosa) => glosa.id))
+            return {
+              data: (ciclo.recursos || []).filter((recurso) =>
+                guiasClinica.has(recurso.guia_tiss_id) || glosasClinica.has(recurso.glosa_id))
+                .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''))).slice(0, 500),
+              error: null,
+            }
+          })
+          : supabase.from('recursos')
+            .select('id,glosa_id,conciliacao_id,guia_tiss_id,numero_protocolo,status,valor_solicitado,valor_deferido,valor_indeferido,metadata,created_at')
+            .eq('tenant_id', tenantAtual.id)
+            .order('created_at', { ascending: false }).limit(500),
         supabase.from('recurso_instancias').select('*')
           .eq('tenant_id', tenantAtual.id).order('created_at', { ascending: false }).limit(1000),
       ])
@@ -55,14 +70,15 @@ export default function RecursoInstancias() {
         for (const row of resp.data || []) map[row.id] = row
       }
       setRecursos(rows)
-      setInstancias(etapas.data || [])
+      const idsRecursosVisiveis = new Set(rows.map((item) => item.id))
+      setInstancias((etapas.data || []).filter((item) => idsRecursosVisiveis.has(item.recurso_original_id)))
       setGlosas(map)
     } catch (e) {
       setErro(e.message || 'Erro ao carregar as contestações.')
     } finally {
       setCarregando(false)
     }
-  }, [tenantAtual?.id])
+  }, [tenantAtual?.id, clinica])
 
   useEffect(() => { carregar() }, [carregar])
 
@@ -172,7 +188,7 @@ export default function RecursoInstancias() {
         <p className="mt-1 text-sm text-slate-500">Recurso TISS original preservado. Nova contestação administrativa vinculada ao indeferimento.</p>
       </div>
       <div className="flex gap-2">
-        <Link to="/conciliacao/glosas-recursos" className={botao}>Central de Glosas</Link>
+        <Link to={clinica ? "/clinica/glosas-recursos" : "/conciliacao/glosas-recursos"} className={botao}>Central de Glosas</Link>
         <button type="button" onClick={carregar} className={botao} disabled={carregando}><RefreshCw className="mr-1 inline h-4 w-4"/>Atualizar</button>
       </div>
     </div>
