@@ -1,0 +1,88 @@
+# Recurso de glosa, réplica e tréplica — especificação funcional e técnica
+
+**Data:** 30/10/2026  
+**Situação:** especificação aprovada para desenvolvimento do MedSync; **a funcionalidade de 2ª e 3ª instâncias ainda não está implementada**.  
+**Escopo:** Conciliação pós-faturamento e Clínica ambulatorial, compartilhando a origem oficial de dados (`glosas`, `recursos`, `guias_tiss` e `conciliacoes`).
+
+## Princípio
+
+Tratar a contestação da mesma glosa como **um único caso administrativo** com até três instâncias configuráveis, sem duplicar a glosa, o recurso original ou a receita:
+
+1. **Recurso de glosa (1ª instância):** contestação da glosa original.
+2. **Réplica (2ª instância):** contestação do valor total/parcialmente indeferido na 1ª instância.
+3. **Tréplica (3ª instância):** contestação do valor total/parcialmente indeferido na 2ª instância.
+
+Não abrir automaticamente a 4ª instância. Réplica/tréplica são **classificações internas**, não novos tipos de transação definidos pelo XSD. Não adicionar elementos `replica`, `treplica` ou `numeroInstancia` ao XML TISS.
+
+## TISS e autorização de envio
+
+- Referência ANS: Padrão TISS setembro/2026 (componente organizacional 202609, conteúdo e estrutura 202511 e componente de comunicação conforme versão e operação acordadas): https://www.gov.br/ans/pt-br/assuntos/prestadores/padrao-para-troca-de-informacao-de-saude-suplementar-2013-tiss/padrao-tiss-setembro-2026
+- O intercâmbio eletrônico de **recurso de glosa** deve usar as mensagens, estruturas e validação XSD da versão efetivamente suportada por cada integração (por exemplo, `RECURSO_GLOSA` quando cabível), **não presumir** que a aceitação dessa mensagem autorize uma reapresentação de recurso indeferido.
+- A existência de segunda/terceira instância, prazo, identificação do protocolo anterior e canal (WebService, portal, e-mail autorizado, formalização manual) dependem de contrato, regulamento e validação individual da operadora.
+- Quando não houver canal eletrônico homologado para réplica/tréplica, permitir **dossiê de contestação e registro de protocolo externo**, sem marcar como enviado por TISS.
+- A referência ao protocolo anterior e a relação entre instâncias são obrigatórias no banco; no XML usar **somente** os campos previstos no XSD e semanticamente aceitos para aquela mensagem. Não sobrescrever o protocolo da cobrança original com o protocolo da contestação anterior sem confirmação da operadora.
+- Reaproveitar `supabase/functions/_shared/tissResourceRequest.ts`, `tissResourceData.ts`, `tissResourceReturn.ts` e `tissResourceApplication.ts` mediante adaptação específica para instâncias; **não** reenviar a linha original de `recursos` marcada como indeferida/protocolada. A proteção de `src/utils/recursoEnvioTiss.js` permanece válida.
+
+## Elegibilidade e controles
+
+- Réplica: recurso original com resposta registrada e saldo indeferido **maior que zero**, sem aceitação definitiva da glosa e sem outra réplica ativa para o mesmo item/valor.
+- Tréplica: réplica com resposta registrada e saldo indeferido **maior que zero**, sem aceitação definitiva e sem outra tréplica ativa para o mesmo item/valor.
+- Cada etapa exige aprovação do canal e prazo aplicável configurados **por convênio, unidade/prestador e instância**; não presumir um número universal de dias.
+- Se falta data de ciência, protocolo originário, associação inequívoca de guia/procedimento/código de glosa ou prova de resposta, classificar como **pendente de conferência** e impedir envio.
+- Recurso de mesmo valor ou mesma linha não pode gerar envios concorrentes nem ser protocolado duas vezes por retry. Usar chave de idempotência por tenant, instância, item e operação.
+- Se já houver pagamento, acordo, glosa aceita ou perda administrativa final que limite o saldo recuperável, ajustar/bloquear a elegibilidade respeitando a trilha de auditoria.
+- Importar respostas por protocolo específico daquela instância; retorno ambíguo bloqueia aplicação financeira até revisão humana. Preservar XML original, hash, origem, horário, usuário, anexos e vínculo de tenant.
+- Não alterar estados/valores de uma instância anterior ao registrar a seguinte, exceto projeções derivadas e auditáveis.
+
+## Dados propostos (novas tabelas, após validação do schema existente)
+
+**`recurso_instancias`**: `id`, `tenant_id`, `conciliacao_id`, `glosa_id`, `recurso_original_id`, `instancia` (1/2/3), `instancia_anterior_id`, `convenio_id`, `unidade_id`, `protocolo_cobranca_origem`, `protocolo_instancia_anterior`, `protocolo_instancia_atual`, `canal`, `status`, `data_ciencia`, `prazo_limite`, `data_protocolo`, `data_resposta`, `xml_hash`, `metadata`, timestamps e autor das mudanças. A instância 1 pode ser vinculada aos registros legados sem regravar valores históricos.
+
+**`recurso_instancia_itens`**: `id`, `tenant_id`, `instancia_id`, `item_origem_id`, `guia_tiss_id`, `sequencial_item`, `codigo_procedimento`, `codigo_glosa`, `valor_indeferido_anterior`, `valor_contestado`, `valor_deferido`, `valor_indeferido`, `justificativa`, `parecer_operadora` e vínculo a evidências.
+
+**`recurso_instancia_eventos`**: eventos append-only para criação, edição, envio, erro, protocolo, resposta, revisão de prazo e cancelamento, com identidade do usuário e origem automática/manual.
+
+**Anexos** em Storage privado com controle por tenant, vinculados por relacionamento; não gravar PDF/imagens em coluna pública, não expor URLs permanentes.
+
+Os nomes definitivos das colunas, FKs e migração devem ser conciliados com o schema real e com as permissões já existentes. Ativar RLS com regras de tenant/papel, não confiar somente no cliente.
+
+## Situações de cada instância
+
+`rascunho`, `pendente_validacao`, `apto_envio`, `enviado`, `protocolado`, `em_analise`, `deferido`, `parcialmente_deferido`, `indeferido`, `cancelado`, `encerrado`, `falha_envio`. Decisões têm origem, data e evidência. Recusa de protocolo não equivale a indeferimento de mérito.
+
+## Interface
+
+- Central de Glosas e Recursos: filtros **1ª instância / Réplica / Tréplica**, elegíveis, fora do prazo e resposta pendente.
+- Ação **Recorrer do indeferimento** no recurso original (habilita réplica quando elegível).
+- Ação **Apresentar tréplica** na réplica indeferida (habilita somente quando elegível).
+- Página única do caso com timeline das três instâncias, saldos por item, protocolos, prazos, justificativas, documentos, prévia XML, validação XSD, envio/geração de dossiê e retorno.
+- Mostrar motivo de bloqueio: prazo vencido, saldo zero, item ambíguo, protocolo ausente, terceira instância não permitida, etc.
+- Reutilizar módulo tanto na Conciliação quanto na Clínica; sem cópias divergentes de dados financeiros.
+
+## Regra financeira (exemplo apenas)
+
+Glosa/recurso original = R$ 1.000,00.  
+1ª instância: R$ 300 deferidos e R$ 700 indeferidos.  
+Réplica: questiona R$ 700; R$ 400 deferidos e R$ 300 indeferidos.  
+Tréplica: questiona R$ 300; R$ 200 deferidos e R$ 100 indeferidos.
+
+**Resultado administrativo consolidado da glosa:** R$ 900 deferidos nas três instâncias; R$ 100 indeferidos remanescentes. **Não** somar os valores reapresentados como novas glosas ou novos recursos originais. Deferimento administrativo não é pagamento: manter o indicador de caixa vinculado ao recebimento financeiro efetivamente identificado.
+
+No agregado por item usar a **última decisão aplicável ao saldo residual** sem somar as decisões de indeferimento transitórias como perdas definitivas. Valores originalmente deferidos não voltam à base da réplica/tréplica. Valores requeridos em cada instância nunca podem exceder o indeferimento elegível da anterior, já descontados ajustes ou recebimentos.
+
+## Critérios de aceitação mínimos
+
+1. Recurso original indeferido permite iniciar réplica apenas se operadora, prazo e saldo permitirem.
+2. Réplica indeferida permite iniciar tréplica sob as mesmas verificações.
+3. Réplica deferida integralmente não permite tréplica.
+4. Duas réplicas/tréplicas para o mesmo item e saldo são bloqueadas (incluindo dupla submissão concorrente).
+5. Mudança de tenant/unidade/prestador sem vínculo autorizado não expõe dados nem permite envio.
+6. Erro de validação XSD bloqueia transmissão eletrônica; protocolo do recurso anterior nunca é enviado em campo semanticamente incorreto.
+7. Retorno de operadora de uma instância não sobrescreve a decisão histórica da outra; retorno sem correspondência inequívoca fica em pendência.
+8. Totais financeiros distinguem glosa original, valor reapresentado, deferimentos sucessivos, saldo administrativo e recebimentos efetivos.
+9. Testes automatizados exercitam indeferimento total, parcial, zero, prazo vencido, canais diferentes, retry, duplicidade, resposta fora de ordem e arquivo original.
+10. Antes de liberar produção: migração, RLS, testes com contas fictícias e homologação da operadora/canal por versão.
+
+## Estado de implementação
+
+Este documento define **o comportamento pretendido** e não representa funcionalidade implantada. Implementar em branch própria com migrações revisadas e testes, sem alterar retroativamente recursos já protocolados.
