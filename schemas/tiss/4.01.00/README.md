@@ -1,5 +1,9 @@
 # TISS Comunicação 4.01.00 — XSD
 
+> **Estado documental — 30/10/2026:** Inventário de schemas ANS 4.01.00. A presença destes XSDs não ativa a integração, não prova conformidade do XML gerado nem homologa uma operadora; validar com o contrato técnico e o ambiente correto. [Índice de documentação](../../../docs/README.md).
+>
+> **Rastreabilidade:** `schemas/tiss/4.01.00/` e `supabase/functions/_shared/tissSchemaValidation.ts`.
+
 Schemas preservados diretamente do pacote oficial do Componente de Comunicação do Padrão TISS publicado pela ANS.
 
 Fonte normativa:
