@@ -1,5 +1,9 @@
 # Catálogo Funcional Reutilizável do Sistema de Conciliação
 
+> **Estado documental — 30/10/2026:** Catálogo de capacidades do domínio. Uma função listada aqui representa requisito/checklist reutilizável; somente presença de rota, migrations aplicadas, autorização e testes sustentam a classificação de funcionalidade entregue. [Índice de documentação](../README.md).
+>
+> **Rastreabilidade:** `src/App.jsx`, `src/data/manualUsuario.js` e `../STATUS_E_VALIDACAO.md`.
+
 > Inventário funcional baseado no domínio atual de conciliação. Serve como checklist de produto para construir outra aplicação com as mesmas capacidades, independentemente da interface, framework ou banco.
 
 ## 1. Escopo deste catálogo
