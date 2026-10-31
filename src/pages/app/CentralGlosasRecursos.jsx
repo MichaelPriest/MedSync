@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, CheckCircle2, Download, FileWarning, Filter, RefreshCw, Search, ShieldCheck, Columns, List, LayoutGrid, CalendarDays, X } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Download, FileWarning, Search, ShieldCheck, Columns, List, LayoutGrid, X } from 'lucide-react'
 import { supabase } from '../../lib/supabase/client'
 import { useTenant } from '../../contexts/TenantContext'
 import { montarCentralGlosas, totaisCentralGlosas } from '../../lib/operacao/centralGlosas'
