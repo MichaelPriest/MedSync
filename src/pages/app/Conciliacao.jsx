@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
+import MedSyncIcon from '../../components/ui/MedSyncIcon'
 import { notify } from '../../lib/notify'
 import {
   AlertCircle, Building2, Calendar, Check, CheckCircle, ChevronDown,
@@ -67,7 +68,7 @@ const DEFAULT_COLUMN_WIDTHS = {
   data_competencia: 115,
   status: 145,
   unidade: 160,
-  acoes: 220,
+  acoes: 294,
 }
 
 const COLUMNS = [
@@ -82,7 +83,7 @@ const COLUMNS = [
   { key: 'data_competencia', label: 'Competência', width: 115, align: 'center' },
   { key: 'status', label: 'Status', width: 145, align: 'center' },
   { key: 'unidade', label: 'Unidade', width: 160 },
-  { key: 'acoes', label: 'Ações', width: 220, align: 'center' },
+  { key: 'acoes', label: 'Ações', width: 294, align: 'center' },
 ]
 
 const FINAL_STATUSES = new Set(['conciliada', 'conciliada_com_glosa'])
@@ -230,7 +231,7 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, user }) => {
   const hasGlosa = numero(conciliacao.valor_glosa) > 0
   const hasRecurso = numero(conciliacao.valor_recurso) > 0 || numero(conciliacao.valor_recurso_em_aberto) > 0
   const isAdmin = ['admin_grupo', 'financeiro'].includes(profile?.role)
-  const buttonBase = 'rounded-lg p-1.5 transition hover:scale-105 disabled:cursor-not-allowed disabled:opacity-40'
+  const buttonBase = 'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-100 bg-white shadow-sm transition hover:border-sky-200 hover:bg-sky-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 disabled:cursor-not-allowed disabled:opacity-40'
 
   const verificarDadosRelacionados = useCallback(async () => {
     const [glosasResult, recursosResult] = await Promise.all([
@@ -302,31 +303,45 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, user }) => {
   }
 
   const go = (path) => navigate(path)
-  const action = (content, icon, path, disabled = false, onClick = null, manualId = null) => (
+  const action = (content, name, Icon, path, disabled = false, onClick = null, manualId = null, variant = 'blue') => (
     <Tooltip content={content}>
-      <button data-manual-id={manualId || undefined} disabled={busy || disabled} onClick={onClick || (() => go(path))} className={`${buttonBase} text-sky-700 hover:bg-sky-50`}>{icon}</button>
+      <button
+        type="button"
+        title={content}
+        aria-label={content}
+        data-manual-id={manualId || undefined}
+        disabled={busy || disabled}
+        onClick={onClick || (() => go(path))}
+        className={buttonBase}
+      >
+        <MedSyncIcon name={name} icon={Icon} size="sm" variant={variant} />
+      </button>
     </Tooltip>
   )
 
   return (
-    <div className="relative flex flex-wrap items-center justify-center gap-1">
-      {action('Detalhes', <Eye className="h-4 w-4" />, `/conciliacao/detalhes/${id}`)}
+    <div className="relative flex max-w-[294px] flex-wrap items-center justify-center gap-1" role="group" aria-label="Ações da conciliação">
+      {action('Detalhes', 'detalhes', Eye, `/conciliacao/detalhes/${id}`)}
       <div className="relative">
-        <Tooltip content="Visualização rápida"><button onClick={() => setShowQuickView((v) => !v)} className={`${buttonBase} text-gray-600 hover:bg-gray-100`}><Info className="h-4 w-4" /></button></Tooltip>
+        <Tooltip content="Visualização rápida">
+          <button type="button" title="Visualização rápida" aria-label="Visualização rápida" aria-expanded={showQuickView} onClick={() => setShowQuickView((v) => !v)} className={buttonBase}>
+            <MedSyncIcon name="visualizacao_rapida" size="sm" active={showQuickView} />
+          </button>
+        </Tooltip>
         {showQuickView && <QuickView conciliacao={conciliacao} onClose={() => setShowQuickView(false)} onOpenDetails={(targetId) => go(`/conciliacao/detalhes/${targetId}`)} />}
       </div>
-      {action(recebido ? 'Consultar recebimento' : 'Recebimento', <DollarSign className="h-4 w-4" />, `/conciliacao/recebimento/${id}`, false, null, 'conciliacao-acao-recebimento')}
-      {action(hasGlosa ? 'Glosas' : 'Registrar/consultar glosas', <FileWarning className="h-4 w-4" />, `/conciliacao/glosas/${id}`, !recebido && !hasGlosa, null, 'conciliacao-acao-glosas')}
-      {action(hasRecurso ? 'Recursos' : 'Recursos (requer glosa)', <RefreshCw className="h-4 w-4" />, `/conciliacao/recursos/${id}`, !hasGlosa && !hasRecurso, null, 'conciliacao-acao-recursos')}
-      {action('Pagamento de recurso', <CheckCircle className="h-4 w-4" />, `/conciliacao/recebimento-recurso/${id}`, !hasRecurso)}
-      {action(temNotaFiscal(conciliacao) ? 'Ver/substituir nota fiscal' : 'Adicionar nota fiscal', <Receipt className="h-4 w-4" />, `/conciliacao/upload-nota-fiscal/${id}`, false, null, 'conciliacao-acao-nota')}
-      {action(temProtocolo(conciliacao) ? 'Ver/substituir protocolo' : 'Adicionar protocolo', <Hash className="h-4 w-4" />, `/conciliacao/upload-protocolo/${id}`, false, null, 'conciliacao-acao-protocolo')}
-      {action(conciliacao.arquivo_xml_url ? 'Ver/substituir XML' : 'Upload XML', <FileCode className="h-4 w-4" />, `/conciliacao/upload-xml/${id}`, false, null, 'conciliacao-acao-xml')}
-      {action('Conciliações associadas', <List className="h-4 w-4" />, `/conciliacao/listar/${id}`)}
-      {action('Resumo estatístico', <PieChart className="h-4 w-4" />, `/conciliacao/resumo/${id}`)}
-      {isAdmin && action(finalizada ? 'Já finalizada' : 'Finalizar', busy ? <Loader className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />, null, false, handleFinalizar)}
-      {isAdmin && action(finalizada ? 'Finalizada: somente leitura' : 'Editar', <Edit className="h-4 w-4" />, finalizada ? `/conciliacao/detalhes/${id}` : `/conciliacao/editar/${id}`)}
-      {isAdmin && action(finalizada || recebido ? 'Exclusão bloqueada por integridade' : 'Excluir', <Trash2 className="h-4 w-4" />, null, false, handleDelete)}
+      {action(recebido ? 'Consultar recebimento' : 'Recebimento', 'recebimento', DollarSign, `/conciliacao/recebimento/${id}`, false, null, 'conciliacao-acao-recebimento', 'green')}
+      {action(hasGlosa ? 'Glosas' : 'Registrar/consultar glosas', 'glosas', FileWarning, `/conciliacao/glosas/${id}`, !recebido && !hasGlosa, null, 'conciliacao-acao-glosas', 'alert')}
+      {action(hasRecurso ? 'Recursos' : 'Recursos (requer glosa)', 'recursos', RefreshCw, `/conciliacao/recursos/${id}`, !hasGlosa && !hasRecurso, null, 'conciliacao-acao-recursos', 'indigo')}
+      {action('Pagamento de recurso', 'pagamento_recurso', CheckCircle, `/conciliacao/recebimento-recurso/${id}`, !hasRecurso, null, null, 'green')}
+      {action(temNotaFiscal(conciliacao) ? 'Ver/substituir nota fiscal' : 'Adicionar nota fiscal', 'nota_fiscal', Receipt, `/conciliacao/upload-nota-fiscal/${id}`, false, null, 'conciliacao-acao-nota')}
+      {action(temProtocolo(conciliacao) ? 'Ver/substituir protocolo' : 'Adicionar protocolo', 'protocolo', Hash, `/conciliacao/upload-protocolo/${id}`, false, null, 'conciliacao-acao-protocolo')}
+      {action(conciliacao.arquivo_xml_url ? 'Ver/substituir XML' : 'Upload XML', 'xml', FileCode, `/conciliacao/upload-xml/${id}`, false, null, 'conciliacao-acao-xml', 'teal')}
+      {action('Conciliações associadas', 'conciliacoes_associadas', List, `/conciliacao/listar/${id}`)}
+      {action('Resumo estatístico', 'resumo_estatistico', PieChart, `/conciliacao/resumo/${id}`)}
+      {isAdmin && action(finalizada ? 'Já finalizada' : 'Finalizar', 'finalizar', busy ? Loader : Check, null, false, handleFinalizar, null, 'green')}
+      {isAdmin && action(finalizada ? 'Finalizada: somente leitura' : 'Editar', 'editar', Edit, finalizada ? `/conciliacao/detalhes/${id}` : `/conciliacao/editar/${id}`)}
+      {isAdmin && action(finalizada || recebido ? 'Exclusão bloqueada por integridade' : 'Excluir', 'excluir', Trash2, null, false, handleDelete, null, 'danger')}
     </div>
   )
 }
