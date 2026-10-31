@@ -9,9 +9,9 @@ import { notify } from '../../lib/notify'
 import {
   AlertCircle, Building2, Calendar, Check, CheckCircle, ChevronDown,
   ChevronLeft, ChevronRight, ChevronUp, Clock, Columns, DollarSign,
-  Download, Edit, Eye, FileCode, FileText, FileWarning, Filter, FilterX,
-  GitBranch, Hash, History, Info, Layout, LayoutGrid, List, Loader,
-  PieChart, Plus, Receipt, RefreshCw, Save, Search, Sliders, Thermometer,
+  Edit, Eye, FileCode, FileText, FileWarning,
+  GitBranch, Hash, History, Layout, LayoutGrid, List, Loader,
+  PieChart, Receipt, RefreshCw, Search, Thermometer,
   Trash2, Users, X,
 } from 'lucide-react'
 import {
