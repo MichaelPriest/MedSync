@@ -11,6 +11,10 @@ const CATEGORIAS = [
     itens: ['Guias TISS','Lotes','XML Importar','XML Exportar','Retornos TISS','Demonstrativos','Protocolos','Senhas','Operadoras','Beneficiários','Integrações/API','Validação XML'] },
   { id: 'acoes', titulo: 'Ações e utilidades', cor: 'blue',
     itens: ['Novo','Editar','Excluir','Salvar','Buscar','Filtrar','Atualizar','Upload','Download','Aprovar','Indeferir','Permissões/Segurança'] },
+  { id: 'acoes_conciliacoes', titulo: 'Ações da página Conciliações', cor: 'indigo',
+    itens: ['Detalhes','Visualização rápida','Recebimento','Glosas','Recursos',
+      'Pagamento de recurso','Nota fiscal','Protocolo','XML','Conciliações associadas',
+      'Resumo estatístico','Finalizar','Editar','Excluir'] },
 ]
 
 const ESPECIAIS = {
@@ -42,7 +46,7 @@ export default function GaleriaIconesMedSync() {
           <div>
             <h1 className="text-xl font-bold md:text-2xl">Biblioteca de ícones MedSync</h1>
             <p className={`text-xs md:text-sm ${tema === 'escuro' ? 'text-slate-300' : 'text-slate-500'}`}>
-              48 ícones semânticos · Navegação, clínica, financeiro, TISS e ações · identidade azul, ciano e turquesa
+              {CATEGORIAS.reduce((soma, grupo) => soma + grupo.itens.length, 0)} ícones semânticos · Navegação, clínica, financeiro, TISS e ações · identidade azul, ciano e turquesa
             </p>
           </div>
         </div>
