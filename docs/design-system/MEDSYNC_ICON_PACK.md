@@ -1,7 +1,7 @@
 # Pacote visual MedSync — homologação
 
 ## Escopo entregue
-A galeria autenticada `/design-system/icones` contém 48 ícones semânticos,
+A galeria autenticada `/design-system/icones` contém 62 ícones de uso visual (48 do pacote inicial mais 14 atalhos específicos da página Conciliações),
 organizados em Navegação Principal, Conciliação e Financeiro, TISS e Integrações
 e Ações e Utilidades. A navegação desktop/clínica/administrador SaaS,
 os atalhos mobile e o alternador de produto usam o mesmo componente `MedSyncIcon`.
