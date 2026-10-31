@@ -285,6 +285,7 @@ export default function AppSidebar() {
     { group: 'Cadastros e administração', href: '/clinica/tabelas', label: 'Tabelas TISS', icon: FileSpreadsheet, feature: 'clinica_tabelas' },
     { group: 'Cadastros e administração', href: '/clinica/contratos', label: 'Contratos e tabelas', icon: FileText, feature: 'clinica_tabelas' },
     { group: 'Cadastros e administração', href: '/clinica/configuracoes', label: 'Configurações da clínica', icon: Settings, feature: 'clinica_configuracoes' },
+    { group: 'Cadastros e administração', href: '/design-system/icones', label: 'Ícones MedSync', icon: Sparkles },
 
     { group: 'Relatórios e integração', href: '/clinica/relatorios', label: 'Relatórios da clínica', icon: BarChart3, feature: 'relatorios' },
     { group: 'Relatórios e integração', href: '/integracoes/tiss/retornos', label: 'Retornos TISS', icon: Inbox, feature: 'tiss_retornos' },
@@ -294,6 +295,7 @@ export default function AppSidebar() {
 
   const userMenuItems = useMemo(() => [
     { href: '/configuracoes/conta', label: 'Meu Perfil', icon: User },
+    { href: '/design-system/icones', label: 'Biblioteca de Ícones', icon: Sparkles },
     { href: '/configuracoes/sistema', label: 'Configurações', icon: Settings, feature: 'configuracoes_sistema', roles: ['admin_grupo'] },
     { href: '/ajuda', label: 'Ajuda e Documentação', icon: BookOpen }
   ], [])
@@ -399,7 +401,7 @@ export default function AppSidebar() {
             <img src={tenantLogo} alt={tenantAtual?.nome || 'Logo'} className={`rounded-xl object-contain shadow-md ${collapsed ? 'h-10 w-10' : 'h-12 w-12'}`} onError={() => setLogoError(true)} loading="lazy" />
           ) : (
             <div className={`flex items-center justify-center rounded-xl bg-gradient-to-br from-sky-400 via-blue-500 to-indigo-600 shadow-lg shadow-sky-950/20 ${collapsed ? 'h-10 w-10' : 'h-12 w-12'}`}>
-              <Stethoscope className="h-6 w-6 text-white" />
+              <MedSyncIcon name="clinica" size="lg" variant="teal" />
             </div>
           )}
           {!collapsed && (
