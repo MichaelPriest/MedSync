@@ -122,6 +122,7 @@ export const MEDSYNC_ICON_GLYPHS = {
   sem_xml: FileText,
   processar: RefreshCw,
   cancelar: XCircle,
+  fechar: X,
   observacao: FileText,
   historico: History,
   limpar: FilterX,
