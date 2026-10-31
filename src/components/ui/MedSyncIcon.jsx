@@ -37,7 +37,10 @@ import {
   UserCog,
   UsersRound,
   WalletCards,
-  XCircle
+  XCircle,
+  Eye, Info, DollarSign, Receipt, Hash, FileCode, List, PieChart,
+  Check, Edit, FilterX, Sliders, LayoutGrid, Calendar, GitBranch,
+  Thermometer, Clock, History, X
 } from 'lucide-react'
 import './MedSyncIcon.css'
 
@@ -104,6 +107,37 @@ export const MEDSYNC_ICON_GLYPHS = {
   valores: CircleDollarSign,
   documentos: FileText,
   expandir: ChevronDown,
+  // Ações operacionais e filtros da página Conciliações
+  detalhes: Eye,
+  visualizacao_rapida: Info,
+  recebimento: DollarSign,
+  pagamento_recurso: CheckCircle2,
+  nota_fiscal: Receipt,
+  protocolo: Hash,
+  xml: FileCode,
+  conciliacoes_associadas: List,
+  resumo_estatistico: PieChart,
+  finalizar: CheckCircle2,
+  salvar_filtro: Save,
+  sem_xml: FileText,
+  processar: RefreshCw,
+  cancelar: XCircle,
+  observacao: FileText,
+  historico: History,
+  limpar: FilterX,
+  tabela: List,
+  kanban: LayoutGrid,
+  calendario: Calendar,
+  gantt: BarChart3,
+  timeline: GitBranch,
+  mapa_calor: Thermometer,
+  tributos: Receipt,
+  pendentes: Clock,
+  processadas: RefreshCw,
+  finalizadas: CheckCircle2,
+  pagas: DollarSign,
+  canceladas: X,
+  avancados: Sliders,
 }
 
 export const medsyncIconKey = (value = '') => String(value || '')
