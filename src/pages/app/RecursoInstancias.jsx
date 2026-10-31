@@ -1,3 +1,4 @@
+import MedSyncIcon from '../../components/ui/MedSyncIcon'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { AlertTriangle, CheckCircle2, FileText, RefreshCw, ShieldCheck } from 'lucide-react'
@@ -270,7 +271,7 @@ export default function RecursoInstancias() {
       <div className="flex gap-2">
         <Link to={clinica ? "/clinica/glosas-recursos" : "/conciliacao/glosas-recursos"} className={botao}>Central de Glosas</Link>
         {admin && <Link to={clinica ? "/clinica/recursos/regras" : "/conciliacao/recursos/regras"} className={botao}>Regras por operadora</Link>}
-        <button type="button" onClick={carregar} className={botao} disabled={carregando}><RefreshCw className="mr-1 inline h-4 w-4"/>Atualizar</button>
+        <button type="button" onClick={carregar} className={botao} disabled={carregando}><MedSyncIcon name="atualizar" size="sm" className="mr-1" />Atualizar</button>
       </div>
     </div>
     <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
@@ -426,7 +427,7 @@ export default function RecursoInstancias() {
           </>}
           <div className="flex justify-end gap-2">
             <button type="button" className={botao} onClick={() => setForm(null)}>Cancelar</button>
-            <button type="submit" disabled={salvando} className="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-800 disabled:opacity-50">{salvando ? 'Salvando...' : 'Salvar com auditoria'}</button>
+            <button type="submit" disabled={salvando} className="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-800 disabled:opacity-50"><MedSyncIcon name="salvar" size="sm" className="mr-2" />{salvando ? 'Salvando...' : 'Salvar com auditoria'}</button>
           </div>
         </form>}
       </div>
