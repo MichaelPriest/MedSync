@@ -39,7 +39,7 @@ import {
   WalletCards,
   XCircle,
   Eye, Info, DollarSign, Receipt, Hash, FileCode, List, PieChart,
-  Check, Edit, FilterX, Sliders, LayoutGrid, Calendar, GitBranch,
+  FilterX, Sliders, LayoutGrid, Calendar, GitBranch,
   Thermometer, Clock, History, X
 } from 'lucide-react'
 import './MedSyncIcon.css'
