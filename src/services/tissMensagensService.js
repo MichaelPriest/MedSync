@@ -62,9 +62,25 @@ const exigeAcaoHumana = (item = {}) => {
   return ['pendente', 'erro'].includes(item.status_processamento)
 }
 
-export async function listarMensagensTiss({ tenantId, limit = 300, modo = 'acao' } = {}) {
+export async function listarMensagensTiss({ tenantId, limit = 100, modo = 'acao', pagina = 0 } = {}) {
   if (!tenantId) return []
-  const { data, error } = await supabase.from('tiss_mensagens_recebidas').select(BASE_SELECT).eq('tenant_id', tenantId).order('recebido_em', { ascending: false }).limit(limit)
+  // A tabela possui dezenas de milhares de retornos. Filtrar no PostgreSQL
+  // ANTES da paginação: buscar apenas os últimos retornos de qualquer status
+  // escondia as pendências antigas e podia exceder o statement_timeout.
+  const tamanho = Math.max(1, Math.min(100, Math.floor(Number(limit) || 100)))
+  const indice = Math.max(0, Math.floor(Number(pagina) || 0))
+  let query = supabase.from('tiss_mensagens_recebidas')
+    .select(BASE_SELECT)
+    .eq('tenant_id', tenantId)
+  if (modo !== 'auditoria') {
+    // O worker registra revisão operacional como pendente ou erro. Mensagens
+    // processadas e ignoradas continuam acessíveis em Auditoria técnica.
+    query = query.in('status_processamento', ['pendente', 'erro'])
+  }
+  const { data, error } = await query
+    .order('recebido_em', { ascending: false })
+    .order('id', { ascending: false })
+    .range(indice * tamanho, (indice + 1) * tamanho - 1)
   if (error) throw error
   const rows = (data || []).filter((item) => !ehRegistroTesteIgnorado(item))
   if (modo === 'auditoria') return rows
