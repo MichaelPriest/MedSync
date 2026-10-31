@@ -49,6 +49,7 @@
 .medsync-icon--sm { width: 24px; height: 24px; border-radius: 8px; }
 .medsync-icon--xs { width: 20px; height: 20px; border-radius: 6px; }
 .medsync-icon--lg { width: 42px; height: 42px; border-radius: 14px; }
+.medsync-icon--xl { width: 72px; height: 72px; border-radius: 22px; }
 .medsync-icon__gloss {
   position: absolute;
   left: -13%;
