@@ -4,6 +4,7 @@ import { AlertTriangle, CheckCircle2, Download, FileWarning, Filter, RefreshCw, 
 import { supabase } from '../../lib/supabase/client'
 import { useTenant } from '../../contexts/TenantContext'
 import { montarCentralGlosas, totaisCentralGlosas } from '../../lib/operacao/centralGlosas'
+import MedSyncIcon from '../../components/ui/MedSyncIcon'
 import { resumirPagamentosCentral } from '../../lib/operacao/centralPagamentos'
 import { auditarFontesGlosas } from '../../lib/operacao/centralFontesGlosas'
 import { buscarTodasPaginas } from '../../lib/operacao/centralConsultaCompleta'
@@ -269,10 +270,10 @@ export default function CentralGlosasRecursos() {
           <p className="mt-1 text-sm text-gray-500">Visão operacional somente leitura, alinhada às páginas Conciliações e Relatórios. Deferimento administrativo não representa recebimento financeiro.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link to="/conciliacao" className="rounded-xl border bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Conciliações</Link>
-          <Link to="/relatorios" className="rounded-xl border bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Relatórios</Link>
-          <Link to="/conciliacao/recursos/instancias" className="rounded-xl bg-indigo-700 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-800">Réplica e Tréplica</Link>
-          <button type="button" disabled={loading} onClick={carregar} className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 disabled:opacity-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Atualizar</button>
+          <Link to="/conciliacao" className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"><MedSyncIcon name="conciliacoes" size="sm" />Conciliações</Link>
+          <Link to="/relatorios" className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"><MedSyncIcon name="relatorios" size="sm" />Relatórios</Link>
+          <Link to="/conciliacao/recursos/instancias" className="inline-flex items-center gap-2 rounded-xl bg-indigo-700 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-800"><MedSyncIcon name="replica" size="sm" variant="indigo" />Réplica e Tréplica</Link>
+          <button type="button" disabled={loading} onClick={carregar} className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 disabled:opacity-50"><MedSyncIcon name="atualizar" size="sm" />Atualizar</button>
         </div>
       </div>
     </header>
@@ -414,7 +415,7 @@ export default function CentralGlosasRecursos() {
               className="w-full rounded-xl border border-gray-200 bg-gray-50 py-2.5 pl-10 pr-3 text-sm" />
           </div>
           <div className="flex items-center gap-2">
-            <Filter className="h-4 w-4 text-gray-400" />
+            <MedSyncIcon name="filtrar" size="sm" />
             {visao==='lotes' ? <select data-manual-id="glosas-recursos-status" value={statusLote} onChange={(e)=>setStatusLote(e.target.value)} className="rounded-xl border bg-white px-3 py-2.5 text-sm">
               <option value="todos">Todas as situações</option>
               <option value="com_glosa">Com glosa</option>
