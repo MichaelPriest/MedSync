@@ -72,10 +72,15 @@ export default function RetornosTiss() {
   const [tipo, setTipo] = useState('todos')
   const [versao, setVersao] = useState('todas')
   const [convenio, setConvenio] = useState('todos')
+  const [pagina, setPagina] = useState(0)
+  const [temProxima, setTemProxima] = useState(false)
+  const [erroConsulta, setErroConsulta] = useState('')
 
-  const carregar = async ({ silencioso = false, modoAtual = modo } = {}) => {
+  const carregar = async ({ silencioso = false, modoAtual = modo, paginaAtual = pagina } = {}) => {
     if (!tenantAtual?.id) {
       setMensagens([])
+      setTemProxima(false)
+      setErroConsulta('Selecione uma organização para visualizar retornos TISS.')
       setLoading(false)
       return
     }
@@ -84,10 +89,16 @@ export default function RetornosTiss() {
     else setLoading(true)
 
     try {
-      setMensagens(await listarMensagensTiss({ tenantId: tenantAtual.id, modo: modoAtual }))
+      const dados = await listarMensagensTiss({ tenantId: tenantAtual.id, modo: modoAtual, pagina: paginaAtual })
+      setMensagens(dados)
+      setTemProxima(dados.length === 100)
+      setErroConsulta('')
     } catch (error) {
       console.error('Erro ao carregar retornos TISS:', error)
-      notify.error(error?.message || 'Não foi possível carregar os retornos TISS.')
+      setMensagens([])
+      setTemProxima(false)
+      setErroConsulta(error?.message || 'Não foi possível carregar os retornos TISS.')
+      if (silencioso) notify.error('Falha ao atualizar a caixa de retornos TISS.')
     } finally {
       setLoading(false)
       setRefreshing(false)
@@ -95,9 +106,9 @@ export default function RetornosTiss() {
   }
 
   useEffect(() => {
-    carregar({ modoAtual: modo })
+    carregar({ modoAtual: modo, paginaAtual: pagina })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tenantAtual?.id, modo])
+  }, [tenantAtual?.id, modo, pagina])
 
   const convenios = useMemo(() => {
     const map = new Map()
@@ -244,11 +255,11 @@ export default function RetornosTiss() {
 
       <section className="rounded-2xl border border-gray-200 bg-white p-2 shadow-sm">
         <div className="grid gap-2 sm:grid-cols-2">
-          <button data-manual-id="retornos-modo-acao" type="button" onClick={() => setModo('acao')} className={`rounded-xl px-4 py-3 text-left transition ${modo === 'acao' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-50'}`}>
+          <button data-manual-id="retornos-modo-acao" type="button" onClick={() => { setPagina(0); setModo('acao') }} className={`rounded-xl px-4 py-3 text-left transition ${modo === 'acao' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-50'}`}>
             <div className="flex items-center gap-2 text-sm font-semibold"><AlertTriangle className="h-4 w-4" />Ação necessária</div>
             <p className={`mt-1 text-xs ${modo === 'acao' ? 'text-indigo-100' : 'text-gray-500'}`}>Somente ambiguidades, erros locais e itens que precisam de decisão humana.</p>
           </button>
-          <button data-manual-id="retornos-modo-auditoria" type="button" onClick={() => setModo('auditoria')} className={`rounded-xl px-4 py-3 text-left transition ${modo === 'auditoria' ? 'bg-slate-800 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-50'}`}>
+          <button data-manual-id="retornos-modo-auditoria" type="button" onClick={() => { setPagina(0); setModo('auditoria') }} className={`rounded-xl px-4 py-3 text-left transition ${modo === 'auditoria' ? 'bg-slate-800 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-50'}`}>
             <div className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="h-4 w-4" />Auditoria técnica</div>
             <p className={`mt-1 text-xs ${modo === 'auditoria' ? 'text-slate-200' : 'text-gray-500'}`}>Exibe também retornos informativos, sem dados, ignorados e erros da operadora.</p>
           </button>
@@ -294,11 +305,16 @@ export default function RetornosTiss() {
             <option value="todos">Todas as operadoras</option>
             {convenios.map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}
           </select>
-          <div className="flex items-center text-xs text-gray-500 xl:col-span-3">Exibindo {filtradas.length} de {mensagens.length} mensagem(ns) neste modo.</div>
+          <div className="flex items-center text-xs text-gray-500 xl:col-span-3">Exibindo {filtradas.length} de {mensagens.length} mensagem(ns) carregadas da página {pagina + 1} (até 100 por página). Busca e filtros aplicam-se à página atual.</div>
         </div>
       </section>
 
-      <div data-manual-id="retornos-tabela">
+      {erroConsulta && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+        Falha ao consultar retornos TISS: {erroConsulta}
+        <button type="button" className="ml-3 font-semibold underline" onClick={() => carregar({ modoAtual: modo, paginaAtual: pagina })}>Tentar novamente</button>
+      </div>}
+
+      {!erroConsulta && <div data-manual-id="retornos-tabela">
       <DataTable
         data={filtradas}
         columns={columns}
@@ -308,7 +324,14 @@ export default function RetornosTiss() {
         emptyMessage={modo === 'acao' ? 'Não há pendências TISS que exijam ação com os filtros atuais.' : 'Nenhum retorno encontrado na auditoria com os filtros atuais.'}
         getRowId={(row) => row.id}
       />
-      </div>
+      </div>}
+      {!erroConsulta && <nav aria-label="Navegar retornos TISS" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-white p-3">
+        <span className="text-xs text-slate-600">Página {pagina + 1} · {mensagens.length} retorno(s) nesta página. Auditoria histórica disponível nas páginas seguintes.</span>
+        <div className="flex items-center gap-2">
+          <button type="button" disabled={pagina === 0 || refreshing} onClick={() => setPagina((atual) => Math.max(0, atual - 1))} className="rounded-lg border px-3 py-2 text-sm disabled:opacity-40">Anterior</button>
+          <button type="button" disabled={!temProxima || refreshing} onClick={() => setPagina((atual) => atual + 1)} className="rounded-lg border px-3 py-2 text-sm disabled:opacity-40">Próxima</button>
+        </div>
+      </nav>}
     </div>
   )
 }
