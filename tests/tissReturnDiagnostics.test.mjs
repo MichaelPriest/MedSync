@@ -84,7 +84,7 @@ test('tela oferece alternância explícita entre ação e auditoria', () => {
   assert.match(source, /useState\('acao'\)/)
   assert.match(source, />Ação necessária</)
   assert.match(source, />Auditoria técnica</)
-  assert.match(source, /listarMensagensTiss\(\{ tenantId: tenantAtual\.id, modo: modoAtual \}\)/)
+  assert.match(source, /listarMensagensTiss\(\{ tenantId: tenantAtual\.id, modo: modoAtual, pagina: paginaAtual \}\)/)
 })
 
 test('fachada de pagamento usa identidade tipada e localizador modular', () => {
