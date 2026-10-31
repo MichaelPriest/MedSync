@@ -34,7 +34,8 @@ const platformItems = [
   { href: '/saas/uso', label: 'Uso & Limites', icon: Gauge },
   { href: '/saas/leads', label: 'Leads', icon: Users },
   { href: '/saas/administradores', label: 'Administradores', icon: ShieldCheck },
-  { href: '/relatorios-saas', label: 'Relatórios', icon: BarChart3 }
+  { href: '/relatorios-saas', label: 'Relatórios', icon: BarChart3 },
+  { href: '/design-system/icones', label: 'Ícones MedSync', icon: Settings }
 ]
 
 export default function SaasSidebar() {
@@ -59,6 +60,7 @@ export default function SaasSidebar() {
     if (!isPlatformAdmin) {
       return [
         { href: '/configuracoes/conta', label: 'Minha Conta', icon: Settings },
+        { href: '/design-system/icones', label: 'Ícones MedSync', icon: Settings },
         { href: '/dashboard', label: 'Voltar ao Sistema', icon: ArrowLeft }
       ]
     }
