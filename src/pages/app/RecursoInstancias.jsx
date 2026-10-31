@@ -1,7 +1,7 @@
 import MedSyncIcon from '../../components/ui/MedSyncIcon'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { AlertTriangle, CheckCircle2, FileText, RefreshCw, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, FileText, ShieldCheck } from 'lucide-react'
 import { supabase } from '../../lib/supabase/client'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
