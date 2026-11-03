@@ -1597,7 +1597,7 @@ export default function NovaConciliacao() {
 
   const validarFormulario = () => {
     const newErrors = {}
-    if (!formData.pre_nota_tipo) newErrors.pre_nota_tipo = 'Selecione PS, INT, AMB ou EXA'
+    if (!formData.pre_nota_tipo) newErrors.pre_nota_tipo = 'Selecione PS, INT, AMB, EXA ou LIMINAR'
     if (!formData.pre_nota_numero.trim()) newErrors.pre_nota_numero = 'Pré-nota é obrigatória'
     if (!formData.convenio_id) newErrors.convenio_id = 'Convênio é obrigatório'
     if (!formData.unidade_id) newErrors.unidade_id = 'Unidade é obrigatória'
@@ -1990,13 +1990,14 @@ export default function NovaConciliacao() {
                     <select 
                       value={formData.pre_nota_tipo} 
                       onChange={(e) => handleInputChange('pre_nota_tipo', e.target.value)} 
-                      className="w-24 px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 bg-gray-50"
+                      className="w-32 px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 bg-gray-50"
                     >
                       <option value="">Selecione</option>
                       <option value="PS">PS</option>
                       <option value="INT">INT</option>
                       <option value="AMB">AMB</option>
                       <option value="EXA">EXA</option>
+                      <option value="LIMINAR">LIMINAR</option>
                     </select>
                     <input 
                       data-manual-id="nova-conciliacao-lote"
