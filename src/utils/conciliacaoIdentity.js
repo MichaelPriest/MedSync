@@ -18,6 +18,7 @@ export const PRE_NOTA_TYPE_LABELS = Object.freeze({
   INT: 'Internação',
   AMB: 'Ambulatorial',
   EXA: 'Exames',
+  LIMINAR: 'Fechamento Liminar',
 })
 
 const TYPE_ALIASES = Object.freeze([
@@ -25,6 +26,7 @@ const TYPE_ALIASES = Object.freeze([
   { type: 'INT', aliases: ['INTERNACAO', 'INT'] },
   { type: 'AMB', aliases: ['AMBULATORIAL', 'AMB'] },
   { type: 'EXA', aliases: ['EXAMES', 'EXAME', 'EXA'] },
+  { type: 'LIMINAR', aliases: ['FECHAMENTOLIMINAR', 'LIMINAR'] },
 ].map((entry) => ({
   ...entry,
   aliases: [...entry.aliases].sort((a, b) => b.length - a.length),
