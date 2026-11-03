@@ -17,6 +17,7 @@ const LOT_PREFIX_ALIASES = Object.freeze({
   EXAMES: 'EXA',
   EXAME: 'EXA',
   EXA: 'EXA',
+  LIMINAR: 'LIMINAR',
   SADT: 'SADT'
 })
 
