@@ -1,7 +1,5 @@
--- Inclui LIMINAR na identidade canônica de pré-notas de fechamento liminar.
--- Mantém a semântica anterior de PS, INT, AMB e EXA.
--- Se um lote já cadastrado passar a colidir após a normalização, o REINDEX
--- falhará para proteger a unicidade e a migração deverá ser revisada.
+-- Adiciona LIMINAR à identidade canônica de pré-notas de fechamento liminar.
+-- Preserva as regras existentes para PS, INT, AMB e EXA.
 
 create or replace function public.medsync_normalize_conciliacao_lote(p_value text)
 returns text
@@ -58,30 +56,15 @@ begin
     return 'EXA:' || rest;
   elsif v ~ '^FECHAMENTOLIMINAR.+' then
     rest := substr(v, length('FECHAMENTOLIMINAR') + 1);
-    if rest ~ '^[0-9]+
-    v := coalesce(nullif(ltrim(v, '0'), ''), '0');
-  end if;
-  return 'REF:' || v;
-end;
-$$; then rest := coalesce(nullif(ltrim(rest, '0'), ''), '0'); end if;
+    if rest ~ '^[0-9]+$' then rest := coalesce(nullif(ltrim(rest, '0'), ''), '0'); end if;
     return 'LIMINAR:' || rest;
   elsif v ~ '^LIMINAR.+' then
     rest := substr(v, length('LIMINAR') + 1);
-    if rest ~ '^[0-9]+
-    v := coalesce(nullif(ltrim(v, '0'), ''), '0');
-  end if;
-  return 'REF:' || v;
-end;
-$$; then rest := coalesce(nullif(ltrim(rest, '0'), ''), '0'); end if;
+    if rest ~ '^[0-9]+$' then rest := coalesce(nullif(ltrim(rest, '0'), ''), '0'); end if;
     return 'LIMINAR:' || rest;
   end if;
 
-  if v ~ '^[0-9]+
-    v := coalesce(nullif(ltrim(v, '0'), ''), '0');
-  end if;
-  return 'REF:' || v;
-end;
-$$; then
+  if v ~ '^[0-9]+$' then
     v := coalesce(nullif(ltrim(v, '0'), ''), '0');
   end if;
   return 'REF:' || v;
@@ -91,6 +74,6 @@ $$;
 comment on function public.medsync_normalize_conciliacao_lote(text) is
   'Normaliza lote/pré-nota preservando PS, INT, AMB, EXA e LIMINAR; não infere categoria pela estrutura SP/SADT.';
 
--- O índice existente usa a função imutável; precisa ser reconstruído quando
--- a implementação muda para persistir a nova identidade.
+-- Reconstrói o índice funcional de unicidade após alterar a função imutável.
+-- Se existirem lotes que passem a colidir, a reconstrução falha, evitando duplicidades.
 reindex index public.uq_conciliacoes_lote_identidade;
