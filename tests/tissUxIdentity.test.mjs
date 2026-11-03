@@ -15,6 +15,9 @@ test('normaliza siglas sem misturar PS, AMB, INT e EXA', () => {
   assert.equal(canonicalConciliationLot('AMB/123'), 'AMB:123')
   assert.equal(canonicalConciliationLot('Internação 123'), 'INT:123')
   assert.equal(canonicalConciliationLot('EXAMES/123'), 'EXA:123')
+  assert.equal(canonicalConciliationLot('LIMINAR/00123'), 'LIMINAR:123')
+  assert.equal(canonicalConciliationLot('Fechamento Liminar 123'), 'LIMINAR:123')
+  assert.notEqual(canonicalConciliationLot('LIMINAR/123'), canonicalConciliationLot('AMB/123'))
   assert.notEqual(canonicalConciliationLot('PS/123'), canonicalConciliationLot('AMB/123'))
   assert.notEqual(canonicalConciliationLot('AMB/123'), canonicalConciliationLot('EXA/123'))
 })
@@ -37,6 +40,8 @@ test('inferência estrutural só assume internação quando o XML é inequivocam
 test('mapeia tipo de pré-nota para atendimento humano', () => {
   assert.equal(atendimentoFromPreNotaType('INT'), 'Internação')
   assert.equal(atendimentoFromPreNotaType('EXA'), 'Exames')
+  assert.equal(atendimentoFromPreNotaType('LIMINAR'), 'Fechamento Liminar')
+  assert.equal(buildConciliationLot('LIMINAR', '00042'), 'LIMINAR/42')
   assert.equal(buildConciliationLot('AMB', '00042'), 'AMB/42')
 })
 
