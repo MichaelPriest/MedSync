@@ -165,7 +165,7 @@ export default function ContasSemXml() {
       const metadata = {
         origem_cadastro: 'sem_xml', documento_origem: documento ? 'pdf' : 'manual_ou_planilha',
         tipo_pre_nota: form.tipo_lote, identidade_lote: canonicalConciliationLot(lote),
-        tipo_atendimento: ({ AMB: 'Ambulatorial', EXA: 'Exames', PS: 'Pronto Socorro', INT: 'Internação' })[form.tipo_lote],
+        tipo_atendimento: ({ AMB: 'Ambulatorial', EXA: 'Exames', PS: 'Pronto Socorro', INT: 'Internação', LIMINAR: 'Fechamento Liminar' })[form.tipo_lote],
         qtd_contas: conferencia.quantidade, nota_fiscal: form.nota_fiscal.trim() || null,
         regras_convenio_snapshot: regras,
         previsao_pagamento_origem: form.data_pagamento ? 'manual' : previsaoAutomatica ? 'convenio_automatico' : null,
@@ -251,7 +251,7 @@ export default function ContasSemXml() {
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <label className="text-sm font-medium text-slate-700">Convênio *<select required value={form.convenio_id} onChange={(e) => atualizarForm('convenio_id', e.target.value)} className={campo}><option value="">Selecione</option>{convenios.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></label>
               <label className="text-sm font-medium text-slate-700">Unidade *<select required value={form.unidade_id} onChange={(e) => atualizarForm('unidade_id', e.target.value)} className={campo}><option value="">Selecione</option>{unidadesDisponiveis.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}</select></label>
-              <label className="text-sm font-medium text-slate-700">Tipo de pré-nota *<select required value={form.tipo_lote} onChange={(e) => atualizarForm('tipo_lote', e.target.value)} className={campo}><option value="AMB">Ambulatorial</option><option value="EXA">Exames</option><option value="PS">Pronto Socorro</option><option value="INT">Internação</option></select></label>
+              <label className="text-sm font-medium text-slate-700">Tipo de pré-nota *<select required value={form.tipo_lote} onChange={(e) => atualizarForm('tipo_lote', e.target.value)} className={campo}><option value="AMB">Ambulatorial</option><option value="EXA">Exames</option><option value="PS">Pronto Socorro</option><option value="INT">Internação</option><option value="LIMINAR">Fechamento Liminar (LIMINAR)</option></select></label>
               <label className="text-sm font-medium text-slate-700">Número da pré-nota/lote *<input required value={form.numero_lote} onChange={(e) => atualizarForm('numero_lote', e.target.value)} className={campo} placeholder="Ex.: 126" maxLength={100} /></label>
               <label className="text-sm font-medium text-slate-700">Competência *<input required type="month" value={form.competencia} onChange={(e) => atualizarForm('competencia', e.target.value)} className={campo} /></label>
               <label className="text-sm font-medium text-slate-700">Data de apresentação *<input required type="date" value={form.data_apresentacao} onChange={(e) => atualizarForm('data_apresentacao', e.target.value)} className={campo} /></label>

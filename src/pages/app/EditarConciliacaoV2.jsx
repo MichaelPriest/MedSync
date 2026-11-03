@@ -233,7 +233,7 @@ export default function EditarConciliacaoV2() {
         <form onSubmit={save} className="space-y-5">
           <Section title="Identificação e TISS">
             <div className="grid gap-4 md:grid-cols-3 lg:grid-cols-4">
-              <Select label="Tipo pré-nota" value={form.pre_nota_tipo} onChange={(v) => set('pre_nota_tipo', v)}><option value="">Selecione</option><option>PS</option><option>INT</option><option>AMB</option><option>EXA</option></Select>
+              <Select label="Tipo pré-nota" value={form.pre_nota_tipo} onChange={(v) => set('pre_nota_tipo', v)}><option value="">Selecione</option><option>PS</option><option>INT</option><option>AMB</option><option>EXA</option><option value="LIMINAR">LIMINAR</option></Select>
               <Input label="Número pré-nota / lote" value={form.pre_nota_numero} onChange={(v) => set('pre_nota_numero', v)} />
               <Select label="Convênio" value={form.convenio_id} onChange={(v) => set('convenio_id', v)}><option value="">Selecione</option>{convenios.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</Select>
               <Select label="Unidade" value={form.unidade_id} onChange={(v) => set('unidade_id', v)}><option value="">Selecione</option>{unidades.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}</Select>
