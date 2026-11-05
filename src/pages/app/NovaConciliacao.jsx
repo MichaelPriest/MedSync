@@ -6,6 +6,7 @@ import { supabase } from '../../lib/supabase/client'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import { atendimentoFromPreNotaType, buildConciliationLot, canonicalConciliationLot, inferPreNotaTypeFromXml, parseConciliationReference } from '../../utils/conciliacaoIdentity'
+import { filtrarUnidadesVinculadas, unidadeEstaVinculada } from '../../utils/unidadesPorConvenio'
 import { calcularPrevisaoPagamentoConvenio, resolverRegrasConvenioUnidade, snapshotRegrasConvenio } from '../../lib/operacao/prazosConvenio'
 import { calcularFaturamentoMinimoSolus } from '../../lib/conciliacao/pdfSolus'
 import ConciliacaoWebserviceAssist from '../../components/tiss/ConciliacaoWebserviceAssist'
@@ -789,10 +790,11 @@ const ModalImportarXML = ({ isOpen, onClose, onPreview }) => {
 export default function NovaConciliacao() {
   const navigate = useNavigate()
   const { profile } = useAuth()
-  const { tenantAtual, unidadeAtual, unidades } = useTenant()
+  const { tenantAtual, unidades } = useTenant()
   
   const [loading, setLoading] = useState(false)
   const [convenios, setConvenios] = useState([])
+  const [vinculosUnidades, setVinculosUnidades] = useState({ tenantId: '', convenioId: '', ids: [], loading: false, error: '' })
   const [alert, setAlert] = useState(null)
   const [errors, setErrors] = useState({})
   const [showModalXML, setShowModalXML] = useState(false)
@@ -809,7 +811,7 @@ export default function NovaConciliacao() {
     pre_nota_tipo: '',
     pre_nota_numero: '',
     convenio_id: '',
-    unidade_id: unidadeAtual?.id || '',
+    unidade_id: '',
     tipo_atendimento: '',
     nota_fiscal: '',
     protocolo: '',
@@ -824,12 +826,72 @@ export default function NovaConciliacao() {
   })
 
   const [valorFormatado, setValorFormatado] = useState('')
+  const vinculosCarregados = Boolean(
+    tenantAtual?.id
+    && formData.convenio_id
+    && vinculosUnidades.tenantId === tenantAtual.id
+    && vinculosUnidades.convenioId === formData.convenio_id
+    && !vinculosUnidades.loading
+    && !vinculosUnidades.error
+  )
+  const unidadesDisponiveis = filtrarUnidadesVinculadas(
+    unidades,
+    vinculosCarregados ? vinculosUnidades.ids : []
+  )
 
   useEffect(() => {
     if (tenantAtual?.id) {
       carregarConvenios()
     }
   }, [tenantAtual])
+
+  // Carrega somente vínculos explícitos de convênio/unidade, sem expor
+  // resultados de uma consulta anterior durante a troca de convênio.
+  useEffect(() => {
+    const tenantId = tenantAtual?.id || ''
+    const convenioId = formData.convenio_id
+
+    if (!tenantId || !convenioId) {
+      setVinculosUnidades({ tenantId, convenioId, ids: [], loading: false, error: '' })
+      setFormData((prev) => prev.unidade_id ? { ...prev, unidade_id: '' } : prev)
+      return
+    }
+
+    let cancelado = false
+    setVinculosUnidades({ tenantId, convenioId, ids: [], loading: true, error: '' })
+
+    const carregarVinculos = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('convenios_unidades')
+          .select('unidade_id')
+          .eq('tenant_id', tenantId)
+          .eq('convenio_id', convenioId)
+        if (error) throw error
+        if (cancelado) return
+
+        const ids = [...new Set((data || []).map((item) => String(item.unidade_id)))]
+        setVinculosUnidades({ tenantId, convenioId, ids, loading: false, error: '' })
+        setFormData((prev) => {
+          if (prev.convenio_id !== convenioId || !prev.unidade_id) return prev
+          const valida = ids.includes(String(prev.unidade_id))
+            && unidades.some((item) => String(item.id) === String(prev.unidade_id) && item.status === 'ativo')
+          return valida ? prev : { ...prev, unidade_id: '' }
+        })
+      } catch (error) {
+        if (cancelado) return
+        console.error('Erro ao carregar unidades do convênio:', error)
+        setVinculosUnidades({
+          tenantId, convenioId, ids: [], loading: false,
+          error: 'Não foi possível consultar as unidades vinculadas. Tente selecionar o convênio novamente.',
+        })
+        setFormData((prev) => prev.convenio_id === convenioId && prev.unidade_id
+          ? { ...prev, unidade_id: '' } : prev)
+      }
+    }
+    void carregarVinculos()
+    return () => { cancelado = true }
+  }, [tenantAtual?.id, formData.convenio_id, unidades])
 
   useEffect(() => {
     setFormData(prev => ({ ...prev, tipo_atendimento: atendimentoFromPreNotaType(formData.pre_nota_tipo) }))
@@ -1354,11 +1416,13 @@ export default function NovaConciliacao() {
   }
 
   const handleInputChange = (field, value) => {
-    setFormData(prev => ({ ...prev, [field]: value }))
+    setFormData(prev => ({ ...prev, [field]: value, ...(field === 'convenio_id' ? { unidade_id: '' } : {}) }))
     if (['convenio_id', 'unidade_id', 'pre_nota_tipo', 'pre_nota_numero', 'protocolo'].includes(field)) {
       setWebserviceAplicado(null)
     }
-    if (errors[field]) setErrors(prev => ({ ...prev, [field]: null }))
+    if (errors[field] || (field === 'convenio_id' && errors.unidade_id)) {
+      setErrors(prev => ({ ...prev, [field]: null, ...(field === 'convenio_id' ? { unidade_id: null } : {}) }))
+    }
   }
 
   const aplicarDadosWebservice = (dados) => {
@@ -1412,7 +1476,7 @@ export default function NovaConciliacao() {
       pre_nota_tipo: '',
       pre_nota_numero: '',
       convenio_id: '',
-      unidade_id: unidadeAtual?.id || '',
+      unidade_id: '',
       tipo_atendimento: '',
       nota_fiscal: '',
       protocolo: '',
@@ -1601,6 +1665,9 @@ export default function NovaConciliacao() {
     if (!formData.pre_nota_numero.trim()) newErrors.pre_nota_numero = 'Pré-nota é obrigatória'
     if (!formData.convenio_id) newErrors.convenio_id = 'Convênio é obrigatório'
     if (!formData.unidade_id) newErrors.unidade_id = 'Unidade é obrigatória'
+    else if (!vinculosCarregados || !unidadeEstaVinculada(formData.unidade_id, unidadesDisponiveis)) {
+      newErrors.unidade_id = 'A unidade não está vinculada ao convênio selecionado'
+    }
     if (!formData.tipo_atendimento) newErrors.tipo_atendimento = 'Tipo de atendimento é obrigatório'
     if (!formData.qtd_contas || parseInt(formData.qtd_contas) <= 0) newErrors.qtd_contas = 'Quantidade de contas deve ser maior que zero'
     if (!formData.valor_apresentado || parseFloat(formData.valor_apresentado) <= 0) newErrors.valor_apresentado = 'Valor apresentado deve ser maior que zero'
@@ -1661,6 +1728,11 @@ export default function NovaConciliacao() {
         convenioId: formData.convenio_id,
         unidadeId: formData.unidade_id,
       })
+      if (!associacaoUnidadeSelecionada) {
+        setErrors((prev) => ({ ...prev, unidade_id: 'Unidade não vinculada ao convênio selecionado' }))
+        setAlert({ type: 'error', message: 'Não é possível salvar: esta unidade não está vinculada ao convênio. Atualize o vínculo no cadastro de convênios.' })
+        return
+      }
       const convenioEfetivoSelecionado = resolverRegrasConvenioUnidade(convenioSelecionado, associacaoUnidadeSelecionada)
       const regrasConvenio = pdfSolusImportacao?.regraConvenioUnidade
         || snapshotRegrasConvenio(convenioEfetivoSelecionado)
@@ -2035,16 +2107,28 @@ export default function NovaConciliacao() {
                   <label className="block text-sm font-semibold text-gray-700 mb-2">
                     Unidade <span className="text-red-500">*</span>
                   </label>
-                  <select 
+                  <select
                     data-manual-id="nova-conciliacao-unidade"
-                    value={formData.unidade_id} 
-                    onChange={(e) => handleInputChange('unidade_id', e.target.value)} 
-                    className={`w-full px-3 py-2.5 border rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition ${errors.unidade_id ? 'border-red-300 bg-red-50' : 'border-gray-200'}`}
+                    value={unidadeEstaVinculada(formData.unidade_id, unidadesDisponiveis) ? formData.unidade_id : ''}
+                    onChange={(e) => handleInputChange('unidade_id', e.target.value)}
+                    disabled={!vinculosCarregados || unidadesDisponiveis.length === 0}
+                    className={`w-full px-3 py-2.5 border rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition disabled:bg-gray-100 disabled:text-gray-500 ${errors.unidade_id ? 'border-red-300 bg-red-50' : 'border-gray-200'}`}
                   >
-                    <option value="">Selecione a unidade</option>
-                    {unidades.map((u) => (<option key={u.id} value={u.id}>{u.nome}</option>))}
+                    <option value="">
+                      {!formData.convenio_id ? 'Selecione o convênio primeiro'
+                        : !vinculosCarregados && !vinculosUnidades.error ? 'Carregando unidades...'
+                          : vinculosUnidades.error ? 'Erro ao carregar unidades'
+                            : unidadesDisponiveis.length === 0 ? 'Nenhuma unidade vinculada' : 'Selecione a unidade'}
+                    </option>
+                    {unidadesDisponiveis.map((u) => (<option key={u.id} value={u.id}>{u.nome}</option>))}
                   </select>
-                  {errors.unidade_id && <p className="text-xs text-red-500 mt-1">{errors.unidade_id}</p>}
+                  {vinculosUnidades.error && formData.convenio_id === vinculosUnidades.convenioId &&
+                    <p className="text-xs text-red-600 mt-1">{vinculosUnidades.error}</p>}
+                  {vinculosCarregados && unidadesDisponiveis.length === 0 &&
+                    <p className="text-xs text-amber-700 mt-1">
+                      Este convênio não possui unidades ativas vinculadas. <Link to="/convenios" className="underline">Gerenciar vínculos</Link>.
+                    </p>}
+                  {errors.unidade_id && <p className="text-xs text-red-500 mt-1">{errors.unidade_id}</p>
                 </div>
               </div>
 
