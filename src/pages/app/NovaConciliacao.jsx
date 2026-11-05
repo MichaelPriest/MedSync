@@ -2128,7 +2128,7 @@ export default function NovaConciliacao() {
                     <p className="text-xs text-amber-700 mt-1">
                       Este convênio não possui unidades ativas vinculadas. <Link to="/convenios" className="underline">Gerenciar vínculos</Link>.
                     </p>}
-                  {errors.unidade_id && <p className="text-xs text-red-500 mt-1">{errors.unidade_id}</p>
+                  {errors.unidade_id && <p className="text-xs text-red-500 mt-1">{errors.unidade_id}</p>}
                 </div>
               </div>
 
