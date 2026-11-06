@@ -1,4 +1,4 @@
-const SOLUS_PARSER_VERSION = '2026-11-06.1'
+const SOLUS_PARSER_VERSION = '2026-11-06.2'
 
 const normalizeSpaces = (value = '') => String(value || '').replace(/\s+/g, ' ').trim()
 const normalizeAscii = (value = '') => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -84,8 +84,17 @@ const firstMatch = (text, pattern) => normalizeSpaces(text.match(pattern)?.[1] |
 
 const parseDetailLine = (line, prestador) => {
   const normalized = normalizeSpaces(line)
-  const match = normalized.match(/^(.+?)\s+(\d{5,})\s+(\d{5,})\s+(\d{2}\/\d{2}\/\d{2,4})\s+(.+?)\s+-\s+(.+?)\s+(\d{5,})\s+(\d+(?:[.,]\d+)?)\s+([\d.]+,\d{2})$/)
-  if (!match) return null
+  const matchComGuia = normalized.match(/^(.+?)\s+(\d{5,})\s+(\d{5,})\s+(\d{2}\/\d{2}\/\d{2,4})\s+(.+?)\s+-\s+(.+?)\s+(\d{5,})\s+(\d+(?:[.,]\d+)?)\s+([\d.]+,\d{2})$/)
+  // Há atendimentos legítimos no Solus sem número de GUIA (ex.: Itu, CONTA 24331235).
+  // Mantém a guia vazia, sem inventar identificador; preserva conta, glosa e valor.
+  const semGuia = !matchComGuia && /^HONORARIOS\s*\/\s*LABORAT\b/i.test(normalized)
+    ? normalized.match(/^(.+?)\s+(\d{5,})\s+(\d{2}\/\d{2}\/\d{2,4})\s+(.+?)\s+-\s+(.+?)\s+(\d{5,})\s+(\d+(?:[.,]\d+)?)\s+([\d.]+,\d{2})$/)
+    : null
+  if (!matchComGuia && !semGuia) return null
+  const match = matchComGuia || [
+    semGuia[0], semGuia[1], '', semGuia[2], semGuia[3],
+    semGuia[4], semGuia[5], semGuia[6], semGuia[7], semGuia[8],
+  ]
 
   const planBeneficiary = splitPlanBeneficiary(match[5])
   const history = normalizeSpaces(match[6])
@@ -213,8 +222,8 @@ export const parseSolusReportText = (rawText = '') => {
   })
 
   const guias = groupGuides(detalhes)
-  // Mantém a expressão histórica e inclui "garantia mínima", além da grafia "minina" presente no PDF Salto.
-  const padraoFaturamentoGarantido = /\b(?:FATURAMENTO\s+GARANTIDO|GARANTIA\s+MINI[MN]A)\b/i
+  // Mantém os formatos anteriores e aceita o erro "GARANTOA MININA" do PDF Solus Itu.
+  const padraoFaturamentoGarantido = /\b(?:FATURAMENTO\s+GARANTIDO|GARANT[IO]A\s+MINI[MN]A)\b/i
   const temFaturamentoGarantido = padraoFaturamentoGarantido.test(asciiText)
   const linhaFaturamentoGarantido = lines.find((line) => padraoFaturamentoGarantido.test(normalizeAscii(line))) || ''
   const valorFaturamentoGarantidoLinha = parseBrMoney(linhaFaturamentoGarantido.match(/([\d.]+,\d{2})\s*$/)?.[1] || 0)
