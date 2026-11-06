@@ -383,6 +383,34 @@ export const localizarConciliacaoPagamentoTiss = ({
     const candidatoLoteConvenio = porLoteConvenio[0]
     if (porGuia.length) {
       if (!porGuia.some(item => String(item.id) === String(candidatoLoteConvenio.id))) {
+        // Alguns retornos de recurso reutilizam numeroGuiaPrestador em lotes/unidades
+        // diferentes. A guia da operadora distingue as contas reais. Só descartamos
+        // esse conflito fraco quando lote único + protocolo histórico coincidem e
+        // nenhuma guia da operadora aponta para outra conciliação.
+        const protocoloDoMesmoLote = porProtocolo.some(
+          item => String(item.id) === String(candidatoLoteConvenio.id)
+        )
+        const todasGuiasComIdentificadorOperadora = guias.length > 0 && guias.every(
+          guia => normalizarIdentificadorTiss(guia.numeroGuiaOperadora ?? guia.numero_guia_operadora)
+        )
+        const conflitoGuiaOperadora = guias.some(guia => {
+          const numeroOperadora = normalizarIdentificadorTiss(guia.numeroGuiaOperadora ?? guia.numero_guia_operadora)
+          const encontrados = indices.porGuiaOperadora.get(numeroOperadora) || []
+          return encontrados.some(item => String(item.id) !== String(candidatoLoteConvenio.id))
+        })
+        if (
+          protocoloDoMesmoLote
+          && todasGuiasComIdentificadorOperadora
+          && !conflitoGuiaOperadora
+          && !divergenciaPrestador(candidatoLoteConvenio, codigoPrestador, indices)
+        ) {
+          return {
+            conciliacao: candidatoLoteConvenio,
+            criterio: 'recurso_lote_protocolo_guia_prestador_reutilizado',
+            tipo,
+            alerta: 'numero_guia_prestador_reutilizado',
+          }
+        }
         return resultadoSemVinculo('lote_guia_conflitantes', tipo, { candidatos })
       }
       return { conciliacao: candidatoLoteConvenio, criterio: 'lote_convenio_guia', tipo }
