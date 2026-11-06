@@ -408,3 +408,106 @@ test('relatórios Solus com garantia mínima e produção preservam validação 
   assert.equal(complemento.tipoRelatorio, 'complemento_faturamento_garantido')
   assert.equal(compararOrigemRelatoriosSolus(producao, complemento).valido, true)
 })
+
+
+test('complemento Solus Itu aceita GARANTOA MININA, preservando GARANTIA e FATURAMENTO GARANTIDO', () => {
+  for (const textoGarantia of [
+    'VALOR REFERENTE GARANTOA MININA',
+    'VALOR REFERENTE GARANTOA MINIMA',
+    'VALOR REFERENTE GARANTIA MININA',
+    'VALOR REFERENTE GARANTIA MINIMA',
+    'FATURAMENTO GARANTIDO',
+  ]) {
+    const complemento = parseSolusReportText(`
+CNPJ: 20.384.928/0003-96
+VENCIMENTO: 30/11/2026 ESTE PRESTADOR JA TEVE RENDIMENTO TRIBUTAVEL NESTE MES
+DT. EMISSÃO: 15/10/2026 NOTA S : 01688030
+BLOOMY LTDA ITU
+ACERTO DE PRODUÇÃO G ${textoGarantia} PERIODO 202610 1 49.559,02
+TOTAL DO PRESTADOR 49.559,02
+QUANTIDADE DE ATENDIMENTOS: 0
+TOTAL: 49.559,02
+I.R.R.F.: 743,38
+BASE DE CALCULO DO I.N.S.S.: 0,00
+I.N.S.S PATRONAL: 0,00
+I.N.S.S TRABALHADOR: 0,00
+I.S.S.: 0,00
+C.S.L.L.: 495,59
+PIS: 322,13
+COFINS: 1.486,77
+CREDITOS: 49.559,02
+DEBITOS: 3.047,87
+LIQUIDO: 46.511,15
+RECEBI EMOS EM __/__/____ DO A UNIMED SALTO / ITU - COOPERATIVA MEDICA, EMPRESA REGISTRADA CONFORME CNPJ 58.837.188/0001-07
+`)
+    assert.equal(complemento.tipoRelatorio, 'complemento_faturamento_garantido', textoGarantia)
+    assert.equal(complemento.valorFaturamentoGarantido, 49559.02, textoGarantia)
+    assert.equal(complemento.totalTributos, 3047.87, textoGarantia)
+    assert.equal(complemento.valido, true, textoGarantia)
+  }
+})
+
+test('produção Solus Itu preserva lançamento sem guia e fecha crédito/glosa dos atendimentos', () => {
+  const producao = parseSolusReportText(`
+CNPJ: 20.384.928/0003-96
+VENCIMENTO: 30/11/2026 LOTE S : 398221|400355|399177|401130|397672
+DT. EMISSÃO: 15/10/2026 NOTA S : 400355
+BLOOMY LTDA ITU
+HONORARIOS / LABORAT 21265104 24353094 14/10/26 GSA PACIENTE UM - HONORARIO PRINC. 50005189 1 167,10
+HONORARIOS / LABORAT 24331235 31/08/26 SMPJA TE MARIA PIETRA DIAS GALVAO LUQUES - GLOSA DE PROCEDIMEN 50005103 1 135,00
+QUANTIDADE DE ATENDIMENTOS: 2
+TOTAL: 167,10
+I.R.R.F.: 0,00
+BASE DE CALCULO DO I.N.S.S.: 0,00
+I.N.S.S PATRONAL: 0,00
+I.N.S.S TRABALHADOR: 0,00
+I.S.S.: 0,00
+C.S.L.L.: 0,00
+PIS: 0,00
+COFINS: 0,00
+CREDITOS: 302,10
+DEBITOS: 135,00
+LIQUIDO: 167,10
+RECEBI EMOS EM __/__/____ DO A UNIMED SALTO / ITU - COOPERATIVA MEDICA, EMPRESA REGISTRADA CONFORME CNPJ 58.837.188/0001-07
+`)
+  assert.equal(producao.tipoRelatorio, 'producao_atendimentos')
+  assert.equal(producao.detalhes.length, 2)
+  assert.equal(producao.guias.length, 2)
+  assert.equal(producao.detalhes[1].guia, '')
+  assert.equal(producao.detalhes[1].conta, '24331235')
+  assert.equal(producao.glosasRelatorio, 135)
+  assert.equal(producao.somaDetalhes, 302.10)
+  assert.equal(producao.valido, true)
+})
+
+test('par Solus Itu 01/02 é classificado como uma produção e um complemento da mesma origem', () => {
+  const producao = parseSolusReportText(`
+CNPJ: 20.384.928/0003-96
+VENCIMENTO: 30/11/2026 LOTE S : 398221|400355|399177|401130|397672
+DT. EMISSÃO: 15/10/2026 NOTA S : 400355
+HONORARIOS / LABORAT 21265104 24353094 14/10/26 GSA PACIENTE UM - HONORARIO PRINC. 50005189 1 167,10
+CREDITOS: 167,10
+TOTAL: 167,10
+DEBITOS: 0,00
+LIQUIDO: 167,10
+RECEBI EMOS EM __/__/____ DO A UNIMED SALTO / ITU - COOPERATIVA MEDICA, EMPRESA REGISTRADA CONFORME CNPJ 58.837.188/0001-07
+`)
+  const complemento = parseSolusReportText(`
+CNPJ: 20.384.928/0003-96
+VENCIMENTO: 30/11/2026
+DT. EMISSÃO: 15/10/2026 NOTA S : 01688030
+ACERTO DE PRODUÇÃO G VALOR REFERENTE GARANTOA MININA PERIODO 202610 1 49.559,02
+TOTAL: 49.559,02
+I.R.R.F.: 743,38
+C.S.L.L.: 495,59
+PIS: 322,13
+COFINS: 1.486,77
+CREDITOS: 49.559,02
+DEBITOS: 3.047,87
+LIQUIDO: 46.511,15
+RECEBI EMOS EM __/__/____ DO A UNIMED SALTO / ITU - COOPERATIVA MEDICA, EMPRESA REGISTRADA CONFORME CNPJ 58.837.188/0001-07
+`)
+  assert.equal(producao.tipoRelatorio, 'producao_atendimentos')
+  assert.equal(complemento.tipoRelatorio, 'complemento_faturamento_garantido')
+  assert.equal(compararOrigemRelatoriosSolus(producao, complemento).valido, true)
+})
