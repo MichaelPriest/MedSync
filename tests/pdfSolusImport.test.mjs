@@ -318,7 +318,7 @@ test('modal possui fallback nativo do pdfjs para recuperar linha perdida por coo
 
 test('parser Solus foi versionado para a extração com fallback', () => {
   const parser = fs.readFileSync(new URL('../src/lib/conciliacao/pdfSolus.js', import.meta.url), 'utf8')
-  assert.match(parser, /SOLUS_PARSER_VERSION = '2026-11-06\.1'/)
+  assert.match(parser, /SOLUS_PARSER_VERSION = '2026-11-06\.2'/)
 })
 
 
@@ -337,7 +337,7 @@ test('deduplica fragmentos sobrepostos da camada de texto sem remover conteúdo 
 
 test('parser Solus foi versionado para deduplicação da camada de texto', () => {
   const parser = fs.readFileSync(new URL('../src/lib/conciliacao/pdfSolus.js', import.meta.url), 'utf8')
-  assert.match(parser, /SOLUS_PARSER_VERSION = '2026-11-06\.1'/)
+  assert.match(parser, /SOLUS_PARSER_VERSION = '2026-11-06\.2'/)
   const modal = fs.readFileSync(new URL('../src/components/conciliacao/ModalImportarPdfSolus.jsx', import.meta.url), 'utf8')
   assert.match(modal, /dedupePdfTextItemsSolus\(content\.items\)/)
   assert.match(modal, /duplicateTextItemsRemoved/)
