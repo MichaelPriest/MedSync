@@ -318,7 +318,7 @@ test('modal possui fallback nativo do pdfjs para recuperar linha perdida por coo
 
 test('parser Solus foi versionado para a extração com fallback', () => {
   const parser = fs.readFileSync(new URL('../src/lib/conciliacao/pdfSolus.js', import.meta.url), 'utf8')
-  assert.match(parser, /SOLUS_PARSER_VERSION = '2026-10-06\.6'/)
+  assert.match(parser, /SOLUS_PARSER_VERSION = '2026-11-06\.1'/)
 })
 
 
@@ -337,8 +337,74 @@ test('deduplica fragmentos sobrepostos da camada de texto sem remover conteúdo 
 
 test('parser Solus foi versionado para deduplicação da camada de texto', () => {
   const parser = fs.readFileSync(new URL('../src/lib/conciliacao/pdfSolus.js', import.meta.url), 'utf8')
-  assert.match(parser, /SOLUS_PARSER_VERSION = '2026-10-06\.6'/)
+  assert.match(parser, /SOLUS_PARSER_VERSION = '2026-11-06\.1'/)
   const modal = fs.readFileSync(new URL('../src/components/conciliacao/ModalImportarPdfSolus.jsx', import.meta.url), 'utf8')
   assert.match(modal, /dedupePdfTextItemsSolus\(content\.items\)/)
   assert.match(modal, /duplicateTextItemsRemoved/)
+})
+
+
+test('complemento de garantia mínima Solus Salto aceita MININA e MINIMA sem substituir faturamento garantido', () => {
+  for (const textoGarantia of ['VALOR DE GARANTIA MININA', 'VALOR DE GARANTIA MINIMA']) {
+    const complemento = parseSolusReportText(
+      'CNPJ: 20.384.928/0005-58\n' +
+      'VENCIMENTO: 30/11/2026 ESTE PRESTADOR JA TEVE RENDIMENTO TRIBUTAVEL NESTE MES\n' +
+      'DT. EMISSÃO: 15/10/2026 NOTA S : 01688031\n' +
+      'BLOOMY LTDA SALTO\n' +
+      'ACERTO DE PRODUÇÃO G ' + textoGarantia + ' PERIODO 202610 1 70.135,00\n' +
+      'TOTAL DO PRESTADOR 70.135,00\n' +
+      'QUANTIDADE DE ATENDIMENTOS: 0\n' +
+      'TOTAL: 70.135,00\n' +
+      'I.R.R.F.: 1.052,02\n' +
+      'BASE DE CALCULO DO I.N.S.S.: 0,00\n' +
+      'I.N.S.S PATRONAL: 0,00\n' +
+      'I.N.S.S TRABALHADOR: 0,00\n' +
+      'I.S.S.: 1.402,70\n' +
+      'C.S.L.L.: 701,35\n' +
+      'PIS: 455,88\n' +
+      'COFINS: 2.104,05\n' +
+      'CREDITOS: 70.135,00\n' +
+      'DEBITOS: 5.716,00\n' +
+      'LIQUIDO: 64.419,00\n' +
+      'RECEBI EMOS EM __/__/____ DO A UNIMED SALTO / ITU - COOPERATIVA MEDICA, EMPRESA REGISTRADA CONFORME CNPJ 58.837.188/0001-07\n'
+    )
+    assert.equal(complemento.tipoRelatorio, 'complemento_faturamento_garantido', textoGarantia)
+    assert.equal(complemento.valorFaturamentoGarantido, 70135, textoGarantia)
+    assert.equal(complemento.total, 70135, textoGarantia)
+    assert.equal(complemento.creditos, 70135, textoGarantia)
+    assert.equal(complemento.debitos, 5716, textoGarantia)
+    assert.equal(complemento.liquido, 64419, textoGarantia)
+    assert.equal(complemento.detalhes.length, 0, textoGarantia)
+    assert.equal(complemento.valido, true, textoGarantia)
+    assert.equal(complemento.recebimentoPreenchido, false, textoGarantia)
+  }
+})
+
+test('relatórios Solus com garantia mínima e produção preservam validação de mesma origem', () => {
+  const producao = parseSolusReportText(
+    'CNPJ: 20.384.928/0005-58\n' +
+    'VENCIMENTO: 30/11/2026 LOTE S : 397299|400360|399180\n' +
+    'DT. EMISSÃO: 15/10/2026 NOTA S : 400360\n' +
+    'HONORARIOS / LABORAT 21255109 24357333 15/10/26 GSA PACIENTE EXEMPLO - HONORARIO PRINC. 50005103 1 135,00\n' +
+    'RECEBI EMOS EM __/__/____ DO A UNIMED SALTO / ITU - COOPERATIVA MEDICA, EMPRESA REGISTRADA CONFORME CNPJ 58.837.188/0001-07\n'
+  )
+  const complemento = parseSolusReportText(
+    'CNPJ: 20.384.928/0005-58\n' +
+    'VENCIMENTO: 30/11/2026\n' +
+    'DT. EMISSÃO: 15/10/2026 NOTA S : 01688031\n' +
+    'ACERTO DE PRODUÇÃO G VALOR DE GARANTIA MININA PERIODO 202610 1 70.135,00\n' +
+    'TOTAL: 70.135,00\n' +
+    'I.R.R.F.: 1.052,02\n' +
+    'I.S.S.: 1.402,70\n' +
+    'C.S.L.L.: 701,35\n' +
+    'PIS: 455,88\n' +
+    'COFINS: 2.104,05\n' +
+    'CREDITOS: 70.135,00\n' +
+    'DEBITOS: 5.716,00\n' +
+    'LIQUIDO: 64.419,00\n' +
+    'RECEBI EMOS EM __/__/____ DO A UNIMED SALTO / ITU - COOPERATIVA MEDICA, EMPRESA REGISTRADA CONFORME CNPJ 58.837.188/0001-07\n'
+  )
+  assert.equal(producao.tipoRelatorio, 'producao_atendimentos')
+  assert.equal(complemento.tipoRelatorio, 'complemento_faturamento_garantido')
+  assert.equal(compararOrigemRelatoriosSolus(producao, complemento).valido, true)
 })

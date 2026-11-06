@@ -1,4 +1,4 @@
-const SOLUS_PARSER_VERSION = '2026-10-06.6'
+const SOLUS_PARSER_VERSION = '2026-11-06.1'
 
 const normalizeSpaces = (value = '') => String(value || '').replace(/\s+/g, ' ').trim()
 const normalizeAscii = (value = '') => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -213,8 +213,10 @@ export const parseSolusReportText = (rawText = '') => {
   })
 
   const guias = groupGuides(detalhes)
-  const temFaturamentoGarantido = /FATURAMENTO\s+GARANTIDO/i.test(asciiText)
-  const linhaFaturamentoGarantido = lines.find((line) => /FATURAMENTO\s+GARANTIDO/i.test(normalizeAscii(line))) || ''
+  // Mantém a expressão histórica e inclui "garantia mínima", além da grafia "minina" presente no PDF Salto.
+  const padraoFaturamentoGarantido = /\b(?:FATURAMENTO\s+GARANTIDO|GARANTIA\s+MINI[MN]A)\b/i
+  const temFaturamentoGarantido = padraoFaturamentoGarantido.test(asciiText)
+  const linhaFaturamentoGarantido = lines.find((line) => padraoFaturamentoGarantido.test(normalizeAscii(line))) || ''
   const valorFaturamentoGarantidoLinha = parseBrMoney(linhaFaturamentoGarantido.match(/([\d.]+,\d{2})\s*$/)?.[1] || 0)
   const valorFaturamentoGarantido = roundMoney(valorFaturamentoGarantidoLinha || total || creditos)
   const tipoRelatorio = temFaturamentoGarantido && detalhes.length === 0
