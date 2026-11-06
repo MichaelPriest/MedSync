@@ -372,3 +372,48 @@ test('recurso Bradesco não escolhe lote global duplicado entre dois convênios 
   assert.equal(resultado.conciliacao, null)
   assert.equal(resultado.criterio, 'recurso_lote_global_ambiguo')
 })
+
+
+test('Bradesco lote 475 aceita guia do prestador reutilizada no lote 495 quando protocolo histórico e guia operadora distinguem', () => {
+  const alvo = {
+    id: 'lote475', convenio_id: 'bradesco', unidade_id: 'salto', numero_lote: 'AMB/475',
+    protocolo: '340228386766',
+    metadata: { demonstrativos_pagamento: [{ numero_protocolo: '740017555039', numero_lote: 'AMB/475' }] },
+  }
+  const concorrente = { id: 'lote495', convenio_id: 'bradesco', unidade_id: 'outra-unidade', numero_lote: 'AMB/495' }
+  const indices = criarIndicesPagamentoTiss(
+    [alvo, concorrente],
+    [
+      { conciliacao_id: 'lote495', numero_guia_prestador: '21326071559187704098', numero_guia_operadora: '14000000000117449158' },
+      { conciliacao_id: 'lote495', numero_guia_prestador: '54255590770568602895', numero_guia_operadora: '14000000000117449162' },
+    ],
+    [{ convenio_id: 'bradesco', unidade_id: 'salto', codigo_prestador: '975249' }],
+  )
+  const parametros = {
+    tipoPagamento: '2', numeroProtocolo: '740017555039', numeroLote: '475',
+    convenioId: 'bradesco', codigoPrestador: '00000000975249', indices,
+    guias: [
+      { numeroGuiaPrestador: '21326071559187704098', numeroGuiaOperadora: '14000000000117445774' },
+      { numeroGuiaPrestador: '54255590770568602895', numeroGuiaOperadora: '14000000000117445764' },
+    ],
+  }
+  const resultado = localizarConciliacaoPagamentoTiss(parametros)
+  assert.equal(resultado.conciliacao?.id, 'lote475')
+  assert.equal(resultado.criterio, 'recurso_lote_protocolo_guia_prestador_reutilizado')
+  assert.equal(resultado.alerta, 'numero_guia_prestador_reutilizado')
+
+  for (const guias of [
+    [{ numeroGuiaPrestador: '21326071559187704098', numeroGuiaOperadora: '14000000000117449158' }],
+    [{ numeroGuiaPrestador: '21326071559187704098' }],
+  ]) {
+    const inseguro = localizarConciliacaoPagamentoTiss({ ...parametros, guias })
+    assert.equal(inseguro.conciliacao, null)
+    assert.equal(inseguro.criterio, 'lote_guia_conflitantes')
+  }
+
+  const protocoloNaoConfirmado = localizarConciliacaoPagamentoTiss({
+    ...parametros, numeroProtocolo: 'OUTRO-PROTOCOLO',
+  })
+  assert.equal(protocoloNaoConfirmado.conciliacao, null)
+  assert.equal(protocoloNaoConfirmado.criterio, 'lote_guia_conflitantes')
+})
