@@ -5,15 +5,14 @@ import {
   CheckCircle2,
   Clock3,
   Eye,
-  Filter,
   Inbox,
   Loader2,
-  RefreshCw,
   Search,
   ServerCog,
   ShieldCheck,
 } from 'lucide-react'
 import { useTenant } from '../../contexts/TenantContext'
+import MedSyncIcon from '../../components/ui/MedSyncIcon'
 import { notify } from '../../lib/notify'
 import {
   listarMensagensTiss,
@@ -248,7 +247,7 @@ export default function RetornosTiss() {
             <ServerCog className="h-4 w-4" />Configurar webservice
           </Link>
           <button data-manual-id="retornos-atualizar" type="button" onClick={() => carregar({ silencioso: true, modoAtual: modo })} disabled={refreshing} className="inline-flex items-center gap-2 rounded-xl bg-gray-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-50">
-            <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />Atualizar
+            <MedSyncIcon name="atualizar" size="sm" />Atualizar
           </button>
         </div>
       </header>
@@ -281,7 +280,7 @@ export default function RetornosTiss() {
       </div>
 
       <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5">
-        <div className="mb-4 flex items-center gap-2 text-sm font-semibold text-gray-900"><Filter className="h-4 w-4 text-gray-500" />Filtros {modo === 'acao' ? 'operacionais' : 'de auditoria'}</div>
+        <div className="mb-4 flex items-center gap-2 text-sm font-semibold text-gray-900"><MedSyncIcon name="filtrar" size="sm" />Filtros {modo === 'acao' ? 'operacionais' : 'de auditoria'}</div>
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
           <div className="relative xl:col-span-2">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />

@@ -51,6 +51,7 @@ import { useNotifications } from '../../contexts/NotificationContext'
 import { useEntitlements } from '../../contexts/EntitlementsContext'
 import { applyTheme, getSavedTheme, resolveTheme } from '../../lib/theme'
 import ProductSwitcher from './ProductSwitcher'
+import MedSyncIcon from '../ui/MedSyncIcon'
 
 export default function AppSidebar() {
   const { tenantAtual } = useTenant()
@@ -284,6 +285,7 @@ export default function AppSidebar() {
     { group: 'Cadastros e administração', href: '/clinica/tabelas', label: 'Tabelas TISS', icon: FileSpreadsheet, feature: 'clinica_tabelas' },
     { group: 'Cadastros e administração', href: '/clinica/contratos', label: 'Contratos e tabelas', icon: FileText, feature: 'clinica_tabelas' },
     { group: 'Cadastros e administração', href: '/clinica/configuracoes', label: 'Configurações da clínica', icon: Settings, feature: 'clinica_configuracoes' },
+    { group: 'Cadastros e administração', href: '/design-system/icones', label: 'Ícones MedSync', icon: Sparkles },
 
     { group: 'Relatórios e integração', href: '/clinica/relatorios', label: 'Relatórios da clínica', icon: BarChart3, feature: 'relatorios' },
     { group: 'Relatórios e integração', href: '/integracoes/tiss/retornos', label: 'Retornos TISS', icon: Inbox, feature: 'tiss_retornos' },
@@ -293,6 +295,7 @@ export default function AppSidebar() {
 
   const userMenuItems = useMemo(() => [
     { href: '/configuracoes/conta', label: 'Meu Perfil', icon: User },
+    { href: '/design-system/icones', label: 'Biblioteca de Ícones', icon: Sparkles },
     { href: '/configuracoes/sistema', label: 'Configurações', icon: Settings, feature: 'configuracoes_sistema', roles: ['admin_grupo'] },
     { href: '/ajuda', label: 'Ajuda e Documentação', icon: BookOpen }
   ], [])
@@ -357,7 +360,7 @@ export default function AppSidebar() {
                     : 'text-slate-700 hover:bg-slate-50 hover:text-[#0b56e8]'}`}
                 >
                   {active && <span className="absolute left-0 top-1/2 h-6 w-1 -translate-y-1/2 rounded-r-full bg-gradient-to-b from-blue-500 to-indigo-500" />}
-                  <Icon className={`h-[19px] w-[19px] shrink-0 transition-transform duration-150 group-hover:scale-105 ${active ? 'text-[#0b56e8]' : 'text-slate-500 group-hover:text-[#0b56e8]'}`} strokeWidth={1.85} />
+                  <MedSyncIcon label={item.label} href={item.href} icon={Icon} active={active} size="md" className="shrink-0" variant="teal" />
                   {!collapsed && <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">{item.label}</span>}
                 </NavLink>
               </div>
@@ -398,7 +401,7 @@ export default function AppSidebar() {
             <img src={tenantLogo} alt={tenantAtual?.nome || 'Logo'} className={`rounded-xl object-contain shadow-md ${collapsed ? 'h-10 w-10' : 'h-12 w-12'}`} onError={() => setLogoError(true)} loading="lazy" />
           ) : (
             <div className={`flex items-center justify-center rounded-xl bg-gradient-to-br from-sky-400 via-blue-500 to-indigo-600 shadow-lg shadow-sky-950/20 ${collapsed ? 'h-10 w-10' : 'h-12 w-12'}`}>
-              <Stethoscope className="h-6 w-6 text-white" />
+              <MedSyncIcon name="clinica" size="lg" variant="teal" />
             </div>
           )}
           {!collapsed && (
@@ -448,7 +451,7 @@ export default function AppSidebar() {
                       <NavLink key={item.href} to={item.href} title={collapsed ? item.label : ''} onClick={() => isMobile && setMobileOpen(false)} className={`group relative flex items-center rounded-xl px-3 py-2.5 transition-all duration-200 ${collapsed ? 'justify-center' : 'gap-3'} ${isClinicRoute
                         ? (active ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-950/25' : 'text-slate-300 hover:bg-white/[0.07] hover:text-white')
                         : (active ? 'bg-gradient-to-r from-sky-50 to-indigo-50 text-sky-700 shadow-sm' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900')}`}>
-                        <div className={`rounded-lg p-1 transition-all ${collapsed ? '' : 'group-hover:scale-110'}`}><Icon className={`h-5 w-5 shrink-0 ${isClinicRoute ? (active ? 'text-white' : 'text-slate-300') : item.color}`} /></div>
+                        <MedSyncIcon label={item.label} href={item.href} icon={Icon} active={active} size="md" className="shrink-0" variant={item.href.includes("glosas") ? "alert" : item.href.includes("tiss") ? "teal" : "blue"} />
                         {!collapsed && <><span className="flex-1 text-sm font-medium">{item.label}</span>{item.badge && <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${item.badge === 'NOVO' ? 'bg-emerald-500 text-white' : 'bg-rose-100 text-rose-700'}`}>{item.badge}</span>}</>}
                         {collapsed && item.badge && item.badge !== 'NOVO' && <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">{item.badge}</span>}
                       </NavLink>
@@ -502,7 +505,7 @@ export default function AppSidebar() {
                 <div className="absolute bottom-full left-0 right-0 z-50 mb-2 rounded-xl border border-gray-100 bg-white py-2 shadow-lg">
                   {userMenuItems.filter((item) => (!item.feature || hasFeature(item.feature)) && (!item.roles || item.roles.includes(profile?.role))).map((item) => {
                     const Icon = item.icon
-                    return <NavLink key={item.href} to={item.href} onClick={() => setShowUserMenu(false)} className="flex items-center gap-3 px-4 py-2 text-sm text-gray-700 transition hover:bg-gray-50"><Icon className="h-4 w-4 text-gray-400" />{item.label}</NavLink>
+                    return <NavLink key={item.href} to={item.href} onClick={() => setShowUserMenu(false)} className="flex items-center gap-3 px-4 py-2 text-sm text-gray-700 transition hover:bg-gray-50"><MedSyncIcon label={item.label} href={item.href} icon={Icon} size="sm" />{item.label}</NavLink>
                   })}
                   <div className="my-1 border-t border-gray-100" />
                   <button type="button" onClick={signOut} className="flex w-full items-center gap-3 px-4 py-2 text-sm text-rose-600 transition hover:bg-rose-50"><LogOut className="h-4 w-4" />Sair</button>

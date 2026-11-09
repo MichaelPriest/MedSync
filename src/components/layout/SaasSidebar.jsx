@@ -21,6 +21,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
+import MedSyncIcon from '../ui/MedSyncIcon'
 
 const platformItems = [
   { href: '/dashboard-saas', label: 'Dashboard', icon: LayoutDashboard },
@@ -33,7 +34,8 @@ const platformItems = [
   { href: '/saas/uso', label: 'Uso & Limites', icon: Gauge },
   { href: '/saas/leads', label: 'Leads', icon: Users },
   { href: '/saas/administradores', label: 'Administradores', icon: ShieldCheck },
-  { href: '/relatorios-saas', label: 'Relatórios', icon: BarChart3 }
+  { href: '/relatorios-saas', label: 'Relatórios', icon: BarChart3 },
+  { href: '/design-system/icones', label: 'Ícones MedSync', icon: Settings }
 ]
 
 export default function SaasSidebar() {
@@ -58,6 +60,7 @@ export default function SaasSidebar() {
     if (!isPlatformAdmin) {
       return [
         { href: '/configuracoes/conta', label: 'Minha Conta', icon: Settings },
+        { href: '/design-system/icones', label: 'Ícones MedSync', icon: Settings },
         { href: '/dashboard', label: 'Voltar ao Sistema', icon: ArrowLeft }
       ]
     }
@@ -69,7 +72,7 @@ export default function SaasSidebar() {
       <div className={`p-5 border-b border-gray-700/50 ${collapsed ? 'px-2' : 'px-5'}`}>
         <div className={`flex items-center ${collapsed ? 'justify-center' : 'space-x-3'}`}>
           <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-2xl flex items-center justify-center shadow-lg shadow-blue-500/20">
-            <Shield className="w-6 h-6 text-white" />
+            <MedSyncIcon name="permissoes" icon={Shield} size="lg" variant="indigo" />
           </div>
           {!collapsed && (
             <div className="min-w-0 flex-1">
@@ -90,7 +93,7 @@ export default function SaasSidebar() {
             const Icon = item.icon
             return (
               <NavLink key={item.href} to={item.href} title={collapsed ? item.label : ''} className={({ isActive }) => `group flex items-center ${collapsed ? 'justify-center' : 'space-x-3'} px-3 py-2.5 rounded-xl transition-all duration-200 ${isActive ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-500/25' : 'text-gray-300 hover:bg-gray-700/50 hover:text-white'}`}>
-                <Icon className="w-5 h-5 flex-shrink-0 transition-transform group-hover:scale-110" />
+                <MedSyncIcon label={item.label} href={item.href} icon={Icon} active={false} size="md" variant="indigo" />
                 {!collapsed && <span className="font-medium">{item.label}</span>}
               </NavLink>
             )
@@ -99,7 +102,7 @@ export default function SaasSidebar() {
 
         <div className="my-5 border-t border-gray-700/50" />
         <NavLink to="/ajuda" title={collapsed ? 'Ajuda' : ''} className={({ isActive }) => `flex items-center ${collapsed ? 'justify-center' : 'space-x-3'} px-3 py-2.5 rounded-xl transition-all ${isActive ? 'bg-gray-700/50 text-white' : 'text-gray-400 hover:bg-gray-700/50 hover:text-white'}`}>
-          <HelpCircle className="w-5 h-5" />
+          <MedSyncIcon name="ajuda" icon={HelpCircle} size="md" variant="indigo" />
           {!collapsed && <span className="text-sm">Ajuda</span>}
         </NavLink>
       </nav>

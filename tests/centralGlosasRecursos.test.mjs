@@ -24,6 +24,25 @@ assert.equal(parcial.etapa, 'parcialmente_deferido')
 assert.equal(parcial.valor_deferido, 600)
 assert.equal(parcial.saldo_glosa_administrativo, 400)
 
+// Duplicidade administrativa: dois deferimentos de R$ 160 vinculados a
+// uma única glosa de R$ 160 não podem virar R$ 320 no indicador.
+const duplicados = resumirGlosa({
+  glosa: { id: 'g-3052', codigo_glosa: '3052', valor: 160 },
+  recursos: [
+    { id: 'r-1', glosa_id: 'g-3052', status: 'deferido', valor_solicitado: 160, valor_deferido: 160 },
+    { id: 'r-2', glosa_id: 'g-3052', status: 'deferido', valor_solicitado: 160, valor_deferido: 160 },
+  ],
+})
+assert.equal(duplicados.valor_deferido_registrado, 320)
+assert.equal(duplicados.valor_deferido, 160)
+assert.equal(duplicados.valor_deferido_excedente, 160)
+assert.equal(duplicados.saldo_glosa_administrativo, 0)
+const comExcesso = totaisCentralGlosas([duplicados, duplicados])
+assert.equal(comExcesso.total_deferido, 320)
+assert.equal(comExcesso.total_deferido_excedente, 320)
+assert.equal(comExcesso.glosas_com_excesso, 2)
+assert.equal(comExcesso.saldo_glosa_administrativo, 0)
+
 const total = totaisCentralGlosas([semRecurso, parcial])
 assert.equal(total.total_glosado, 2000)
 assert.equal(total.total_deferido, 600)
@@ -36,14 +55,47 @@ const lib = fs.readFileSync(new URL('../src/lib/operacao/centralGlosas.js', impo
 const page = fs.readFileSync(new URL('../src/pages/app/CentralGlosasRecursos.jsx', import.meta.url), 'utf8')
 assert.match(page, /Central de Glosas e Recursos/)
 assert.match(page, /somente leitura/i)
-assert.match(page, /não comprovam recebimento financeiro/i)
-assert.match(page, /Deferido em recurso/)
+assert.match(page, /não representa recebimento financeiro/i)
+assert.match(page, /Deferido vinculado a glosas/)
+assert.match(page, /total_deferido_excedente/)
+assert.match(page, /glosas_com_excesso/)
+assert.doesNotMatch(page, /numero_lote,protocolo,competencia,/)
+assert.match(page, /numero_lote,protocolo,status,data_competencia/)
+assert.match(page, /glosa\?\.conciliacao_id/)
+assert.match(page, /role="alert"/)
+assert.match(page, /Guia /)
+assert.match(page, /Glosa detalhada/)
+assert.match(page, /Pagamentos registrados por conciliação/)
+assert.match(page, /Pago em lotes sem glosa/)
+assert.match(page, /Pago em lotes com glosa ou divergência/)
+assert.match(page, /resumirPagamentosCentral/)
+assert.match(page, /historico_pagamentos/)
+assert.match(page, /valor_glosa_original/)
+
 assert.doesNotMatch(page, />Recuperado</)
 assert.doesNotMatch(lib, /valor_recuperado/)
 assert.doesNotMatch(page, /\.insert\(/)
 assert.doesNotMatch(page, /\.update\(/)
 assert.doesNotMatch(page, /\.upsert\(/)
-assert.doesNotMatch(page, /valor_pago/)
-assert.doesNotMatch(page, /data_pagamento_realizada/)
+// A central agora lê valor_pago para os KPIs financeiros sem escrever pagamentos.
+assert.match(page, /valor_pago/)
+assert.doesNotMatch(page, /supabase\.from\('pagamentos'\)/)
+// Data real é usada somente para leitura e classificação do pagamento.
+assert.match(page, /data_pagamento_realizada/)
+assert.match(page, /auditarFontesGlosas/)
+assert.match(page, /Glosa atual dos lotes/)
+assert.match(page, /Glosa original dos lotes/)
+assert.match(page, /Soma bruta das glosas detalhadas/)
+assert.match(page, /Saldo teórico das glosas detalhadas/)
+assert.match(page, /montarLotesGlosas/)
+assert.match(page, /indicadoresLotesGlosas/)
+assert.match(page, /filtrarLotesGlosas/)
+assert.match(page, /Por conciliação \(lotes\)/)
+assert.match(page, /Exportar CSV/)
+assert.match(page, /Filtrar unidade/)
+assert.match(page, /Filtrar convênio/)
+assert.match(page, /Competência inicial/)
+assert.match(page, /Competência final/)
+assert.doesNotMatch(page, />Saldo glosado administrativo</)
 
 console.log('centralGlosasRecursos tests passed')

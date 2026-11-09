@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import { useNotifications } from '../../contexts/NotificationContext'
 import { useEntitlements } from '../../contexts/EntitlementsContext'
+import MedSyncIcon from '../ui/MedSyncIcon'
 
 const shortcuts = [
   {
@@ -80,7 +81,7 @@ export default function MobileQuickActions() {
               }`}
             >
               <span className={`rounded-xl p-1.5 transition ${active ? 'bg-sky-50 text-sky-600' : 'text-gray-500'}`}>
-                <Icon className="h-5 w-5" />
+                <MedSyncIcon label={item.label} href={item.href} icon={Icon} active={active} size="md" />
               </span>
               <span className="max-w-full truncate">{item.label}</span>
               {active && <span className="absolute bottom-1 h-0.5 w-5 rounded-full bg-sky-500" />}
@@ -95,7 +96,7 @@ export default function MobileQuickActions() {
           aria-label="Abrir menu principal"
         >
           <span className="relative rounded-xl p-1.5 text-gray-600">
-            <Menu className="h-5 w-5" />
+            <MedSyncIcon name="configuracoes" icon={Menu} size="md" />
             {badge && (
               <span className="absolute -right-2 -top-2 min-w-5 rounded-full bg-rose-500 px-1 text-center text-[9px] font-bold leading-5 text-white shadow-sm">
                 {badge}

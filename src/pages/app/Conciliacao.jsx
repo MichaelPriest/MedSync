@@ -4,13 +4,14 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
+import MedSyncIcon from '../../components/ui/MedSyncIcon'
 import { notify } from '../../lib/notify'
 import {
   AlertCircle, Building2, Calendar, Check, CheckCircle, ChevronDown,
   ChevronLeft, ChevronRight, ChevronUp, Clock, Columns, DollarSign,
-  Download, Edit, Eye, FileCode, FileText, FileWarning, Filter, FilterX,
-  GitBranch, Hash, History, Info, Layout, LayoutGrid, List, Loader,
-  PieChart, Plus, Receipt, RefreshCw, Save, Search, Sliders, Thermometer,
+  Edit, Eye, FileCode, FileText, FileWarning,
+  GitBranch, Hash, History, Layout, LayoutGrid, List, Loader,
+  PieChart, Receipt, RefreshCw, Search, Thermometer,
   Trash2, Users, X,
 } from 'lucide-react'
 import {
@@ -67,7 +68,7 @@ const DEFAULT_COLUMN_WIDTHS = {
   data_competencia: 115,
   status: 145,
   unidade: 160,
-  acoes: 220,
+  acoes: 294,
 }
 
 const COLUMNS = [
@@ -82,7 +83,7 @@ const COLUMNS = [
   { key: 'data_competencia', label: 'Competência', width: 115, align: 'center' },
   { key: 'status', label: 'Status', width: 145, align: 'center' },
   { key: 'unidade', label: 'Unidade', width: 160 },
-  { key: 'acoes', label: 'Ações', width: 220, align: 'center' },
+  { key: 'acoes', label: 'Ações', width: 294, align: 'center' },
 ]
 
 const FINAL_STATUSES = new Set(['conciliada', 'conciliada_com_glosa'])
@@ -199,7 +200,7 @@ const QuickView = ({ conciliacao, onClose, onOpenDetails }) => {
     <div className="absolute left-1/2 top-full z-[70] mt-2 w-[min(22rem,calc(100vw-2rem))] -translate-x-1/2 rounded-xl border border-gray-200 bg-white p-4 shadow-2xl">
       <div className="mb-3 flex items-center justify-between">
         <h4 className="text-sm font-semibold text-gray-900">Visualização rápida</h4>
-        <button onClick={onClose} className="rounded-lg p-1 hover:bg-gray-100"><X className="h-4 w-4 text-gray-500" /></button>
+        <button type="button" onClick={onClose} aria-label="Fechar visualização rápida" title="Fechar" className="rounded-lg p-1 hover:bg-gray-100"><MedSyncIcon name="fechar" size="xs" /></button>
       </div>
       <div className="space-y-2 text-xs">
         <div className="flex justify-between gap-3"><span className="text-gray-500">Pré-Nota</span><strong>{conciliacao.numero_lote || '-'}</strong></div>
@@ -214,7 +215,7 @@ const QuickView = ({ conciliacao, onClose, onOpenDetails }) => {
         <div className="flex justify-between gap-3"><span className="text-gray-500">Protocolo</span><strong>{temProtocolo(conciliacao) ? conciliacao.protocolo : 'Pendente'}</strong></div>
       </div>
       <div className="mt-3 flex justify-end border-t border-gray-100 pt-3">
-        <button onClick={() => { onClose(); onOpenDetails(conciliacao.id) }} className="rounded-lg bg-sky-600 px-3 py-1.5 text-xs text-white hover:bg-sky-700">Ver detalhes</button>
+        <button type="button" onClick={() => { onClose(); onOpenDetails(conciliacao.id) }} className="inline-flex items-center gap-2 rounded-lg bg-sky-600 px-3 py-1.5 text-xs text-white hover:bg-sky-700"><MedSyncIcon name="detalhes" size="xs" />Ver detalhes</button>
       </div>
     </div>
   )
@@ -230,7 +231,7 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, user }) => {
   const hasGlosa = numero(conciliacao.valor_glosa) > 0
   const hasRecurso = numero(conciliacao.valor_recurso) > 0 || numero(conciliacao.valor_recurso_em_aberto) > 0
   const isAdmin = ['admin_grupo', 'financeiro'].includes(profile?.role)
-  const buttonBase = 'rounded-lg p-1.5 transition hover:scale-105 disabled:cursor-not-allowed disabled:opacity-40'
+  const buttonBase = 'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-100 bg-white shadow-sm transition hover:border-sky-200 hover:bg-sky-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 disabled:cursor-not-allowed disabled:opacity-40'
 
   const verificarDadosRelacionados = useCallback(async () => {
     const [glosasResult, recursosResult] = await Promise.all([
@@ -302,38 +303,52 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, user }) => {
   }
 
   const go = (path) => navigate(path)
-  const action = (content, icon, path, disabled = false, onClick = null, manualId = null) => (
+  const action = (content, name, Icon, path, disabled = false, onClick = null, manualId = null, variant = 'blue') => (
     <Tooltip content={content}>
-      <button data-manual-id={manualId || undefined} disabled={busy || disabled} onClick={onClick || (() => go(path))} className={`${buttonBase} text-sky-700 hover:bg-sky-50`}>{icon}</button>
+      <button
+        type="button"
+        title={content}
+        aria-label={content}
+        data-manual-id={manualId || undefined}
+        disabled={busy || disabled}
+        onClick={onClick || (() => go(path))}
+        className={buttonBase}
+      >
+        <MedSyncIcon name={name} icon={Icon} size="sm" variant={variant} />
+      </button>
     </Tooltip>
   )
 
   return (
-    <div className="relative flex flex-wrap items-center justify-center gap-1">
-      {action('Detalhes', <Eye className="h-4 w-4" />, `/conciliacao/detalhes/${id}`)}
+    <div className="relative flex max-w-[294px] flex-wrap items-center justify-center gap-1" role="group" aria-label="Ações da conciliação">
+      {action('Detalhes', 'detalhes', Eye, `/conciliacao/detalhes/${id}`)}
       <div className="relative">
-        <Tooltip content="Visualização rápida"><button onClick={() => setShowQuickView((v) => !v)} className={`${buttonBase} text-gray-600 hover:bg-gray-100`}><Info className="h-4 w-4" /></button></Tooltip>
+        <Tooltip content="Visualização rápida">
+          <button type="button" title="Visualização rápida" aria-label="Visualização rápida" aria-expanded={showQuickView} onClick={() => setShowQuickView((v) => !v)} className={buttonBase}>
+            <MedSyncIcon name="visualizacao_rapida" size="sm" active={showQuickView} />
+          </button>
+        </Tooltip>
         {showQuickView && <QuickView conciliacao={conciliacao} onClose={() => setShowQuickView(false)} onOpenDetails={(targetId) => go(`/conciliacao/detalhes/${targetId}`)} />}
       </div>
-      {action(recebido ? 'Consultar recebimento' : 'Recebimento', <DollarSign className="h-4 w-4" />, `/conciliacao/recebimento/${id}`, false, null, 'conciliacao-acao-recebimento')}
-      {action(hasGlosa ? 'Glosas' : 'Registrar/consultar glosas', <FileWarning className="h-4 w-4" />, `/conciliacao/glosas/${id}`, !recebido && !hasGlosa, null, 'conciliacao-acao-glosas')}
-      {action(hasRecurso ? 'Recursos' : 'Recursos (requer glosa)', <RefreshCw className="h-4 w-4" />, `/conciliacao/recursos/${id}`, !hasGlosa && !hasRecurso, null, 'conciliacao-acao-recursos')}
-      {action('Pagamento de recurso', <CheckCircle className="h-4 w-4" />, `/conciliacao/recebimento-recurso/${id}`, !hasRecurso)}
-      {action(temNotaFiscal(conciliacao) ? 'Ver/substituir nota fiscal' : 'Adicionar nota fiscal', <Receipt className="h-4 w-4" />, `/conciliacao/upload-nota-fiscal/${id}`, false, null, 'conciliacao-acao-nota')}
-      {action(temProtocolo(conciliacao) ? 'Ver/substituir protocolo' : 'Adicionar protocolo', <Hash className="h-4 w-4" />, `/conciliacao/upload-protocolo/${id}`, false, null, 'conciliacao-acao-protocolo')}
-      {action(conciliacao.arquivo_xml_url ? 'Ver/substituir XML' : 'Upload XML', <FileCode className="h-4 w-4" />, `/conciliacao/upload-xml/${id}`, false, null, 'conciliacao-acao-xml')}
-      {action('Conciliações associadas', <List className="h-4 w-4" />, `/conciliacao/listar/${id}`)}
-      {action('Resumo estatístico', <PieChart className="h-4 w-4" />, `/conciliacao/resumo/${id}`)}
-      {isAdmin && action(finalizada ? 'Já finalizada' : 'Finalizar', busy ? <Loader className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />, null, false, handleFinalizar)}
-      {isAdmin && action(finalizada ? 'Finalizada: somente leitura' : 'Editar', <Edit className="h-4 w-4" />, finalizada ? `/conciliacao/detalhes/${id}` : `/conciliacao/editar/${id}`)}
-      {isAdmin && action(finalizada || recebido ? 'Exclusão bloqueada por integridade' : 'Excluir', <Trash2 className="h-4 w-4" />, null, false, handleDelete)}
+      {action(recebido ? 'Consultar recebimento' : 'Recebimento', 'recebimento', DollarSign, `/conciliacao/recebimento/${id}`, false, null, 'conciliacao-acao-recebimento', 'green')}
+      {action(hasGlosa ? 'Glosas' : 'Registrar/consultar glosas', 'glosas', FileWarning, `/conciliacao/glosas/${id}`, !recebido && !hasGlosa, null, 'conciliacao-acao-glosas', 'alert')}
+      {action(hasRecurso ? 'Recursos' : 'Recursos (requer glosa)', 'recursos', RefreshCw, `/conciliacao/recursos/${id}`, !hasGlosa && !hasRecurso, null, 'conciliacao-acao-recursos', 'indigo')}
+      {action('Pagamento de recurso', 'pagamento_recurso', CheckCircle, `/conciliacao/recebimento-recurso/${id}`, !hasRecurso, null, null, 'green')}
+      {action(temNotaFiscal(conciliacao) ? 'Ver/substituir nota fiscal' : 'Adicionar nota fiscal', 'nota_fiscal', Receipt, `/conciliacao/upload-nota-fiscal/${id}`, false, null, 'conciliacao-acao-nota')}
+      {action(temProtocolo(conciliacao) ? 'Ver/substituir protocolo' : 'Adicionar protocolo', 'protocolo', Hash, `/conciliacao/upload-protocolo/${id}`, false, null, 'conciliacao-acao-protocolo')}
+      {action(conciliacao.arquivo_xml_url ? 'Ver/substituir XML' : 'Upload XML', 'xml', FileCode, `/conciliacao/upload-xml/${id}`, false, null, 'conciliacao-acao-xml', 'teal')}
+      {action('Conciliações associadas', 'conciliacoes_associadas', List, `/conciliacao/listar/${id}`)}
+      {action('Resumo estatístico', 'resumo_estatistico', PieChart, `/conciliacao/resumo/${id}`)}
+      {isAdmin && action(finalizada ? 'Já finalizada' : 'Finalizar', 'finalizar', busy ? Loader : Check, null, false, handleFinalizar, null, 'green')}
+      {isAdmin && action(finalizada ? 'Finalizada: somente leitura' : 'Editar', 'editar', Edit, finalizada ? `/conciliacao/detalhes/${id}` : `/conciliacao/editar/${id}`)}
+      {isAdmin && action(finalizada || recebido ? 'Exclusão bloqueada por integridade' : 'Excluir', 'excluir', Trash2, null, false, handleDelete, null, 'danger')}
     </div>
   )
 }
 
 const StatCard = ({ title, value, icon: Icon, active, onClick }) => (
   <button onClick={onClick} className={`min-w-[140px] rounded-xl border bg-white p-4 text-left shadow-sm transition hover:shadow-md ${active ? 'ring-2 ring-sky-500' : 'border-gray-100'}`}>
-    <div className="flex items-center justify-between gap-3"><div><p className="text-xs font-medium uppercase text-gray-500">{title}</p><p className="mt-1 text-2xl font-bold text-gray-900">{value}</p></div><div className="rounded-xl bg-sky-100 p-2.5"><Icon className="h-5 w-5 text-sky-700" /></div></div>
+    <div className="flex items-center justify-between gap-3"><div><p className="text-xs font-medium uppercase text-gray-500">{title}</p><p className="mt-1 text-2xl font-bold text-gray-900">{value}</p></div><MedSyncIcon name={title} icon={Icon} size="md" active={active} variant={title === 'Glosa' ? 'alert' : title === 'Pagas' || title === 'Finalizadas' ? 'green' : 'blue'} /></div>
   </button>
 )
 
@@ -348,7 +363,7 @@ const FilterDropdown = ({ options, value, onChange, label }) => {
   const selected = options.find((item) => item.value === value)
   return (
     <div ref={ref} className="relative">
-      <button onClick={() => setOpen((v) => !v)} className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"><Filter className="h-4 w-4 text-gray-400" />{selected?.label || label}<ChevronDown className="h-4 w-4" /></button>
+      <button onClick={() => setOpen((v) => !v)} className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"><MedSyncIcon name="filtrar" size="sm" />{selected?.label || label}<ChevronDown className="h-4 w-4" /></button>
       {open && <div className="absolute left-0 top-full z-50 mt-2 w-52 rounded-xl border border-gray-100 bg-white py-2 shadow-lg">{options.map((option) => <button key={option.value} onClick={() => { onChange(option.value); setOpen(false) }} className="flex w-full items-center justify-between px-4 py-2 text-left text-sm hover:bg-gray-50">{option.label}{value === option.value && <Check className="h-4 w-4 text-sky-600" />}</button>)}</div>}
     </div>
   )
@@ -356,7 +371,7 @@ const FilterDropdown = ({ options, value, onChange, label }) => {
 
 const FiltrosAvancados = ({ filters, onChange, onClear }) => (
   <div className="mb-4 rounded-xl border border-gray-100 bg-white p-4 shadow-sm">
-    <div className="mb-4 flex items-center justify-between"><h3 className="flex items-center gap-2 font-semibold"><Sliders className="h-4 w-4 text-sky-600" />Filtros avançados</h3><button onClick={onClear} className="flex items-center gap-1 text-sm text-rose-600"><FilterX className="h-4 w-4" />Limpar</button></div>
+    <div className="mb-4 flex items-center justify-between"><h3 className="flex items-center gap-2 font-semibold"><MedSyncIcon name="avancados" size="sm" />Filtros avançados</h3><button onClick={onClear} className="flex items-center gap-1 text-sm text-rose-600"><MedSyncIcon name="limpar" size="sm" variant="alert" />Limpar</button></div>
     <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
       <label className="text-xs text-gray-600">Valor mínimo (R$)<input type="number" value={filters.valorMin || ''} onChange={(e) => onChange('valorMin', e.target.value)} className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" /></label>
       <label className="text-xs text-gray-600">Valor máximo (R$)<input type="number" value={filters.valorMax || ''} onChange={(e) => onChange('valorMax', e.target.value)} className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" /></label>
@@ -712,7 +727,7 @@ export default function Conciliacao() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <header className="sticky top-0 z-30 border-b border-gray-100 bg-white px-4 py-4 shadow-sm sm:px-6"><div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold text-gray-900">Conciliações</h1><p className="text-sm text-gray-500">Pagamento real somente com evidência da operadora/banco; previsão permanece separada.</p></div><div className="flex gap-2"><button onClick={carregarConciliacoes} className="rounded-xl border bg-white p-2"><RefreshCw className="h-4 w-4" /></button><button data-manual-id="conciliacao-sem-xml" onClick={() => navigate('/conciliacao/sem-xml')} className="flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-2 text-sm font-medium text-sky-700 hover:bg-sky-100"><FileText className="h-4 w-4" />Sem XML</button><button data-manual-id="conciliacao-nova" onClick={() => navigate('/conciliacao/nova')} className="flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-medium text-white"><Plus className="h-4 w-4" />Nova</button></div></div></header>
+      <header className="sticky top-0 z-30 border-b border-gray-100 bg-white px-4 py-4 shadow-sm sm:px-6"><div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold text-gray-900">Conciliações</h1><p className="text-sm text-gray-500">Pagamento real somente com evidência da operadora/banco; previsão permanece separada.</p></div><div className="flex gap-2"><button onClick={carregarConciliacoes} className="rounded-xl border bg-white p-2"><MedSyncIcon name="atualizar" size="sm" /></button><button data-manual-id="conciliacao-sem-xml" onClick={() => navigate('/conciliacao/sem-xml')} className="flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-2 text-sm font-medium text-sky-700 hover:bg-sky-100"><MedSyncIcon name="sem_xml" size="sm" />Sem XML</button><button data-manual-id="conciliacao-nova" onClick={() => navigate('/conciliacao/nova')} className="flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-medium text-white"><MedSyncIcon name="novo" size="sm" variant="green" />Nova</button></div></div></header>
       <main className="p-3 sm:p-6">
         <div className="mb-5 flex gap-3 overflow-x-auto pb-1 xl:grid xl:grid-cols-9 xl:overflow-visible">
           <StatCard title="Total" value={stats.total} icon={FileText} active={activeFilter === 'total'} onClick={() => statFilter('total', 'todas')} />
@@ -739,7 +754,7 @@ export default function Conciliacao() {
                 </p>
               </div>
               <button type="button" onClick={() => navigate('/clinica/lotes-tiss')} className="inline-flex items-center gap-2 rounded-xl border border-violet-200 bg-white px-3 py-2 text-sm font-semibold text-violet-700 hover:bg-violet-50">
-                <FileCode className="h-4 w-4" />Abrir Lotes TISS
+                <MedSyncIcon name="guias_tiss" size="sm" variant="teal" />Abrir Lotes TISS
               </button>
             </div>
             <div className="grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-3">
@@ -765,10 +780,10 @@ export default function Conciliacao() {
           </section>
         )}
 
-        <section data-manual-id="conciliacao-filtros" className="mb-4 rounded-xl border border-gray-100 bg-white p-4 shadow-sm"><div className="flex flex-wrap items-center gap-2"><div className="relative min-w-[240px] flex-1"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" /><input data-manual-id="conciliacao-busca" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Buscar lote, protocolo, unidade ou convênio" className="w-full rounded-xl border border-gray-200 bg-gray-50 py-2.5 pl-10 pr-3 text-sm" /></div><FilterDropdown label="Status" value={statusFilter} onChange={(value) => { setStatusFilter(value); setActiveFilter(value === 'todas' ? null : value) }} options={[['todas','Todas'],['pendentes','Pendentes'],['processadas','Processadas'],['conciliadas','Finalizadas'],['pagas','Pagas com evidência'],['com_glosa','Com glosa'],['com_recurso','Com recurso'],['com_tributos','Com tributos'],['canceladas','Canceladas']].map(([value,label]) => ({ value, label }))} /><FilterDropdown label="NF" value={notaFilter} onChange={setNotaFilter} options={[{value:'todas',label:'Todas NFs'},{value:'pendentes',label:'NF pendente'},{value:'anexadas',label:'NF anexada'}]} /><FilterDropdown label="Protocolo" value={protocoloFilter} onChange={setProtocoloFilter} options={[{value:'todas',label:'Todos protocolos'},{value:'pendentes',label:'Protocolo pendente'},{value:'anexados',label:'Protocolo anexado'}]} /><FilterDropdown label="Período" value={dateFilter} onChange={setDateFilter} options={[{value:'todos',label:'Todo período'},{value:'hoje',label:'Criadas hoje'},{value:'semana',label:'Últimos 7 dias'},{value:'mes',label:'Último mês'}]} /><button onClick={() => setAdvancedOpen((v) => !v)} className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm ${advancedOpen ? 'bg-sky-600 text-white' : 'bg-white'}`}><Sliders className="h-4 w-4" />Avançados</button><button onClick={saveFilter} className="flex items-center gap-2 rounded-xl border px-3 py-2 text-sm"><Save className="h-4 w-4" />Salvar filtro</button><div className="relative"><button onClick={() => setSavedFiltersOpen((v) => !v)} className="rounded-xl border px-3 py-2 text-sm">Filtros salvos ({savedFilters.length})</button>{savedFiltersOpen && <div className="absolute right-0 z-50 mt-2 w-64 rounded-xl border bg-white py-2 shadow-lg">{savedFilters.length === 0 ? <p className="px-4 py-2 text-sm text-gray-500">Nenhum filtro salvo.</p> : savedFilters.map((item) => <div key={item.id} className="flex items-center gap-2 px-3 py-1"><button onClick={() => loadFilter(item)} className="flex-1 rounded-lg px-2 py-2 text-left text-sm hover:bg-gray-50">{item.nome}</button><button onClick={() => removeSavedFilter(item.id)} className="p-2 text-rose-600"><Trash2 className="h-4 w-4" /></button></div>)}</div>}</div><ColumnsMenu visible={visibleColumns} onToggle={(key) => setVisibleColumns((current) => ({ ...current, [key]: !current[key] }))} onReset={() => { setVisibleColumns(DEFAULT_VISIBLE_COLUMNS); setColumnWidths(DEFAULT_COLUMN_WIDTHS) }} /><button onClick={() => exportCsv(filteredRows)} className="flex items-center gap-2 rounded-xl border px-3 py-2 text-sm"><Download className="h-4 w-4" />Exportar</button>{(searchTerm || statusFilter !== 'todas' || notaFilter !== 'todas' || protocoloFilter !== 'todas' || dateFilter !== 'todos' || Object.values(filters).some(Boolean)) && <button onClick={clearFilters} className="rounded-xl border px-3 py-2 text-sm text-rose-600">Limpar</button>}</div></section>
+        <section data-manual-id="conciliacao-filtros" className="mb-4 rounded-xl border border-gray-100 bg-white p-4 shadow-sm"><div className="flex flex-wrap items-center gap-2"><div className="relative min-w-[240px] flex-1"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" /><input data-manual-id="conciliacao-busca" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Buscar lote, protocolo, unidade ou convênio" className="w-full rounded-xl border border-gray-200 bg-gray-50 py-2.5 pl-10 pr-3 text-sm" /></div><FilterDropdown label="Status" value={statusFilter} onChange={(value) => { setStatusFilter(value); setActiveFilter(value === 'todas' ? null : value) }} options={[['todas','Todas'],['pendentes','Pendentes'],['processadas','Processadas'],['conciliadas','Finalizadas'],['pagas','Pagas com evidência'],['com_glosa','Com glosa'],['com_recurso','Com recurso'],['com_tributos','Com tributos'],['canceladas','Canceladas']].map(([value,label]) => ({ value, label }))} /><FilterDropdown label="NF" value={notaFilter} onChange={setNotaFilter} options={[{value:'todas',label:'Todas NFs'},{value:'pendentes',label:'NF pendente'},{value:'anexadas',label:'NF anexada'}]} /><FilterDropdown label="Protocolo" value={protocoloFilter} onChange={setProtocoloFilter} options={[{value:'todas',label:'Todos protocolos'},{value:'pendentes',label:'Protocolo pendente'},{value:'anexados',label:'Protocolo anexado'}]} /><FilterDropdown label="Período" value={dateFilter} onChange={setDateFilter} options={[{value:'todos',label:'Todo período'},{value:'hoje',label:'Criadas hoje'},{value:'semana',label:'Últimos 7 dias'},{value:'mes',label:'Último mês'}]} /><button onClick={() => setAdvancedOpen((v) => !v)} className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm ${advancedOpen ? 'bg-sky-600 text-white' : 'bg-white'}`}><MedSyncIcon name="avancados" size="sm" />Avançados</button><button onClick={saveFilter} className="flex items-center gap-2 rounded-xl border px-3 py-2 text-sm"><MedSyncIcon name="salvar_filtro" size="sm" />Salvar filtro</button><div className="relative"><button onClick={() => setSavedFiltersOpen((v) => !v)} className="inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm"><MedSyncIcon name="filtrar" size="sm" />Filtros salvos ({savedFilters.length})</button>{savedFiltersOpen && <div className="absolute right-0 z-50 mt-2 w-64 rounded-xl border bg-white py-2 shadow-lg">{savedFilters.length === 0 ? <p className="px-4 py-2 text-sm text-gray-500">Nenhum filtro salvo.</p> : savedFilters.map((item) => <div key={item.id} className="flex items-center gap-2 px-3 py-1"><button onClick={() => loadFilter(item)} className="flex-1 rounded-lg px-2 py-2 text-left text-sm hover:bg-gray-50">{item.nome}</button><button type="button" aria-label={`Excluir filtro salvo ${item.nome}`} title="Excluir filtro salvo" onClick={() => removeSavedFilter(item.id)} className="p-2 text-rose-600"><MedSyncIcon name="excluir" size="xs" variant="danger" /></button></div>)}</div>}</div><ColumnsMenu visible={visibleColumns} onToggle={(key) => setVisibleColumns((current) => ({ ...current, [key]: !current[key] }))} onReset={() => { setVisibleColumns(DEFAULT_VISIBLE_COLUMNS); setColumnWidths(DEFAULT_COLUMN_WIDTHS) }} /><button onClick={() => exportCsv(filteredRows)} className="flex items-center gap-2 rounded-xl border px-3 py-2 text-sm"><MedSyncIcon name="exportacoes" size="sm" />Exportar</button>{(searchTerm || statusFilter !== 'todas' || notaFilter !== 'todas' || protocoloFilter !== 'todas' || dateFilter !== 'todos' || Object.values(filters).some(Boolean)) && <button onClick={clearFilters} className="inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm text-rose-600"><MedSyncIcon name="limpar" size="sm" variant="alert" />Limpar</button>}</div></section>
         {advancedOpen && <FiltrosAvancados filters={filters} onChange={(key, value) => setFilters((current) => ({ ...current, [key]: value }))} onClear={() => setFilters({})} />}
 
-        <div data-manual-id="conciliacao-visualizacoes" className="mb-4 flex gap-2 overflow-x-auto">{[['table',List,'Tabela'],['kanban',LayoutGrid,'Kanban'],['calendar',Calendar,'Calendário'],['gantt',Layout,'Gantt'],['convenio',Users,'Convênio'],['timeline',GitBranch,'Timeline'],['heatmap',Thermometer,'Mapa de calor']].map(([mode, Icon, label]) => <button key={mode} onClick={() => setViewMode(mode)} className={`flex shrink-0 items-center gap-2 rounded-xl px-4 py-2 text-sm ${viewMode === mode ? 'bg-sky-600 text-white' : 'border bg-white text-gray-600'}`}><Icon className="h-4 w-4" />{label}</button>)}</div>
+        <div data-manual-id="conciliacao-visualizacoes" className="mb-4 flex gap-2 overflow-x-auto">{[['table',List,'Tabela'],['kanban',LayoutGrid,'Kanban'],['calendar',Calendar,'Calendário'],['gantt',Layout,'Gantt'],['convenio',Users,'Convênio'],['timeline',GitBranch,'Timeline'],['heatmap',Thermometer,'Mapa de calor']].map(([mode, Icon, label]) => <button key={mode} onClick={() => setViewMode(mode)} className={`flex shrink-0 items-center gap-2 rounded-xl px-4 py-2 text-sm ${viewMode === mode ? 'bg-sky-600 text-white' : 'border bg-white text-gray-600'}`}><MedSyncIcon name={label} icon={Icon} size="sm" active={viewMode === mode} />{label}</button>)}</div>
 
         {viewMode === 'table' && <TableView rows={filteredRows} visibleColumns={visibleColumns} columnWidths={columnWidths} sortField={sortField} sortDirection={sortDirection} onSort={handleSort} onResize={(key, width) => setColumnWidths((current) => ({ ...current, [key]: Math.max(60, width) }))} page={page} itemsPerPage={itemsPerPage} onPage={setPage} onItemsPerPage={(value) => { setItemsPerPage(value); setPage(1); setSelectedRows(new Set()) }} selectedRows={selectedRows} onToggleRow={toggleRow} onTogglePage={togglePage} onRefresh={carregarConciliacoes} profile={profile} user={user} />}
         {viewMode === 'kanban' && <KanbanView rows={filteredRows} onOpen={setDetails} />}
@@ -779,9 +794,9 @@ export default function Conciliacao() {
         {viewMode === 'heatmap' && <HeatmapView rows={filteredRows} />}
       </main>
 
-      {selectedRows.size > 0 && <div className="fixed bottom-5 left-1/2 z-50 flex max-w-[calc(100vw-1rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl border bg-white p-3 shadow-2xl"><strong className="px-2 text-sm">{selectedRows.size} selecionada(s)</strong><button onClick={() => exportCsv(selected, 'selecionadas')} className="rounded-lg bg-sky-600 px-3 py-2 text-sm text-white">Exportar</button><button onClick={massProcess} className="rounded-lg bg-emerald-600 px-3 py-2 text-sm text-white">Processar</button><button onClick={massCancel} className="rounded-lg bg-amber-600 px-3 py-2 text-sm text-white">Cancelar</button><button onClick={batchObservation} className="rounded-lg border px-3 py-2 text-sm">Observação</button><button onClick={massDelete} className="rounded-lg bg-rose-600 px-3 py-2 text-sm text-white">Excluir</button><button onClick={() => setSelectedRows(new Set())} className="p-2"><X className="h-4 w-4" /></button></div>}
+      {selectedRows.size > 0 && <div className="fixed bottom-5 left-1/2 z-50 flex max-w-[calc(100vw-1rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl border bg-white p-3 shadow-2xl"><strong className="px-2 text-sm">{selectedRows.size} selecionada(s)</strong><button onClick={() => exportCsv(selected, 'selecionadas')} className="inline-flex items-center gap-2 rounded-lg bg-sky-600 px-3 py-2 text-sm text-white"><MedSyncIcon name="exportacoes" size="sm" />Exportar</button><button onClick={massProcess} className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-3 py-2 text-sm text-white"><MedSyncIcon name="processar" size="sm" variant="green" />Processar</button><button onClick={massCancel} className="inline-flex items-center gap-2 rounded-lg bg-amber-600 px-3 py-2 text-sm text-white"><MedSyncIcon name="cancelar" size="sm" variant="alert" />Cancelar</button><button onClick={batchObservation} className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"><MedSyncIcon name="observacao" size="sm" />Observação</button><button onClick={massDelete} className="inline-flex items-center gap-2 rounded-lg bg-rose-600 px-3 py-2 text-sm text-white"><MedSyncIcon name="excluir" size="sm" variant="danger" />Excluir</button><button onClick={() => setSelectedRows(new Set())} aria-label="Limpar seleção" title="Limpar seleção" className="p-2"><MedSyncIcon name="fechar" size="sm" /></button></div>}
 
-      {details && <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-3"><div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-2xl"><div className="flex items-center justify-between bg-sky-600 p-4 text-white"><h2 className="text-lg font-bold">Detalhes da conciliação</h2><div className="flex gap-2"><button onClick={() => { setAuditId(details.id); setDetails(null) }} className="rounded-lg p-1.5 hover:bg-white/20"><History className="h-5 w-5" /></button><button onClick={() => setDetails(null)}><X className="h-5 w-5" /></button></div></div><div className="space-y-4 p-5"><div className="grid grid-cols-1 gap-3 sm:grid-cols-2"><div className="rounded-xl bg-gray-50 p-3"><p className="text-xs text-gray-500">Pré-Nota</p><strong>{details.numero_lote || '-'}</strong></div><div className="rounded-xl bg-gray-50 p-3"><p className="text-xs text-gray-500">Protocolo</p><strong>{details.protocolo || 'Pendente'}</strong></div><div className="rounded-xl bg-gray-50 p-3"><p className="text-xs text-gray-500">Convênio</p><strong>{details.convenios?.nome || '-'}</strong></div><div className="rounded-xl bg-gray-50 p-3"><p className="text-xs text-gray-500">Unidade</p><strong>{details.unidades?.nome || '-'}</strong></div></div><div className="grid grid-cols-2 gap-3 sm:grid-cols-4"><div><p className="text-xs text-gray-500">Cobrado</p><p className="font-bold">R$ {moeda(details.valor_cobrado)}</p></div><div><p className="text-xs text-gray-500">Recebido evidenciado</p><p className="font-bold text-emerald-700">R$ {moeda(valorPagoEvidenciado(details))}</p></div><div><p className="text-xs text-gray-500">Glosa</p><p className="font-bold text-rose-700">R$ {moeda(details.valor_glosa)}</p></div><div><p className="text-xs text-gray-500">Tributos</p><p className="font-bold text-amber-700">R$ {moeda(details.valor_tributos)}</p></div></div><div className="grid grid-cols-1 gap-3 sm:grid-cols-2"><div className="rounded-xl bg-gray-50 p-3"><p className="text-xs text-gray-500">Previsão de pagamento</p><strong>{formatarDataLocal(details.data_pagamento)}</strong></div><div className="rounded-xl bg-gray-50 p-3"><p className="text-xs text-gray-500">Pagamento real</p><strong className={temEvidenciaPagamento(details) ? 'text-emerald-700' : 'text-amber-700'}>{formatarDatasPagamento(details)}</strong></div></div>{!temEvidenciaPagamento(details) && numero(details.valor_pago) > 0 && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">O campo valor_pago possui R$ {moeda(details.valor_pago)}, mas não existe evidência real persistida. O valor não foi contabilizado como recebido nesta página.</div>}<div className="flex flex-wrap items-center gap-2"><StatusBadge status={details.status} />{temNotaFiscal(details) ? <span className="rounded-full bg-emerald-100 px-2 py-1 text-xs text-emerald-700">NF anexada</span> : <span className="rounded-full bg-amber-100 px-2 py-1 text-xs text-amber-700">NF pendente</span>}{temProtocolo(details) ? <span className="rounded-full bg-emerald-100 px-2 py-1 text-xs text-emerald-700">Protocolo real</span> : <span className="rounded-full bg-purple-100 px-2 py-1 text-xs text-purple-700">Protocolo pendente</span>}</div><div className="flex justify-end gap-2 border-t pt-4"><button onClick={() => navigate(`/conciliacao/detalhes/${details.id}`)} className="rounded-xl bg-sky-600 px-4 py-2 text-sm text-white">Abrir página completa</button><button onClick={() => setDetails(null)} className="rounded-xl border px-4 py-2 text-sm">Fechar</button></div></div></div></div>}
+      {details && <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-3"><div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-2xl"><div className="flex items-center justify-between bg-sky-600 p-4 text-white"><h2 className="text-lg font-bold">Detalhes da conciliação</h2><div className="flex gap-2"><button onClick={() => { setAuditId(details.id); setDetails(null) }} className="rounded-lg p-1.5 hover:bg-white/20"><MedSyncIcon name="historico" size="sm" /></button><button onClick={() => setDetails(null)}><X className="h-5 w-5" /></button></div></div><div className="space-y-4 p-5"><div className="grid grid-cols-1 gap-3 sm:grid-cols-2"><div className="rounded-xl bg-gray-50 p-3"><p className="text-xs text-gray-500">Pré-Nota</p><strong>{details.numero_lote || '-'}</strong></div><div className="rounded-xl bg-gray-50 p-3"><p className="text-xs text-gray-500">Protocolo</p><strong>{details.protocolo || 'Pendente'}</strong></div><div className="rounded-xl bg-gray-50 p-3"><p className="text-xs text-gray-500">Convênio</p><strong>{details.convenios?.nome || '-'}</strong></div><div className="rounded-xl bg-gray-50 p-3"><p className="text-xs text-gray-500">Unidade</p><strong>{details.unidades?.nome || '-'}</strong></div></div><div className="grid grid-cols-2 gap-3 sm:grid-cols-4"><div><p className="text-xs text-gray-500">Cobrado</p><p className="font-bold">R$ {moeda(details.valor_cobrado)}</p></div><div><p className="text-xs text-gray-500">Recebido evidenciado</p><p className="font-bold text-emerald-700">R$ {moeda(valorPagoEvidenciado(details))}</p></div><div><p className="text-xs text-gray-500">Glosa</p><p className="font-bold text-rose-700">R$ {moeda(details.valor_glosa)}</p></div><div><p className="text-xs text-gray-500">Tributos</p><p className="font-bold text-amber-700">R$ {moeda(details.valor_tributos)}</p></div></div><div className="grid grid-cols-1 gap-3 sm:grid-cols-2"><div className="rounded-xl bg-gray-50 p-3"><p className="text-xs text-gray-500">Previsão de pagamento</p><strong>{formatarDataLocal(details.data_pagamento)}</strong></div><div className="rounded-xl bg-gray-50 p-3"><p className="text-xs text-gray-500">Pagamento real</p><strong className={temEvidenciaPagamento(details) ? 'text-emerald-700' : 'text-amber-700'}>{formatarDatasPagamento(details)}</strong></div></div>{!temEvidenciaPagamento(details) && numero(details.valor_pago) > 0 && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">O campo valor_pago possui R$ {moeda(details.valor_pago)}, mas não existe evidência real persistida. O valor não foi contabilizado como recebido nesta página.</div>}<div className="flex flex-wrap items-center gap-2"><StatusBadge status={details.status} />{temNotaFiscal(details) ? <span className="rounded-full bg-emerald-100 px-2 py-1 text-xs text-emerald-700">NF anexada</span> : <span className="rounded-full bg-amber-100 px-2 py-1 text-xs text-amber-700">NF pendente</span>}{temProtocolo(details) ? <span className="rounded-full bg-emerald-100 px-2 py-1 text-xs text-emerald-700">Protocolo real</span> : <span className="rounded-full bg-purple-100 px-2 py-1 text-xs text-purple-700">Protocolo pendente</span>}</div><div className="flex justify-end gap-2 border-t pt-4"><button onClick={() => navigate(`/conciliacao/detalhes/${details.id}`)} className="rounded-xl bg-sky-600 px-4 py-2 text-sm text-white">Abrir página completa</button><button onClick={() => setDetails(null)} className="rounded-xl border px-4 py-2 text-sm">Fechar</button></div></div></div></div>}
       <LogAuditoria open={Boolean(auditId)} conciliacaoId={auditId} onClose={() => setAuditId(null)} />
     </div>
   )
