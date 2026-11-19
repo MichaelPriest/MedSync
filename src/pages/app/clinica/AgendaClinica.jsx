@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { CalendarDays, CheckCircle2, Clock3, UserRound } from 'lucide-react'
+import ClinicCustomSessionsEditor from '../../../components/clinica/ClinicCustomSessionsEditor'
+import { construirSessoesPersonalizadas } from '../../../lib/clinica/agendaMultipleDates'
 import {
   ClinicCombobox,
   ClinicFormField,
@@ -60,6 +62,8 @@ const emptyForm = {
   tipo: 'consulta',
   observacao: '',
   recorrencia: 'nenhuma',
+  modoAgendamento: 'padrao',
+  sessoesPersonalizadas: [{ id: 'sessao-inicial', data: '', horario: '', profissionalId: '', tipo: 'terapia', salaId: '', observacao: '' }],
   repeticoes: '1',
   datasMes: [],
   encaixe: false,
@@ -95,6 +99,7 @@ export default function AgendaClinica() {
   const [configRows, setConfigRows] = useState([])
   const [loading, setLoading] = useState(true)
   const [form, setForm] = useState(emptyForm)
+  const [salvandoAgendamento, setSalvandoAgendamento] = useState(false)
   const [novoOpen, setNovoOpen] = useState(false)
   const [step, setStep] = useState(0)
   const [viewMode, setViewMode] = useState('week')
@@ -249,10 +254,27 @@ export default function AgendaClinica() {
     setNovaDataMes('')
   }
 
+  const prepararSessoes = () => form.sessoesPersonalizadas.map((sessao) => ({
+    ...sessao,
+    duracaoMinutos: durationForType(configForm, sessao.tipo),
+  }))
+
   const criar = async (event) => {
     event?.preventDefault()
+    if (salvandoAgendamento) return
     if (step < 2) {
-      if (step === 1 && form.recorrencia === 'datas_mes' && datasSessao.length < 2) {
+      if (step === 0 && (!form.unidadeId || !form.pacienteId)) {
+        notify.error('Selecione a unidade e o paciente antes de continuar.')
+        return
+      }
+      if (step === 1 && form.modoAgendamento === 'personalizado') {
+        try {
+          construirSessoesPersonalizadas(prepararSessoes())
+        } catch (error) {
+          notify.error(error.message || 'Revise as sessões selecionadas.')
+          return
+        }
+      } else if (step === 1 && form.recorrencia === 'datas_mes' && datasSessao.length < 2) {
         notify.error('Selecione pelo menos mais uma data do mesmo mês.')
         return
       }
@@ -263,12 +285,17 @@ export default function AgendaClinica() {
       notify.error('Selecione a unidade do atendimento.')
       return
     }
+    setSalvandoAgendamento(true)
     try {
       const beneficio = beneficiarios.find((item) => item.id === form.beneficiarioId)
       const resultado = await criarAgendamentoClinica({
         tenantId: tenantAtual.id,
         unidadeId: form.unidadeId,
-        payload: { ...form, convenioId: beneficio?.convenio_id || null },
+        payload: {
+          ...form,
+          convenioId: beneficio?.convenio_id || null,
+          sessoesPersonalizadas: form.modoAgendamento === 'personalizado' ? prepararSessoes() : [],
+        },
       })
       setNovoOpen(false)
       setForm(emptyForm)
@@ -276,13 +303,15 @@ export default function AgendaClinica() {
       await carregar()
       const quantidade = Number(resultado?.quantidade || 1)
       await clinicSuccess(
-        quantidade > 1 ? 'Recorrência criada!' : 'Agendamento realizado!',
+        quantidade > 1 ? 'Sessões agendadas!' : 'Agendamento realizado!',
         quantidade > 1
-          ? String(quantidade) + ' agendamentos foram incluídos sem conflito de horário.'
+          ? String(quantidade) + ' sessões foram incluídas na mesma série, com horários e especialistas definidos.'
           : 'O compromisso foi incluído na agenda clínica com sucesso.',
       )
     } catch (error) {
       notify.error(error.message || 'Falha ao agendar.')
+    } finally {
+      setSalvandoAgendamento(false)
     }
   }
 
@@ -472,15 +501,15 @@ export default function AgendaClinica() {
         open={novoOpen}
         onOpenChange={setNovoOpen}
         title="Novo agendamento"
-        description="Cadastre o compromisso em três etapas usando a duração configurada da unidade."
+        description="Escolha um horário individual ou monte várias sessões com data, hora e especialista próprios."
         size="xl"
         footer={
           <div className="flex items-center justify-between gap-3">
             <button type="button" onClick={() => step > 0 ? setStep(step - 1) : setNovoOpen(false)} className={clinicSecondaryButtonClass}>
               {step > 0 ? 'Voltar' : 'Cancelar'}
             </button>
-            <button type="submit" form="clinic-new-appointment" className={clinicPrimaryButtonClass}>
-              {step < 2 ? 'Continuar' : 'Salvar agendamento'}
+            <button type="submit" form="clinic-new-appointment" disabled={salvandoAgendamento} className={clinicPrimaryButtonClass}>
+              {salvandoAgendamento ? 'Salvando...' : step < 2 ? 'Continuar' : form.modoAgendamento === 'personalizado' ? 'Salvar todas as sessões' : 'Salvar agendamento'}
             </button>
           </div>
         }
@@ -545,6 +574,40 @@ export default function AgendaClinica() {
 
             {step === 1 && (
               <div className="space-y-4">
+                <div className="grid gap-2 rounded-xl border border-indigo-100 bg-indigo-50/50 p-3 sm:grid-cols-2">
+                  <button type="button"
+                    onClick={() => setForm((current) => ({ ...current, modoAgendamento: 'padrao' }))}
+                    className={'rounded-lg border px-3 py-3 text-left text-xs font-bold ' + (form.modoAgendamento === 'padrao' ? 'border-indigo-500 bg-white text-indigo-800 shadow-sm' : 'border-slate-200 text-slate-600 hover:bg-white')}>
+                    Agendamento simples / recorrente
+                    <span className="mt-1 block text-[11px] font-normal">Mesmo especialista e horário, com opção semanal ou quinzenal.</span>
+                  </button>
+                  <button type="button"
+                    onClick={() => setForm((current) => ({
+                      ...current,
+                      modoAgendamento: 'personalizado',
+                      sessoesPersonalizadas: current.sessoesPersonalizadas.length
+                        ? current.sessoesPersonalizadas.map((sessao, index) => index === 0 && !sessao.data && current.inicio
+                          ? { ...sessao, data: current.inicio.slice(0, 10), horario: current.inicio.slice(11, 16), profissionalId: current.profissionalId || '', tipo: current.tipo, salaId: current.salaId }
+                          : sessao)
+                        : [{ id: 'sessao-inicial', data: current.inicio.slice(0, 10), horario: current.inicio.slice(11, 16), profissionalId: current.profissionalId || '', tipo: current.tipo, salaId: current.salaId, observacao: '' }],
+                    }))}
+                    className={'rounded-lg border px-3 py-3 text-left text-xs font-bold ' + (form.modoAgendamento === 'personalizado' ? 'border-indigo-500 bg-white text-indigo-800 shadow-sm' : 'border-slate-200 text-slate-600 hover:bg-white')}>
+                    Vários agendamentos personalizados
+                    <span className="mt-1 block text-[11px] font-normal">Escolha a data, o horário e o especialista de cada sessão do paciente.</span>
+                  </button>
+                </div>
+                {form.modoAgendamento === 'personalizado' ? (
+                  <ClinicCustomSessionsEditor
+                    sessoes={form.sessoesPersonalizadas}
+                    onChange={(novasSessoes) => setForm((current) => ({ ...current, sessoesPersonalizadas: novasSessoes }))}
+                    profissionais={profissionaisDisponiveis}
+                    salas={salas}
+                    codigosCobranca={codigosCobranca}
+                    convenioId={beneficiosPaciente.find((item) => item.id === form.beneficiarioId)?.convenio_id || null}
+                    config={configForm}
+                  />
+                ) : (
+                  <>
                 <ClinicFormSection title="Profissional e horário" description="A duração e os horários livres respeitam a configuração da unidade e a escala do profissional." tone="blue">
                 <ClinicFormGrid columns={3}>
                   <ClinicFormField label="Profissional" required>
@@ -743,6 +806,8 @@ export default function AgendaClinica() {
                     </div>
                   </div>
                 )}
+                  </>
+                )}
               </div>
             )}
 
@@ -754,6 +819,38 @@ export default function AgendaClinica() {
                   <p className="mt-1 text-sm text-slate-500">{unidades.find((item) => String(item.id) === String(form.unidadeId))?.nome || 'Unidade não selecionada'}</p>
                   <p className="mt-1 text-xs text-slate-400">{beneficiosPaciente.find((item) => item.id === form.beneficiarioId)?.convenios?.nome || 'Particular / sem convênio selecionado'}</p>
                 </div>
+                {form.modoAgendamento === 'personalizado' ? (
+                  <div className="rounded-2xl border border-sky-100 bg-gradient-to-br from-sky-50 to-indigo-50 p-4">
+                    <p className="text-xs font-bold uppercase tracking-wider text-sky-600">
+                      Sessões personalizadas
+                    </p>
+                    <p className="mt-2 text-sm font-bold text-indigo-900">
+                      {form.sessoesPersonalizadas.length} sessões do mesmo paciente
+                    </p>
+                    <div className="mt-3 max-h-72 space-y-2 overflow-y-auto">
+                      {[...form.sessoesPersonalizadas].sort((a,b) => (a.data + a.horario).localeCompare(b.data + b.horario)).map((sessao) => {
+                        const profissional = profissionais.find((p) => p.id === sessao.profissionalId)
+                        const convenioId = beneficiosPaciente.find((b) => b.id === form.beneficiarioId)?.convenio_id
+                        const regra = codigosCobranca.find((c) => (
+                          c.convenio_id === convenioId && c.cbo === profissional?.cbo && c.tipo_agendamento === sessao.tipo
+                        ))
+                        return (
+                          <div key={sessao.id} className="rounded-lg border border-indigo-100 bg-white px-3 py-2">
+                            <p className="text-xs font-bold text-slate-900">
+                              {sessao.data.split('-').reverse().join('/')} às {sessao.horario}
+                            </p>
+                            <p className="text-xs text-slate-700">
+                              {profissional?.nome || 'Especialista não informado'} · {appointmentTypes[sessao.tipo]}
+                            </p>
+                            <p className="mt-1 text-[11px] text-slate-500">
+                              {durationForType(configForm, sessao.tipo)} min · {regra ? 'TUSS ' + regra.codigo_tuss : 'Cobrança pendente por convênio/CBO'}
+                            </p>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                ) : (
                 <div className="rounded-2xl border border-sky-100 bg-gradient-to-br from-sky-50 to-indigo-50 p-4">
                   <p className="text-xs font-bold uppercase tracking-wider text-sky-600">Agendamento</p>
                   <p className="mt-2 text-lg font-bold text-slate-950">{form.inicio ? new Date(form.inicio).toLocaleString('pt-BR') : 'Data não informada'}</p>
@@ -778,6 +875,7 @@ export default function AgendaClinica() {
                       : 'Procedimento de cobrança não configurado para o convênio e CBO desta sessão.'}
                   </p>
                 </div>
+                )}
               </div>
             )}
           </form>
