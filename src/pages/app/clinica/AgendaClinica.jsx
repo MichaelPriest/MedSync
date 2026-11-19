@@ -3,6 +3,12 @@ import { CalendarDays, CheckCircle2, Clock3, Plus, UserRound } from 'lucide-reac
 import ClinicCustomSessionsEditor from '../../../components/clinica/ClinicCustomSessionsEditor'
 import { construirSessoesPersonalizadas } from '../../../lib/clinica/agendaMultipleDates'
 import {
+  TISS_INDICADOR_ACIDENTE,
+  TISS_REGIME_ATENDIMENTO,
+  TISS_TIPO_ATENDIMENTO,
+  TISS_TIPO_CONSULTA,
+} from '../../../constants/clinicaTissAtendimento'
+import {
   ClinicCombobox,
   ClinicFormField,
   ClinicFormGrid,
@@ -60,6 +66,10 @@ const emptyForm = {
   inicio: '',
   fim: '',
   tipo: 'consulta',
+  tissIndicadorAcidente: '',
+  tissRegimeAtendimento: '01',
+  tissTipoAtendimento: '',
+  tissTipoConsulta: '',
   observacao: '',
   recorrencia: 'nenhuma',
   modoAgendamento: 'padrao',
@@ -175,6 +185,13 @@ export default function AgendaClinica() {
     () => beneficiarios.filter((item) => item.paciente_id === form.pacienteId),
     [beneficiarios, form.pacienteId],
   )
+  const convenioTissSelecionado = Boolean(
+    beneficiosPaciente.find((item) => item.id === form.beneficiarioId)?.convenio_id,
+  )
+  const tipoAgendaAtual = form.modoAgendamento === 'personalizado' ? null : form.tipo
+  const tipoTissVisivel = form.tissTipoAtendimento
+    || (tipoAgendaAtual === 'terapia' ? '03' : tipoAgendaAtual === 'exame' ? '23' : '')
+
 
   const profissionaisDisponiveis = useMemo(() => {
     if (!form.unidadeId) return profissionais
@@ -275,6 +292,31 @@ export default function AgendaClinica() {
       if (step === 0 && (!form.unidadeId || !form.pacienteId)) {
         notify.error('Selecione a unidade e o paciente antes de continuar.')
         return
+      }
+      if (step === 1 && convenioTissSelecionado) {
+        if (!form.tissIndicadorAcidente || !form.tissRegimeAtendimento) {
+          notify.error('Preencha o indicador de acidente e o regime de atendimento TISS na agenda.')
+          return
+        }
+        if (form.modoAgendamento !== 'personalizado') {
+          if (['consulta','retorno'].includes(form.tipo) && !form.tissTipoConsulta) {
+            notify.error('Selecione o tipo de consulta TISS.')
+            return
+          }
+          if (!['consulta','retorno'].includes(form.tipo) && !tipoTissVisivel) {
+            notify.error('Selecione o tipo de atendimento TISS.')
+            return
+          }
+        } else {
+          const pendente = form.sessoesPersonalizadas.findIndex((sessao) => {
+            if (['consulta','retorno'].includes(sessao.tipo)) return !sessao.tissTipoConsulta
+            return !(sessao.tissTipoAtendimento || (sessao.tipo === 'terapia' ? '03' : sessao.tipo === 'exame' ? '23' : ''))
+          })
+          if (pendente >= 0) {
+            notify.error('Complete o tipo TISS da sessão ' + (pendente + 1) + '.')
+            return
+          }
+        }
       }
       if (step === 1 && form.modoAgendamento === 'personalizado') {
         try {
@@ -443,6 +485,8 @@ export default function AgendaClinica() {
     setForm((current) => ({
       ...current,
       tipo,
+      tissTipoAtendimento: tipo === 'terapia' ? '03' : tipo === 'exame' ? '23' : '',
+      tissTipoConsulta: '',
       fim: current.inicio ? aplicarDuracao(current.inicio, tipo, current.unidadeId) : '',
     }))
   }
@@ -834,11 +878,82 @@ export default function AgendaClinica() {
                 )}
                   </>
                 )}
+                {convenioTissSelecionado && (
+                  <ClinicFormSection
+                    title="Cabeçalho TISS do agendamento"
+                    description="Preencha agora os campos obrigatórios. Eles serão herdados pelo atendimento após o check-in e pela guia de faturamento."
+                    tone="blue"
+                  >
+                    <ClinicFormGrid columns={3}>
+                      <ClinicFormField label="Indicador de acidente" required>
+                        <ClinicCombobox
+                          required
+                          value={form.tissIndicadorAcidente}
+                          onChange={(value) => setForm((current) => ({ ...current, tissIndicadorAcidente: value }))}
+                          placeholder="Selecione o indicador"
+                          options={TISS_INDICADOR_ACIDENTE.map((opcao) => ({ value: opcao.value, label: opcao.label }))}
+                        />
+                      </ClinicFormField>
+                      <ClinicFormField label="Regime de atendimento" required>
+                        <ClinicCombobox
+                          required
+                          value={form.tissRegimeAtendimento}
+                          onChange={(value) => setForm((current) => ({ ...current, tissRegimeAtendimento: value }))}
+                          placeholder="Selecione o regime"
+                          options={TISS_REGIME_ATENDIMENTO.filter((opcao) => !opcao.disabled).map((opcao) => ({ value: opcao.value, label: opcao.label }))}
+                        />
+                      </ClinicFormField>
+                      {form.modoAgendamento !== 'personalizado' && (
+                        ['consulta','retorno'].includes(form.tipo) ? (
+                          <ClinicFormField label="Tipo de consulta TISS" required>
+                            <ClinicCombobox
+                              required
+                              value={form.tissTipoConsulta}
+                              onChange={(value) => setForm((current) => ({ ...current, tissTipoConsulta: value }))}
+                              placeholder="Selecione o tipo de consulta"
+                              options={TISS_TIPO_CONSULTA.map((opcao) => ({ value: opcao.value, label: opcao.label }))}
+                            />
+                          </ClinicFormField>
+                        ) : (
+                          <ClinicFormField label="Tipo de atendimento TISS" required>
+                            <ClinicCombobox
+                              required
+                              value={tipoTissVisivel}
+                              onChange={(value) => setForm((current) => ({ ...current, tissTipoAtendimento: value }))}
+                              placeholder="Selecione o tipo TISS"
+                              options={TISS_TIPO_ATENDIMENTO.map((opcao) => ({ value: opcao.value, label: opcao.label }))}
+                            />
+                          </ClinicFormField>
+                        )
+                      )}
+                    </ClinicFormGrid>
+                    <ClinicFormHint>
+                      Para sessões de terapia, o tipo SP/SADT sugerido é 03 · Outras Terapias; para exames, 23 · Exame.
+                      Em agendamentos personalizados, o tipo TISS é definido individualmente em cada sessão.
+                      Revise o indicador de acidente conforme as informações do atendimento; ele não será presumido.
+                    </ClinicFormHint>
+                  </ClinicFormSection>
+                )}
               </div>
             )}
 
             {step === 2 && (
               <div className="grid gap-4 lg:grid-cols-2">
+                {convenioTissSelecionado && (
+                  <div className="lg:col-span-2 rounded-xl border border-blue-200 bg-blue-50/60 p-3 text-xs text-blue-900">
+                    <strong>Cabeçalho TISS definido na agenda:</strong>{' '}
+                    {TISS_INDICADOR_ACIDENTE.find((o) => o.value === form.tissIndicadorAcidente)?.label}
+                    {' · '}
+                    {TISS_REGIME_ATENDIMENTO.find((o) => o.value === form.tissRegimeAtendimento)?.label}
+                    {form.modoAgendamento === 'personalizado'
+                      ? ' · Tipo de atendimento informado em cada sessão'
+                      : ' · ' + (
+                        ['consulta','retorno'].includes(form.tipo)
+                          ? TISS_TIPO_CONSULTA.find((o) => o.value === form.tissTipoConsulta)?.label
+                          : TISS_TIPO_ATENDIMENTO.find((o) => o.value === tipoTissVisivel)?.label
+                      )}
+                  </div>
+                )}
                 <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
                   <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Paciente e unidade</p>
                   <p className="mt-2 text-lg font-bold text-slate-950">{pacientes.find((item) => item.id === form.pacienteId)?.nome || 'Paciente não selecionado'}</p>
