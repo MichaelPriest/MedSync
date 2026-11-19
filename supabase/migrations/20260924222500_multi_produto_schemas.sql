@@ -243,7 +243,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   v_product_key text;
 begin
@@ -268,7 +268,7 @@ begin
 
   return new;
 end;
-$;
+$$;
 
 revoke all on function private.guard_plan_entitlement_product() from public, anon, authenticated;
 
@@ -283,7 +283,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 begin
   if new.produto_key is not distinct from old.produto_key then
     return new;
@@ -306,7 +306,7 @@ begin
 
   return new;
 end;
-$;
+$$;
 
 revoke all on function private.guard_plan_product_change() from public, anon, authenticated;
 
@@ -436,7 +436,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   v_metadata jsonb := '{}'::jsonb;
   v_products jsonb := '[]'::jsonb;
@@ -527,7 +527,7 @@ begin
 
   return new;
 end;
-$;
+$$;
 
 revoke all on function private.provision_signup_products() from public, anon, authenticated;
 
