@@ -104,7 +104,7 @@ const VERSION_DEFINITIONS = [
       'tissAssinaturaDigital_v1.01.xsd',
       'xmldsig-core-schema.xsd',
     ],
-    wsdlToken: 'V4_02_00',
+    wsdlToken: 'V4_03_00',
     generation: 4,
   },
 ]
