@@ -15,7 +15,7 @@ test('lote cancelado conserva historico e pode ser refeito em um novo numero', (
   assert.match(page, /setLoteOrigemCancelado\(lote\)/)
   assert.match(page, /setSelecionadas\(idsAproveitaveis\)/)
   assert.match(page, /setCompetencia\(lote\.competencia/)
-  assert.match(page, /loteOrigemCancelado \? 'Refazer lote cancelado/)
+  assert.match(page, /loteOrigemCancelado \? \x60Refazer lote cancelado/)
   assert.match(page, /criarLotesClinica\(/)
 })
 
