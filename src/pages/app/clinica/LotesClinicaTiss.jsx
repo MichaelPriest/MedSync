@@ -27,12 +27,14 @@ import { notify } from '../../../lib/notify'
 import { clinicConfirm, clinicSuccess, clinicWarning } from '../../../lib/clinicFeedback'
 import {
   cancelarLoteClinica,
+  atualizarGuiasLoteClinica,
   criarLotesClinica,
   consultarStatusProtocoloLoteClinica,
   enviarLoteWebserviceClinica,
   gerarXmlLoteClinica,
   importarRetornoPortalClinica,
   listarGuiasClinica,
+  listarGuiasVinculadasLoteClinica,
   listarLotesClinica,
   registrarEnvioPortalLoteClinica
 } from '../../../services/clinicaTissRuntimeService'
@@ -108,6 +110,10 @@ export default function LotesClinicaTiss() {
   const [competencia, setCompetencia] = useState(() => competenciaAtual())
   const [convenioId, setConvenioId] = useState('')
   const [loteSelecionado, setLoteSelecionado] = useState(null)
+  const [loteEmEdicao, setLoteEmEdicao] = useState(null)
+  const [loteOrigemCancelado, setLoteOrigemCancelado] = useState(null)
+  const [guiasVinculadasEdicao, setGuiasVinculadasEdicao] = useState([])
+  const [abrindoEdicao, setAbrindoEdicao] = useState(false)
   const [transmitindo, setTransmitindo] = useState(false)
   const [portalModal, setPortalModal] = useState(false)
   const [portalForm, setPortalForm] = useState({
@@ -139,9 +145,25 @@ export default function LotesClinicaTiss() {
 
   useEffect(() => { void carregar() }, [carregar])
 
+  const guiasParaEscolha = useMemo(() => {
+    if (!loteEmEdicao) return guias
+    // Na edicao, exibe tambem guias do proprio lote (status em_lote).
+    // Nao permite misturar unidade, versao TISS ou tipo de guia.
+    const idVinculado = new Set(loteEmEdicao.clinica_lote_guias?.map((x) => x.guia_id) || [])
+    const originais = guiasVinculadasEdicao.filter((g) => idVinculado.has(g.id))
+    const referencia = originais[0]
+    if (!referencia) return []
+    return [...new Map([...originais, ...guias.filter((g) =>
+      g.convenio_id === loteEmEdicao.convenio_id
+      && g.unidade_id === loteEmEdicao.unidade_id
+      && g.versao_tiss === loteEmEdicao.versao_tiss
+      && g.tipo_guia === referencia.tipo_guia,
+    )].map((g) => [g.id, g])).values()]
+  }, [guias, loteEmEdicao, guiasVinculadasEdicao])
+
   const conveniosDisponiveis = useMemo(() => {
     const map = new Map()
-    for (const guia of guias) {
+    for (const guia of guiasParaEscolha) {
       if (!guia?.convenio_id || map.has(guia.convenio_id)) continue
       map.set(guia.convenio_id, {
         id: guia.convenio_id,
@@ -149,11 +171,11 @@ export default function LotesClinicaTiss() {
       })
     }
     return [...map.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
-  }, [guias])
+  }, [guiasParaEscolha])
 
   const guiasConvenio = useMemo(
-    () => convenioId ? guias.filter((guia) => guia.convenio_id === convenioId) : [],
-    [guias, convenioId]
+    () => convenioId ? guiasParaEscolha.filter((guia) => guia.convenio_id === convenioId) : [],
+    [guiasParaEscolha, convenioId]
   )
 
   const convenioSelecionado = useMemo(
@@ -203,12 +225,76 @@ export default function LotesClinicaTiss() {
   }), [lotes, tab])
 
   const abrirModal = () => {
+    setLoteEmEdicao(null)
+    setLoteOrigemCancelado(null)
+    setGuiasVinculadasEdicao([])
     setSelecionadas([])
     setDescricao('')
     setCompetencia(competenciaAtual())
     setConvenioId('')
     setStep(0)
     setModalOpen(true)
+  }
+
+
+  const refazerLoteCancelado = async (lote) => {
+    if (!tenantAtual?.id || !lote || lote.status !== 'cancelado') return
+    setAbrindoEdicao(true)
+    try {
+      const historicas = await listarGuiasVinculadasLoteClinica({
+        tenantId: tenantAtual.id,
+        loteId: lote.id,
+      })
+      const disponiveis = new Set(guias.map((g) => g.id))
+      const idsAproveitaveis = historicas
+        .filter((g) => disponiveis.has(g.id) && g.status === 'pronta_envio')
+        .map((g) => g.id)
+      setLoteEmEdicao(null)
+      setGuiasVinculadasEdicao([])
+      setLoteOrigemCancelado(lote)
+      setDescricao('')
+      setCompetencia(lote.competencia || competenciaAtual())
+      setConvenioId(lote.convenio_id)
+      setSelecionadas(idsAproveitaveis)
+      setStep(1)
+      setModalOpen(true)
+      if (idsAproveitaveis.length !== historicas.length) {
+        notify.error(
+          `Apenas ${idsAproveitaveis.length} de ${historicas.length} guias do lote cancelado ainda estão disponíveis. Revise a seleção antes de refazer.`,
+        )
+      }
+    } catch (error) {
+      notify.error(error.message || 'Não foi possível recuperar as guias do lote cancelado.')
+    } finally {
+      setAbrindoEdicao(false)
+    }
+  }
+
+  const editarLoteAberto = async (lote) => {
+    if (!tenantAtual?.id || !lote || !['rascunho','pronto_envio'].includes(lote.status)) return
+    setAbrindoEdicao(true)
+    try {
+      const vinculadas = await listarGuiasVinculadasLoteClinica({
+        tenantId: tenantAtual.id,
+        loteId: lote.id,
+      })
+      if (!vinculadas.length) {
+        throw new Error('Este lote não possui guias. Cancele-o e crie outro.')
+      }
+      setLoteOrigemCancelado(null)
+      setLoteEmEdicao(lote)
+      setGuiasVinculadasEdicao(vinculadas)
+      setDescricao(lote.descricao || '')
+      setCompetencia(lote.competencia || competenciaAtual())
+      setConvenioId(lote.convenio_id)
+      setSelecionadas(vinculadas.map((g) => g.id))
+      setStep(1)
+      setModalOpen(true)
+    } catch (error) {
+      notify.error(error.message || 'Não foi possível abrir o lote para edição.')
+    } finally {
+      setAbrindoEdicao(false)
+    }
   }
 
   const avancar = async () => {
