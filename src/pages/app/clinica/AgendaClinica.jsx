@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { CalendarDays, CheckCircle2, Clock3, UserRound } from 'lucide-react'
+import { CalendarDays, CheckCircle2, Clock3, Plus, UserRound } from 'lucide-react'
 import ClinicCustomSessionsEditor from '../../../components/clinica/ClinicCustomSessionsEditor'
 import { construirSessoesPersonalizadas } from '../../../lib/clinica/agendaMultipleDates'
 import {
@@ -204,6 +204,15 @@ export default function AgendaClinica() {
     setForm({
       ...emptyForm,
       unidadeId,
+      modoAgendamento: prefill.modoAgendamento || 'padrao',
+      sessoesPersonalizadas: [{
+        ...emptyForm.sessoesPersonalizadas[0],
+        data: inicio.slice(0, 10),
+        horario: inicio.slice(11, 16),
+        profissionalId: prefill.profissionalId || '',
+        tipo,
+        salaId: prefill.salaId || '',
+      }],
       salaId: prefill.salaId || '',
       profissionalId: prefill.profissionalId || '',
       tipo,
@@ -444,6 +453,11 @@ export default function AgendaClinica() {
         icon={CalendarDays}
         eyebrow="Clínica › Agenda"
         meta={<ClinicStatusBadge tone="emerald">{unidadeAtual?.nome || 'Todas as unidades'}</ClinicStatusBadge>}
+        actions={
+          <button type="button" onClick={() => abrirNovo({ modoAgendamento: 'personalizado' })} className={clinicPrimaryButtonClass}>
+            <Plus className="h-4 w-4" /> Agendar várias sessões
+          </button>
+        }
       />
 
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
