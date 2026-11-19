@@ -10,6 +10,7 @@ import {
   clinicSecondaryButtonClass,
 } from './ClinicUI'
 import { durationForType } from '../../lib/clinica/agendaSlots'
+import { TISS_TIPO_ATENDIMENTO, TISS_TIPO_CONSULTA } from '../../constants/clinicaTissAtendimento'
 
 const tipos = [
   ['terapia', 'Terapia'],
@@ -25,6 +26,8 @@ const novaSessao = (base = {}) => ({
   horario: '',
   profissionalId: base.profissionalId || '',
   tipo: base.tipo || 'terapia',
+  tissTipoAtendimento: base.tissTipoAtendimento || '',
+  tissTipoConsulta: base.tissTipoConsulta || '',
   salaId: base.salaId || '',
   observacao: '',
 })
@@ -116,10 +119,31 @@ export default function ClinicCustomSessionsEditor({
                   />
                 </ClinicFormField>
                 <ClinicFormField label="Tipo da sessão">
-                  <select className={clinicFieldClass} value={sessao.tipo} onChange={(event) => atualizar(sessao.id, { tipo: event.target.value })}>
+                  <select className={clinicFieldClass} value={sessao.tipo} onChange={(event) => atualizar(sessao.id, { tipo: event.target.value, tissTipoAtendimento: '', tissTipoConsulta: '' })}>
                     {tipos.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                   </select>
                 </ClinicFormField>
+                {convenioId && (
+                  ['consulta','retorno'].includes(sessao.tipo) ? (
+                    <ClinicFormField label="Tipo de consulta TISS" required>
+                      <select required className={clinicFieldClass}
+                        value={sessao.tissTipoConsulta || ''}
+                        onChange={(event) => atualizar(sessao.id, { tissTipoConsulta: event.target.value })}>
+                        <option value="">Selecione</option>
+                        {TISS_TIPO_CONSULTA.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+                      </select>
+                    </ClinicFormField>
+                  ) : (
+                    <ClinicFormField label="Tipo de atendimento TISS" required>
+                      <select required className={clinicFieldClass}
+                        value={sessao.tissTipoAtendimento || (sessao.tipo === 'terapia' ? '03' : sessao.tipo === 'exame' ? '23' : '')}
+                        onChange={(event) => atualizar(sessao.id, { tissTipoAtendimento: event.target.value })}>
+                        <option value="">Selecione</option>
+                        {TISS_TIPO_ATENDIMENTO.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+                      </select>
+                    </ClinicFormField>
+                  )
+                )}
                 <ClinicFormField label="Sala / consultório (opcional)">
                   <ClinicCombobox
                     value={sessao.salaId || ''}
