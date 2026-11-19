@@ -2,62 +2,82 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
-const service = readFileSync(
-  new URL('../src/services/clinicaTissPrintService.js', import.meta.url),
-  'utf8',
+const source = readFileSync(
+  new URL('../src/services/clinicaTissPrintService.js', import.meta.url), 'utf8',
+)
+const sadt = source.slice(
+  source.indexOf('async function renderSadt(doc, dados) {'),
+  source.indexOf('async function renderOutrasDespesas(doc, dados) {'),
+)
+const despesas = source.slice(
+  source.indexOf('async function renderOutrasDespesas(doc, dados) {'),
+  source.indexOf('async function renderHonorario(doc, dados) {'),
+)
+const honorarios = source.slice(
+  source.indexOf('async function renderHonorario(doc, dados) {'),
+  source.indexOf('export async function gerarGuiasLoteTissPdfClinica('),
 )
 
-const sadt = service.slice(
-  service.indexOf('async function renderSadt(doc, dados) {'),
-  service.indexOf('async function renderOutrasDespesas(doc, dados) {'),
-)
-const despesas = service.slice(
-  service.indexOf('async function renderOutrasDespesas(doc, dados) {'),
-  service.indexOf('async function renderHonorario(doc, dados) {'),
-)
-const honorarios = service.slice(
-  service.indexOf('async function renderHonorario(doc, dados) {'),
-  service.indexOf('export async function gerarGuiaTissPdfClinica('),
-)
-
-test('SP/SADT imprime todos os procedimentos solicitados e executados, sem limite de cinco', () => {
-  assert.doesNotMatch(sadt, /proc\.slice\(0,\s*5\)/)
-  assert.match(sadt, /body: proc\.map\(\(i\) =>/)
-  assert.equal((sadt.match(/body: proc\.map\(\(i\) =>/g) || []).length, 2)
-  assert.doesNotMatch(sadt, /executantes\.slice\(0,\s*5\)/)
-  assert.match(sadt, /body: executantes\.map\(/)
+test('SP/SADT possui exatamente cinco posições de procedimento por folha', () => {
+  assert.match(source, /const SADT_ITEMS_PER_PAGE = 5/)
+  assert.match(source, /function sadtFixedTable\(/)
+  assert.match(source, /for \(let i = 0; i < SADT_ITEMS_PER_PAGE; i \+= 1\)/)
+  assert.match(sadt, /const pageItems = proc\.slice\(/)
+  assert.match(sadt, /folha \* SADT_ITEMS_PER_PAGE, \(folha \+ 1\) \* SADT_ITEMS_PER_PAGE/)
+  assert.match(sadt, /rows: pageItems\.map\(/)
+  assert.equal((sadt.match(/rows: pageItems\.map\(/g) || []).length, 3)
+  assert.doesNotMatch(sadt, /autoTable\(doc/)
 })
 
-test('SP/SADT imprime todos os procedimentos em série, inclusive guia consolidada de 21 sessões', () => {
-  assert.doesNotMatch(sadt, /procedimentos_serie\.slice\(0,\s*10\)/)
-  assert.match(sadt, /const serieConsolidada = Boolean\(dados\.guia\?\.campos_tiss\?\.consolidacaoAutorizacao\)/)
-  assert.match(sadt, /\? proc\.map\(\(item, index\) =>/)
-  assert.match(sadt, /'57 - Assinatura do Beneficiário ou Responsável'/)
-  assert.match(sadt, /y = doc\.lastAutoTable\.finalY \+ 1/)
+test('SP/SADT reimprime o formulário inteiro para cada grupo de cinco itens', () => {
+  assert.match(sadt, /const numeroFolhas = Math\.max\(/)
+  assert.match(sadt, /Math\.ceil\(Math\.max\(proc\.length, series\.length\) \/ SADT_ITEMS_PER_PAGE\)/)
+  assert.match(sadt, /for \(let folha = 0; folha < numeroFolhas; folha \+= 1\)/)
+  assert.match(sadt, /if \(folha > 0\) doc\.addPage\('a4', 'landscape'\)/)
+  assert.match(sadt, /await header\(doc, dados, 'GUIA SP\/SADT'/)
+  assert.match(sadt, /'Dados do Beneficiário'/)
+  assert.match(sadt, /'Dados do Solicitante'/)
+  assert.match(sadt, /'Dados da Execução\/Procedimentos e Exames Realizados'/)
+  assert.match(sadt, /'Identificação do\(s\) Profissional\(is\) Executante\(s\)'/)
+  assert.match(sadt, /'Totais da Guia \(todas as folhas\)'/)
+  assert.match(sadt, /landscapeSignature\(doc, 137, y, 65/)
+  assert.doesNotMatch(sadt, /stampContinuationHeaders/)
 })
 
-test('paginação automática repete cabeçalhos e protege blocos fixos', () => {
-  assert.match(service, /function ensurePageRoom\(/)
-  assert.match(service, /doc\.addPage\('a4', orientation\)/)
-  assert.match(service, /function stampContinuationHeaders\(/)
-  assert.match(service, /function stampPageNumbers\(/)
-  assert.match(service, /Página \$\{page\} de \$\{total\}/)
-  assert.match(service, /stampPageNumbers\(doc, dados\)/)
-  assert.match(sadt, /pageBreak: 'auto'/)
-  assert.match(sadt, /showHead: 'everyPage'/)
-  assert.match(sadt, /stampContinuationHeaders\(doc, dados, firstPage/)
-  assert.match(sadt, /y = ensurePageRoom\(doc, y, 25\)/)
-  assert.match(despesas, /stampContinuationHeaders\(doc, dados, firstPage/)
-  assert.match(honorarios, /stampContinuationHeaders\(doc, dados, firstPage/)
+test('21 procedimentos resultam em cinco folhas iguais, com um item na última', () => {
+  const itensPorFolha = 5
+  const total = 21
+  const paginas = Math.ceil(total / itensPorFolha)
+  assert.equal(paginas, 5)
+  assert.deepEqual(Array.from({ length: paginas }, (_, p) =>
+    Array.from({ length: itensPorFolha }, (_, i) => p * itensPorFolha + i)
+      .filter((index) => index < total).length),
+  [5, 5, 5, 5, 1])
+  assert.match(source, /rows\[i\] \|\| Array\(headers\.length\)\.fill\(''\)/)
 })
 
-test('impressão usa a data real informada da autorização, não apenas a data de registro', () => {
+test('identificação dos profissionais e das datas corresponde aos cinco itens da folha', () => {
+  assert.match(sadt, /const profissionalPorItem = new Map\(/)
+  assert.match(sadt, /const pageExecutantes = pageItems\.map\(/)
+  assert.match(sadt, /const pageSeries = series\.slice\(/)
+  assert.match(source, /function sadtSeriesSignatures\(/)
+  assert.match(sadt, /y = sadtSeriesSignatures\(doc, y, pageItems, a, pageSeries\)/)
+  assert.match(sadt, /const series = isConsolidada/)
+})
+
+test('data da autorização corrigida e total completo da guia são preservados', () => {
   assert.match(sadt, /au\?\.resposta\?\.data_autorizacao_informada \|\| au\?\.respondido_em/)
+  assert.match(sadt, /const totais = totalsSadt\(itens\)/)
+  assert.match(sadt, /totais\.geral/)
+  assert.match(source, /function stampPageNumbers\(/)
+  assert.match(source, /Página \$\{page\} de \$\{total\}/)
+  assert.match(source, /stampPageNumbers\(doc, dados\)/)
 })
 
-test('os valores do resumo consideram todos os itens da guia', () => {
-  assert.match(sadt, /const t = totalsSadt\(itens\)/)
+test('os anexos e os honorários ainda imprimem todos os lançamentos', () => {
   assert.match(despesas, /body: despesas\.map\(/)
-  assert.match(service, /const out = \{ procedimentos: 0, taxas: 0/)
-  assert.match(service, /out\.geral \+= v/)
+  assert.match(despesas, /stampContinuationHeaders\(doc, dados, firstPage/)
+  assert.match(honorarios, /body: proc\.map\(/)
+  assert.match(honorarios, /stampContinuationHeaders\(doc, dados, firstPage/)
+  assert.match(source, /out\.geral \+= v/)
 })
