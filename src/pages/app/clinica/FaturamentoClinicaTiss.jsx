@@ -846,7 +846,19 @@ export default function FaturamentoClinicaTiss() {
                 rowClassName={(g)=>guiasMarcadas.includes(g.id)?'bg-blue-50/70':selecionada?.id===g.id?'bg-slate-50/70':''}
                 columns={[
                   {
-                    key:'selecionada', header:'', sortable:false, className:'w-10',
+                    key:'selecionada',
+                    header: (
+                      <input
+                        type="checkbox"
+                        aria-label="Selecionar todas as guias elegíveis da listagem filtrada"
+                        checked={todasMarcadas}
+                        ref={(elemento) => { if (elemento) elemento.indeterminate = guiasMarcadasAtuais.length > 0 && !todasMarcadas }}
+                        disabled={liberandoGuias || guiasLiberaveis.length === 0}
+                        onChange={(evento) => marcarTodasGuiasFiltradas(evento.target.checked)}
+                        className="h-4 w-4 rounded border-slate-300 text-[#0757f2] disabled:opacity-40"
+                      />
+                    ),
+                    sortable:false, className:'w-10',
                     cell:(guia) => (
                       <input
                         type="checkbox"
