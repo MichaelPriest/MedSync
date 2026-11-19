@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   CalendarDays, CheckCircle2, CircleDollarSign, Download, ExternalLink, FileCheck2, Layers3, Loader2,
-  PackagePlus, Plus, RefreshCw, Send, Upload
+  PackagePlus, Plus, Printer, RefreshCw, Send, Upload
 } from 'lucide-react'
 import {
   ClinicCombobox,
@@ -39,6 +39,7 @@ import {
   registrarEnvioPortalLoteClinica
 } from '../../../services/clinicaTissRuntimeService'
 import { planejarLotesTiss } from '../../../lib/clinica/tissLotePlanner'
+import { gerarGuiasLoteTissPdfClinica } from '../../../services/clinicaTissPrintService'
 
 const money = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const loteEmSimulacao = (lote) => lote?.metadata?.simulacao_teste === true || lote?.metadata?.nao_enviar_a_operadora === true
@@ -115,6 +116,8 @@ export default function LotesClinicaTiss() {
   const [guiasVinculadasEdicao, setGuiasVinculadasEdicao] = useState([])
   const [abrindoEdicao, setAbrindoEdicao] = useState(false)
   const [transmitindo, setTransmitindo] = useState(false)
+  const [imprimindoLoteId, setImprimindoLoteId] = useState(null)
+  const [impressaoProgresso, setImpressaoProgresso] = useState(null)
   const [portalModal, setPortalModal] = useState(false)
   const [portalForm, setPortalForm] = useState({
     protocolo: '',
@@ -402,6 +405,47 @@ export default function LotesClinicaTiss() {
     }
   }
 
+  const imprimirGuiasDoLote = async (lote) => {
+    if (!tenantAtual?.id || !lote?.id || imprimindoLoteId) return
+    if (!lote.clinica_lote_guias?.length) {
+      notify.error('Este lote não possui guias vinculadas para impressão.')
+      return
+    }
+
+    // Abre a janela durante o clique para não ser bloqueada pelo navegador.
+    const janela = window.open('', '_blank')
+    if (janela) {
+      janela.document.write(
+        '<!doctype html><html lang="pt-BR"><head><title>Preparando impressão do lote TISS</title></head>' +
+        '<body style="font:15px Arial,sans-serif;padding:24px">' +
+        'Preparando todas as guias do lote TISS para impressão...</body></html>'
+      )
+    }
+
+    setImprimindoLoteId(lote.id)
+    setImpressaoProgresso({ etapa: 'Carregando guias', atual: 0, total: lote.clinica_lote_guias.length })
+    try {
+      const resultado = await gerarGuiasLoteTissPdfClinica({
+        tenantId: tenantAtual.id,
+        loteId: lote.id,
+        numeroLote: lote.numero_lote,
+        janela,
+        onProgress: setImpressaoProgresso,
+      })
+      if (resultado?.popupBloqueado) {
+        notify.success('A janela de impressão foi bloqueada. O PDF completo do lote foi baixado.')
+      } else {
+        notify.success(`Lote #${lote.numero_lote}: ${resultado.quantidadeGuias} guia(s) em ${resultado.paginas} página(s), prontas para impressão.`)
+      }
+    } catch (error) {
+      if (janela && !janela.closed) janela.close()
+      notify.error(error.message || 'Não foi possível imprimir as guias deste lote.')
+    } finally {
+      setImprimindoLoteId(null)
+      setImpressaoProgresso(null)
+    }
+  }
+
   const gerarXml = async () => {
     if (!loteSelecionado) return
     setTransmitindo(true)
@@ -635,6 +679,24 @@ export default function LotesClinicaTiss() {
                 { key:'guias', header:'Guias', sortValue:(lote)=>lote.quantidade_guias||lote.clinica_lote_guias?.length||0, className:'text-xs text-slate-600', cell:(lote)=>lote.quantidade_guias||lote.clinica_lote_guias?.length||0 },
                 { key:'valor_total', header:'Valor', className:'text-xs font-semibold text-slate-800', cell:(lote)=>money(lote.valor_total) },
                 { key:'status', header:'Status', cell:(lote)=><ClinicStatusBadge tone={statusTone[lote.status]||'slate'}>{lote.status}</ClinicStatusBadge> },
+                { key:'imprimir', header:'Impressão', sortValue:() => '', cell:(lote)=>(
+                  <button
+                    type="button"
+                    title={`Imprimir todas as guias do lote #${lote.numero_lote}`}
+                    aria-label={`Imprimir guias do lote ${lote.numero_lote}`}
+                    onClick={(evento) => {
+                      evento.stopPropagation()
+                      void imprimirGuiasDoLote(lote)
+                    }}
+                    disabled={Boolean(imprimindoLoteId) || !lote.clinica_lote_guias?.length}
+                    className={clinicSecondaryButtonClass}
+                  >
+                    {imprimindoLoteId === lote.id
+                      ? <Loader2 className="h-4 w-4 animate-spin" />
+                      : <Printer className="h-4 w-4" />}
+                    Imprimir guias
+                  </button>
+                ) },
               ]}
             />
           </div>
@@ -723,6 +785,24 @@ export default function LotesClinicaTiss() {
                         Versão usada: TISS {loteSelecionado.versao_tiss}. O lote não pode ser transmitido com uma versão diferente da vigência do convênio.
                       </p>
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={() => void imprimirGuiasDoLote(loteSelecionado)}
+                      disabled={Boolean(imprimindoLoteId) || !loteSelecionado.clinica_lote_guias?.length}
+                      className={`${clinicPrimaryButtonClass} w-full`}
+                    >
+                      {imprimindoLoteId === loteSelecionado.id
+                        ? <Loader2 className="h-4 w-4 animate-spin" />
+                        : <Printer className="h-4 w-4" />}
+                      {imprimindoLoteId === loteSelecionado.id
+                        ? `Preparando ${impressaoProgresso?.atual || 0}/${impressaoProgresso?.total || loteSelecionado.clinica_lote_guias?.length || 0} guias...`
+                        : `Imprimir todas as guias (${loteSelecionado.clinica_lote_guias?.length || 0})`}
+                    </button>
+                    <p className="text-[11px] leading-5 text-slate-500">
+                      Gera um único PDF com todas as guias deste lote e suas folhas adicionais.
+                      Disponível para lotes em elaboração, enviados e históricos.
+                    </p>
 
                     <button
                       type="button"
