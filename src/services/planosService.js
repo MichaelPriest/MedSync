@@ -29,7 +29,7 @@ const isClinicPreviewEnvironment = () => {
   if (String(import.meta.env.VITE_CLINICA_PREVIEW || '').toLowerCase() === 'true') return true
   if (typeof window === 'undefined') return false
   const host = String(window.location?.hostname || '').toLowerCase()
-  return host.endsWith('.vercel.app') || [
+  return [
     'medsync-clinica-dev.onrender.com',
     'medsync-clinica-integracao-test.onrender.com',
     'medsync-clinica-dashboard-test.onrender.com',
@@ -40,8 +40,6 @@ const isClinicPreviewEnvironment = () => {
 const CLINICA_PREVIEW_EMAILS = new Set([
   'michael.rodrigoraimundo@gmail.com',
 ])
-
-const shouldSkipMultiProductSchema = () => isClinicPreviewEnvironment()
 
 const withClinicPreviewAccess = (access, userEmail = null) => {
   if (!isClinicPreviewEnvironment()) return access
@@ -383,12 +381,10 @@ export const planosService = {
 
     try {
       let products = []
-      if (!shouldSkipMultiProductSchema()) {
-        try {
-          products = await loadTenantProducts(tenant.id)
-        } catch (productError) {
-          console.warn('Catálogo multi-produto ainda não disponível; mantendo acesso legado.', productError)
-        }
+      try {
+        products = await loadTenantProducts(tenant.id)
+      } catch (productError) {
+        console.warn('Catálogo multi-produto ainda não disponível; mantendo acesso legado.', productError)
       }
 
       const subscriptions = enforcementEnabled
@@ -407,9 +403,7 @@ export const planosService = {
               : null
         }
         if (!plan) {
-          plan = shouldSkipMultiProductSchema()
-            ? await loadPlanBySlug(legacySlug)
-            : (await loadPlanBySlug(legacySlug, 'conciliacao') || await loadPlanBySlug(legacySlug))
+          plan = await loadPlanBySlug(legacySlug, 'conciliacao') || await loadPlanBySlug(legacySlug)
         }
 
         const rows = plan?.id ? await loadEntitlements(plan.id) : []
