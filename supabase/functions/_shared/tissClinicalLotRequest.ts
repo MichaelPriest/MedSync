@@ -201,7 +201,12 @@ const consultationXml = ({
 const authorizationSadtXml = (authorization: any, guide: any, values: unknown[]) => {
   if (!authorization) return ''
   const operatorGuide = trim(authorization.numero_guia_operadora || guide.numero_guia_operadora)
-  const authDate = isoDate(authorization.respondido_em || authorization.solicitado_em || authorization.created_at)
+  // A data da autorização é a concedida pela operadora, quando informada.
+  // respondido_em representa apenas quando o usuário registrou a informação.
+  const authDate = isoDate(
+    authorization?.resposta?.data_autorizacao_informada
+    || authorization.respondido_em || authorization.solicitado_em || authorization.created_at
+  )
   if (!authDate) return ''
   const password = trim(authorization.senha_autorizacao)
   const expiry = isoDate(authorization.validade_senha)
@@ -217,7 +222,36 @@ const authorizationSadtXml = (authorization: any, guide: any, values: unknown[])
     `</tiss:dadosAutorizacao>`
 }
 
-const sadtProcedureXml = (item: any, values: unknown[]) => {
+const sadtTeamXml = (item: any, values: unknown[]) => {
+  const professional = item?.profissional_execucao
+  if (!professional) throw new HttpError(409,
+    `Guia consolidada: profissional não localizado para o item ${item?.sequencia}.`)
+  const code = trim(professional.codigo_prestador)
+  const cpf = digits(professional.cpf)
+  const name = required(professional.nome, 'nome do profissional da equipe SADT')
+  const council = required(professional.codigo_conselho_ans, 'conselho profissional da equipe SADT')
+  const number = required(professional.numero_conselho, 'número do conselho da equipe SADT')
+  const uf = required(normalizeUf(professional.uf_conselho), 'UF do conselho da equipe SADT')
+  const cbo = required(professional.cbo, 'CBO do profissional da equipe SADT')
+  if (!code && cpf.length !== 11) throw new HttpError(409,
+    'Guia consolidada: CPF válido ou código na operadora obrigatório no profissional executante.')
+  const degree = trim(item?.metadata?.grau_participacao || item?.metadata?.grauPart || '00')
+  values.push(degree, code || cpf, name, council, number, uf, cbo)
+  const identification = code
+    ? `<tiss:codigoPrestadorNaOperadora>${escapeXml(code)}</tiss:codigoPrestadorNaOperadora>`
+    : `<tiss:cpfContratado>${escapeXml(cpf)}</tiss:cpfContratado>`
+  return `<tiss:equipeSadt>`
+    + `<tiss:grauPart>${escapeXml(degree)}</tiss:grauPart>`
+    + `<tiss:codProfissional>${identification}</tiss:codProfissional>`
+    + `<tiss:nomeProf>${escapeXml(name)}</tiss:nomeProf>`
+    + `<tiss:conselho>${escapeXml(council)}</tiss:conselho>`
+    + `<tiss:numeroConselhoProfissional>${escapeXml(number)}</tiss:numeroConselhoProfissional>`
+    + `<tiss:UF>${escapeXml(uf)}</tiss:UF>`
+    + `<tiss:CBOS>${escapeXml(cbo)}</tiss:CBOS>`
+    + `</tiss:equipeSadt>`
+}
+
+const sadtProcedureXml = (item: any, values: unknown[], consolidated = false) => {
   const seq = required(item?.sequencia, 'sequencial do item')
   const date = required(isoDate(item?.data_execucao), 'data de execução do procedimento')
   const start = isoTime(item?.data_execucao)
@@ -237,6 +271,7 @@ const sadtProcedureXml = (item: any, values: unknown[]) => {
   if (via) values.push(via)
   if (technique) values.push(technique)
   values.push(reduction, unit, total)
+  const teamXml = consolidated ? sadtTeamXml(item, values) : ''
   return `<tiss:procedimentoExecutado>` +
     `<tiss:sequencialItem>${escapeXml(seq)}</tiss:sequencialItem>` +
     `<tiss:dataExecucao>${date}</tiss:dataExecucao>` +
@@ -249,6 +284,7 @@ const sadtProcedureXml = (item: any, values: unknown[]) => {
     `<tiss:reducaoAcrescimo>${reduction}</tiss:reducaoAcrescimo>` +
     `<tiss:valorUnitario>${unit}</tiss:valorUnitario>` +
     `<tiss:valorTotal>${total}</tiss:valorTotal>` +
+    teamXml +
     `</tiss:procedimentoExecutado>`
 }
 
@@ -364,7 +400,9 @@ const sadtXml = ({
   parts.push(`<tiss:dadosAtendimento>${attendanceParts.join('')}</tiss:dadosAtendimento>`)
 
   if (procedureItems.length) {
-    parts.push(`<tiss:procedimentosExecutados>${procedureItems.map((item: any) => sadtProcedureXml(item, values)).join('')}</tiss:procedimentosExecutados>`)
+    parts.push(`<tiss:procedimentosExecutados>${procedureItems.map((item: any) =>
+      sadtProcedureXml(item, values, Boolean(guide?.campos_tiss?.consolidacaoAutorizacao))
+    ).join('')}</tiss:procedimentosExecutados>`)
   }
   if (expenseItems.length) {
     parts.push(`<tiss:outrasDespesas>${expenseItems.map((item: any) => sadtOtherExpenseXml(item, values)).join('')}</tiss:outrasDespesas>`)
