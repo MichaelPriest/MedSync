@@ -37,6 +37,7 @@ import {
   listarBeneficiariosClinica,
   listarPacientesClinica,
   listarProfissionaisClinica,
+  listarCodigosCobrancaProfissionalClinica,
   listarSalasClinica,
 } from '../../../services/clinicaTissRuntimeService'
 
@@ -58,6 +59,7 @@ const emptyForm = {
   observacao: '',
   recorrencia: 'nenhuma',
   repeticoes: '1',
+  datasMes: [],
   encaixe: false,
   motivoEncaixe: '',
 }
@@ -84,6 +86,8 @@ export default function AgendaClinica() {
   const [pacientes, setPacientes] = useState([])
   const [beneficiarios, setBeneficiarios] = useState([])
   const [profissionais, setProfissionais] = useState([])
+  const [codigosCobranca, setCodigosCobranca] = useState([])
+  const [novaDataMes, setNovaDataMes] = useState('')
   const [salas, setSalas] = useState([])
   const [agenda, setAgenda] = useState([])
   const [configRows, setConfigRows] = useState([])
@@ -112,7 +116,7 @@ export default function AgendaClinica() {
     setLoading(true)
     try {
       const range = agendaRangeIso(anchorDate, viewMode)
-      const [p, b, pr, a, configs] = await Promise.all([
+      const [p, b, pr, a, configs, cobrancas] = await Promise.all([
         listarPacientesClinica({ tenantId: tenantAtual.id }),
         listarBeneficiariosClinica({ tenantId: tenantAtual.id }),
         listarProfissionaisClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null }),
@@ -123,10 +127,12 @@ export default function AgendaClinica() {
           fim: range.fim,
         }),
         listarConfiguracoesClinica({ tenantId: tenantAtual.id }),
+        listarCodigosCobrancaProfissionalClinica({ tenantId: tenantAtual.id }),
       ])
       setPacientes(p)
       setBeneficiarios(b)
       setProfissionais(pr)
+      setCodigosCobranca(cobrancas)
       setAgenda(a)
       setConfigRows(configs)
     } catch (error) {
@@ -198,12 +204,53 @@ export default function AgendaClinica() {
       fim: inicio ? aplicarDuracao(inicio, tipo, unidadeId) : '',
     })
     setStep(0)
+    setNovaDataMes('')
     setNovoOpen(true)
   }, [unidadeAtual?.id, unidades, aplicarDuracao])
+
+
+  const dataInicialMes = String(form.inicio || '').slice(0, 10)
+  const mesSelecionado = dataInicialMes.slice(0, 7)
+  const ultimoDiaMes = mesSelecionado
+    ? new Date(Number(mesSelecionado.slice(0, 4)), Number(mesSelecionado.slice(5, 7)), 0).getDate()
+    : 0
+  const dataFinalMes = mesSelecionado ? mesSelecionado + '-' + String(ultimoDiaMes).padStart(2, '0') : ''
+  const datasSessao = [...new Set([dataInicialMes, ...(form.datasMes || [])].filter(Boolean))].sort()
+
+  const codigoCobrancaPrevisto = useMemo(() => {
+    if (!form.profissionalId) return null
+    const convenioId = beneficiosPaciente.find((item) => item.id === form.beneficiarioId)?.convenio_id || null
+    return codigosCobranca
+      .filter((item) => item.profissional_id === form.profissionalId && item.tipo_agendamento === form.tipo)
+      .filter((item) => !item.convenio_id || item.convenio_id === convenioId)
+      .filter((item) => !item.unidade_id || item.unidade_id === form.unidadeId)
+      .sort((a, b) => Number(Boolean(b.convenio_id)) - Number(Boolean(a.convenio_id))
+        || Number(Boolean(b.unidade_id)) - Number(Boolean(a.unidade_id)))[0] || null
+  }, [codigosCobranca, form.profissionalId, form.tipo, form.beneficiarioId, form.unidadeId, beneficiosPaciente])
+
+  const adicionarDataMes = () => {
+    if (!novaDataMes || !mesSelecionado || novaDataMes.slice(0, 7) !== mesSelecionado) {
+      notify.error('Escolha uma data do mesmo mês do primeiro agendamento.')
+      return
+    }
+    if (datasSessao.includes(novaDataMes)) {
+      notify.error('Essa data já está selecionada.')
+      return
+    }
+    setForm((current) => ({
+      ...current,
+      datasMes: [...new Set([...(current.datasMes || []), novaDataMes])].sort(),
+    }))
+    setNovaDataMes('')
+  }
 
   const criar = async (event) => {
     event?.preventDefault()
     if (step < 2) {
+      if (step === 1 && form.recorrencia === 'datas_mes' && datasSessao.length < 2) {
+        notify.error('Selecione pelo menos mais uma data do mesmo mês.')
+        return
+      }
       setStep((current) => Math.min(2, current + 1))
       return
     }
@@ -333,6 +380,7 @@ export default function AgendaClinica() {
       ...current,
       inicio: value,
       fim: aplicarDuracao(value, current.tipo, current.unidadeId),
+      datasMes: (current.datasMes || []).filter((day) => day.slice(0, 7) === value.slice(0, 7) && day !== value.slice(0, 10)),
     }))
   }
 
@@ -554,12 +602,14 @@ export default function AgendaClinica() {
                       onChange={(value) => setForm({
                         ...form,
                         recorrencia: value,
-                        repeticoes: value === 'nenhuma' ? '1' : (form.repeticoes === '1' ? '4' : form.repeticoes),
+                        repeticoes: ['nenhuma','datas_mes'].includes(value) ? '1' : (form.repeticoes === '1' ? '4' : form.repeticoes),
+                        datasMes: value === 'datas_mes' ? form.datasMes : [],
                       })}
                       options={[
                         { value: 'nenhuma', label: 'Sem recorrência' },
                         { value: 'semanal', label: 'Semanal' },
                         { value: 'quinzenal', label: 'Quinzenal' },
+                        { value: 'datas_mes', label: 'Várias datas no mesmo mês' },
                       ]}
                     />
                   </ClinicFormField>
@@ -569,12 +619,63 @@ export default function AgendaClinica() {
                       type="number"
                       min="1"
                       max="52"
-                      disabled={form.recorrencia === 'nenhuma'}
+                      disabled={form.recorrencia === 'nenhuma' || form.recorrencia === 'datas_mes'}
                       className={clinicFieldClass}
                       value={form.repeticoes}
                       onChange={(event) => setForm({ ...form, repeticoes: event.target.value })}
                     />
                   </ClinicFormField>
+
+
+                  {form.recorrencia === 'datas_mes' && (
+                    <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3 md:col-span-2 xl:col-span-3">
+                      <p className="text-xs font-bold text-indigo-900">Sessões múltiplas no mesmo mês</p>
+                      <p className="mt-1 text-[11px] text-indigo-800">
+                        O primeiro horário é repetido nas datas escolhidas. Cada sessão será validada para paciente, profissional, sala e escala; se existir conflito, nenhuma será criada.
+                      </p>
+                      {form.inicio ? (
+                        <>
+                          <div className="mt-3 flex flex-wrap items-end gap-2">
+                            <label className="min-w-[175px] flex-1 space-y-1 text-[11px] font-semibold text-indigo-900">
+                              Outra data em {mesSelecionado}
+                              <input type="date" className={clinicFieldClass} min={mesSelecionado + '-01'} max={dataFinalMes} value={novaDataMes}
+                                onChange={(event) => setNovaDataMes(event.target.value)}/>
+                            </label>
+                            <button type="button" onClick={adicionarDataMes} className={clinicSecondaryButtonClass}>Adicionar data</button>
+                          </div>
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            {datasSessao.map((data) => (
+                              <span key={data} className="inline-flex items-center gap-2 rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-indigo-800">
+                                {data.split('-').reverse().join('/')} {data === dataInicialMes ? '(inicial)' : ''}
+                                {data !== dataInicialMes && (
+                                  <button type="button" aria-label={'Remover ' + data} className="text-rose-600" onClick={() => setForm((current) => ({
+                                    ...current, datasMes: current.datasMes.filter((day) => day !== data),
+                                  }))}>×</button>
+                                )}
+                              </span>
+                            ))}
+                          </div>
+                          <p className="mt-2 text-xs font-bold text-indigo-700">{datasSessao.length} sessões selecionadas</p>
+                        </>
+                      ) : <p className="mt-2 text-xs text-amber-700">Defina primeiro a data e o horário inicial.</p>}
+                    </div>
+                  )}
+
+                  {form.profissionalId && (
+                    <div className="md:col-span-2 xl:col-span-3">
+                      {codigoCobrancaPrevisto ? (
+                        <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+                          Procedimento previsto: <strong>{codigoCobrancaPrevisto.codigo_tuss} · {codigoCobrancaPrevisto.descricao}</strong>.
+                          Será lançado após o check-in e a conclusão do atendimento, sem valor manual.
+                        </p>
+                      ) : (
+                        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                          Este profissional ainda não possui código de cobrança para este tipo de agenda/convênio.
+                          Configure em Clínica › Profissionais › Gestão do profissional. O agendamento será permitido, mas não gerará lançamento automático sem o vínculo.
+                        </p>
+                      )}
+                    </div>
+                  )}
 
                   <ClinicFormField label="Encaixe">
                     <label className="flex h-[42px] items-center gap-3 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700">
@@ -587,6 +688,7 @@ export default function AgendaClinica() {
                           motivoEncaixe: event.target.checked ? form.motivoEncaixe : '',
                           recorrencia: 'nenhuma',
                           repeticoes: '1',
+                          datasMes: [],
                         })}
                         className="h-4 w-4 rounded border-slate-300 text-blue-600"
                       />
@@ -660,9 +762,16 @@ export default function AgendaClinica() {
                   )}
                   {form.recorrencia !== 'nenhuma' && (
                     <p className="mt-2 text-xs font-semibold text-[#0757f2]">
-                      {form.repeticoes} ocorrências · {form.recorrencia === 'quinzenal' ? 'a cada 14 dias' : 'a cada 7 dias'}
+                      {form.recorrencia === 'datas_mes'
+                        ? datasSessao.length + ' sessões em ' + mesSelecionado
+                        : form.repeticoes + ' ocorrências · ' + (form.recorrencia === 'quinzenal' ? 'a cada 14 dias' : 'a cada 7 dias')}
                     </p>
                   )}
+                  <p className="mt-2 text-xs text-slate-600">
+                    {codigoCobrancaPrevisto
+                      ? 'Cobrança prevista: ' + codigoCobrancaPrevisto.codigo_tuss + ' · ' + codigoCobrancaPrevisto.descricao
+                      : 'Procedimento de cobrança não configurado para esta sessão.'}
+                  </p>
                 </div>
               </div>
             )}
