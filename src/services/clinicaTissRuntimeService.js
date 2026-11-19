@@ -1105,10 +1105,10 @@ function tipoTissPadraoAgendamento(tipo) {
 
 function validarCabecalhoTissAntesDeAgendar(payload) {
   if (!payload?.convenioId) return
-  if (!['0','1','2','9'].includes(String(payload.tissIndicadorAcidente || ''))) {
+  if (!['0','1','2','9'].includes(String(payload.tissIndicadorAcidente || '9'))) {
     throw new Error('Informe o indicador de acidente TISS no agendamento.')
   }
-  if (!['01','02','04','05'].includes(String(payload.tissRegimeAtendimento || ''))) {
+  if (!['01','02','04','05'].includes(String(payload.tissRegimeAtendimento || '01'))) {
     throw new Error('Informe o regime de atendimento TISS no agendamento.')
   }
 
@@ -1151,8 +1151,8 @@ async function salvarCabecalhoTissAgendamentosCriados({ tenantId, payload, resul
     const tipo = agenda.tipo || dadosSessao?.tipo || payload.tipo || 'consulta'
     return {
       id: agenda.id,
-      indicador_acidente: String(payload.tissIndicadorAcidente || ''),
-      regime_atendimento: String(payload.tissRegimeAtendimento || ''),
+      indicador_acidente: String(payload.tissIndicadorAcidente || '9'),
+      regime_atendimento: String(payload.tissRegimeAtendimento || '01'),
       tipo_atendimento: ['consulta','retorno'].includes(tipo)
         ? null
         : String(dadosSessao?.tissTipoAtendimento || tipoTissPadraoAgendamento(tipo) || payload.tissTipoAtendimento || ''),
