@@ -1017,6 +1017,67 @@ export async function salvarDocumentoProfissionalClinica({ tenantId, profissiona
   return data
 }
 
+export async function listarCodigosCobrancaProfissionalClinica({ tenantId, profissionalId = null }) {
+  if (!tenantId) return []
+  let query = supabase
+    .from('clinica_profissional_codigos_cobranca')
+    .select('*,convenios(nome),unidades(nome)')
+    .eq('tenant_id', tenantId)
+    .eq('ativo', true)
+    .order('tipo_agendamento')
+    .order('created_at')
+  if (profissionalId) query = query.eq('profissional_id', profissionalId)
+  const { data, error } = await query
+  if (error) throw clinicRuntimeError(error)
+  return data || []
+}
+
+export async function salvarCodigoCobrancaProfissionalClinica({ tenantId, profissionalId, vinculo }) {
+  if (!tenantId || !profissionalId) throw new Error('Selecione o profissional.')
+  const codigo = clean(vinculo?.codigoTuss)
+  const descricao = clean(vinculo?.descricao)
+  if (!/^\\d{8}$/.test(codigo || '')) throw new Error('Informe um código TUSS de 8 dígitos.')
+  if (!descricao) throw new Error('Informe a descrição do procedimento.')
+  if (!['consulta','retorno','terapia','exame','procedimento'].includes(vinculo?.tipoAgendamento)) {
+    throw new Error('Tipo de agenda inválido.')
+  }
+  const payload = {
+    tenant_id: tenantId,
+    profissional_id: profissionalId,
+    convenio_id: vinculo.convenioId || null,
+    unidade_id: vinculo.unidadeId || null,
+    tipo_agendamento: vinculo.tipoAgendamento,
+    codigo_tabela: '22',
+    codigo_tuss: codigo,
+    descricao,
+    codigo_cobranca_operadora: clean(vinculo.codigoOperadora),
+    ativo: true,
+    updated_at: new Date().toISOString(),
+  }
+  const query = vinculo.id
+    ? supabase.from('clinica_profissional_codigos_cobranca').update(payload)
+        .eq('tenant_id',tenantId).eq('profissional_id',profissionalId).eq('id',vinculo.id)
+    : supabase.from('clinica_profissional_codigos_cobranca').insert(payload)
+  const { data, error } = await query.select('*').single()
+  if (error) {
+    if (String(error.code) === '23505') throw new Error('Já existe um código ativo para este profissional, tipo de agenda, convênio e unidade.')
+    throw clinicRuntimeError(error)
+  }
+  return data
+}
+
+export async function desativarCodigoCobrancaProfissionalClinica({ tenantId, profissionalId, vinculoId }) {
+  const { data, error } = await supabase
+    .from('clinica_profissional_codigos_cobranca')
+    .update({ ativo: false, updated_at: new Date().toISOString() })
+    .eq('id', vinculoId)
+    .eq('tenant_id', tenantId)
+    .eq('profissional_id', profissionalId)
+    .select('id')
+  if (error) throw clinicRuntimeError(error)
+  if (!data?.length) throw new Error('Vínculo de cobrança não localizado.')
+}
+
 export async function listarAgendaClinica({ tenantId, unidadeId = null, inicio = null, fim = null }) {
   if (!tenantId) return []
   let query = supabase
@@ -1038,6 +1099,50 @@ export async function criarAgendamentoClinica({ tenantId, unidadeId = null, payl
   }
   if (!unidadeId) {
     throw new Error('Selecione a unidade do atendimento antes de agendar.')
+  }
+
+  if (payload.recorrencia === 'datas_mes') {
+    if (payload.encaixe) throw new Error('Agendamento com várias datas não permite encaixe.')
+    if (!payload.profissionalId) throw new Error('Selecione o profissional para as sessões do mês.')
+    const inicio = new Date(payload.inicio)
+    const fim = new Date(payload.fim)
+    const duracaoMinutos = Math.round((fim.getTime() - inicio.getTime()) / 60000)
+    if (!Number.isFinite(duracaoMinutos) || duracaoMinutos < 5 || duracaoMinutos > 480) {
+      throw new Error('Duração inválida para os agendamentos.')
+    }
+    const dataPrincipal = String(payload.inicio).slice(0, 10)
+    const horario = String(payload.inicio).slice(11, 16)
+    const datas = [...new Set([dataPrincipal, ...(payload.datasMes || [])])].sort()
+    if (datas.length < 2 || datas.length > 31 || datas.some((data) => !/^\\d{4}-\\d{2}-\\d{2}$/.test(data) || data.slice(0, 7) !== dataPrincipal.slice(0, 7))) {
+      throw new Error('Escolha de 2 a 31 datas válidas dentro do mesmo mês.')
+    }
+    const horarios = datas.map((data) => {
+      const local = new Date(data + 'T' + horario + ':00')
+      if (Number.isNaN(local.getTime()) || Number.isNaN(inicio.getTime())) throw new Error('Data inválida para o agendamento.')
+      const localKey = [local.getFullYear(), String(local.getMonth() + 1).padStart(2, '0'), String(local.getDate()).padStart(2, '0')].join('-')
+      if (localKey !== data) throw new Error('Data ou horário inválido para o agendamento.')
+      return local.toISOString()
+    })
+    const { data, error } = await supabase.rpc('clinica_criar_agendamentos_multiplas_datas', {
+      p_tenant_id: tenantId,
+      p_unidade_id: unidadeId,
+      p_paciente_id: payload.pacienteId,
+      p_beneficiario_id: payload.beneficiarioId || null,
+      p_profissional_id: payload.profissionalId,
+      p_convenio_id: payload.convenioId || null,
+      p_datas: horarios,
+      p_duracao_minutos: duracaoMinutos,
+      p_tipo: payload.tipo || 'consulta',
+      p_observacao: clean(payload.observacao),
+      p_sala_id: payload.salaId || null,
+    })
+    if (error) {
+      const message = String(error.message || '')
+      if (message.includes('CONFLITO_AGENDA_')) throw new Error('Conflito de horário para paciente, profissional ou sala em uma das datas selecionadas. Nenhuma sessão foi criada.')
+      if (message.includes('PROFISSIONAL_FORA_DA_ESCALA')) throw new Error('Uma das datas está fora da escala cadastrada do profissional. Nenhuma sessão foi criada.')
+      throw clinicRuntimeError(error)
+    }
+    return data
   }
 
   const repeticoes = Math.max(1, Math.min(52, Number(payload.repeticoes || 1)))
