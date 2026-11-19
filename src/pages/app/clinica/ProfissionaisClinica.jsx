@@ -25,9 +25,13 @@ import { notify } from '../../../lib/notify'
 import { clinicSuccess } from '../../../lib/clinicFeedback'
 import { clinicMask } from '../../../utils/clinicMasks'
 import { listarDominioTussClinica } from '../../../services/clinicaCadastrosService'
+import { supabase } from '../../../lib/supabase/client'
 import {
   atualizarProfissionalClinica,
   criarProfissionalClinica,
+  listarCodigosCobrancaProfissionalClinica,
+  salvarCodigoCobrancaProfissionalClinica,
+  desativarCodigoCobrancaProfissionalClinica,
   excluirExcecaoAgendaProfissionalClinica,
   listarProfissionaisClinica,
   listarUsuariosClinica,
@@ -56,6 +60,15 @@ const contratoVazio = {
 const documentoVazio = {
   id: '', tipo: '', numero: '', orgaoEmissor: '', emitidoEm: '', validadeAte: '',
   status: 'valido', observacoes: '',
+}
+
+const codigoCobrancaVazio = {
+  id: '', tipoAgendamento: 'terapia', codigoTuss: '', descricao: '',
+  codigoOperadora: '', convenioId: '', unidadeId: '',
+}
+const tiposCobrancaAgenda = {
+  consulta: 'Consulta', retorno: 'Retorno', terapia: 'Terapia',
+  exame: 'Exame', procedimento: 'Procedimento',
 }
 
 const horarioVazio = { diaSemana: 1, horaInicio: '08:00', horaFim: '12:00', intervaloMinutos: 30, ativo: true }
@@ -108,6 +121,10 @@ export default function ProfissionaisClinica() {
   const [horariosForm, setHorariosForm] = useState([])
   const [excecaoForm, setExcecaoForm] = useState(excecaoVazia)
   const [salvandoDetalhe, setSalvandoDetalhe] = useState(false)
+  const [conveniosCobranca, setConveniosCobranca] = useState([])
+  const [codigosCobranca, setCodigosCobranca] = useState([])
+  const [codigoCobrancaForm, setCodigoCobrancaForm] = useState(codigoCobrancaVazio)
+  const [carregandoCodigos, setCarregandoCodigos] = useState(false)
 
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
@@ -132,6 +149,85 @@ export default function ProfissionaisClinica() {
   }, [tenantAtual?.id, unidadeAtual?.id])
 
   useEffect(() => { void carregar() }, [carregar])
+
+  useEffect(() => {
+    if (!tenantAtual?.id) { setConveniosCobranca([]); return }
+    let ativo = true
+    supabase.from('convenios').select('id,nome').eq('tenant_id',tenantAtual.id).order('nome')
+      .then(({data,error}) => {
+        if (!ativo) return
+        if (error) notify.error(error.message || 'Falha ao carregar convênios para cobrança.')
+        else setConveniosCobranca(data || [])
+      })
+    return () => { ativo = false }
+  }, [tenantAtual?.id])
+
+  const carregarCodigosCobranca = useCallback(async (profissionalId) => {
+    if (!tenantAtual?.id || !profissionalId) return
+    setCarregandoCodigos(true)
+    try {
+      const codigos = await listarCodigosCobrancaProfissionalClinica({
+        tenantId: tenantAtual.id,
+        profissionalId,
+      })
+      setCodigosCobranca(codigos)
+    } catch (error) {
+      notify.error(error.message || 'Não foi possível carregar os códigos de cobrança.')
+    } finally {
+      setCarregandoCodigos(false)
+    }
+  }, [tenantAtual?.id])
+
+  const editarCodigoCobranca = (vinculo) => {
+    setCodigoCobrancaForm({
+      id: vinculo.id,
+      tipoAgendamento: vinculo.tipo_agendamento,
+      codigoTuss: vinculo.codigo_tuss,
+      descricao: vinculo.descricao,
+      codigoOperadora: vinculo.codigo_cobranca_operadora || '',
+      convenioId: vinculo.convenio_id || '',
+      unidadeId: vinculo.unidade_id || '',
+    })
+  }
+
+  const salvarCodigoCobranca = async (event) => {
+    event.preventDefault()
+    if (!gestaoProfissional?.id) return
+    setSalvandoDetalhe(true)
+    try {
+      await salvarCodigoCobrancaProfissionalClinica({
+        tenantId: tenantAtual.id,
+        profissionalId: gestaoProfissional.id,
+        vinculo: codigoCobrancaForm,
+      })
+      setCodigoCobrancaForm(codigoCobrancaVazio)
+      await carregarCodigosCobranca(gestaoProfissional.id)
+      await clinicSuccess('Procedimento vinculado!', 'A agenda usará este código no tipo de sessão e convênio configurados.')
+    } catch (error) {
+      notify.error(error.message || 'Não foi possível salvar o código de cobrança.')
+    } finally {
+      setSalvandoDetalhe(false)
+    }
+  }
+
+  const desativarCodigoCobranca = async (vinculoId) => {
+    if (!gestaoProfissional?.id) return
+    if (!window.confirm('Desativar o código de cobrança deste profissional?')) return
+    setSalvandoDetalhe(true)
+    try {
+      await desativarCodigoCobrancaProfissionalClinica({
+        tenantId: tenantAtual.id,
+        profissionalId: gestaoProfissional.id,
+        vinculoId,
+      })
+      await carregarCodigosCobranca(gestaoProfissional.id)
+      setCodigoCobrancaForm(codigoCobrancaVazio)
+    } catch (error) {
+      notify.error(error.message || 'Não foi possível desativar este código.')
+    } finally {
+      setSalvandoDetalhe(false)
+    }
+  }
 
   const selecionarCbo = (codigo) => {
     const option = cbos.find((row) => row.codigo === codigo)
@@ -245,6 +341,9 @@ export default function ProfissionaisClinica() {
     setHorariosForm(horarios)
     setExcecaoForm(excecaoVazia)
     setGestaoProfissional(profissional)
+    setCodigoCobrancaForm(codigoCobrancaVazio)
+    setCodigosCobranca([])
+    void carregarCodigosCobranca(profissional.id)
   }
 
   const adicionarHorarioProfissional = () => {
@@ -522,7 +621,7 @@ export default function ProfissionaisClinica() {
             { key:'codigo_prestador', header:'Código prestador', className:'text-xs text-slate-600', cell:(p)=>p.codigo_prestador||'—' },
             { key:'usuario', header:'Acesso MedSync', sortValue:(p)=>p.auth_user_id?1:0, cell:(p)=><ClinicStatusBadge tone={p.auth_user_id?'violet':'slate'}>{p.auth_user_id?'Usuário vinculado':'Sem vínculo'}</ClinicStatusBadge> },
             { key:'habilitado_tiss', header:'Status TISS', sortValue:(p)=>p.habilitado_tiss?1:0, cell:(p)=><ClinicStatusBadge tone={p.habilitado_tiss?'emerald':'amber'}>{p.habilitado_tiss?'Pronto TISS':'Não habilitado'}</ClinicStatusBadge> },
-            { key:'acoes', header:'Ações', sortable:false, headerClassName:'text-center', className:'text-center', cell:(p)=><div className="flex items-center justify-center gap-1"><button type="button" onClick={()=>abrirEdicao(p)} className="flex min-h-11 min-w-11 touch-manipulation items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-blue-200 hover:bg-blue-50 hover:text-[#0757f2]" title="Editar profissional"><Pencil className="h-4 w-4"/></button><button type="button" onClick={()=>abrirGestaoProfissional(p)} className="flex min-h-11 min-w-11 touch-manipulation items-center justify-center rounded-lg border border-violet-200 bg-violet-50 text-violet-600 transition hover:bg-violet-100" title="Contratos e documentos"><Briefcase className="h-4 w-4"/></button></div> },
+            { key:'acoes', header:'Ações', sortable:false, headerClassName:'text-center', className:'text-center', cell:(p)=><div className="flex items-center justify-center gap-1"><button type="button" onClick={()=>abrirEdicao(p)} className="flex min-h-11 min-w-11 touch-manipulation items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-blue-200 hover:bg-blue-50 hover:text-[#0757f2]" title="Editar profissional"><Pencil className="h-4 w-4"/></button><button type="button" onClick={()=>abrirGestaoProfissional(p)} className="flex min-h-11 min-w-11 touch-manipulation items-center justify-center rounded-lg border border-violet-200 bg-violet-50 text-violet-600 transition hover:bg-violet-100" title="Códigos de cobrança, contratos e agenda"><Briefcase className="h-4 w-4"/></button></div> },
           ]}
         />
       </section>
@@ -544,7 +643,7 @@ export default function ProfissionaisClinica() {
       >
         <form id="clinic-new-professional" onSubmit={salvar} className="space-y-4">
           <ClinicFormHint>
-            Cadastre primeiro a identidade profissional e o acesso. Dados contratuais, bancários e documentais ficam em seções separadas para reduzir erros.
+            Cadastre primeiro a identidade profissional e o acesso. Após salvar, abra "Gestão do profissional" para associar códigos de cobrança TUSS por tipo de sessão, convênio e unidade. Os demais dados ficam separados para reduzir erros.
           </ClinicFormHint>
 
           <ClinicFormSection title="Identificação profissional" description="Dados básicos usados na agenda, no atendimento e na identificação do prestador." icon={Stethoscope} tone="blue">
@@ -787,11 +886,13 @@ export default function ProfissionaisClinica() {
             setHorariosForm([])
             setExcecaoForm(excecaoVazia)
             setExcecaoModalOpen(false)
+            setCodigosCobranca([])
+            setCodigoCobrancaForm(codigoCobrancaVazio)
           }
         }}
         title="Gestão do profissional"
-        description="Cadastro, contratos, documentos, escala semanal e exceções de agenda."
-        width="max-w-[520px]"
+        description="Cadastro, procedimentos de cobrança TUSS, contratos, documentos e escala semanal."
+        width="max-w-[640px]"
       >
         {gestaoProfissional && (
           <div className="space-y-5">
@@ -805,6 +906,87 @@ export default function ProfissionaisClinica() {
                 <ClinicStatusBadge tone={gestaoProfissional.ativo === false ? 'slate' : 'emerald'}>{gestaoProfissional.ativo === false ? 'Inativo' : 'Ativo'}</ClinicStatusBadge>
               </div>
             </div>
+
+
+            <section className="rounded-xl border border-indigo-200 bg-indigo-50/30 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                    <FileText className="h-4 w-4 text-indigo-600" />Códigos de cobrança da agenda
+                  </p>
+                  <p className="mt-1 text-[11px] text-slate-600">
+                    Associe cada tipo de sessão a um código TUSS do profissional. O convênio e a unidade são opcionais e podem ter códigos específicos.
+                    A agenda prevê o código; o lançamento será efetivado ao concluir a sessão com check-in.
+                  </p>
+                </div>
+                <ClinicStatusBadge tone={codigosCobranca.length ? 'emerald' : 'amber'}>
+                  {codigosCobranca.length} códigos
+                </ClinicStatusBadge>
+              </div>
+              <div className="mt-3 space-y-2">
+                {carregandoCodigos ? (
+                  <p className="text-xs text-slate-500">Carregando códigos de cobrança...</p>
+                ) : codigosCobranca.length ? codigosCobranca.map((vinculo) => (
+                  <div key={vinculo.id} className="flex items-center justify-between gap-2 rounded-lg border border-indigo-100 bg-white p-2.5">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-slate-800">{vinculo.codigo_tuss} · {vinculo.descricao}</p>
+                      <p className="mt-0.5 text-[10px] text-slate-500">
+                        {tiposCobrancaAgenda[vinculo.tipo_agendamento] || vinculo.tipo_agendamento}
+                        {' · '}{vinculo.convenios?.nome || 'Qualquer convênio'}
+                        {' · '}{vinculo.unidades?.nome || 'Todas as unidades'}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button type="button" className="rounded-lg border border-slate-200 p-2 text-sky-700" title="Editar código" onClick={() => editarCodigoCobranca(vinculo)}><Pencil className="h-4 w-4"/></button>
+                      <button type="button" className="rounded-lg border border-rose-200 p-2 text-rose-600" title="Desativar código" disabled={salvandoDetalhe} onClick={() => void desativarCodigoCobranca(vinculo.id)}><Trash2 className="h-4 w-4"/></button>
+                    </div>
+                  </div>
+                )) : (
+                  <p className="rounded-lg border border-dashed border-amber-200 bg-white p-3 text-xs text-amber-800">
+                    Nenhum procedimento vinculado. Agendamentos poderão ser criados, mas o procedimento não será lançado automaticamente até que um código seja configurado.
+                  </p>
+                )}
+              </div>
+              <form className="mt-4 space-y-2 border-t border-indigo-100 pt-3" onSubmit={salvarCodigoCobranca}>
+                <p className="text-xs font-bold text-indigo-900">{codigoCobrancaForm.id ? 'Editar código vinculado' : 'Vincular novo código'}</p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <ClinicFormField label="Tipo de agendamento">
+                    <select className={clinicFieldClass} value={codigoCobrancaForm.tipoAgendamento} onChange={(e)=>setCodigoCobrancaForm((x)=>({...x,tipoAgendamento:e.target.value}))}>
+                      {Object.entries(tiposCobrancaAgenda).map(([key,label])=><option key={key} value={key}>{label}</option>)}
+                    </select>
+                  </ClinicFormField>
+                  <ClinicFormField label="Convênio (opcional)">
+                    <select className={clinicFieldClass} value={codigoCobrancaForm.convenioId} onChange={(e)=>setCodigoCobrancaForm((x)=>({...x,convenioId:e.target.value}))}>
+                      <option value="">Todos / particular</option>
+                      {conveniosCobranca.map((item)=><option key={item.id} value={item.id}>{item.nome}</option>)}
+                    </select>
+                  </ClinicFormField>
+                  <ClinicFormField label="Unidade (opcional)">
+                    <select className={clinicFieldClass} value={codigoCobrancaForm.unidadeId} onChange={(e)=>setCodigoCobrancaForm((x)=>({...x,unidadeId:e.target.value}))}>
+                      <option value="">Todas as unidades</option>
+                      {unidadeAtual?.id && <option value={unidadeAtual.id}>{unidadeAtual.nome}</option>}
+                      {gestaoProfissional.unidade_id && gestaoProfissional.unidade_id !== unidadeAtual?.id && <option value={gestaoProfissional.unidade_id}>Unidade do cadastro</option>}
+                    </select>
+                  </ClinicFormField>
+                  <ClinicFormField label="Código TUSS (8 dígitos)" required>
+                    <input required inputMode="numeric" maxLength={8} pattern="[0-9]{8}" className={clinicFieldClass} placeholder="Código de cobrança" value={codigoCobrancaForm.codigoTuss} onChange={(e)=>setCodigoCobrancaForm((x)=>({...x,codigoTuss:e.target.value.replace(/\\D/g,'').slice(0,8)}))} />
+                  </ClinicFormField>
+                  <ClinicFormField label="Descrição do procedimento" required className="sm:col-span-2">
+                    <input required className={clinicFieldClass} placeholder="Descrição conforme tabela contratual" value={codigoCobrancaForm.descricao} onChange={(e)=>setCodigoCobrancaForm((x)=>({...x,descricao:e.target.value}))} />
+                  </ClinicFormField>
+                  <ClinicFormField label="Código específico da operadora (opcional)" className="sm:col-span-2">
+                    <input className={clinicFieldClass} placeholder="Quando diferente do código TUSS" value={codigoCobrancaForm.codigoOperadora} onChange={(e)=>setCodigoCobrancaForm((x)=>({...x,codigoOperadora:e.target.value}))}/>
+                  </ClinicFormField>
+                </div>
+                <div className="flex flex-wrap justify-end gap-2 pt-1">
+                  {codigoCobrancaForm.id && <button type="button" className={clinicSecondaryButtonClass} onClick={()=>setCodigoCobrancaForm(codigoCobrancaVazio)}>Cancelar edição</button>}
+                  <button type="submit" disabled={salvandoDetalhe} className={clinicPrimaryButtonClass}>
+                    {salvandoDetalhe ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4"/>}
+                    {codigoCobrancaForm.id ? 'Salvar código' : 'Associar procedimento'}
+                  </button>
+                </div>
+              </form>
+            </section>
 
             <section className="rounded-xl border border-sky-200 bg-sky-50/20 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
