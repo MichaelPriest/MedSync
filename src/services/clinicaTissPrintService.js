@@ -498,6 +498,7 @@ async function renderOutrasDespesas(doc, dados) {
   const despesas = dados.itens.filter((row) => row.tipo_lancamento === 'outra_despesa')
   if (!despesas.length) return
   doc.addPage('a4', 'landscape')
+  const firstPage = doc.getNumberOfPages()
   await header(doc, dados, 'ANEXO DE OUTRAS DESPESAS', 'Vinculado à Guia SP/SADT')
   let y = 28
   landscapeField(doc, 8, y, 42, 10, '1 - Registro ANS', registroAns(dados))
@@ -510,7 +511,10 @@ async function renderOutrasDespesas(doc, dados) {
 
   autoTable(doc, {
     startY: y,
-    margin: { left: MARGIN, right: MARGIN },
+    margin: tableMargins(),
+    pageBreak: 'auto',
+    rowPageBreak: 'avoid',
+    showHead: 'everyPage',
     head: [['6 CD', '7 Data', '8 Início', '9 Fim', '10 Tab.', '11 Código', '12 Qtde.', '13 Unid.', '14 Fator', '15 Unitário', '16 Total', '17 ANVISA', '18 Ref. Fabricante', '19 Aut. Funcionamento', '20 Descrição']],
     body: despesas.map((i) => [
       i.codigo_despesa || '', dateBr(i.data_execucao || dados.atendimento?.data_entrada), timeBr(i.data_execucao || dados.atendimento?.data_entrada), i.metadata?.hora_final || '',
@@ -523,16 +527,18 @@ async function renderOutrasDespesas(doc, dados) {
     headStyles: { fillColor: 235, textColor: 0, fontStyle: 'bold' },
     theme: 'grid',
   })
-  y = doc.lastAutoTable.finalY + 3
+  y = ensurePageRoom(doc, doc.lastAutoTable.finalY + 3, 15)
   const t = totalsSadt(despesas)
   const totals = [
     ['21 Gases', t.gases], ['22 Medicamentos', t.medicamentos], ['23 Materiais', t.materiais],
     ['24 OPME', t.opme], ['25 Taxas/Aluguéis', t.taxas], ['26 Diárias', t.diarias], ['27 Total Geral', t.geral],
   ]
   totals.forEach(([label, value], index) => landscapeField(doc, 8 + index * (194 / 7), y, 194 / 7, 11, label, money(value), { valueSize: 6 }))
+  stampContinuationHeaders(doc, dados, firstPage, 'ANEXO DE OUTRAS DESPESAS - CONTINUAÇÃO')
 }
 
 async function renderHonorario(doc, dados) {
+  const firstPage = doc.getNumberOfPages()
   await header(doc, dados, 'GUIA DE HONORÁRIOS')
   const { beneficiario: b = {}, paciente: p = {}, profissional: pr = {}, atendimento: a = {}, autorizacao: _au = {}, itens = [] } = dados
   const proc = itens.filter((row) => row.tipo_lancamento !== 'outra_despesa')
@@ -560,7 +566,10 @@ async function renderHonorario(doc, dados) {
   y = section(doc, 'Procedimentos Realizados', y)
   autoTable(doc, {
     startY: y,
-    margin: { left: 8, right: 8 },
+    margin: tableMargins(),
+    pageBreak: 'auto',
+    rowPageBreak: 'avoid',
+    showHead: 'everyPage',
     head: [['17 Data', '18 Início', '19 Fim', '20 Tab.', '21 Código', '22 Descrição', '23 Qtde.', '24 Via', '25 Tec.', '26 Fator', '27 Unit.', '28 Total']],
     body: proc.map((i) => [
       dateBr(i.data_execucao || a.data_entrada), timeBr(i.data_execucao || a.data_entrada), i.metadata?.hora_final || '', i.codigo_tabela || '22',
@@ -573,6 +582,7 @@ async function renderHonorario(doc, dados) {
   })
   y = doc.lastAutoTable.finalY + 2
 
+  y = ensurePageRoom(doc, y, 19, 'portrait')
   y = section(doc, 'Identificação do Profissional Executante', y)
   field(doc, 8, y, 26, 11, '29 - Seq. Ref.', '1')
   field(doc, 34, y, 28, 11, '30 - Grau Part.', '00')
@@ -581,10 +591,13 @@ async function renderHonorario(doc, dados) {
   field(doc, 160, y, 20, 11, '33 - Conselho', firstNonEmpty(pr.codigo_conselho_ans, pr.conselho))
   field(doc, 180, y, 22, 11, '34/35/36', `${clean(pr.numero_conselho)} ${clean(pr.uf_conselho)} ${clean(pr.cbo)}`); y += 13
 
+  y = ensurePageRoom(doc, y, 38, 'portrait')
   field(doc, 8, y, 194, 35, '37 - Observação/Justificativa', observacao(dados), { valueSize: 7, maxLines: 5 }); y += 37
+  y = ensurePageRoom(doc, y, 16, 'portrait')
   field(doc, 8, y, 60, 14, '38 - Valor Total dos Honorários', money(proc.reduce((sum, i) => sum + Number(i.valor_total || 0), 0)), { valueSize: 8, bold: true })
   field(doc, 68, y, 35, 14, '39 - Data de Emissão', dateBr(new Date()))
   signature(doc, 103, y, 99, '40 - Assinatura do Profissional Executante')
+  stampContinuationHeaders(doc, dados, firstPage, 'GUIA DE HONORÁRIOS - CONTINUAÇÃO')
 }
 
 export async function gerarGuiaTissPdfClinica({ tenantId, guiaId, modo = 'imprimir', janela = null }) {
