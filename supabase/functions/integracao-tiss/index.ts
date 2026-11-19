@@ -707,12 +707,28 @@ async function loadClinicalLotGenerationData(admin: any, tenantId: string, lote:
   const attendanceById = new Map((attResult.data || []).map((item: any) => [String(item.id), item]))
   const beneficiaryById = new Map((benResult.data || []).map((item: any) => [String(item.id), item]))
   const professionalById = new Map((profResult.data || []).map((item: any) => [String(item.id), item]))
+  const itemProfessionalIds = uniqueIds(itemResult.data || [], 'profissional_id')
+    .filter((id: string) => !professionalById.has(id))
+  if (itemProfessionalIds.length) {
+    const { data: itemProfessionals, error: itemProfessionalError } = await admin
+      .from('clinica_profissionais')
+      .select('*')
+      .eq('tenant_id', tenantId)
+      .in('id', itemProfessionalIds)
+    if (itemProfessionalError) throw itemProfessionalError
+    for (const professional of itemProfessionals || []) {
+      professionalById.set(String(professional.id), professional)
+    }
+  }
   const authorizationById = new Map((authResult.data || []).map((item: any) => [String(item.id), item]))
   const itemsByGuide = new Map<string, any[]>()
   for (const item of itemResult.data || []) {
     const key = String(item.guia_id)
     const rows = itemsByGuide.get(key) || []
-    rows.push(item)
+    rows.push({
+      ...item,
+      profissional_execucao: professionalById.get(String(item.profissional_id || '')) || null,
+    })
     itemsByGuide.set(key, rows)
   }
 
@@ -1028,12 +1044,17 @@ Deno.serve(async (req: Request) => {
 
       const { data: guiasEnvio, error: guiasEnvioError } = await admin
         .from('clinica_guias_tiss')
-        .select('id,atendimento_id')
+        .select('id,atendimento_id,campos_tiss')
         .eq('tenant_id', profile.tenant_id)
         .in('id', idsGuiasEnvio)
       if (guiasEnvioError) throw guiasEnvioError
       if ((guiasEnvio || []).length !== idsGuiasEnvio.length) {
         throw new HttpError(409, 'Há guias indisponíveis no lote TISS.')
+      }
+      if ((guiasEnvio || []).some((guia: any) => guia?.campos_tiss?.consolidacaoAutorizacao)
+        && lote?.metadata?.xml_tiss?.validacao_xsd !== true) {
+        throw new HttpError(409,
+          `Lote com guia SP/SADT consolidada: valide o XML com o XSD oficial da versão ${lote.versao_tiss} antes de transmitir à operadora.`)
       }
       const atendimentosEnvio = [...new Set(
         (guiasEnvio || []).map((guia: any) => trim(guia.atendimento_id)).filter(Boolean),
