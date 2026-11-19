@@ -23,10 +23,15 @@ import {
   clinicSecondaryButtonClass,
 } from '../../../components/clinica/ClinicUI'
 import ClinicAgendaBoard from '../../../components/clinica/ClinicAgendaBoard'
+import {
+  agruparSessoesBaixaClinica,
+  listarSessoesBaixaClinica,
+  processarBaixaSequencialClinica,
+} from '../../../services/clinicaBaixaSequencialService'
 import { ClinicModal, ClinicStepper } from '../../../components/clinica/ClinicOverlay'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
-import { clinicSuccess } from '../../../lib/clinicFeedback'
+import { clinicConfirm, clinicSuccess } from '../../../lib/clinicFeedback'
 import {
   addMinutesToLocalInput,
   agendaRangeIso,
@@ -112,6 +117,19 @@ export default function AgendaClinica() {
   const [loading, setLoading] = useState(true)
   const [form, setForm] = useState(emptyForm)
   const [salvandoAgendamento, setSalvandoAgendamento] = useState(false)
+  const [baixaAberta, setBaixaAberta] = useState(false)
+  const [baixaCompetencia, setBaixaCompetencia] = useState('2026-10')
+  const [baixaRegistros, setBaixaRegistros] = useState([])
+  const [baixaGrupoId, setBaixaGrupoId] = useState('')
+  const [baixaSelecionadas, setBaixaSelecionadas] = useState([])
+  const [baixaGuiaOperadora, setBaixaGuiaOperadora] = useState('')
+  const [baixaSenha, setBaixaSenha] = useState('')
+  const [baixaDataAutorizacao, setBaixaDataAutorizacao] = useState('2026-10-03')
+  const [baixaDeclaracao, setBaixaDeclaracao] = useState(false)
+  const [baixaCarregando, setBaixaCarregando] = useState(false)
+  const [baixaProcessando, setBaixaProcessando] = useState(false)
+  const [baixaProgresso, setBaixaProgresso] = useState(null)
+  const [baixaResultado, setBaixaResultado] = useState(null)
   const [novoOpen, setNovoOpen] = useState(false)
   const [step, setStep] = useState(0)
   const [viewMode, setViewMode] = useState('week')
@@ -182,6 +200,89 @@ export default function AgendaClinica() {
       })
     return () => { ativo = false }
   }, [tenantAtual?.id, form.unidadeId])
+
+
+  const gruposBaixa = useMemo(() => agruparSessoesBaixaClinica(baixaRegistros), [baixaRegistros])
+  const grupoBaixaAtual = gruposBaixa.find((grupo) => grupo.id === baixaGrupoId) || null
+  const baixaSelecionadasAtuais = (grupoBaixaAtual?.sessoes || [])
+    .filter((sessao) => baixaSelecionadas.includes(sessao.id))
+  const todasBaixaSelecionadas = Boolean(grupoBaixaAtual?.sessoes?.length)
+    && baixaSelecionadasAtuais.length === grupoBaixaAtual.sessoes.length
+
+  useEffect(() => {
+    if (!baixaAberta || !tenantAtual?.id || !baixaCompetencia) return undefined
+    let ativo = true
+    setBaixaCarregando(true)
+    setBaixaRegistros([])
+    setBaixaGrupoId('')
+    setBaixaSelecionadas([])
+    setBaixaResultado(null)
+    listarSessoesBaixaClinica({ tenantId: tenantAtual.id, competencia: baixaCompetencia })
+      .then((registros) => {
+        if (!ativo) return
+        const grupos = agruparSessoesBaixaClinica(registros)
+        setBaixaRegistros(registros)
+        if (grupos.length === 1) {
+          setBaixaGrupoId(grupos[0].id)
+          setBaixaSelecionadas(grupos[0].sessoes.map((sessao) => sessao.id))
+        }
+      })
+      .catch((error) => { if (ativo) notify.error(error.message || 'Falha ao carregar as sessões do mês.') })
+      .finally(() => { if (ativo) setBaixaCarregando(false) })
+    return () => { ativo = false }
+  }, [tenantAtual?.id, baixaCompetencia, baixaAberta])
+
+  const executarBaixaSequencial = async () => {
+    if (baixaProcessando || !tenantAtual?.id || !baixaSelecionadasAtuais.length) return
+    if (!baixaDeclaracao) {
+      notify.error('Confirme a realização efetiva das sessões selecionadas.')
+      return
+    }
+    if (!baixaSenha.trim() || !baixaDataAutorizacao) {
+      notify.error('Preencha a senha e a data informada de autorização.')
+      return
+    }
+
+    const total = baixaSelecionadasAtuais.length
+    const confirmada = await clinicConfirm({
+      title: `Concluir ${total} sessão(ões) e gerar guias TISS?`,
+      text: 'O sistema irá confirmar, fazer check-in e concluir cada sessão, uma por vez, e registrar a autorização informada. As guias serão encaminhadas ao faturamento sem transmissão à operadora. Sessões anteriores à data da autorização ficarão para conferência.',
+      confirmText: `Processar ${total} sessão(ões)`,
+      icon: 'warning',
+    })
+    if (!confirmada) return
+
+    setBaixaProcessando(true)
+    setBaixaResultado(null)
+    setBaixaProgresso({ atual: 0, total, etapa: 'Iniciando' })
+    try {
+      const resultado = await processarBaixaSequencialClinica({
+        tenantId: tenantAtual.id,
+        sessoes: baixaSelecionadasAtuais,
+        senha: baixaSenha,
+        numeroGuiaOperadora: baixaGuiaOperadora.trim() || baixaSenha.trim(),
+        dataAutorizacao: baixaDataAutorizacao,
+        onProgress: setBaixaProgresso,
+      })
+      setBaixaResultado(resultado)
+      await carregar()
+      if (resultado.falhas.length) {
+        notify.error(`${resultado.processadas} sessão(ões) processadas; ${resultado.falhas.length} com erro. Consulte os detalhes e repita apenas as pendentes.`)
+        setBaixaSelecionadas(resultado.falhas.map((erro) => erro.id))
+      } else {
+        await clinicSuccess(
+          'Baixa registrada e guias encaminhadas ao faturamento!',
+          `${resultado.processadas} guia(s) conferidas. ${resultado.pendentesCobertura} sessão(ões) anteriores à autorização aguardam verificação de cobertura. Nenhuma guia foi transmitida.`,
+        )
+        setBaixaSelecionadas([])
+      }
+    } catch (error) {
+      notify.error(error.message || 'Não foi possível concluir a baixa em lote.')
+    } finally {
+      setBaixaProcessando(false)
+      setBaixaProgresso(null)
+    }
+  }
 
   const beneficiosPaciente = useMemo(
     () => beneficiarios.filter((item) => item.paciente_id === form.pacienteId),
@@ -512,9 +613,15 @@ export default function AgendaClinica() {
         eyebrow="Clínica › Agenda"
         meta={<ClinicStatusBadge tone="emerald">{unidadeAtual?.nome || 'Todas as unidades'}</ClinicStatusBadge>}
         actions={
-          <button type="button" onClick={() => abrirNovo({ modoAgendamento: 'personalizado' })} className={clinicPrimaryButtonClass}>
-            <Plus className="h-4 w-4" /> Agendar várias sessões
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={() => setBaixaAberta(true)}
+              className={clinicSecondaryButtonClass}>
+              <CheckCircle2 className="h-4 w-4" /> Baixa sequencial para faturamento
+            </button>
+            <button type="button" onClick={() => abrirNovo({ modoAgendamento: 'personalizado' })} className={clinicPrimaryButtonClass}>
+              <Plus className="h-4 w-4" /> Agendar várias sessões
+            </button>
+          </div>
         }
       />
 
@@ -568,6 +675,144 @@ export default function AgendaClinica() {
         onStatus={mudarStatus}
         onCheckin={fazerCheckin}
       />
+
+      <ClinicModal
+        open={baixaAberta}
+        onOpenChange={(aberta) => { if (!baixaProcessando) setBaixaAberta(aberta) }}
+        title="Baixa sequencial de sessões para o Faturamento TISS"
+        description="Confirmar → Fazer check-in → Concluir → Gerar guia, usando a sessão autenticada do MedSync. Cada sessão é registrada e conferida separadamente."
+        size="xl"
+        footer={
+          <div className="flex w-full flex-wrap items-center justify-end gap-2">
+            <button type="button" disabled={baixaProcessando}
+              onClick={() => setBaixaAberta(false)} className={clinicSecondaryButtonClass}>
+              Fechar
+            </button>
+            <button type="button"
+              onClick={executarBaixaSequencial}
+              disabled={baixaProcessando || baixaCarregando || !baixaDeclaracao || baixaSelecionadasAtuais.length === 0 || !baixaSenha.trim() || !baixaDataAutorizacao}
+              className={clinicPrimaryButtonClass}>
+              {baixaProcessando
+                ? `Processando ${baixaProgresso?.atual || 0}/${baixaProgresso?.total || 0} — ${baixaProgresso?.etapa || ''}`
+                : `Concluir e gerar ${baixaSelecionadasAtuais.length} guia(s)`}
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs leading-5 text-sky-900">
+            A baixa registra a operação agora, preservando as datas originais das sessões.
+            Não cria lote nem transmite arquivos à operadora. Guias de sessões anteriores à
+            autorização permanecem pendentes de conferência.
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <ClinicFormField label="Competência do atendimento" required>
+              <input type="month" value={baixaCompetencia} disabled={baixaProcessando}
+                onChange={(evento) => setBaixaCompetencia(evento.target.value)}
+                className={clinicFieldClass} />
+            </ClinicFormField>
+            <ClinicFormField label="Série de sessões" required>
+              <select value={baixaGrupoId} disabled={baixaProcessando || baixaCarregando}
+                onChange={(evento) => {
+                  const grupo = gruposBaixa.find((item) => item.id === evento.target.value)
+                  setBaixaGrupoId(grupo?.id || '')
+                  setBaixaSelecionadas(grupo?.sessoes.map((sessao) => sessao.id) || [])
+                  setBaixaResultado(null)
+                }}
+                className={clinicFieldClass}>
+                <option value="">Selecione a série, paciente e convênio</option>
+                {gruposBaixa.map((grupo) => (
+                  <option key={grupo.id} value={grupo.id}>
+                    {`${grupo.paciente} · ${grupo.convenio} · ${grupo.unidade} (${grupo.sessoes.length})`}
+                  </option>
+                ))}
+              </select>
+            </ClinicFormField>
+            <ClinicFormField label="Número da guia da operadora (opcional)">
+              <input type="text" value={baixaGuiaOperadora} disabled={baixaProcessando}
+                onChange={(evento) => setBaixaGuiaOperadora(evento.target.value)}
+                placeholder="Em branco: utilizar a senha"
+                className={clinicFieldClass} />
+            </ClinicFormField>
+            <ClinicFormField label="Senha de autorização informada" required>
+              <input type="text" value={baixaSenha} disabled={baixaProcessando}
+                onChange={(evento) => setBaixaSenha(evento.target.value)}
+                placeholder="Ex.: número fornecido pela operadora"
+                className={clinicFieldClass} />
+            </ClinicFormField>
+            <ClinicFormField label="Data informada da autorização" required>
+              <input type="date" value={baixaDataAutorizacao} disabled={baixaProcessando}
+                onChange={(evento) => setBaixaDataAutorizacao(evento.target.value)}
+                className={clinicFieldClass} />
+            </ClinicFormField>
+          </div>
+          <section className="rounded-xl border border-slate-200">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-100 bg-slate-50 p-3">
+              <label className="flex items-center gap-2 text-xs font-bold text-slate-700">
+                <input type="checkbox" checked={todasBaixaSelecionadas}
+                  disabled={baixaProcessando || !grupoBaixaAtual?.sessoes?.length}
+                  onChange={(evento) => setBaixaSelecionadas(evento.target.checked
+                    ? grupoBaixaAtual.sessoes.map((sessao) => sessao.id) : [])}
+                  className="h-4 w-4" />
+                Selecionar todas as sessões da série
+              </label>
+              <span className="text-xs text-slate-500">
+                {baixaSelecionadasAtuais.length} selecionada(s) de {grupoBaixaAtual?.sessoes?.length || 0}
+              </span>
+            </div>
+            <div className="max-h-56 space-y-1 overflow-y-auto p-2">
+              {baixaCarregando && <p className="p-3 text-xs text-slate-500">Carregando sessões...</p>}
+              {!baixaCarregando && !grupoBaixaAtual && <p className="p-3 text-xs text-slate-500">Selecione uma série com sessões na competência indicada.</p>}
+              {grupoBaixaAtual?.sessoes.map((sessao) => (
+                <label key={sessao.id} className="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 text-xs hover:bg-slate-50">
+                  <input type="checkbox" disabled={baixaProcessando}
+                    checked={baixaSelecionadas.includes(sessao.id)}
+                    onChange={(evento) => setBaixaSelecionadas((ids) =>
+                      evento.target.checked ? [...new Set([...ids,sessao.id])] : ids.filter((id) => id !== sessao.id))}
+                    className="h-4 w-4" />
+                  <span className="flex-1">
+                    {new Date(sessao.inicio).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })}
+                    {' · '}{sessao.clinica_profissionais?.nome || 'Profissional'}
+                  </span>
+                  <span className="font-semibold text-slate-600">{sessao.status}</span>
+                  {new Date(sessao.inicio).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }) < baixaDataAutorizacao
+                    && <span className="text-amber-700">Conferir cobertura</span>}
+                </label>
+              ))}
+            </div>
+          </section>
+          <label className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+            <input type="checkbox" checked={baixaDeclaracao} disabled={baixaProcessando}
+              onChange={(evento) => setBaixaDeclaracao(evento.target.checked)}
+              className="mt-0.5 h-4 w-4" />
+            Confirmo que todas as sessões selecionadas foram efetivamente realizadas e que a
+            guia e senha informadas são as fornecidas para estes atendimentos.
+          </label>
+          {baixaProgresso && (
+            <p className="rounded-lg bg-blue-50 p-3 text-xs text-blue-800">
+              {baixaProgresso.atual}/{baixaProgresso.total} · {baixaProgresso.etapa}
+            </p>
+          )}
+          {baixaResultado && (
+            <div className="rounded-xl border border-slate-200 p-3 text-sm">
+              <p className="font-bold text-slate-900">
+                {baixaResultado.processadas} processada(s) · {baixaResultado.falhas.length} falha(s)
+                {' · '}{baixaResultado.pendentesCobertura} para conferência da cobertura
+              </p>
+              <p className="mt-1 text-xs text-slate-600">
+                Guias geradas no Faturamento TISS, aguardando validação e montagem do lote.
+              </p>
+              {baixaResultado.falhas.length > 0 && (
+                <ul className="mt-2 max-h-36 list-disc space-y-1 overflow-y-auto pl-5 text-xs text-rose-700">
+                  {baixaResultado.falhas.map((erro) => (
+                    <li key={erro.id}>{erro.data} · {erro.motivo}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </div>
+      </ClinicModal>
 
       <ClinicModal
         open={novoOpen}
