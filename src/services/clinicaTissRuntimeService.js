@@ -1898,6 +1898,31 @@ export async function atualizarGuiaClinica({ tenantId, guiaId, patch }) {
  * (autorização, dados obrigatórios e proteção de transmissão de testes).
  * Falhas individuais não impedem a liberação das demais.
  */
+/**
+ * Consolida SP/SADT pelo vínculo seguro (beneficiário, convênio, unidade,
+ * versão TISS, autorização e campos regulatórios). Transação única no banco.
+ * Guias de origem permanecem canceladas para rastreabilidade.
+ */
+export async function consolidarGuiasSadtClinica({ tenantId, guiaIds, dataAutorizacao }) {
+  const ids = [...new Set((guiaIds || []).filter(Boolean))]
+  if (!tenantId || ids.length < 2 || ids.length > 100) {
+    throw new Error('Selecione de 2 a 100 guias SP/SADT elegíveis.')
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dataAutorizacao || ''))) {
+    throw new Error('Informe a data efetiva da autorização.')
+  }
+  const { data, error } = await supabase.rpc('clinica_consolidar_guias_sadt_autorizacao', {
+    p_tenant_id: tenantId,
+    p_guia_ids: ids,
+    p_data_autorizacao: dataAutorizacao,
+  })
+  if (error) throw clinicRuntimeError(error)
+  if (!data?.guia_id || data?.guias_origem !== ids.length) {
+    throw new Error('A consolidação não confirmou todas as guias. Atualize a listagem.')
+  }
+  return data
+}
+
 export async function liberarGuiasParaLoteClinica({ tenantId, guias, onProgress }) {
   if (!tenantId) throw new Error('Selecione a organização antes de liberar as guias.')
   const unicas = [...new Map((guias || []).filter((guia) => guia?.id).map((guia) => [guia.id, guia])).values()]
