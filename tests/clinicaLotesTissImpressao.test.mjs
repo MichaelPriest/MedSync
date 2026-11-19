@@ -38,7 +38,7 @@ test('gera PDF único, várias guias e folhas adicionais, sem perder itens', () 
   assert.match(batch, /await renderConsulta\(doc, dados\)/)
   assert.match(batch, /await renderHonorario\(doc, dados\)/)
   assert.match(batch, /doc\.getNumberOfPages\(\)/)
-  assert.match(batch, /Pág(?:ina)? \$\{page\} de \$\{totalPaginas\}/)
+  assert.match(batch, /Página \$\{page - grupo\.primeiraPagina \+ 1\} de \$\{grupo\.ultimaPagina - grupo\.primeiraPagina \+ 1\}/)
 })
 
 test('impressão abre janela no clique, oferece PDF quando popup é bloqueado', () => {
