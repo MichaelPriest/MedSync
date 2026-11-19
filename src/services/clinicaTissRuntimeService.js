@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase/client'
-import { construirDatasMesmoMes } from '../lib/clinica/agendaMultipleDates'
+import { construirDatasMesmoMes, construirSessoesPersonalizadas } from '../lib/clinica/agendaMultipleDates'
 import { integracaoTissService } from './integracaoTissService'
 import { normalizarVersaoTiss } from '../utils/tissVersionRegistry'
 import { resolverCodigoCobrancaConvenioClinica } from './clinicaCadastrosService'
@@ -1095,11 +1095,41 @@ export async function listarAgendaClinica({ tenantId, unidadeId = null, inicio =
 }
 
 export async function criarAgendamentoClinica({ tenantId, unidadeId = null, payload }) {
-  if (!tenantId || !payload?.pacienteId || !payload?.inicio) {
-    throw new Error('Paciente e data/hora são obrigatórios.')
+  if (!tenantId || !payload?.pacienteId) {
+    throw new Error('Paciente e organização são obrigatórios.')
   }
   if (!unidadeId) {
     throw new Error('Selecione a unidade do atendimento antes de agendar.')
+  }
+
+  if (payload.modoAgendamento === 'personalizado') {
+    const sessoes = construirSessoesPersonalizadas(payload.sessoesPersonalizadas)
+    const { data, error } = await supabase.rpc('clinica_criar_agendamentos_personalizados', {
+      p_tenant_id: tenantId,
+      p_unidade_id: unidadeId,
+      p_paciente_id: payload.pacienteId,
+      p_beneficiario_id: payload.beneficiarioId || null,
+      p_convenio_id: payload.convenioId || null,
+      p_sessoes: sessoes,
+    })
+    if (error) {
+      const message = String(error.message || '')
+      if (message.includes('CONFLITO_AGENDA_')) {
+        throw new Error('O paciente, especialista ou sala possui conflito em uma das sessões. Nenhuma sessão foi criada. ' + message)
+      }
+      if (message.includes('PROFISSIONAL_FORA_DA_ESCALA')) {
+        throw new Error('Uma das sessões está fora da escala do especialista. Nenhuma sessão foi criada.')
+      }
+      if (message.includes('SESSOES_DEVEM_SER_DO_MESMO_MES')) {
+        throw new Error('As sessões devem pertencer ao mesmo mês.')
+      }
+      throw clinicRuntimeError(error)
+    }
+    return data
+  }
+
+  if (!payload?.inicio) {
+    throw new Error('Informe a data e o horário inicial.')
   }
 
   if (payload.recorrencia === 'datas_mes') {
