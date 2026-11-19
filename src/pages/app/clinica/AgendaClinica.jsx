@@ -66,7 +66,9 @@ const emptyForm = {
   inicio: '',
   fim: '',
   tipo: 'consulta',
-  tissIndicadorAcidente: '',
+  // Padrões operacionais da Clínica: eletivo, sem acidente e ambulatorial.
+  // O usuário pode corrigir o indicador se o caso exigir.
+  tissIndicadorAcidente: '9',
   tissRegimeAtendimento: '01',
   tissTipoAtendimento: '',
   tissTipoConsulta: '',
