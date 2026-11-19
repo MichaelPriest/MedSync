@@ -62,6 +62,7 @@ export async function listarConveniosClinica({ tenantId }) {
     { data: planos, error: planosError },
     { data: tissVigencias, error: tissVigenciasError },
     { data: codigosCobranca, error: codigosCobrancaError },
+    { data: cboCodigos, error: cboCodigosError },
   ] = await Promise.all([
     supabase.from('convenios').select('*').eq('tenant_id', tenantId).order('nome'),
     supabase.from('convenios_unidades').select('id,convenio_id,unidade_id,codigo_prestador').eq('tenant_id', tenantId),
@@ -70,6 +71,7 @@ export async function listarConveniosClinica({ tenantId }) {
     supabase.from('clinica_convenio_planos').select('*').eq('tenant_id', tenantId).eq('ativo', true).order('nome'),
     supabase.from('clinica_convenio_tiss_vigencias').select('*').eq('tenant_id', tenantId).eq('ativo', true).order('vigencia_inicio', { ascending: false }),
     supabase.from('clinica_convenio_codigos_cobranca').select('*').eq('tenant_id', tenantId).eq('ativo', true).order('prioridade').order('tipo_cobranca'),
+    supabase.from('clinica_convenio_cbo_codigos').select('*').eq('tenant_id', tenantId).eq('ativo', true).order('cbo').order('tipo_agendamento'),
   ])
   if (error) throw error
   if (vinculosError) throw vinculosError
@@ -78,6 +80,7 @@ export async function listarConveniosClinica({ tenantId }) {
   if (planosError) throw planosError
   if (tissVigenciasError) throw tissVigenciasError
   if (codigosCobrancaError) throw codigosCobrancaError
+  if (cboCodigosError) throw cboCodigosError
 
   const group = (rows = []) => {
     const map = new Map()
@@ -93,6 +96,7 @@ export async function listarConveniosClinica({ tenantId }) {
   const planosByConvenio = group(planos)
   const tissByConvenio = group(tissVigencias)
   const cobrancaByConvenio = group(codigosCobranca)
+  const cboCobrancaByConvenio = group(cboCodigos)
   const configByConvenio = new Map((configs || []).map((row) => [row.convenio_id, row]))
 
   return (convenios || []).map((convenio) => ({
@@ -103,6 +107,7 @@ export async function listarConveniosClinica({ tenantId }) {
     clinica_planos: planosByConvenio.get(convenio.id) || [],
     clinica_tiss_vigencias: tissByConvenio.get(convenio.id) || [],
     clinica_codigos_cobranca: cobrancaByConvenio.get(convenio.id) || [],
+    clinica_codigos_cbo: cboCobrancaByConvenio.get(convenio.id) || [],
   }))
 }
 
@@ -319,6 +324,61 @@ export async function salvarPlanoConvenioClinica({ tenantId, convenioId, plano }
   return data
 }
 
+
+// Regras de cobrança do atendimento clínico por convênio e CBO TUSS 24.
+// Não associa códigos por profissional; a agenda utiliza o CBO do cadastro.
+export async function listarCodigosCboConvenioClinica({ tenantId, convenioId = null }) {
+  if (!tenantId) return []
+  let query = supabase.from('clinica_convenio_cbo_codigos')
+    .select('*').eq('tenant_id', tenantId).eq('ativo', true)
+    .order('convenio_id').order('cbo').order('tipo_agendamento')
+  if (convenioId) query = query.eq('convenio_id', convenioId)
+  const { data, error } = await query
+  if (error) throw error
+  return data || []
+}
+
+export async function salvarCodigoCboConvenioClinica({ tenantId, convenioId, codigo }) {
+  if (!tenantId || !convenioId) throw new Error('Convênio inválido.')
+  const cbo = clean(codigo?.cbo)
+  const codigoTuss = clean(codigo?.codigoTuss)
+  const descricao = clean(codigo?.descricao)
+  const tipo = clean(codigo?.tipoAgendamento)
+  if (!/^\d{6}$/.test(cbo || '')) throw new Error('Escolha um CBO válido da tabela TUSS 24.')
+  if (!['consulta','retorno','terapia','exame','procedimento'].includes(tipo)) throw new Error('Selecione o tipo de sessão.')
+  if (!/^\d{8}$/.test(codigoTuss || '')) throw new Error('Informe o procedimento TUSS 22 com 8 dígitos.')
+  if (!descricao) throw new Error('Informe a descrição do procedimento do contrato.')
+
+  const payload = {
+    tenant_id: tenantId, convenio_id: convenioId, cbo,
+    tipo_agendamento: tipo, codigo_tabela: '22',
+    codigo_tuss: codigoTuss, descricao,
+    codigo_cobranca_operadora: clean(codigo.codigoOperadora),
+    ativo: true, updated_at: new Date().toISOString(),
+  }
+  // Uma regra ativa para cada combinação convênio + CBO + tipo.
+  // A atualização é autorizada pelas políticas RLS de admin_grupo.
+  const query = codigo?.id
+    ? supabase.from('clinica_convenio_cbo_codigos').update(payload)
+        .eq('id', codigo.id).eq('tenant_id', tenantId).eq('convenio_id', convenioId)
+    : supabase.from('clinica_convenio_cbo_codigos').insert(payload)
+  const { data, error } = await query.select('*').single()
+  if (error) {
+    if (String(error.code || '') === '23505') throw new Error('Este convênio já possui regra ativa para o mesmo CBO e tipo de sessão. Edite a regra existente.')
+    throw error
+  }
+  return data
+}
+
+export async function desativarCodigoCboConvenioClinica({ tenantId, convenioId, codigoId }) {
+  if (!tenantId || !convenioId || !codigoId) throw new Error('Regra inválida.')
+  const { data, error } = await supabase.from('clinica_convenio_cbo_codigos')
+    .update({ ativo: false, updated_at: new Date().toISOString() })
+    .eq('tenant_id', tenantId).eq('convenio_id', convenioId).eq('id', codigoId)
+    .select('id')
+  if (error) throw error
+  if (!data?.length) throw new Error('Regra não localizada ou acesso de administrador necessário.')
+}
 
 export async function salvarCodigoCobrancaConvenioClinica({
   tenantId,
