@@ -39,6 +39,7 @@ import {
 import { planejarLotesTiss } from '../../../lib/clinica/tissLotePlanner'
 
 const money = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+const loteEmSimulacao = (lote) => lote?.metadata?.simulacao_teste === true || lote?.metadata?.nao_enviar_a_operadora === true
 
 const encodeIso88591Xml = (xml) => {
   const safeXml = String(xml || '').replace(/[\u0100-\u{10FFFF}]/gu, (char) => {
@@ -348,6 +349,10 @@ export default function LotesClinicaTiss() {
 
   const enviarWebservice = async () => {
     if (!loteSelecionado) return
+    if (loteEmSimulacao(loteSelecionado)) {
+      await clinicWarning('Lote de teste', 'O XML pode ser gerado e baixado, mas este lote de simulação não pode ser transmitido à operadora.')
+      return
+    }
     if (!loteSelecionado.xml_enviado) {
       await clinicWarning('XML obrigatório', 'Gere o XML TISS do lote antes de transmitir pelo WebService.')
       return
@@ -421,6 +426,10 @@ export default function LotesClinicaTiss() {
   }
 
   const abrirRegistroPortal = () => {
+    if (loteEmSimulacao(loteSelecionado)) {
+      notify.error('Lote de simulação: registre protocolos somente de envios reais. Você pode gerar e baixar o XML para teste.')
+      return
+    }
     setPortalForm({
       protocolo: loteSelecionado?.protocolo || '',
       dataEnvio: new Date().toISOString().slice(0, 16),
@@ -431,6 +440,10 @@ export default function LotesClinicaTiss() {
   const registrarPortal = async (event) => {
     event.preventDefault()
     if (!loteSelecionado) return
+    if (loteEmSimulacao(loteSelecionado)) {
+      notify.error('Não é permitido registrar transmissão de uma guia de simulação.')
+      return
+    }
     setTransmitindo(true)
     try {
       await registrarEnvioPortalLoteClinica({
@@ -624,16 +637,23 @@ export default function LotesClinicaTiss() {
                       </button>
                     )}
 
+                    {loteEmSimulacao(loteSelecionado) && (
+                      <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-900">
+                        Simulação TISS: você pode finalizar a guia, montar o lote, gerar e baixar o XML.
+                        O envio à operadora e o registro de protocolo permanecem desabilitados.
+                      </p>
+                    )}
+
                     {portal ? (
                       <>
-                        {canal.portalUrl && (
+                        {canal.portalUrl && !loteEmSimulacao(loteSelecionado) && (
                           <a href={canal.portalUrl} target="_blank" rel="noreferrer" className={`${clinicSecondaryButtonClass} w-full`}>
                             <ExternalLink className="h-4 w-4" />Abrir portal TISS da operadora
                           </a>
                         )}
                         <button
                           type="button"
-                          disabled={transmitindo || !loteSelecionado.xml_enviado}
+                          disabled={transmitindo || !loteSelecionado.xml_enviado || loteEmSimulacao(loteSelecionado)}
                           onClick={abrirRegistroPortal}
                           className={`${clinicPrimaryButtonClass} w-full`}
                         >
@@ -658,7 +678,7 @@ export default function LotesClinicaTiss() {
                         {!loteSelecionado.protocolo && (
                           <button
                             type="button"
-                            disabled={transmitindo || !loteSelecionado.xml_enviado}
+                            disabled={transmitindo || !loteSelecionado.xml_enviado || loteEmSimulacao(loteSelecionado)}
                             onClick={enviarWebservice}
                             className={`${clinicPrimaryButtonClass} w-full`}
                           >
