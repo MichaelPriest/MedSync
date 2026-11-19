@@ -21,6 +21,7 @@ import { ClinicDrawer, ClinicModal } from '../../../components/clinica/ClinicOve
 import ClinicCepInput from '../../../components/clinica/ClinicCepInput'
 import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
 import { useTenant } from '../../../contexts/TenantContext'
+import { useAuth } from '../../../contexts/AuthContext'
 import { notify } from '../../../lib/notify'
 import { clinicSuccess } from '../../../lib/clinicFeedback'
 import { clinicMask } from '../../../utils/clinicMasks'
@@ -102,6 +103,8 @@ const UFS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','P
 
 export default function ProfissionaisClinica() {
   const { tenantAtual, unidadeAtual } = useTenant()
+  const { profile } = useAuth()
+  const podeGerenciarCobranca = profile?.role === 'admin_grupo'
   const [lista, setLista] = useState([])
   const [cbos, setCbos] = useState([])
   const [conselhos, setConselhos] = useState([])
@@ -936,10 +939,10 @@ export default function ProfissionaisClinica() {
                         {' · '}{vinculo.unidades?.nome || 'Todas as unidades'}
                       </p>
                     </div>
-                    <div className="flex shrink-0 items-center gap-1">
+                    {podeGerenciarCobranca && <div className="flex shrink-0 items-center gap-1">
                       <button type="button" className="rounded-lg border border-slate-200 p-2 text-sky-700" title="Editar código" onClick={() => editarCodigoCobranca(vinculo)}><Pencil className="h-4 w-4"/></button>
                       <button type="button" className="rounded-lg border border-rose-200 p-2 text-rose-600" title="Desativar código" disabled={salvandoDetalhe} onClick={() => void desativarCodigoCobranca(vinculo.id)}><Trash2 className="h-4 w-4"/></button>
-                    </div>
+                    </div>}
                   </div>
                 )) : (
                   <p className="rounded-lg border border-dashed border-amber-200 bg-white p-3 text-xs text-amber-800">
@@ -947,7 +950,7 @@ export default function ProfissionaisClinica() {
                   </p>
                 )}
               </div>
-              <form className="mt-4 space-y-2 border-t border-indigo-100 pt-3" onSubmit={salvarCodigoCobranca}>
+              {podeGerenciarCobranca ? <form className="mt-4 space-y-2 border-t border-indigo-100 pt-3" onSubmit={salvarCodigoCobranca}>
                 <p className="text-xs font-bold text-indigo-900">{codigoCobrancaForm.id ? 'Editar código vinculado' : 'Vincular novo código'}</p>
                 <div className="grid gap-2 sm:grid-cols-2">
                   <ClinicFormField label="Tipo de agendamento">
@@ -985,7 +988,7 @@ export default function ProfissionaisClinica() {
                     {codigoCobrancaForm.id ? 'Salvar código' : 'Associar procedimento'}
                   </button>
                 </div>
-              </form>
+              </form> : <p className="mt-3 rounded-lg bg-slate-100 p-2.5 text-xs text-slate-600">Somente o administrador do grupo pode editar os códigos que afetam a cobrança.</p>}
             </section>
 
             <section className="rounded-xl border border-sky-200 bg-sky-50/20 p-4">
