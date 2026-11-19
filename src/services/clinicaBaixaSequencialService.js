@@ -1,5 +1,4 @@
 import { supabase } from '../lib/supabase/client'
-import { agendaRangeIso } from '../lib/clinica/agendaSlots'
 import {
   atualizarStatusAgendaClinica,
   checkinAgendaClinica,
@@ -14,13 +13,18 @@ export async function listarSessoesBaixaClinica({ tenantId, competencia, unidade
   if (!tenantId || !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(competencia || ''))) {
     throw new Error('Selecione uma competência válida para a baixa.')
   }
-  const range = agendaRangeIso(`${competencia}-15`, 'month')
-  return listarAgendaClinica({
+  const [ano, mes] = competencia.split('-').map(Number)
+  // A lista de calendário em modo mês mostra também dias dos meses vizinhos.
+  // Aqui buscamos exclusivamente a competência, no horário de São Paulo.
+  const primeiroDia = new Date(Date.UTC(ano, mes - 1, 1, 3)).toISOString()
+  const primeiroDiaProximoMes = new Date(Date.UTC(ano, mes, 1, 3)).toISOString()
+  const registros = await listarAgendaClinica({
     tenantId,
     unidadeId,
-    inicio: range.inicio,
-    fim: range.fim,
+    inicio: primeiroDia,
+    fim: primeiroDiaProximoMes,
   })
+  return registros.filter((item) => dataLocalSaoPaulo(item.inicio).slice(0, 7) === competencia)
 }
 
 export function agruparSessoesBaixaClinica(sessoes) {
