@@ -726,7 +726,7 @@ export default function LotesClinicaTiss() {
 
                     <button
                       type="button"
-                      disabled={transmitindo || ['enviado','protocolado','processado'].includes(loteSelecionado.status)}
+                      disabled={transmitindo || ['enviado','protocolado','processado','cancelado'].includes(loteSelecionado.status)}
                       onClick={gerarXml}
                       className={`${clinicSecondaryButtonClass} w-full`}
                     >
@@ -738,6 +738,30 @@ export default function LotesClinicaTiss() {
                       <button type="button" onClick={baixarXml} className={`${clinicSecondaryButtonClass} w-full`}>
                         <Download className="h-4 w-4" />Baixar XML TISS
                       </button>
+                    )}
+
+                    {['rascunho', 'pronto_envio'].includes(loteSelecionado.status) && (
+                      <button type="button" disabled={transmitindo || abrindoEdicao}
+                        onClick={() => editarLoteAberto(loteSelecionado)}
+                        className={`${clinicPrimaryButtonClass} w-full`}>
+                        {abrindoEdicao && <Loader2 className="h-4 w-4 animate-spin" />}
+                        Editar guias do lote
+                      </button>
+                    )}
+
+                    {loteSelecionado.status === 'cancelado' && (
+                      <div className="space-y-2">
+                        <p className="text-xs leading-5 text-slate-600">
+                          O lote cancelado e seu XML são preservados no histórico.
+                          Reaproveite guias disponíveis, inclua outras e retire as que desejar para criar um novo lote.
+                        </p>
+                        <button type="button" disabled={transmitindo || abrindoEdicao}
+                          onClick={() => refazerLoteCancelado(loteSelecionado)}
+                          className={`${clinicPrimaryButtonClass} w-full`}>
+                          {abrindoEdicao && <Loader2 className="h-4 w-4 animate-spin" />}
+                          Refazer lote com edição das guias
+                        </button>
+                      </div>
                     )}
 
                     {['rascunho', 'pronto_envio'].includes(loteSelecionado.status) && (
@@ -767,7 +791,7 @@ export default function LotesClinicaTiss() {
                         )}
                         <button
                           type="button"
-                          disabled={transmitindo || !loteSelecionado.xml_enviado || loteEmSimulacao(loteSelecionado)}
+                          disabled={transmitindo || !loteSelecionado.xml_enviado || loteEmSimulacao(loteSelecionado) || loteSelecionado.status === 'cancelado'}
                           onClick={abrirRegistroPortal}
                           className={`${clinicPrimaryButtonClass} w-full`}
                         >
@@ -792,7 +816,7 @@ export default function LotesClinicaTiss() {
                         {!loteSelecionado.protocolo && (
                           <button
                             type="button"
-                            disabled={transmitindo || !loteSelecionado.xml_enviado || loteEmSimulacao(loteSelecionado)}
+                            disabled={transmitindo || !loteSelecionado.xml_enviado || loteEmSimulacao(loteSelecionado) || loteSelecionado.status === 'cancelado'}
                             onClick={enviarWebservice}
                             className={`${clinicPrimaryButtonClass} w-full`}
                           >
@@ -856,15 +880,15 @@ export default function LotesClinicaTiss() {
       <ClinicModal
         open={modalOpen}
         onOpenChange={setModalOpen}
-        title="Novo lote TISS"
-        description="Fluxo passo a passo para formar um lote consistente."
+        title={loteEmEdicao ? `Editar lote #${loteEmEdicao.numero_lote}` : loteOrigemCancelado ? `Refazer lote cancelado #${loteOrigemCancelado.numero_lote}` : 'Novo lote TISS'}
+        description={loteEmEdicao ? 'Inclua ou retire guias. Ao salvar, o XML anterior será invalidado e regenerado.' : loteOrigemCancelado ? 'O lote original permanecerá cancelado no histórico; será criado um novo lote.' : 'Fluxo passo a passo para formar um lote consistente.'}
         size="xl"
         footer={
           <div className="flex items-center justify-between gap-2">
             <button type="button" onClick={() => step > 0 ? setStep(step - 1) : setModalOpen(false)} className={clinicSecondaryButtonClass}>{step > 0 ? 'Voltar' : 'Cancelar'}</button>
             <button type="button" disabled={criando} onClick={avancar} className={clinicPrimaryButtonClass}>
               {criando && <Loader2 className="h-4 w-4 animate-spin" />}
-              {step < 3 ? 'Avançar →' : `Criar ${planoLotes.length || 1} lote(s)`}
+              {step < 3 ? 'Avançar →' : loteEmEdicao ? 'Salvar alterações e regenerar XML' : `Criar ${planoLotes.length || 1} lote(s)`}
             </button>
           </div>
         }
@@ -879,7 +903,9 @@ export default function LotesClinicaTiss() {
                 <ClinicCombobox
                   required
                   value={convenioId}
+                  disabled={Boolean(loteEmEdicao || loteOrigemCancelado)}
                   onChange={(value) => {
+                    if (loteEmEdicao || loteOrigemCancelado) return
                     setConvenioId(value)
                     setSelecionadas([])
                   }}
@@ -903,6 +929,7 @@ export default function LotesClinicaTiss() {
                   <input
                     required
                     type="month"
+                    disabled={Boolean(loteEmEdicao)}
                     value={competencia}
                     onChange={(e) => setCompetencia(e.target.value)}
                     className={`${clinicFieldClass} pl-9`}
@@ -915,7 +942,11 @@ export default function LotesClinicaTiss() {
                 <input value={descricao} onChange={(e)=>setDescricao(e.target.value)} className={clinicFieldClass} placeholder="Ex.: Lote de consultas e exames..." />
               </label>
               <ClinicFormHint className="md:col-span-2">
-                Depois de selecionar o convênio, o MedSync mostra apenas as guias prontas dele. Na criação, a separação continua automática por unidade, versão TISS e tipo de guia, com no máximo 100 guias em cada XML.
+                {loteEmEdicao
+                  ? 'Na edição, selecione guias do mesmo convênio, unidade, tipo e versão TISS. O XML anterior será invalidado e regenerado.'
+                  : loteOrigemCancelado
+                    ? 'As guias disponíveis do lote cancelado foram pré-selecionadas. Desmarque ou acrescente guias; o histórico não será alterado.'
+                    : 'Depois de selecionar o convênio, o MedSync mostra apenas as guias prontas dele. Na criação, a separação continua automática por unidade, versão TISS e tipo de guia, com no máximo 100 guias em cada XML.'}
               </ClinicFormHint>
             </div>
           )}
@@ -924,7 +955,7 @@ export default function LotesClinicaTiss() {
             <div>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="text-sm font-bold text-slate-900">Selecione as guias que serão enviadas</p>
+                  <p className="text-sm font-bold text-slate-900">Selecione as guias que farão parte do lote</p>
                   <p className="mt-0.5 text-[10px] text-slate-400">O MedSync separa automaticamente em lotes de até 100 guias e nunca mistura tipos de guia no mesmo XML.</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -976,9 +1007,17 @@ export default function LotesClinicaTiss() {
           {step === 3 && (
             <div className="mx-auto max-w-xl rounded-xl border border-blue-100 bg-blue-50/50 p-5 text-center">
               <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-500" />
-              <h3 className="mt-3 text-lg font-extrabold text-slate-950">Confirmar criação dos lotes?</h3>
+              <h3 className="mt-3 text-lg font-extrabold text-slate-950">
+                {loteEmEdicao ? 'Confirmar nova composição do lote?' : loteOrigemCancelado ? 'Criar novo lote a partir do cancelado?' : 'Confirmar criação dos lotes?'}
+              </h3>
               <p className="mt-2 text-sm text-slate-600">{convenioSelecionado?.nome || 'Convênio'} · {selecionadas.length} guia(s) serão distribuídas em {planoLotes.length} lote(s)/XML(s) · valor total {money(valorSelecionado)}</p>
-              <p className="mt-2 text-xs font-semibold text-violet-700">Limite automático: até 100 guias por XML e um único tipo de guia por lote.</p>
+              <p className="mt-2 text-xs font-semibold text-violet-700">
+                {loteEmEdicao
+                  ? 'Salvar recalcula quantidade e valor e substitui o XML anterior. Lotes enviados não são editáveis.'
+                  : loteOrigemCancelado
+                    ? `O lote histórico #${loteOrigemCancelado.numero_lote} permanecerá cancelado. O novo lote terá numeração própria.`
+                    : 'Limite automático: até 100 guias por XML e um único tipo de guia por lote.'}
+              </p>
               <p className="mt-2 text-xs capitalize text-slate-500">Competência: {competenciaLabel(competencia)}</p>
               {descricao && <p className="mt-2 text-xs text-slate-500">{descricao}</p>}
             </div>
