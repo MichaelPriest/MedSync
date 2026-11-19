@@ -7,6 +7,7 @@ import {
   ChevronRight,
   CircleDot,
   Clock3,
+  FileText,
   Filter,
   MapPin,
   Plus,
@@ -737,6 +738,9 @@ export default function ClinicAgendaBoard({
               <DetailRow label="Convênio" value={selectedAppointment.convenios?.nome || 'Particular / não informado'} icon={WalletCards} />
               <DetailRow label="Confirmação" value={formatDateTime(selectedAppointment.confirmado_em)} icon={CheckCircle2} />
               <DetailRow label="Check-in" value={formatDateTime(selectedAppointment.checkin_em)} icon={CircleDot} />
+              <DetailRow label="Cobrança prevista" value={selectedAppointment.codigo_tuss_previsto ? selectedAppointment.codigo_tuss_previsto + ' · ' + (selectedAppointment.descricao_procedimento_previsto || 'Procedimento TUSS') : 'Sem procedimento vinculado'} icon={FileText} />
+              <DetailRow label="Procedimento lançado" value={selectedAppointment.procedimento_executado_id ? 'Registrado no atendimento' : selectedAppointment.status === 'atendido' ? 'Pendente — conferir código e faturamento' : 'Aguardando sessão concluída'} icon={CheckCircle2} />
+              {selectedAppointment.serie_id && <DetailRow label="Série de agendamentos" value="Sessões agrupadas do mesmo mês" icon={CalendarDays} />}
             </div>
 
             <div className="rounded-2xl border border-slate-200 bg-white p-4">
