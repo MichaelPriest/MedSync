@@ -784,7 +784,7 @@ export async function gerarGuiasLoteTissPdfClinica({
       doc.setFont('helvetica', 'normal')
       doc.setFontSize(7)
       doc.text(
-        `Lote ${clean(numeroLote) || loteId} | Guia ${grupo.numero} | Página ${page} de ${totalPaginas}`,
+        `Lote ${clean(numeroLote) || loteId} | Guia ${grupo.numero} | Página ${page - grupo.primeiraPagina + 1} de ${grupo.ultimaPagina - grupo.primeiraPagina + 1}`,
         pageWidth(doc) - MARGIN, doc.internal.pageSize.getHeight() - 5,
         { align: 'right' },
       )
