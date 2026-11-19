@@ -45,6 +45,58 @@ export async function carregarGuiaImpressaoClinica({ tenantId, guiaId }) {
 const MARGIN = 8
 const pageWidth = (doc) => doc.internal.pageSize.getWidth()
 const contentWidth = (doc) => pageWidth(doc) - MARGIN * 2
+const PAGE_TOP_CONTINUATION = 30
+const PAGE_BOTTOM_TABLE = 15
+const printableBottom = (doc) => doc.internal.pageSize.getHeight() - PAGE_BOTTOM_TABLE
+
+// As tabelas AutoTable podem abrir novas folhas por conta própria. Os
+// blocos fixos que vêm depois delas também precisam testar o espaço livre.
+function ensurePageRoom(doc, y, neededHeight = 12, orientation = 'landscape') {
+  if (y + neededHeight <= printableBottom(doc)) return y
+  doc.addPage('a4', orientation)
+  return PAGE_TOP_CONTINUATION
+}
+
+const tableMargins = () => ({
+  left: MARGIN, right: MARGIN,
+  top: PAGE_TOP_CONTINUATION, bottom: PAGE_BOTTOM_TABLE,
+})
+
+function stampContinuationHeaders(doc, dados, firstPage, title) {
+  const lastPage = doc.getNumberOfPages()
+  const pageBeforeStamp = lastPage
+  for (let page = firstPage + 1; page <= lastPage; page += 1) {
+    doc.setPage(page)
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(10)
+    doc.text(title, MARGIN, 11)
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(7)
+    doc.text(
+      `Guia ${clean(dados.guia?.numero_guia_prestador)}  |  Beneficiário: ${clean(dados.paciente?.nome)}  |  Senha: ${senhaAutorizacao(dados)}`,
+      MARGIN, 17,
+      { maxWidth: contentWidth(doc) },
+    )
+    doc.setLineWidth(0.25)
+    doc.line(MARGIN, 24, pageWidth(doc) - MARGIN, 24)
+  }
+  doc.setPage(pageBeforeStamp)
+}
+
+function stampPageNumbers(doc, dados) {
+  const total = doc.getNumberOfPages()
+  for (let page = 1; page <= total; page += 1) {
+    doc.setPage(page)
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(7)
+    doc.text(
+      `Guia ${clean(dados.guia?.numero_guia_prestador)}  |  Página ${page} de ${total}`,
+      pageWidth(doc) - MARGIN, doc.internal.pageSize.getHeight() - 5,
+      { align: 'right' },
+    )
+  }
+  doc.setPage(total)
+}
 
 function section(doc, title, y, h = 6) {
   doc.setFillColor(235)
@@ -242,6 +294,7 @@ function totalsSadt(itens) {
 }
 
 async function renderSadt(doc, dados) {
+  const firstPage = doc.getNumberOfPages()
   await header(doc, dados, 'GUIA DE SERVIÇO PROFISSIONAL / SERVIÇO AUXILIAR DE DIAGNÓSTICO E TERAPIA - SP/SADT')
   const {
     beneficiario: b = {},
@@ -259,7 +312,7 @@ async function renderSadt(doc, dados) {
 
   landscapeField(doc, 8, y, 32, rowH, '1 - Registro ANS', registroAns(dados), { valueSize: 6 })
   landscapeField(doc, 40, y, 42, rowH, '3 - Guia Principal', dados.guia?.campos_tiss?.numeroGuiaPrincipal, { valueSize: 6 })
-  landscapeField(doc, 82, y, 34, rowH, '4 - Data Autorização', dateBr(au?.respondido_em || au?.solicitado_em), { valueSize: 6 })
+  landscapeField(doc, 82, y, 34, rowH, '4 - Data Autorização', dateBr(au?.resposta?.data_autorizacao_informada || au?.respondido_em || au?.solicitado_em), { valueSize: 6 })
   landscapeField(doc, 116, y, 48, rowH, '5 - Senha', senhaAutorizacao(dados), { valueSize: 6 })
   landscapeField(doc, 164, y, 38, rowH, '6 - Validade Senha', dateBr(au?.validade_senha), { valueSize: 6 }); y += rowH
   landscapeField(doc, 8, y, 194, rowH, '7 - Número da Guia Atribuído pela Operadora', numeroGuiaOperadora(dados), { valueSize: 6 }); y += rowH
@@ -288,9 +341,12 @@ async function renderSadt(doc, dados) {
 
   autoTable(doc, {
     startY: y,
-    margin: { left: MARGIN, right: MARGIN },
+    margin: tableMargins(),
+    pageBreak: 'auto',
+    rowPageBreak: 'avoid',
+    showHead: 'everyPage',
     head: [['24 Tabela', '25 Código', '26 Descrição', '27 Qtde. Solic.', '28 Qtde. Aut.']],
-    body: proc.slice(0, 5).map((i) => [
+    body: proc.map((i) => [
       i.codigo_tabela || '22',
       i.codigo_procedimento || '',
       i.descricao || '',
@@ -303,11 +359,13 @@ async function renderSadt(doc, dados) {
   })
   y = doc.lastAutoTable.finalY + 1
 
+  y = ensurePageRoom(doc, y, 12)
   y = section(doc, 'Dados do Contratado Executante', y, 4)
   landscapeField(doc, 8, y, 52, rowH, '29 - Código na Operadora', codigoPrestador(dados), { valueSize: 6 })
   landscapeField(doc, 60, y, 112, rowH, '30 - Nome do Contratado', nomeContratado(dados), { valueSize: 6 })
   landscapeField(doc, 172, y, 30, rowH, '31 - CNES', cnes(dados), { valueSize: 6 }); y += rowH
 
+  y = ensurePageRoom(doc, y, 12)
   y = section(doc, 'Dados do Atendimento', y, 4)
   const atendimentoFields = [
     ['32 - Tipo Atendimento', a.tiss_tipo_atendimento, 27],
@@ -325,12 +383,16 @@ async function renderSadt(doc, dados) {
   })
   y += rowH
 
+  y = ensurePageRoom(doc, y, 24)
   y = section(doc, 'Dados da Execução/Procedimentos e Exames Realizados', y, 4)
   autoTable(doc, {
     startY: y,
-    margin: { left: MARGIN, right: MARGIN },
+    margin: tableMargins(),
+    pageBreak: 'auto',
+    rowPageBreak: 'avoid',
+    showHead: 'everyPage',
     head: [['36 Data', '37 Início', '38 Fim', '39 Tab.', '40 Código', '41 Descrição', '42 Qtde.', '43 Via', '44 Tec.', '45 Fator', '46 Unitário', '47 Total']],
-    body: proc.slice(0, 5).map((i) => [
+    body: proc.map((i) => [
       dateBr(i.data_execucao || a.data_entrada),
       timeBr(i.data_execucao || a.data_entrada),
       i.metadata?.hora_final || '',
@@ -350,12 +412,16 @@ async function renderSadt(doc, dados) {
   })
   y = doc.lastAutoTable.finalY + 1
 
+  y = ensurePageRoom(doc, y, 23)
   y = section(doc, 'Identificação do(s) Profissional(is) Executante(s)', y, 4)
   autoTable(doc, {
     startY: y,
-    margin: { left: MARGIN, right: MARGIN },
+    margin: tableMargins(),
+    pageBreak: 'auto',
+    rowPageBreak: 'avoid',
+    showHead: 'everyPage',
     head: [['48 Seq. Ref.', '49 Grau Part.', '50 Código na Operadora/CPF', '51 Nome do Profissional', '52 Conselho', '53 Número', '54 UF', '55 CBO']],
-    body: executantes.slice(0, 5).map((exec) => [
+    body: executantes.map((exec) => [
       exec.primeira_sequencia || '',
       exec.grau_participacao || '',
       firstNonEmpty(exec.codigo_prestador, exec.cpf),
@@ -371,20 +437,49 @@ async function renderSadt(doc, dados) {
   })
   y = doc.lastAutoTable.finalY + 1
 
-  const series = Array.isArray(a.metadata?.procedimentos_serie) ? a.metadata.procedimentos_serie.slice(0, 10) : []
+  // Em uma guia consolidada, cada sessão deve constar no quadro de
+  // procedimentos em série. Nunca limitar às primeiras dez datas.
+  const serieInformada = Array.isArray(a.metadata?.procedimentos_serie) ? a.metadata.procedimentos_serie : []
+  const serieConsolidada = Boolean(dados.guia?.campos_tiss?.consolidacaoAutorizacao)
+  const series = serieConsolidada
+    ? proc.map((item, index) => ({
+        sequencia: item.sequencia ?? index + 1,
+        data: item.data_execucao || a.data_entrada,
+      }))
+    : serieInformada.map((item, index) => ({
+        sequencia: index + 1,
+        data: item?.data || item,
+      }))
+  y = ensurePageRoom(doc, y, series.length ? 25 : 12)
   y = section(doc, 'Procedimentos em Série', y, 4)
-  landscapeField(
-    doc, 8, y, 194, 7,
-    '56 - Data de Realização de Procedimentos em Série / 57 - Assinatura do Beneficiário ou Responsável',
-    series.map((item) => dateBr(item?.data || item)).filter(Boolean).join('   |   '),
-    { labelSize: 4.2, valueSize: 5.2 }
-  )
-  y += 7
+  if (series.length) {
+    autoTable(doc, {
+      startY: y,
+      margin: tableMargins(),
+      pageBreak: 'auto',
+      rowPageBreak: 'avoid',
+      showHead: 'everyPage',
+      head: [['Seq. Ref.', '56 - Data de Realização', '57 - Assinatura do Beneficiário ou Responsável']],
+      body: series.map((item) => [item.sequencia, dateBr(item.data), '']),
+      styles: { fontSize: 5.1, cellPadding: 1, lineColor: 0, lineWidth: 0.1, textColor: 0, minCellHeight: 6 },
+      headStyles: { fillColor: 235, textColor: 0, fontStyle: 'bold' },
+      columnStyles: { 0: { cellWidth: 21 }, 1: { cellWidth: 49 } },
+      theme: 'grid',
+    })
+    y = doc.lastAutoTable.finalY + 1
+  } else {
+    landscapeField(doc, 8, y, 194, 7,
+      '56 - Data de Realização de Procedimentos em Série / 57 - Assinatura do Beneficiário ou Responsável',
+      '', { labelSize: 4.2, valueSize: 5.2 })
+    y += 7
+  }
 
+  y = ensurePageRoom(doc, y, 12)
   landscapeField(doc, 8, y, 194, 9, '58 - Observações/Justificativa', observacao(dados), { labelSize: 4.2, valueSize: 5.2, maxLines: 2 })
   y += 9
 
   const t = totalsSadt(itens)
+  y = ensurePageRoom(doc, y, 25)
   y = section(doc, 'Totais', y, 4)
   const totalFields = [
     ['59 Procedimentos', t.procedimentos], ['60 Taxas/Aluguéis', t.taxas], ['61 Materiais', t.materiais],
@@ -392,9 +487,11 @@ async function renderSadt(doc, dados) {
   ]
   totalFields.forEach(([label, value], index) => landscapeField(doc, 8 + index * (194 / 7), y, 194 / 7, 8, label, money(value), { labelSize: 4, valueSize: 5.6 }))
   y += 9
+  y = ensurePageRoom(doc, y, 11)
   landscapeSignature(doc, 8, y, 64.5, '66 - Responsável pela Autorização', 9)
   landscapeSignature(doc, 72.5, y, 64.5, '67 - Beneficiário ou Responsável', 9)
   landscapeSignature(doc, 137, y, 65, '68 - Contratado', 9)
+  stampContinuationHeaders(doc, dados, firstPage, 'GUIA SP/SADT - CONTINUAÇÃO')
 }
 
 async function renderOutrasDespesas(doc, dados) {
@@ -510,6 +607,8 @@ export async function gerarGuiaTissPdfClinica({ tenantId, guiaId, modo = 'imprim
   } else {
     throw new Error(`Tipo de guia ainda não suportado para impressão: ${dados.guia.tipo_guia || 'não informado'}.`)
   }
+
+  stampPageNumbers(doc, dados)
 
   const fileName = `guia-tiss-${clean(dados.guia.numero_guia_prestador) || dados.guia.id}.pdf`
   if (modo === 'download') {
