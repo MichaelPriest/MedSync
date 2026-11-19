@@ -317,18 +317,41 @@ export default function LotesClinicaTiss() {
       return
     }
 
+    if (selecionadasRows.length !== selecionadas.length) {
+      await clinicWarning('Seleção desatualizada', 'Uma ou mais guias deixaram de estar disponíveis. Atualize a página e revise a seleção.')
+      return
+    }
+    if (loteEmEdicao && (planoLotes.length !== 1 || planoLotes[0].guiaIds.length !== selecionadas.length)) {
+      await clinicWarning('Guias incompatíveis', 'Na edição, as guias devem pertencer ao mesmo convênio, unidade, tipo e versão TISS do lote original.')
+      return
+    }
+
     setCriando(true)
     try {
-      const lotesCriados = await criarLotesClinica({
-        guias: selecionadasRows,
-        guiaIds: selecionadas,
-        competencia,
-        descricao,
-      })
+      let lotesAlterados
+      if (loteEmEdicao) {
+        const atualizado = await atualizarGuiasLoteClinica({
+          loteId: loteEmEdicao.id,
+          guiaIds: selecionadas,
+          descricao,
+        })
+        lotesAlterados = [atualizado]
+      } else {
+        const descricaoRastreavel = [
+          loteOrigemCancelado ? `Refação do lote cancelado #${loteOrigemCancelado.numero_lote}` : null,
+          descricao.trim(),
+        ].filter(Boolean).join(' · ')
+        lotesAlterados = await criarLotesClinica({
+          guias: selecionadasRows,
+          guiaIds: selecionadas,
+          competencia,
+          descricao: descricaoRastreavel,
+        })
+      }
 
       const falhasXml = []
       let xmlGerados = 0
-      for (const lote of lotesCriados) {
+      for (const lote of lotesAlterados) {
         try {
           await gerarXmlLoteClinica({ lote })
           xmlGerados += 1
@@ -340,24 +363,29 @@ export default function LotesClinicaTiss() {
         }
       }
 
+      const editando = Boolean(loteEmEdicao)
       setModalOpen(false)
       setSelecionadas([])
+      setLoteEmEdicao(null)
+      setLoteOrigemCancelado(null)
+      setGuiasVinculadasEdicao([])
       setStep(0)
+      setTab('elaboracao')
       await carregar()
 
       if (!falhasXml.length) {
         await clinicSuccess(
-          'Lotes TISS criados e XMLs gerados!',
-          `${lotesCriados.length} lote(s) criado(s) para ${selecionadasRows.length} guia(s). Cada XML respeita o limite de 100 guias e contém somente um tipo de guia.`,
+          editando ? 'Guias do lote atualizadas!' : 'Lotes TISS criados e XMLs gerados!',
+          `${lotesAlterados.length} lote(s) com ${selecionadasRows.length} guia(s). ${editando ? 'A composição foi atualizada e o XML anterior substituído.' : 'O lote cancelado original permanece no histórico.'} Cada XML contém apenas um tipo de guia, com limite de 100 guias.`,
         )
       } else {
         await clinicWarning(
-          'Lotes criados; alguns XMLs ficaram pendentes',
-          `${xmlGerados} de ${lotesCriados.length} XML(s) foram gerados. Pendências: ${falhasXml.map((item) => `lote ${item.lote}: ${item.erro}`).join(' · ')}`,
+          editando ? 'Guias salvas, mas XML pendente' : 'Lotes criados; alguns XMLs ficaram pendentes',
+          `${xmlGerados} de ${lotesAlterados.length} XML(s) gerados. Refaça o XML antes de transmitir. Pendências: ${falhasXml.map((item) => `lote ${item.lote}: ${item.erro}`).join(' · ')}`,
         )
       }
     } catch (error) {
-      notify.error(error.message || 'Falha ao criar lote TISS.')
+      notify.error(error.message || 'Falha ao salvar a composição do lote TISS.')
     } finally {
       setCriando(false)
     }
