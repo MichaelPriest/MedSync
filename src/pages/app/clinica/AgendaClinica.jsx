@@ -269,10 +269,18 @@ export default function AgendaClinica() {
       if (resultado.falhas.length) {
         notify.error(`${resultado.processadas} sessão(ões) processadas; ${resultado.falhas.length} com erro. Consulte os detalhes e repita apenas as pendentes.`)
         setBaixaSelecionadas(resultado.falhas.map((erro) => erro.id))
+      } else if (resultado.consolidacaoErro) {
+        await clinicWarning(
+          'Atendimentos concluídos; consolidação pendente',
+          `${resultado.processadas} atendimento(s) concluídos. Guias individuais preservadas sem envio. Motivo da consolidação: ${resultado.consolidacaoErro}`,
+        )
+        setBaixaSelecionadas([])
       } else {
         await clinicSuccess(
           'Baixa registrada e guias encaminhadas ao faturamento!',
-          `${resultado.processadas} guia(s) conferidas. ${resultado.pendentesCobertura} sessão(ões) anteriores à autorização aguardam verificação de cobertura. Nenhuma guia foi transmitida.`,
+          resultado.consolidacao
+            ? `${resultado.processadas} atendimento(s) concluídos. ${resultado.consolidacao.guias_origem} guias reunidas na SP/SADT ${resultado.consolidacao.numero_guia_prestador}, com ${resultado.consolidacao.itens_total} lançamento(s). ${resultado.pendentesCobertura} sessão(ões) aguardam cobertura. Nenhum envio realizado.`
+            : `${resultado.processadas} atendimento(s) concluídos, com guias disponíveis no faturamento. ${resultado.pendentesCobertura} aguardam verificação de cobertura. Nenhum envio realizado.`,
         )
         setBaixaSelecionadas([])
       }
@@ -798,6 +806,8 @@ export default function AgendaClinica() {
               <p className="font-bold text-slate-900">
                 {baixaResultado.processadas} processada(s) · {baixaResultado.falhas.length} falha(s)
                 {' · '}{baixaResultado.pendentesCobertura} para conferência da cobertura
+                {baixaResultado.consolidacao && ` · 1 guia SP/SADT consolidada com ${baixaResultado.consolidacao.itens_total} itens`}
+                {baixaResultado.consolidacaoErro && ' · Consolidação pendente'}
               </p>
               <p className="mt-1 text-xs text-slate-600">
                 Guias geradas no Faturamento TISS, aguardando validação e montagem do lote.
