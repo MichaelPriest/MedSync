@@ -293,9 +293,83 @@ function totalsSadt(itens) {
   return out
 }
 
+// Impressão em formulário fixo da SP/SADT: exatamente cinco linhas em cada
+// bloco de procedimentos, sem que o AutoTable quebre o layout da folha.
+const SADT_ITEMS_PER_PAGE = 5
+const SADT_FIELD_HEIGHT = 6
+const SADT_FIELD_OPTIONS = { labelSize: 3.5, valueSize: 5.2, valueOffset: 4.8, maxLines: 1 }
+
+function sadtSection(doc, label, y) {
+  const height = 3.2
+  doc.setFillColor(235)
+  doc.setDrawColor(0)
+  doc.rect(MARGIN, y, contentWidth(doc), height, 'FD')
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(5.6)
+  doc.text(label, MARGIN + 1.5, y + 2.35)
+  return y + height
+}
+
+function sadtField(doc, x, y, w, label, value, options = {}) {
+  landscapeField(doc, x, y, w, SADT_FIELD_HEIGHT, label, value, {
+    ...SADT_FIELD_OPTIONS,
+    ...options,
+  })
+}
+
+function sadtFixedTable(doc, { y, headers, rows, weights, height = 3.6, fontSize = 4.2 }) {
+  if (headers.length !== weights.length || rows.some((r) => r.length !== headers.length)) {
+    throw new Error('Colunas da impressão SP/SADT estão inconsistentes.')
+  }
+  const totalWeight = weights.reduce((sum, w) => sum + w, 0)
+  const widths = weights.map((w) => (w / totalWeight) * contentWidth(doc))
+  const headHeight = 4.2
+  const paintRow = (values, top, rowHeight, head = false) => {
+    let x = MARGIN
+    for (let col = 0; col < widths.length; col += 1) {
+      const w = widths[col]
+      doc.setLineWidth(0.12)
+      doc.setDrawColor(0)
+      if (head) doc.setFillColor(235)
+      doc.rect(x, top, w, rowHeight, head ? 'FD' : 'S')
+      doc.setFont('helvetica', head ? 'bold' : 'normal')
+      doc.setFontSize(head ? 4.1 : fontSize)
+      const text = clean(values[col])
+      if (text) {
+        const lines = doc.splitTextToSize(text, Math.max(1.5, w - 1.7))
+        const maxLines = head ? 2 : 1
+        const baseline = head ? top + 1.7 : top + Math.min(rowHeight - 0.65, rowHeight / 2 + 0.85)
+        doc.text(lines.slice(0, maxLines), x + 0.85, baseline, { lineHeightFactor: 0.9 })
+      }
+      x += w
+    }
+  }
+  paintRow(headers, y, headHeight, true)
+  for (let i = 0; i < SADT_ITEMS_PER_PAGE; i += 1) {
+    paintRow(rows[i] || Array(headers.length).fill(''), y + headHeight + i * height, height)
+  }
+  return y + headHeight + SADT_ITEMS_PER_PAGE * height
+}
+
+function sadtSeriesSignatures(doc, y, items, atendimento, series) {
+  const cellWidth = contentWidth(doc) / SADT_ITEMS_PER_PAGE
+  for (let slot = 0; slot < SADT_ITEMS_PER_PAGE; slot += 1) {
+    const item = items[slot]
+    const serie = series[slot]
+    const x = MARGIN + slot * cellWidth
+    const date = item?.data_execucao || serie?.data || atendimento?.data_entrada
+    doc.setLineWidth(0.12)
+    doc.rect(x, y, cellWidth, 7.3)
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(4.5)
+    doc.text(item || serie ? dateBr(date) : ' ', x + 1, y + 2.7)
+    doc.setFontSize(3.7)
+    doc.text('57 - Assinatura', x + 1, y + 6.1)
+  }
+  return y + 7.3
+}
+
 async function renderSadt(doc, dados) {
-  const firstPage = doc.getNumberOfPages()
-  await header(doc, dados, 'GUIA DE SERVIÇO PROFISSIONAL / SERVIÇO AUXILIAR DE DIAGNÓSTICO E TERAPIA - SP/SADT')
   const {
     beneficiario: b = {},
     paciente: p = {},
@@ -305,193 +379,205 @@ async function renderSadt(doc, dados) {
     itens = [],
     profissionaisExecutantes = [],
   } = dados
-  const proc = itens.filter((row) => row.tipo_lancamento !== 'outra_despesa')
-  const executantes = profissionaisExecutantes.length ? profissionaisExecutantes : (pr?.id ? [{ ...pr, primeira_sequencia: 1 }] : [])
-  const rowH = 7
-  let y = 27
+  const proc = itens
+    .filter((item) => item.tipo_lancamento !== 'outra_despesa')
+    .sort((left, right) => Number(left.sequencia || 0) - Number(right.sequencia || 0))
+  const seriesInformadas = Array.isArray(a.metadata?.procedimentos_serie)
+    ? a.metadata.procedimentos_serie : []
+  const isConsolidada = Boolean(dados.guia?.campos_tiss?.consolidacaoAutorizacao)
+  const series = isConsolidada
+    ? proc.map((item) => ({ data: item.data_execucao || a.data_entrada }))
+    : seriesInformadas.map((item) => ({ data: item?.data || item }))
+  const executantes = profissionaisExecutantes.length
+    ? profissionaisExecutantes
+    : (pr?.id ? [{ ...pr, primeira_sequencia: 1 }] : [])
+  const profissionalPorItem = new Map(
+    executantes.filter((item) => item.item_id).map((item) => [String(item.item_id), item]),
+  )
+  const profissionalPorSequencia = new Map(
+    executantes.filter((item) => item.primeira_sequencia != null)
+      .map((item) => [String(item.primeira_sequencia), item]),
+  )
 
-  landscapeField(doc, 8, y, 32, rowH, '1 - Registro ANS', registroAns(dados), { valueSize: 6 })
-  landscapeField(doc, 40, y, 42, rowH, '3 - Guia Principal', dados.guia?.campos_tiss?.numeroGuiaPrincipal, { valueSize: 6 })
-  landscapeField(doc, 82, y, 34, rowH, '4 - Data Autorização', dateBr(au?.resposta?.data_autorizacao_informada || au?.respondido_em || au?.solicitado_em), { valueSize: 6 })
-  landscapeField(doc, 116, y, 48, rowH, '5 - Senha', senhaAutorizacao(dados), { valueSize: 6 })
-  landscapeField(doc, 164, y, 38, rowH, '6 - Validade Senha', dateBr(au?.validade_senha), { valueSize: 6 }); y += rowH
-  landscapeField(doc, 8, y, 194, rowH, '7 - Número da Guia Atribuído pela Operadora', numeroGuiaOperadora(dados), { valueSize: 6 }); y += rowH
+  const numeroFolhas = Math.max(
+    1,
+    Math.ceil(Math.max(proc.length, series.length) / SADT_ITEMS_PER_PAGE),
+  )
+  const totais = totalsSadt(itens)
+  const uf = (value) => clean(value)
+  for (let folha = 0; folha < numeroFolhas; folha += 1) {
+    if (folha > 0) doc.addPage('a4', 'landscape')
+    // Cabeçalho, quadros, totais e assinaturas são sempre redesenhados no
+    // mesmo lugar, inclusive na última página com menos de cinco itens.
+    await header(doc, dados, 'GUIA SP/SADT',
+      'Serviço Profissional / Serviço Auxiliar de Diagnóstico e Terapia')
+    let y = 27
+    const pageItems = proc.slice(
+      folha * SADT_ITEMS_PER_PAGE, (folha + 1) * SADT_ITEMS_PER_PAGE,
+    )
+    const pageSeries = series.slice(
+      folha * SADT_ITEMS_PER_PAGE, (folha + 1) * SADT_ITEMS_PER_PAGE,
+    )
+    const pageExecutantes = pageItems.map((item) => profissionalPorItem.get(String(item.id))
+      || profissionalPorSequencia.get(String(item.sequencia))
+      || (profissionaisExecutantes.length === 0 ? pr : null))
 
-  y = section(doc, 'Dados do Beneficiário', y, 4)
-  landscapeField(doc, 8, y, 90, rowH, '8 - Número da Carteira', b.numero_carteira, { valueSize: 6 })
-  landscapeField(doc, 98, y, 40, rowH, '9 - Validade', dateBr(b.validade_carteira), { valueSize: 6 })
-  landscapeField(doc, 138, y, 64, rowH, '89 - Nome Social', p.nome_social, { valueSize: 6 }); y += rowH
-  landscapeField(doc, 8, y, 170, rowH, '10 - Nome', p.nome, { valueSize: 6 })
-  landscapeField(doc, 178, y, 24, rowH, '12 - RN', b.atendimento_rn || a.atendimento_rn ? 'S' : 'N', { valueSize: 6 }); y += rowH
+    sadtField(doc, 8, y, 32, '1 - Registro ANS', registroAns(dados))
+    sadtField(doc, 40, y, 42, '3 - Guia Principal', dados.guia?.campos_tiss?.numeroGuiaPrincipal)
+    sadtField(doc, 82, y, 34, '4 - Data Autorização',
+      dateBr(au?.resposta?.data_autorizacao_informada || au?.respondido_em || au?.solicitado_em))
+    sadtField(doc, 116, y, 48, '5 - Senha', senhaAutorizacao(dados))
+    sadtField(doc, 164, y, 38, '6 - Validade Senha', dateBr(au?.validade_senha))
+    y += SADT_FIELD_HEIGHT
+    sadtField(doc, 8, y, 194, '7 - Número da Guia Atribuído pela Operadora', numeroGuiaOperadora(dados))
+    y += SADT_FIELD_HEIGHT
 
-  y = section(doc, 'Dados do Solicitante', y, 4)
-  landscapeField(doc, 8, y, 52, rowH, '13 - Código na Operadora', codigoPrestador(dados), { valueSize: 6 })
-  landscapeField(doc, 60, y, 62, rowH, '14 - Nome do Contratado', nomeContratado(dados), { valueSize: 6 })
-  landscapeField(doc, 122, y, 80, rowH, '15 - Profissional Solicitante', pr.nome, { valueSize: 6 }); y += rowH
-  landscapeField(doc, 8, y, 35, rowH, '16 - Conselho', firstNonEmpty(pr.codigo_conselho_ans, pr.conselho), { valueSize: 6 })
-  landscapeField(doc, 43, y, 55, rowH, '17 - Número no Conselho', pr.numero_conselho, { valueSize: 6 })
-  landscapeField(doc, 98, y, 20, rowH, '18 - UF', pr.uf_conselho, { valueSize: 6 })
-  landscapeField(doc, 118, y, 38, rowH, '19 - CBO', pr.cbo, { valueSize: 6 })
-  landscapeField(doc, 156, y, 46, rowH, '20 - Assinatura do Solicitante', '', { valueSize: 6 }); y += rowH
+    y = sadtSection(doc, 'Dados do Beneficiário', y)
+    sadtField(doc, 8, y, 90, '8 - Número da Carteira', b.numero_carteira)
+    sadtField(doc, 98, y, 40, '9 - Validade', dateBr(b.validade_carteira))
+    sadtField(doc, 138, y, 64, '89 - Nome Social', p.nome_social)
+    y += SADT_FIELD_HEIGHT
+    sadtField(doc, 8, y, 170, '10 - Nome', p.nome)
+    sadtField(doc, 178, y, 24, '12 - RN', b.atendimento_rn || a.atendimento_rn ? 'S' : 'N')
+    y += SADT_FIELD_HEIGHT
 
-  y = section(doc, 'Dados da Solicitação/Procedimentos ou Itens Assistenciais Solicitados', y, 4)
-  landscapeField(doc, 8, y, 42, rowH, '21 - Caráter', a.carater_atendimento, { valueSize: 6 })
-  landscapeField(doc, 50, y, 44, rowH, '22 - Data Solicitação', dateBr(a.data_entrada), { valueSize: 6 })
-  landscapeField(doc, 94, y, 108, rowH, '23 - Indicação Clínica', a.indicacao_clinica, { valueSize: 6 }); y += rowH
+    y = sadtSection(doc, 'Dados do Solicitante', y)
+    sadtField(doc, 8, y, 52, '13 - Código na Operadora', codigoPrestador(dados))
+    sadtField(doc, 60, y, 62, '14 - Nome do Contratado', nomeContratado(dados))
+    sadtField(doc, 122, y, 80, '15 - Profissional Solicitante', pr.nome)
+    y += SADT_FIELD_HEIGHT
+    sadtField(doc, 8, y, 35, '16 - Conselho', firstNonEmpty(pr.codigo_conselho_ans, pr.conselho))
+    sadtField(doc, 43, y, 55, '17 - Número no Conselho', pr.numero_conselho)
+    sadtField(doc, 98, y, 20, '18 - UF', uf(pr.uf_conselho))
+    sadtField(doc, 118, y, 38, '19 - CBO', pr.cbo)
+    sadtField(doc, 156, y, 46, '20 - Assinatura do Solicitante', '')
+    y += SADT_FIELD_HEIGHT
 
-  autoTable(doc, {
-    startY: y,
-    margin: tableMargins(),
-    pageBreak: 'auto',
-    rowPageBreak: 'avoid',
-    showHead: 'everyPage',
-    head: [['24 Tabela', '25 Código', '26 Descrição', '27 Qtde. Solic.', '28 Qtde. Aut.']],
-    body: proc.map((i) => [
-      i.codigo_tabela || '22',
-      i.codigo_procedimento || '',
-      i.descricao || '',
-      i.quantidade || '',
-      i.metadata?.quantidade_autorizada ?? i.quantidade ?? '',
-    ]),
-    styles: { fontSize: 4.4, cellPadding: 0.45, lineColor: 0, lineWidth: 0.1, textColor: 0, minCellHeight: 4 },
-    headStyles: { fillColor: 235, textColor: 0, fontStyle: 'bold' },
-    theme: 'grid',
-  })
-  y = doc.lastAutoTable.finalY + 1
+    y = sadtSection(doc, 'Dados da Solicitação/Procedimentos ou Itens Assistenciais Solicitados', y)
+    sadtField(doc, 8, y, 42, '21 - Caráter', a.carater_atendimento)
+    sadtField(doc, 50, y, 44, '22 - Data Solicitação', dateBr(a.data_entrada))
+    sadtField(doc, 94, y, 108, '23 - Indicação Clínica', a.indicacao_clinica)
+    y += SADT_FIELD_HEIGHT
 
-  y = ensurePageRoom(doc, y, 12)
-  y = section(doc, 'Dados do Contratado Executante', y, 4)
-  landscapeField(doc, 8, y, 52, rowH, '29 - Código na Operadora', codigoPrestador(dados), { valueSize: 6 })
-  landscapeField(doc, 60, y, 112, rowH, '30 - Nome do Contratado', nomeContratado(dados), { valueSize: 6 })
-  landscapeField(doc, 172, y, 30, rowH, '31 - CNES', cnes(dados), { valueSize: 6 }); y += rowH
-
-  y = ensurePageRoom(doc, y, 12)
-  y = section(doc, 'Dados do Atendimento', y, 4)
-  const atendimentoFields = [
-    ['32 - Tipo Atendimento', a.tiss_tipo_atendimento, 27],
-    ['33 - Indicação Acidente', a.tiss_indicador_acidente, 30],
-    ['34 - Tipo Consulta', a.tiss_tipo_consulta, 24],
-    ['35 - Motivo Encerramento', a.tiss_motivo_encerramento, 31],
-    ['90 - Cobertura Especial', a.tiss_cobertura_especial, 27],
-    ['91 - Regime Atendimento', a.tiss_regime_atendimento, 28],
-    ['92 - Saúde Ocupacional', a.tiss_saude_ocupacional, 27],
-  ]
-  let atendimentoX = 8
-  atendimentoFields.forEach(([label, value, width]) => {
-    landscapeField(doc, atendimentoX, y, width, rowH, label, value, { labelSize: 4.2, valueSize: 5.6 })
-    atendimentoX += width
-  })
-  y += rowH
-
-  y = ensurePageRoom(doc, y, 24)
-  y = section(doc, 'Dados da Execução/Procedimentos e Exames Realizados', y, 4)
-  autoTable(doc, {
-    startY: y,
-    margin: tableMargins(),
-    pageBreak: 'auto',
-    rowPageBreak: 'avoid',
-    showHead: 'everyPage',
-    head: [['36 Data', '37 Início', '38 Fim', '39 Tab.', '40 Código', '41 Descrição', '42 Qtde.', '43 Via', '44 Tec.', '45 Fator', '46 Unitário', '47 Total']],
-    body: proc.map((i) => [
-      dateBr(i.data_execucao || a.data_entrada),
-      timeBr(i.data_execucao || a.data_entrada),
-      i.metadata?.hora_final || '',
-      i.codigo_tabela || '22',
-      i.codigo_procedimento || '',
-      i.descricao || '',
-      i.quantidade || '',
-      i.via_acesso || '',
-      i.tecnica_utilizada || '',
-      i.reducao_acrescimo ?? '',
-      money(i.valor_unitario),
-      money(i.valor_total),
-    ]),
-    styles: { fontSize: 3.8, cellPadding: 0.35, lineColor: 0, lineWidth: 0.1, textColor: 0, minCellHeight: 4 },
-    headStyles: { fillColor: 235, textColor: 0, fontStyle: 'bold' },
-    theme: 'grid',
-  })
-  y = doc.lastAutoTable.finalY + 1
-
-  y = ensurePageRoom(doc, y, 23)
-  y = section(doc, 'Identificação do(s) Profissional(is) Executante(s)', y, 4)
-  autoTable(doc, {
-    startY: y,
-    margin: tableMargins(),
-    pageBreak: 'auto',
-    rowPageBreak: 'avoid',
-    showHead: 'everyPage',
-    head: [['48 Seq. Ref.', '49 Grau Part.', '50 Código na Operadora/CPF', '51 Nome do Profissional', '52 Conselho', '53 Número', '54 UF', '55 CBO']],
-    body: executantes.map((exec) => [
-      exec.primeira_sequencia || '',
-      exec.grau_participacao || '',
-      firstNonEmpty(exec.codigo_prestador, exec.cpf),
-      exec.nome || '',
-      firstNonEmpty(exec.codigo_conselho_ans, exec.conselho),
-      exec.numero_conselho || '',
-      exec.uf_conselho || '',
-      exec.cbo || '',
-    ]),
-    styles: { fontSize: 3.8, cellPadding: 0.35, lineColor: 0, lineWidth: 0.1, textColor: 0, minCellHeight: 4 },
-    headStyles: { fillColor: 235, textColor: 0, fontStyle: 'bold' },
-    theme: 'grid',
-  })
-  y = doc.lastAutoTable.finalY + 1
-
-  // Em uma guia consolidada, cada sessão deve constar no quadro de
-  // procedimentos em série. Nunca limitar às primeiras dez datas.
-  const serieInformada = Array.isArray(a.metadata?.procedimentos_serie) ? a.metadata.procedimentos_serie : []
-  const serieConsolidada = Boolean(dados.guia?.campos_tiss?.consolidacaoAutorizacao)
-  const series = serieConsolidada
-    ? proc.map((item, index) => ({
-        sequencia: item.sequencia ?? index + 1,
-        data: item.data_execucao || a.data_entrada,
-      }))
-    : serieInformada.map((item, index) => ({
-        sequencia: index + 1,
-        data: item?.data || item,
-      }))
-  y = ensurePageRoom(doc, y, series.length ? 25 : 12)
-  y = section(doc, 'Procedimentos em Série', y, 4)
-  if (series.length) {
-    autoTable(doc, {
-      startY: y,
-      margin: tableMargins(),
-      pageBreak: 'auto',
-      rowPageBreak: 'avoid',
-      showHead: 'everyPage',
-      head: [['Seq. Ref.', '56 - Data de Realização', '57 - Assinatura do Beneficiário ou Responsável']],
-      body: series.map((item) => [item.sequencia, dateBr(item.data), '']),
-      styles: { fontSize: 5.1, cellPadding: 1, lineColor: 0, lineWidth: 0.1, textColor: 0, minCellHeight: 6 },
-      headStyles: { fillColor: 235, textColor: 0, fontStyle: 'bold' },
-      columnStyles: { 0: { cellWidth: 21 }, 1: { cellWidth: 49 } },
-      theme: 'grid',
+    y = sadtSection(doc, 'Procedimentos ou Itens Assistenciais Solicitados', y)
+    y = sadtFixedTable(doc, {
+      y, headers: ['24 Tabela', '25 Código', '26 Descrição', '27 Qtde. Solic.', '28 Qtde. Aut.'],
+      weights: [14, 29, 100, 25, 26],
+      rows: pageItems.map((item) => [
+        item.codigo_tabela || '22',
+        item.codigo_procedimento || '',
+        item.descricao || '',
+        item.quantidade ?? '',
+        item.metadata?.quantidade_autorizada ?? item.quantidade ?? '',
+      ]),
+      height: 3.1,
+      fontSize: 4.3,
     })
-    y = doc.lastAutoTable.finalY + 1
-  } else {
-    landscapeField(doc, 8, y, 194, 7,
-      '56 - Data de Realização de Procedimentos em Série / 57 - Assinatura do Beneficiário ou Responsável',
-      '', { labelSize: 4.2, valueSize: 5.2 })
-    y += 7
+
+    y = sadtSection(doc, 'Dados do Contratado Executante', y)
+    sadtField(doc, 8, y, 52, '29 - Código na Operadora', codigoPrestador(dados))
+    sadtField(doc, 60, y, 112, '30 - Nome do Contratado', nomeContratado(dados))
+    sadtField(doc, 172, y, 30, '31 - CNES', cnes(dados))
+    y += SADT_FIELD_HEIGHT
+
+    y = sadtSection(doc, 'Dados do Atendimento', y)
+    const atendimentoFields = [
+      ['32 - Tipo Atendimento', a.tiss_tipo_atendimento, 27],
+      ['33 - Indicação Acidente', a.tiss_indicador_acidente, 30],
+      ['34 - Tipo Consulta', a.tiss_tipo_consulta, 24],
+      ['35 - Motivo Encerramento', a.tiss_motivo_encerramento, 31],
+      ['90 - Cobertura Especial', a.tiss_cobertura_especial, 27],
+      ['91 - Regime Atendimento', a.tiss_regime_atendimento, 28],
+      ['92 - Saúde Ocupacional', a.tiss_saude_ocupacional, 27],
+    ]
+    let atendimentoX = 8
+    for (const [label, value, width] of atendimentoFields) {
+      sadtField(doc, atendimentoX, y, width, label, value, { labelSize: 3.1, valueSize: 4.8 })
+      atendimentoX += width
+    }
+    y += SADT_FIELD_HEIGHT
+
+    y = sadtSection(doc, 'Dados da Execução/Procedimentos e Exames Realizados', y)
+    y = sadtFixedTable(doc, {
+      y,
+      headers: ['36 Data', '37 Início', '38 Fim', '39 Tab.', '40 Código', '41 Descrição',
+        '42 Qtde.', '43 Via', '44 Tec.', '45 Fator', '46 Unitário', '47 Total'],
+      weights: [15, 12, 12, 8, 19, 48, 9, 8, 8, 10, 20, 25],
+      rows: pageItems.map((item) => [
+        dateBr(item.data_execucao || a.data_entrada),
+        timeBr(item.data_execucao || a.data_entrada),
+        item.metadata?.hora_final || '',
+        item.codigo_tabela || '22',
+        item.codigo_procedimento || '',
+        item.descricao || '',
+        item.quantidade ?? '',
+        item.via_acesso || '',
+        item.tecnica_utilizada || '',
+        item.reducao_acrescimo ?? '',
+        money(item.valor_unitario),
+        money(item.valor_total),
+      ]),
+      height: 4,
+      fontSize: 4.1,
+    })
+
+    y = sadtSection(doc, 'Identificação do(s) Profissional(is) Executante(s)', y)
+    y = sadtFixedTable(doc, {
+      y,
+      headers: ['48 Seq. Ref.', '49 Grau Part.', '50 Código/CPF', '51 Nome do Profissional',
+        '52 Conselho', '53 Número', '54 UF', '55 CBO'],
+      weights: [12, 14, 30, 65, 12, 19, 9, 33],
+      rows: pageItems.map((item, index) => {
+        const exec = pageExecutantes[index] || {}
+        return [
+          item.sequencia ?? '',
+          exec.grau_participacao || item.metadata?.grau_participacao || '00',
+          firstNonEmpty(exec.codigo_prestador, exec.cpf),
+          exec.nome || '',
+          firstNonEmpty(exec.codigo_conselho_ans, exec.conselho),
+          exec.numero_conselho || '',
+          exec.uf_conselho || '',
+          item.cbo || exec.cbo || '',
+        ]
+      }),
+      height: 3.2,
+      fontSize: 4,
+    })
+
+    y = sadtSection(doc,
+      '56 - Data de Realização de Procedimentos em Série / 57 - Assinatura do Beneficiário ou Responsável', y)
+    y = sadtSeriesSignatures(doc, y, pageItems, a, pageSeries)
+    sadtField(doc, 8, y, 194, '58 - Observações/Justificativa',
+      [observacao(dados), numeroFolhas > 1 ? 'Continuação da mesma guia - total geral de todas as folhas.' : '']
+        .filter(Boolean).join(' | '),
+      { valueSize: 4.6 })
+    y += SADT_FIELD_HEIGHT
+
+    y = sadtSection(doc, 'Totais da Guia (todas as folhas)', y)
+    const totalFields = [
+      ['59 Procedimentos', totais.procedimentos],
+      ['60 Taxas/Aluguéis', totais.taxas],
+      ['61 Materiais', totais.materiais],
+      ['62 OPME', totais.opme],
+      ['63 Medicamentos', totais.medicamentos],
+      ['64 Gases', totais.gases],
+      ['65 Total Geral', totais.geral],
+    ]
+    for (let index = 0; index < totalFields.length; index += 1) {
+      const [label, value] = totalFields[index]
+      sadtField(doc, 8 + index * 194 / 7, y, 194 / 7, label, money(value),
+        { labelSize: 3.3, valueSize: 5.1 })
+    }
+    y += SADT_FIELD_HEIGHT
+    landscapeSignature(doc, 8, y, 64.5, '66 - Responsável pela Autorização', 7)
+    landscapeSignature(doc, 72.5, y, 64.5, '67 - Beneficiário ou Responsável', 7)
+    landscapeSignature(doc, 137, y, 65, '68 - Contratado', 7)
+
+    // TISS A4 paisagem: folha inteira sempre no mesmo layout.
+    if (y + 7 > doc.internal.pageSize.getHeight() - 6) {
+      throw new Error('Formulário SP/SADT excedeu os limites da folha A4.')
+    }
   }
-
-  y = ensurePageRoom(doc, y, 12)
-  landscapeField(doc, 8, y, 194, 9, '58 - Observações/Justificativa', observacao(dados), { labelSize: 4.2, valueSize: 5.2, maxLines: 2 })
-  y += 9
-
-  const t = totalsSadt(itens)
-  y = ensurePageRoom(doc, y, 25)
-  y = section(doc, 'Totais', y, 4)
-  const totalFields = [
-    ['59 Procedimentos', t.procedimentos], ['60 Taxas/Aluguéis', t.taxas], ['61 Materiais', t.materiais],
-    ['62 OPME', t.opme], ['63 Medicamentos', t.medicamentos], ['64 Gases', t.gases], ['65 Total Geral', t.geral],
-  ]
-  totalFields.forEach(([label, value], index) => landscapeField(doc, 8 + index * (194 / 7), y, 194 / 7, 8, label, money(value), { labelSize: 4, valueSize: 5.6 }))
-  y += 9
-  y = ensurePageRoom(doc, y, 11)
-  landscapeSignature(doc, 8, y, 64.5, '66 - Responsável pela Autorização', 9)
-  landscapeSignature(doc, 72.5, y, 64.5, '67 - Beneficiário ou Responsável', 9)
-  landscapeSignature(doc, 137, y, 65, '68 - Contratado', 9)
-  stampContinuationHeaders(doc, dados, firstPage, 'GUIA SP/SADT - CONTINUAÇÃO')
 }
 
 async function renderOutrasDespesas(doc, dados) {
