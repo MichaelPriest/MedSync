@@ -932,7 +932,7 @@ export default function AgendaClinica() {
                     <ClinicFormHint>
                       Para sessões de terapia, o tipo SP/SADT sugerido é 03 · Outras Terapias; para exames, 23 · Exame.
                       Em agendamentos personalizados, o tipo TISS é definido individualmente em cada sessão.
-                      Revise o indicador de acidente conforme as informações do atendimento; ele não será presumido.
+                      O indicador inicia em 9 · Não acidente e o regime em 01 · Ambulatorial. Se houver acidente, altere o indicador para a opção correta.
                     </ClinicFormHint>
                   </ClinicFormSection>
                 )}
