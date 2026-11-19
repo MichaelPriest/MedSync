@@ -78,6 +78,7 @@ async function garantirGuia({ tenantId, agendaId, atendimentoId, resultadoConclu
       .select('id,status,autorizacao_id,numero_guia_operadora,atendimento_id')
       .eq('tenant_id', tenantId).eq('id', resultadoConclusao.guiaId).single()
     if (error) throw error
+    if (data.atendimento_id !== atendimentoId) throw new Error('Guia vinculada a atendimento diferente.')
     return data
   }
 
@@ -139,7 +140,7 @@ async function processarUmaSessao({ tenantId, sessao, senha, numeroGuiaOperadora
   }
   if (atual.status === 'presente' && atendimento.status === 'aberto') {
     onEtapa?.('Registrando baixa administrativa')
-    const { error } = await supabase.from('clinica_atendimentos').update({
+    const { data: updated, error } = await supabase.from('clinica_atendimentos').update({
       data_entrada: atual.inicio,
       metadata: {
         ...(atendimento.metadata || {}),
@@ -153,7 +154,9 @@ async function processarUmaSessao({ tenantId, sessao, senha, numeroGuiaOperadora
       },
       updated_at: new Date().toISOString(),
     }).eq('tenant_id', tenantId).eq('id', atendimento.id).eq('status', 'aberto')
+      .select('id').maybeSingle()
     if (error) throw error
+    if (!updated?.id) throw new Error('Baixa administrativa não persistida. Atualize o atendimento e tente novamente.')
   }
 
   let resultadoConclusao = null
