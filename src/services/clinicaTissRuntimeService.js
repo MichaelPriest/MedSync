@@ -1983,6 +1983,45 @@ export async function listarLotesClinica({ tenantId, unidadeId = null }) {
   return data || []
 }
 
+// Guias do lote mantidas no historico, mesmo apos cancelamento.
+// Usado para refazer um lote ou revisar a composicao de um lote aberto.
+export async function listarGuiasVinculadasLoteClinica({ tenantId, loteId }) {
+  if (!tenantId || !loteId) throw new Error('Lote TISS nao informado.')
+  const { data: vinculos, error: vinculosError } = await supabase
+    .from('clinica_lote_guias')
+    .select('guia_id')
+    .eq('tenant_id', tenantId)
+    .eq('lote_id', loteId)
+  if (vinculosError) throw clinicRuntimeError(vinculosError)
+  const ids = [...new Set((vinculos || []).map((vinculo) => vinculo.guia_id).filter(Boolean))]
+  if (!ids.length) return []
+  const { data: guias, error } = await supabase
+    .from('clinica_tiss_fila_faturamento')
+    .select('*')
+    .eq('tenant_id', tenantId)
+    .in('id', ids)
+  if (error) throw clinicRuntimeError(error)
+  if ((guias || []).length !== ids.length) {
+    throw new Error('Nem todas as guias historicas do lote foram encontradas. Confira o cadastro antes de editar.')
+  }
+  return guias || []
+}
+
+export async function atualizarGuiasLoteClinica({ loteId, guiaIds, descricao = null }) {
+  if (!loteId) throw new Error('Selecione o lote a ser editado.')
+  const ids = [...new Set((guiaIds || []).filter(Boolean))]
+  if (!ids.length || ids.length > 100) {
+    throw new Error('Selecione entre 1 e 100 guias para manter no lote.')
+  }
+  const { data, error } = await supabase.rpc('clinica_atualizar_guias_lote_tiss', {
+    p_lote_id: loteId,
+    p_guia_ids: ids,
+    p_descricao: String(descricao || '').trim() || null,
+  })
+  if (error) throw clinicRuntimeError(error)
+  return data
+}
+
 export async function criarLoteClinica({ guiaIds, competencia, descricao = null }) {
   const ids = [...new Set((guiaIds || []).filter(Boolean))]
   const competenciaNormalizada = String(competencia || '').trim()
