@@ -1892,6 +1892,60 @@ export async function atualizarGuiaClinica({ tenantId, guiaId, patch }) {
   return data
 }
 
+/**
+ * Libera em lote as guias selecionadas, sem sobrescrever o cabeçalho TISS.
+ * Cada alteração respeita tenant, status editável e as validações do banco
+ * (autorização, dados obrigatórios e proteção de transmissão de testes).
+ * Falhas individuais não impedem a liberação das demais.
+ */
+export async function liberarGuiasParaLoteClinica({ tenantId, guias, onProgress }) {
+  if (!tenantId) throw new Error('Selecione a organização antes de liberar as guias.')
+  const unicas = [...new Map((guias || []).filter((guia) => guia?.id).map((guia) => [guia.id, guia])).values()]
+  if (!unicas.length) throw new Error('Selecione ao menos uma guia para liberar.')
+
+  const liberadas = []
+  const falhas = []
+  const total = unicas.length
+
+  for (const guia of unicas) {
+    const identificacao = guia.numero_guia_prestador || guia.codigo_atendimento || guia.id
+    try {
+      if (!['rascunho', 'pendencia'].includes(guia.status)) {
+        throw new Error('Guia não está disponível para liberação.')
+      }
+      const pendencias = avaliarPendenciasGuia(guia)
+      if (pendencias.length) {
+        throw new Error(pendencias.join(' · '))
+      }
+
+      // Protege contra mudanças concorrentes: não altera guias que já foram
+      // liberadas, canceladas ou colocadas em um lote por outro usuário.
+      const { data, error } = await supabase
+        .from('clinica_guias_tiss')
+        .update({ status: 'pronta_envio', updated_at: new Date().toISOString() })
+        .eq('tenant_id', tenantId)
+        .eq('id', guia.id)
+        .in('status', ['rascunho', 'pendencia'])
+        .select('id,status')
+        .maybeSingle()
+
+      if (error) throw clinicRuntimeError(error)
+      if (!data?.id || data.status !== 'pronta_envio') {
+        throw new Error('A situação da guia mudou. Atualize a listagem e confira.')
+      }
+      liberadas.push({ id: data.id, numero: identificacao })
+    } catch (error) {
+      falhas.push({
+        id: guia.id,
+        numero: identificacao,
+        motivo: error?.message || 'Falha na liberação.',
+      })
+    }
+    onProgress?.({ concluidas: liberadas.length + falhas.length, total })
+  }
+  return { liberadas, falhas, total }
+}
+
 export function avaliarPendenciasGuia(guia) {
   const pendencias = []
   if (!guia?.numero_carteira) pendencias.push('Carteirinha do beneficiário')
