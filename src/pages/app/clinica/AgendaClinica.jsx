@@ -326,8 +326,20 @@ export default function AgendaClinica() {
 
   const mudarStatus = async (id, status, motivoCancelamento = null) => {
     try {
-      await atualizarStatusAgendaClinica({ tenantId: tenantAtual.id, id, status, motivoCancelamento })
+      const resultado = await atualizarStatusAgendaClinica({
+        tenantId: tenantAtual.id, id, status, motivoCancelamento,
+      })
       await carregar()
+      if (status === 'atendido') {
+        if (resultado?.faturamentoErro) {
+          notify.error(resultado.faturamentoErro)
+        } else if (resultado?.guiaId) {
+          await clinicSuccess(
+            'Sessão concluída e guia gerada!',
+            'A guia TISS foi encaminhada ao Faturamento como rascunho para conferência.',
+          )
+        }
+      }
     } catch (error) {
       notify.error(error.message || 'Falha ao atualizar agenda.')
     }
