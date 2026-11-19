@@ -1094,6 +1094,87 @@ export async function listarAgendaClinica({ tenantId, unidadeId = null, inicio =
   return data || []
 }
 
+
+const TIPOS_TISS_SADT_AGENDA = new Set(['01','02','03','04','08','09','10','13','23'])
+
+function tipoTissPadraoAgendamento(tipo) {
+  if (tipo === 'terapia') return '03'
+  if (tipo === 'exame') return '23'
+  return ''
+}
+
+function validarCabecalhoTissAntesDeAgendar(payload) {
+  if (!payload?.convenioId) return
+  if (!['0','1','2','9'].includes(String(payload.tissIndicadorAcidente || ''))) {
+    throw new Error('Informe o indicador de acidente TISS no agendamento.')
+  }
+  if (!['01','02','04','05'].includes(String(payload.tissRegimeAtendimento || ''))) {
+    throw new Error('Informe o regime de atendimento TISS no agendamento.')
+  }
+
+  const sessoes = payload.modoAgendamento === 'personalizado'
+    ? payload.sessoesPersonalizadas
+    : [{ tipo: payload.tipo, tissTipoAtendimento: payload.tissTipoAtendimento, tissTipoConsulta: payload.tissTipoConsulta }]
+  if (!Array.isArray(sessoes) || sessoes.length === 0) {
+    throw new Error('Informe as sessões do agendamento.')
+  }
+  sessoes.forEach((sessao, index) => {
+    const tipo = sessao.tipo || 'consulta'
+    if (['consulta','retorno'].includes(tipo)) {
+      const tipoConsulta = String(sessao.tissTipoConsulta || payload.tissTipoConsulta || '')
+      if (!['1','2','3','4'].includes(tipoConsulta)) {
+        throw new Error('Selecione o tipo de consulta TISS para a sessão ' + (index + 1) + '.')
+      }
+    } else {
+      const tipoAtendimento = String(sessao.tissTipoAtendimento || tipoTissPadraoAgendamento(tipo) || payload.tissTipoAtendimento || '')
+      if (!TIPOS_TISS_SADT_AGENDA.has(tipoAtendimento)) {
+        throw new Error('Selecione o tipo de atendimento TISS para a sessão ' + (index + 1) + '.')
+      }
+    }
+  })
+}
+
+async function salvarCabecalhoTissAgendamentosCriados({ tenantId, payload, resultado }) {
+  if (!payload.convenioId) return resultado
+
+  const agendamentos = Array.isArray(resultado?.agendamentos)
+    ? resultado.agendamentos
+    : Array.isArray(resultado) ? resultado : resultado?.id ? [resultado] : []
+  if (!agendamentos.length || agendamentos.some((agenda) => !agenda?.id)) {
+    throw new Error('As sessões foram criadas, mas o retorno não permitiu gravar o cabeçalho TISS. Confira a agenda antes de repetir o cadastro.')
+  }
+
+  const linhas = agendamentos.map((agenda, index) => {
+    const dadosSessao = payload.modoAgendamento === 'personalizado'
+      ? payload.sessoesPersonalizadas[index]
+      : null
+    const tipo = agenda.tipo || dadosSessao?.tipo || payload.tipo || 'consulta'
+    return {
+      id: agenda.id,
+      indicador_acidente: String(payload.tissIndicadorAcidente || ''),
+      regime_atendimento: String(payload.tissRegimeAtendimento || ''),
+      tipo_atendimento: ['consulta','retorno'].includes(tipo)
+        ? null
+        : String(dadosSessao?.tissTipoAtendimento || tipoTissPadraoAgendamento(tipo) || payload.tissTipoAtendimento || ''),
+      tipo_consulta: ['consulta','retorno'].includes(tipo)
+        ? String(dadosSessao?.tissTipoConsulta || payload.tissTipoConsulta || '') : null,
+    }
+  })
+
+  const { data, error } = await supabase.rpc('clinica_definir_cabecalho_tiss_agendamentos', {
+    p_tenant_id: tenantId,
+    p_agendamentos: linhas,
+  })
+  if (error || Number(data?.quantidade) !== linhas.length) {
+    throw new Error(
+      'As sessões foram criadas, mas o cabeçalho TISS não pôde ser salvo. '
+      + 'Confira os agendamentos antes de tentar novamente. '
+      + (error ? clinicRuntimeError(error).message : 'Quantidade de cabeçalhos divergente.')
+    )
+  }
+  return resultado
+}
+
 export async function criarAgendamentoClinica({ tenantId, unidadeId = null, payload }) {
   if (!tenantId || !payload?.pacienteId) {
     throw new Error('Paciente e organização são obrigatórios.')
@@ -1101,6 +1182,8 @@ export async function criarAgendamentoClinica({ tenantId, unidadeId = null, payl
   if (!unidadeId) {
     throw new Error('Selecione a unidade do atendimento antes de agendar.')
   }
+
+  validarCabecalhoTissAntesDeAgendar(payload)
 
   if (payload.modoAgendamento === 'personalizado') {
     const sessoes = construirSessoesPersonalizadas(payload.sessoesPersonalizadas)
@@ -1125,7 +1208,7 @@ export async function criarAgendamentoClinica({ tenantId, unidadeId = null, payl
       }
       throw clinicRuntimeError(error)
     }
-    return data
+    return salvarCabecalhoTissAgendamentosCriados({ tenantId, payload, resultado: data })
   }
 
   if (!payload?.inicio) {
@@ -1161,7 +1244,7 @@ export async function criarAgendamentoClinica({ tenantId, unidadeId = null, payl
       if (message.includes('PROFISSIONAL_FORA_DA_ESCALA')) throw new Error('Uma das datas está fora da escala cadastrada do profissional. Nenhuma sessão foi criada.')
       throw clinicRuntimeError(error)
     }
-    return data
+    return salvarCabecalhoTissAgendamentosCriados({ tenantId, payload, resultado: data })
   }
 
   const repeticoes = Math.max(1, Math.min(52, Number(payload.repeticoes || 1)))
@@ -1234,7 +1317,7 @@ export async function criarAgendamentoClinica({ tenantId, unidadeId = null, payl
     }
     throw clinicRuntimeError(error)
   }
-  return data
+  return salvarCabecalhoTissAgendamentosCriados({ tenantId, payload, resultado: data })
 }
 
 export async function atualizarStatusAgendaClinica({ tenantId, id, status, motivoCancelamento = null }) {
