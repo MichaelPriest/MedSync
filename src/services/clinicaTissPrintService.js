@@ -548,9 +548,7 @@ async function renderSadt(doc, dados) {
       '56 - Data de Realização de Procedimentos em Série / 57 - Assinatura do Beneficiário ou Responsável', y)
     y = sadtSeriesSignatures(doc, y, pageItems, a, pageSeries)
     sadtField(doc, 8, y, 194, '58 - Observações/Justificativa',
-      [observacao(dados), numeroFolhas > 1 ? 'Continuação da mesma guia - total geral de todas as folhas.' : '']
-        .filter(Boolean).join(' | '),
-      { valueSize: 4.6 })
+      observacao(dados), { valueSize: 4.6 })
     y += SADT_FIELD_HEIGHT
 
     y = sadtSection(doc, 'Totais da Guia (todas as folhas)', y)
