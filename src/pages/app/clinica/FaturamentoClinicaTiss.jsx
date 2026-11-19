@@ -36,6 +36,7 @@ import {
   buscarOutrasDespesasTuss,
   buscarProcedimentosTuss,
   avaliarPendenciasGuia,
+  consolidarGuiasSadtClinica,
   listarAnexosClinica,
   listarGuiasClinica,
   listarHistoricoGuiaClinica,
@@ -117,6 +118,8 @@ export default function FaturamentoClinicaTiss() {
   const [selecionada, setSelecionada] = useState(null)
   const [guiasMarcadas, setGuiasMarcadas] = useState([])
   const [liberandoGuias, setLiberandoGuias] = useState(false)
+  const [consolidandoGuias, setConsolidandoGuias] = useState(false)
+  const [dataAutorizacaoConsolidacao, setDataAutorizacaoConsolidacao] = useState('')
   const [progressoLiberacao, setProgressoLiberacao] = useState(null)
   const [loteSelecionadoId, setLoteSelecionadoId] = useState(null)
   const [itens, setItens] = useState([])
@@ -660,6 +663,41 @@ export default function FaturamentoClinicaTiss() {
     }
   }
 
+  const consolidarGuiasMarcadas = async () => {
+    if (!tenantAtual?.id || consolidandoGuias || liberandoGuias || guiasMarcadasAtuais.length < 2) return
+    if (!dataAutorizacaoConsolidacao) {
+      notify.error('Informe a data efetiva da autorização.')
+      return
+    }
+    const total = guiasMarcadasAtuais.length
+    const confirma = await clinicConfirm({
+      title: `Consolidar ${total} guias em uma SP/SADT?`,
+      text: 'A consolidação exige o mesmo beneficiário, convênio, unidade, versão XSD TISS, cabeçalho e autorização válida. Cada sessão manterá sua linha e profissional. As guias originais ficarão canceladas para auditoria e nenhuma cobrança será enviada.',
+      confirmText: 'Consolidar SP/SADT',
+      icon: 'warning',
+    })
+    if (!confirma) return
+    setConsolidandoGuias(true)
+    try {
+      const resultado = await consolidarGuiasSadtClinica({
+        tenantId: tenantAtual.id,
+        guiaIds: guiasMarcadasAtuais.map((guia) => guia.id),
+        dataAutorizacao: dataAutorizacaoConsolidacao,
+      })
+      setGuiasMarcadas([])
+      setSelecionada(null)
+      await carregar()
+      await clinicSuccess(
+        'Guia SP/SADT consolidada!',
+        `${resultado.guias_origem} atendimentos reunidos na guia ${resultado.numero_guia_prestador}, com ${resultado.itens_total} itens, total de ${money(resultado.valor_total)}. Padrão TISS ${resultado.versao_tiss}. XML ainda precisa da validação XSD da versão antes de eventual transmissão.`,
+      )
+    } catch (error) {
+      await clinicWarning('Não foi possível consolidar as guias', error.message || 'Verifique os critérios TISS, os dados dos profissionais e a autorização.')
+    } finally {
+      setConsolidandoGuias(false)
+    }
+  }
+
   const liberarGuiasMarcadas = async () => {
     if (liberandoGuias || !tenantAtual?.id || !guiasMarcadasAtuais.length) return
     const total = guiasMarcadasAtuais.length
@@ -817,6 +855,22 @@ export default function FaturamentoClinicaTiss() {
                   <span>Selecionar todas</span>
                   <span className="font-normal text-slate-500">({guiasLiberaveis.length} elegíveis nos filtros)</span>
                 </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="flex items-center gap-1 text-xs font-semibold text-slate-600">
+                    Data da autorização
+                    <input type="date" aria-label="Data da autorização da guia consolidada"
+                      value={dataAutorizacaoConsolidacao}
+                      disabled={consolidandoGuias || liberandoGuias}
+                      onChange={(evento) => setDataAutorizacaoConsolidacao(evento.target.value)}
+                      className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs" />
+                  </label>
+                  <button type="button" onClick={consolidarGuiasMarcadas}
+                    disabled={consolidandoGuias || liberandoGuias || guiasMarcadasAtuais.length < 2 || !dataAutorizacaoConsolidacao}
+                    className={clinicPrimaryButtonClass}>
+                    {consolidandoGuias ? <Loader2 className="h-4 w-4 animate-spin" /> : <Layers3 className="h-4 w-4" />}
+                    Consolidar SP/SADT ({guiasMarcadasAtuais.length})
+                  </button>
+                </div>
                 <button
                   type="button"
                   onClick={liberarGuiasMarcadas}
@@ -829,7 +883,7 @@ export default function FaturamentoClinicaTiss() {
                     : `Liberar selecionadas para lote (${guiasMarcadasAtuais.length})`}
                 </button>
                 <p className="w-full text-[10px] text-slate-500">
-                  A seleção inclui todas as páginas da listagem filtrada. Guias já liberadas não são selecionadas.
+                  A seleção inclui todas as páginas filtradas. Para consolidar: mesmo beneficiário, autorização, unidade, tipo e versão TISS. As guias originais são preservadas como canceladas.
                 </p>
               </div>
               <ClinicDataTable
