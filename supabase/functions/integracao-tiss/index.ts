@@ -1011,6 +1011,55 @@ Deno.serve(async (req: Request) => {
     if (action === 'enviar_lote_clinica') {
       const loteId = trim(body?.clinica_lote_id)
       const lote = await requireClinicalLot(admin, profile.tenant_id, convenioId, loteId)
+
+      // Segurança: verificar as guias reais vinculadas antes de qualquer fetchTiss.
+      // Geração/download do XML de simulação são permitidos, transmissão não.
+      const { data: linksEnvio, error: linksEnvioError } = await admin
+        .from('clinica_lote_guias')
+        .select('guia_id')
+        .eq('tenant_id', profile.tenant_id)
+        .eq('lote_id', lote.id)
+      if (linksEnvioError) throw linksEnvioError
+
+      const idsGuiasEnvio = [...new Set(
+        (linksEnvio || []).map((row: any) => trim(row.guia_id)).filter(Boolean),
+      )]
+      if (!idsGuiasEnvio.length) throw new HttpError(409, 'Lote clínico sem guias vinculadas.')
+
+      const { data: guiasEnvio, error: guiasEnvioError } = await admin
+        .from('clinica_guias_tiss')
+        .select('id,atendimento_id')
+        .eq('tenant_id', profile.tenant_id)
+        .in('id', idsGuiasEnvio)
+      if (guiasEnvioError) throw guiasEnvioError
+      if ((guiasEnvio || []).length !== idsGuiasEnvio.length) {
+        throw new HttpError(409, 'Há guias indisponíveis no lote TISS.')
+      }
+      const atendimentosEnvio = [...new Set(
+        (guiasEnvio || []).map((guia: any) => trim(guia.atendimento_id)).filter(Boolean),
+      )]
+      if (atendimentosEnvio.length !== idsGuiasEnvio.length) {
+        // Um mesmo atendimento pode ter mais de uma guia. Não pressupor 1:1.
+        if (!atendimentosEnvio.length) throw new HttpError(409, 'Guias sem atendimentos vinculados.')
+      }
+
+      const { data: atendimentosComEnvio, error: atendimentosEnvioError } = await admin
+        .from('clinica_atendimentos')
+        .select('id,metadata')
+        .eq('tenant_id', profile.tenant_id)
+        .in('id', atendimentosEnvio)
+      if (atendimentosEnvioError) throw atendimentosEnvioError
+      if ((atendimentosComEnvio || []).length !== atendimentosEnvio.length) {
+        throw new HttpError(409, 'Atendimento do lote não encontrado para validar a transmissão.')
+      }
+      if ((atendimentosComEnvio || []).some((atendimento: any) =>
+        String(atendimento?.metadata?.simulacao_teste) === 'true'
+        || String(atendimento?.metadata?.nao_enviar_a_operadora) === 'true'
+      )) {
+        throw new HttpError(409,
+          'LOTE_DE_SIMULACAO_NAO_PODE_SER_ENVIADO: é permitido gerar e baixar o XML para testar, mas não transmiti-lo à operadora.')
+      }
+
       const channel = await loadClinicTransmissionConfig(admin, profile.tenant_id, convenioId)
       if (channel.tiss_modo_envio !== 'webservice') {
         throw new HttpError(409, 'Este convênio está configurado para envio pelo Portal/XML. Gere o XML, envie no portal e registre o protocolo retornado.')
