@@ -600,6 +600,136 @@ async function renderHonorario(doc, dados) {
   stampContinuationHeaders(doc, dados, firstPage, 'GUIA DE HONORÁRIOS - CONTINUAÇÃO')
 }
 
+/**
+ * Imprime todas as guias efetivamente vinculadas ao lote em um PDF único.
+ * Não altera lote, protocolo, XML ou situação de faturamento.
+ * Cada guia preserva seu layout e suas folhas de continuação.
+ */
+export async function gerarGuiasLoteTissPdfClinica({
+  tenantId,
+  loteId,
+  numeroLote,
+  modo = 'imprimir',
+  janela = null,
+  onProgress = null,
+}) {
+  if (!tenantId || !loteId) throw new Error('Lote TISS inválido para impressão.')
+
+  const { data: vinculos, error: vinculosError } = await supabase
+    .from('clinica_lote_guias')
+    .select('guia_id')
+    .eq('tenant_id', tenantId)
+    .eq('lote_id', loteId)
+  if (vinculosError) throw vinculosError
+
+  const ids = [...new Set((vinculos || []).map((row) => row.guia_id).filter(Boolean))]
+  if (!ids.length) throw new Error('Este lote não possui guias vinculadas para impressão.')
+  if (ids.length > 100) throw new Error('O lote possui mais de 100 guias. Revise a composição do lote.')
+
+  // Limita as requisições simultâneas, mas não omite guias do lote.
+  const dadosGuias = []
+  for (let inicio = 0; inicio < ids.length; inicio += 5) {
+    const grupo = ids.slice(inicio, inicio + 5)
+    const resultados = await Promise.all(grupo.map((guiaId) =>
+      carregarGuiaImpressaoClinica({ tenantId, guiaId })
+    ))
+    dadosGuias.push(...resultados)
+    onProgress?.({ etapa: 'Carregando guias', atual: dadosGuias.length, total: ids.length })
+  }
+  if (dadosGuias.length !== ids.length
+    || new Set(dadosGuias.map((dados) => dados.guia.id)).size !== ids.length
+    || dadosGuias.some((dados) => !ids.includes(dados.guia?.id))) {
+    throw new Error('Não foi possível conferir todas as guias vinculadas ao lote.')
+  }
+
+  // Ordem natural por número da guia, inclusive com números grandes.
+  const collator = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' })
+  dadosGuias.sort((a, b) =>
+    collator.compare(
+      clean(a.guia.numero_guia_prestador || a.guia.id),
+      clean(b.guia.numero_guia_prestador || b.guia.id),
+    )
+  )
+
+  const orientacaoInicial = dadosGuias[0].guia.tipo_guia === 'SP_SADT' ? 'landscape' : 'portrait'
+  const doc = new jsPDF({ orientation: orientacaoInicial, unit: 'mm', format: 'a4' })
+  doc.setProperties({
+    title: `Lote TISS ${clean(numeroLote) || loteId} - Guias para impressão`,
+    subject: `${dadosGuias.length} guia(s) TISS do lote ${clean(numeroLote) || loteId}`,
+    creator: 'MedSync Clínica',
+  })
+
+  const paginasPorGuia = []
+  for (let index = 0; index < dadosGuias.length; index += 1) {
+    const dados = dadosGuias[index]
+    const tipo = dados.guia.tipo_guia
+    if (!['SP_SADT', 'CONSULTA', 'HONORARIO_INDIVIDUAL'].includes(tipo)) {
+      throw new Error(`Tipo de guia sem layout de impressão: ${tipo || 'não informado'}.`)
+    }
+
+    const orientacao = tipo === 'SP_SADT' ? 'landscape' : 'portrait'
+    if (index > 0) doc.addPage('a4', orientacao)
+    const primeiraPagina = doc.getNumberOfPages()
+    onProgress?.({
+      etapa: 'Montando PDF',
+      atual: index + 1,
+      total: dadosGuias.length,
+    })
+    if (tipo === 'SP_SADT') {
+      await renderSadt(doc, dados)
+      await renderOutrasDespesas(doc, dados)
+    } else if (tipo === 'CONSULTA') {
+      await renderConsulta(doc, dados)
+    } else {
+      await renderHonorario(doc, dados)
+    }
+    paginasPorGuia.push({
+      primeiraPagina,
+      ultimaPagina: doc.getNumberOfPages(),
+      numero: clean(dados.guia.numero_guia_prestador) || dados.guia.id,
+    })
+    doc.setPage(doc.getNumberOfPages())
+  }
+
+  const totalPaginas = doc.getNumberOfPages()
+  for (const grupo of paginasPorGuia) {
+    for (let page = grupo.primeiraPagina; page <= grupo.ultimaPagina; page += 1) {
+      doc.setPage(page)
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(7)
+      doc.text(
+        `Lote ${clean(numeroLote) || loteId} | Guia ${grupo.numero} | Página ${page} de ${totalPaginas}`,
+        pageWidth(doc) - MARGIN, doc.internal.pageSize.getHeight() - 5,
+        { align: 'right' },
+      )
+    }
+  }
+  doc.setPage(totalPaginas)
+
+  const sanitized = (clean(numeroLote) || loteId).replace(/[^0-9A-Za-z_-]/g, '_')
+  const fileName = `lote-tiss-${sanitized}-guias.pdf`
+  if (modo === 'download') {
+    doc.save(fileName)
+    return { fileName, quantidadeGuias: dadosGuias.length, paginas: totalPaginas }
+  }
+
+  doc.autoPrint()
+  const url = doc.output('bloburl')
+  if (janela && !janela.closed) {
+    janela.location.href = url
+    try { janela.opener = null } catch { /* navegador pode impedir alteração */ }
+    return { fileName, quantidadeGuias: dadosGuias.length, paginas: totalPaginas }
+  }
+
+  const popup = window.open(url, '_blank')
+  if (!popup) {
+    doc.save(fileName)
+    return { fileName, quantidadeGuias: dadosGuias.length, paginas: totalPaginas, popupBloqueado: true }
+  }
+  try { popup.opener = null } catch { /* navegador pode impedir alteração */ }
+  return { fileName, quantidadeGuias: dadosGuias.length, paginas: totalPaginas }
+}
+
 export async function gerarGuiaTissPdfClinica({ tenantId, guiaId, modo = 'imprimir', janela = null }) {
   const dados = await carregarGuiaImpressaoClinica({ tenantId, guiaId })
   const orientation = dados.guia.tipo_guia === 'SP_SADT' ? 'landscape' : 'portrait'
