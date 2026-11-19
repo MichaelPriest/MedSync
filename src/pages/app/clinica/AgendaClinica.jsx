@@ -28,7 +28,10 @@ import {
   parseDateKey,
   resolveAgendaConfigRows,
 } from '../../../lib/clinica/agendaSlots'
-import { listarConfiguracoesClinica } from '../../../services/clinicaCadastrosService'
+import {
+  listarConfiguracoesClinica,
+  listarCodigosCboConvenioClinica,
+} from '../../../services/clinicaCadastrosService'
 import {
   atualizarStatusAgendaClinica,
   checkinAgendaClinica,
@@ -37,7 +40,6 @@ import {
   listarBeneficiariosClinica,
   listarPacientesClinica,
   listarProfissionaisClinica,
-  listarCodigosCobrancaProfissionalClinica,
   listarSalasClinica,
 } from '../../../services/clinicaTissRuntimeService'
 
@@ -127,7 +129,7 @@ export default function AgendaClinica() {
           fim: range.fim,
         }),
         listarConfiguracoesClinica({ tenantId: tenantAtual.id }),
-        listarCodigosCobrancaProfissionalClinica({ tenantId: tenantAtual.id }),
+        listarCodigosCboConvenioClinica({ tenantId: tenantAtual.id }),
       ])
       setPacientes(p)
       setBeneficiarios(b)
@@ -218,15 +220,18 @@ export default function AgendaClinica() {
   const datasSessao = [...new Set([dataInicialMes, ...(form.datasMes || [])].filter(Boolean))].sort()
 
   const codigoCobrancaPrevisto = useMemo(() => {
-    if (!form.profissionalId) return null
+    const profissional = profissionais.find((item) => item.id === form.profissionalId)
+    const cbo = profissional?.cbo
     const convenioId = beneficiosPaciente.find((item) => item.id === form.beneficiarioId)?.convenio_id || null
-    return codigosCobranca
-      .filter((item) => item.profissional_id === form.profissionalId && item.tipo_agendamento === form.tipo)
-      .filter((item) => !item.convenio_id || item.convenio_id === convenioId)
-      .filter((item) => !item.unidade_id || item.unidade_id === form.unidadeId)
-      .sort((a, b) => Number(Boolean(b.convenio_id)) - Number(Boolean(a.convenio_id))
-        || Number(Boolean(b.unidade_id)) - Number(Boolean(a.unidade_id)))[0] || null
-  }, [codigosCobranca, form.profissionalId, form.tipo, form.beneficiarioId, form.unidadeId, beneficiosPaciente])
+    if (!cbo || !convenioId) return null
+    // Uma mesma regra do convênio serve para todos os profissionais com o CBO.
+    return codigosCobranca.find((item) => (
+      item.convenio_id === convenioId
+      && item.cbo === cbo
+      && item.tipo_agendamento === form.tipo
+    )) || null
+  }, [codigosCobranca, profissionais, form.profissionalId, form.tipo, form.beneficiarioId, beneficiosPaciente])
+
 
   const adicionarDataMes = () => {
     if (!novaDataMes || !mesSelecionado || novaDataMes.slice(0, 7) !== mesSelecionado) {
@@ -666,12 +671,12 @@ export default function AgendaClinica() {
                       {codigoCobrancaPrevisto ? (
                         <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
                           Procedimento previsto: <strong>{codigoCobrancaPrevisto.codigo_tuss} · {codigoCobrancaPrevisto.descricao}</strong>.
-                          Será lançado após o check-in e a conclusão do atendimento, sem valor manual.
+                          Regra do convênio e CBO; será lançado após o check-in e a conclusão da sessão, com preço contratual.
                         </p>
                       ) : (
                         <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                          Este profissional ainda não possui código de cobrança para este tipo de agenda/convênio.
-                          Configure em Clínica › Profissionais › Gestão do profissional. O agendamento será permitido, mas não gerará lançamento automático sem o vínculo.
+                          Não existe código de cobrança parametrizado para o convênio, CBO e tipo desta agenda.
+                          Configure em Clínica › Convênios › Códigos de cobrança › CBO. O agendamento será permitido, mas não gerará lançamento automático sem o vínculo.
                         </p>
                       )}
                     </div>
@@ -770,7 +775,7 @@ export default function AgendaClinica() {
                   <p className="mt-2 text-xs text-slate-600">
                     {codigoCobrancaPrevisto
                       ? 'Cobrança prevista: ' + codigoCobrancaPrevisto.codigo_tuss + ' · ' + codigoCobrancaPrevisto.descricao
-                      : 'Procedimento de cobrança não configurado para esta sessão.'}
+                      : 'Procedimento de cobrança não configurado para o convênio e CBO desta sessão.'}
                   </p>
                 </div>
               </div>
