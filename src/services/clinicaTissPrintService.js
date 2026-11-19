@@ -259,9 +259,9 @@ async function renderSadt(doc, dados) {
 
   landscapeField(doc, 8, y, 32, rowH, '1 - Registro ANS', registroAns(dados), { valueSize: 6 })
   landscapeField(doc, 40, y, 42, rowH, '3 - Guia Principal', dados.guia?.campos_tiss?.numeroGuiaPrincipal, { valueSize: 6 })
-  landscapeField(doc, 82, y, 34, rowH, '4 - Data Autorização', dateBr(au.respondido_em || au.solicitado_em), { valueSize: 6 })
+  landscapeField(doc, 82, y, 34, rowH, '4 - Data Autorização', dateBr(au?.respondido_em || au?.solicitado_em), { valueSize: 6 })
   landscapeField(doc, 116, y, 48, rowH, '5 - Senha', senhaAutorizacao(dados), { valueSize: 6 })
-  landscapeField(doc, 164, y, 38, rowH, '6 - Validade Senha', dateBr(au.validade_senha), { valueSize: 6 }); y += rowH
+  landscapeField(doc, 164, y, 38, rowH, '6 - Validade Senha', dateBr(au?.validade_senha), { valueSize: 6 }); y += rowH
   landscapeField(doc, 8, y, 194, rowH, '7 - Número da Guia Atribuído pela Operadora', numeroGuiaOperadora(dados), { valueSize: 6 }); y += rowH
 
   y = section(doc, 'Dados do Beneficiário', y, 4)
