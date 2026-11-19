@@ -969,7 +969,7 @@ export default function ProfissionaisClinica() {
                     </select>
                   </ClinicFormField>
                   <ClinicFormField label="Código TUSS (8 dígitos)" required>
-                    <input required inputMode="numeric" maxLength={8} pattern="[0-9]{8}" className={clinicFieldClass} placeholder="Código de cobrança" value={codigoCobrancaForm.codigoTuss} onChange={(e)=>setCodigoCobrancaForm((x)=>({...x,codigoTuss:e.target.value.replace(/\\D/g,'').slice(0,8)}))} />
+                    <input required inputMode="numeric" maxLength={8} pattern="[0-9]{8}" className={clinicFieldClass} placeholder="Código de cobrança" value={codigoCobrancaForm.codigoTuss} onChange={(e)=>setCodigoCobrancaForm((x)=>({...x,codigoTuss:e.target.value.replace(/\D/g,'').slice(0,8)}))} />
                   </ClinicFormField>
                   <ClinicFormField label="Descrição do procedimento" required className="sm:col-span-2">
                     <input required className={clinicFieldClass} placeholder="Descrição conforme tabela contratual" value={codigoCobrancaForm.descricao} onChange={(e)=>setCodigoCobrancaForm((x)=>({...x,descricao:e.target.value}))} />
