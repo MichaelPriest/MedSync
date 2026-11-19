@@ -5,6 +5,7 @@ import {
   listarAgendaClinica,
   listarItensGuiaClinica,
   registrarAutorizacaoManualClinica,
+  consolidarGuiasSadtClinica,
 } from './clinicaTissRuntimeService'
 
 // Retorna apenas agendamentos da competência e da organização do usuário.
@@ -280,10 +281,30 @@ export async function processarBaixaSequencialClinica({
     }
     onProgress?.({ atual: num, total: sessoes.length, etapa: 'Concluída nesta sessão', sessao: sessao.id })
   }
+  // Após gerar e autorizar as sessões, agrupa os lançamentos elegíveis
+  // em UMA guia SP/SADT na mesma autorização, preservando origens.
+  const elegiveis = [...new Set(feitas.filter((item) => !item.precisaConferencia)
+    .map((item) => item.guiaId).filter(Boolean))]
+  let consolidacao = null
+  let consolidacaoErro = null
+  if (elegiveis.length >= 2) {
+    onProgress?.({ atual: sessoes.length, total: sessoes.length, etapa: 'Consolidando SP/SADT da autorização' })
+    try {
+      consolidacao = await consolidarGuiasSadtClinica({
+        tenantId,
+        guiaIds: elegiveis,
+        dataAutorizacao,
+      })
+    } catch (error) {
+      consolidacaoErro = error?.message || 'A consolidação não pôde ser realizada.'
+    }
+  }
   return {
     total: sessoes.length,
     processadas: feitas.length,
     pendentesCobertura: feitas.filter((item) => item.precisaConferencia).length,
+    consolidacao,
+    consolidacaoErro,
     guias: feitas,
     falhas,
   }
