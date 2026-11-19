@@ -1234,7 +1234,16 @@ export async function atualizarStatusAgendaClinica({ tenantId, id, status, motiv
     .eq('id', id)
     .eq('tenant_id', tenantId)
 
-  if (error) throw clinicRuntimeError(error)
+  if (error) {
+    const message = String(error.message || '')
+    if (message.includes('REALIZE_CHECKIN_ANTES_DE_CONCLUIR')) {
+      throw new Error('Realize o check-in para abrir o atendimento antes de concluir a sessão.')
+    }
+    if (message.includes('ATENDIMENTO_JA_FECHADO_REVISAR_FATURAMENTO')) {
+      throw new Error('O atendimento já está encerrado. Confira o lançamento no faturamento antes de concluir esta agenda.')
+    }
+    throw clinicRuntimeError(error)
+  }
 }
 
 export async function checkinAgendaClinica({ tenantId, agendaId }) {
