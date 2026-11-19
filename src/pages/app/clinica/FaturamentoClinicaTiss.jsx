@@ -40,6 +40,7 @@ import {
   listarGuiasClinica,
   listarHistoricoGuiaClinica,
   listarItensGuiaClinica,
+  liberarGuiasParaLoteClinica,
   listarLotesClinica,
   listarProfissionaisClinica,
   precificarLancamentoClinica
@@ -114,6 +115,9 @@ export default function FaturamentoClinicaTiss() {
   const [lotes, setLotes] = useState([])
   const [profissionais, setProfissionais] = useState([])
   const [selecionada, setSelecionada] = useState(null)
+  const [guiasMarcadas, setGuiasMarcadas] = useState([])
+  const [liberandoGuias, setLiberandoGuias] = useState(false)
+  const [progressoLiberacao, setProgressoLiberacao] = useState(null)
   const [loteSelecionadoId, setLoteSelecionadoId] = useState(null)
   const [itens, setItens] = useState([])
   const [anexos, setAnexos] = useState([])
@@ -421,6 +425,40 @@ export default function FaturamentoClinicaTiss() {
     })
   }, [guias, busca, operadora, status])
 
+  // Selecionar todas considera todas as páginas da filtragem atual,
+  // mas nunca inclui guias que já estão liberadas ou vinculadas a lote.
+  const guiasLiberaveis = useMemo(
+    () => filtradas.filter((guia) => ['rascunho', 'pendencia'].includes(guia.status)),
+    [filtradas],
+  )
+  const idsLiberaveis = useMemo(() => new Set(guiasLiberaveis.map((guia) => guia.id)), [guiasLiberaveis])
+  const guiasMarcadasAtuais = useMemo(
+    () => guiasLiberaveis.filter((guia) => guiasMarcadas.includes(guia.id)),
+    [guiasLiberaveis, guiasMarcadas],
+  )
+  const todasMarcadas = guiasLiberaveis.length > 0
+    && guiasMarcadasAtuais.length === guiasLiberaveis.length
+
+  // Impede que filtros trocados ou atualização de dados liberem guias ocultas.
+  useEffect(() => {
+    setGuiasMarcadas((anteriores) => {
+      const atuais = anteriores.filter((id) => idsLiberaveis.has(id))
+      return atuais.length === anteriores.length ? anteriores : atuais
+    })
+  }, [idsLiberaveis])
+
+  const alternarMarcacaoGuia = (guia, marcada) => {
+    if (liberandoGuias || !idsLiberaveis.has(guia.id)) return
+    setGuiasMarcadas((anteriores) => marcada
+      ? [...new Set([...anteriores, guia.id])]
+      : anteriores.filter((id) => id !== guia.id))
+  }
+
+  const marcarTodasGuiasFiltradas = (marcar) => {
+    if (liberandoGuias) return
+    setGuiasMarcadas(marcar ? guiasLiberaveis.map((guia) => guia.id) : [])
+  }
+
   const pendenciasSelecionada = selecionada ? [
     ...avaliarPendenciasGuia({
       ...selecionada,
@@ -622,6 +660,50 @@ export default function FaturamentoClinicaTiss() {
     }
   }
 
+  const liberarGuiasMarcadas = async () => {
+    if (liberandoGuias || !tenantAtual?.id || !guiasMarcadasAtuais.length) return
+    const total = guiasMarcadasAtuais.length
+    const confirmado = await clinicConfirm({
+      title: `Liberar ${total} guia(s) para lote?`,
+      text: 'Serão liberadas apenas as guias selecionadas e elegíveis na filtragem atual. Todas serão validadas individualmente; guias com pendência permanecerão sem liberação.',
+      confirmText: `Liberar ${total} guia(s)`,
+      icon: 'question',
+    })
+    if (!confirmado) return
+
+    setLiberandoGuias(true)
+    setProgressoLiberacao({ concluidas: 0, total })
+    try {
+      const resultado = await liberarGuiasParaLoteClinica({
+        tenantId: tenantAtual.id,
+        guias: guiasMarcadasAtuais,
+        onProgress: setProgressoLiberacao,
+      })
+      setGuiasMarcadas([])
+      await carregar()
+
+      if (resultado.falhas.length) {
+        const detalhes = resultado.falhas.slice(0, 5)
+          .map((falha) => `Guia ${falha.numero}: ${falha.motivo}`)
+          .join(' · ')
+        await clinicWarning(
+          'Liberação parcial das guias',
+          `${resultado.liberadas.length} liberada(s) e ${resultado.falhas.length} com pendência. ${detalhes}${resultado.falhas.length > 5 ? ' · Confira as demais guias na lista.' : ''}`,
+        )
+      } else {
+        await clinicSuccess(
+          'Guias liberadas para lote!',
+          `${resultado.liberadas.length} guia(s) ficaram disponíveis em Lotes TISS. Nenhum lote foi enviado à operadora.`,
+        )
+      }
+    } catch (error) {
+      notify.error(error.message || 'Falha na liberação das guias selecionadas.')
+    } finally {
+      setLiberandoGuias(false)
+      setProgressoLiberacao(null)
+    }
+  }
+
   const competencia = new Date().toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
 
   return (
@@ -721,6 +803,35 @@ export default function FaturamentoClinicaTiss() {
 
           <div className="grid gap-3 2xl:grid-cols-[minmax(470px,1.1fr)_minmax(470px,1fr)_330px]">
             <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_3px_16px_rgba(15,23,42,0.035)]">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/70 px-3 py-3">
+                <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700">
+                  <input
+                    type="checkbox"
+                    aria-label="Selecionar todas as guias filtradas elegíveis"
+                    checked={todasMarcadas}
+                    ref={(elemento) => { if (elemento) elemento.indeterminate = guiasMarcadasAtuais.length > 0 && !todasMarcadas }}
+                    disabled={liberandoGuias || guiasLiberaveis.length === 0}
+                    onChange={(evento) => marcarTodasGuiasFiltradas(evento.target.checked)}
+                    className="h-4 w-4 rounded border-slate-300 text-[#0757f2] disabled:opacity-40"
+                  />
+                  <span>Selecionar todas</span>
+                  <span className="font-normal text-slate-500">({guiasLiberaveis.length} elegíveis nos filtros)</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={liberarGuiasMarcadas}
+                  disabled={liberandoGuias || guiasMarcadasAtuais.length === 0}
+                  className={clinicSuccessButtonClass}
+                >
+                  {liberandoGuias ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+                  {liberandoGuias
+                    ? `Liberando ${progressoLiberacao?.concluidas || 0}/${progressoLiberacao?.total || 0}`
+                    : `Liberar selecionadas para lote (${guiasMarcadasAtuais.length})`}
+                </button>
+                <p className="w-full text-[10px] text-slate-500">
+                  A seleção inclui todas as páginas da listagem filtrada. Guias já liberadas não são selecionadas.
+                </p>
+              </div>
               <ClinicDataTable
                 data={filtradas}
                 loading={loading}
@@ -728,13 +839,27 @@ export default function FaturamentoClinicaTiss() {
                 emptyTitle="Nenhuma guia encontrada"
                 emptyDescription="Não há guias com os filtros selecionados."
                 emptyIcon={FileText}
-                minWidth="720px"
+                minWidth="780px"
                 pageSize={10}
                 initialSort={{ key:'created_at', direction:'desc' }}
                 onRowClick={(g)=>{ setSelecionada(g); setEditorTab('cabecalho') }}
-                rowClassName={(g)=>selecionada?.id===g.id?'bg-blue-50/70':''}
+                rowClassName={(g)=>guiasMarcadas.includes(g.id)?'bg-blue-50/70':selecionada?.id===g.id?'bg-slate-50/70':''}
                 columns={[
-                  { key:'selecionada', header:'', sortable:false, className:'w-9', cell:(g)=><input type="checkbox" checked={selecionada?.id===g.id} readOnly className="h-4 w-4 rounded border-slate-300 text-[#0757f2]"/> },
+                  {
+                    key:'selecionada', header:'', sortable:false, className:'w-10',
+                    cell:(guia) => (
+                      <input
+                        type="checkbox"
+                        aria-label={`Selecionar guia ${guia.numero_guia_prestador || guia.codigo_atendimento || guia.id}`}
+                        checked={guiasMarcadas.includes(guia.id)}
+                        disabled={liberandoGuias || !['rascunho', 'pendencia'].includes(guia.status)}
+                        onClick={(evento) => evento.stopPropagation()}
+                        onKeyDown={(evento) => evento.stopPropagation()}
+                        onChange={(evento) => alternarMarcacaoGuia(guia, evento.target.checked)}
+                        className="h-4 w-4 cursor-pointer rounded border-slate-300 text-[#0757f2] disabled:cursor-not-allowed disabled:opacity-30"
+                      />
+                    ),
+                  },
                   { key:'paciente_nome', header:'Paciente', cell:(g)=><div className="flex items-center gap-2"><div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-100 text-[9px] font-bold text-[#0757f2]">{(g.paciente_nome||'?').slice(0,2).toUpperCase()}</div><div className="min-w-0"><p className="truncate text-xs font-semibold text-slate-900">{g.paciente_nome}</p><p className="text-[9px] text-slate-400">{g.codigo_atendimento}</p></div></div> },
                   { key:'numero_guia_prestador', header:'Nº da guia', className:'text-xs text-slate-600', cell:(g)=>g.numero_guia_prestador||'Pendente' },
                   { key:'convenio_nome', header:'Operadora', className:'text-xs text-slate-600' },
