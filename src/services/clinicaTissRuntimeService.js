@@ -1036,7 +1036,7 @@ export async function salvarCodigoCobrancaProfissionalClinica({ tenantId, profis
   if (!tenantId || !profissionalId) throw new Error('Selecione o profissional.')
   const codigo = clean(vinculo?.codigoTuss)
   const descricao = clean(vinculo?.descricao)
-  if (!/^\\d{8}$/.test(codigo || '')) throw new Error('Informe um código TUSS de 8 dígitos.')
+  if (!/^\d{8}$/.test(codigo || '')) throw new Error('Informe um código TUSS de 8 dígitos.')
   if (!descricao) throw new Error('Informe a descrição do procedimento.')
   if (!['consulta','retorno','terapia','exame','procedimento'].includes(vinculo?.tipoAgendamento)) {
     throw new Error('Tipo de agenda inválido.')
@@ -1113,7 +1113,7 @@ export async function criarAgendamentoClinica({ tenantId, unidadeId = null, payl
     const dataPrincipal = String(payload.inicio).slice(0, 10)
     const horario = String(payload.inicio).slice(11, 16)
     const datas = [...new Set([dataPrincipal, ...(payload.datasMes || [])])].sort()
-    if (datas.length < 2 || datas.length > 31 || datas.some((data) => !/^\\d{4}-\\d{2}-\\d{2}$/.test(data) || data.slice(0, 7) !== dataPrincipal.slice(0, 7))) {
+    if (datas.length < 2 || datas.length > 31 || datas.some((data) => !/^\d{4}-\d{2}-\d{2}$/.test(data) || data.slice(0, 7) !== dataPrincipal.slice(0, 7))) {
       throw new Error('Escolha de 2 a 31 datas válidas dentro do mesmo mês.')
     }
     const horarios = datas.map((data) => {
