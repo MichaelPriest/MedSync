@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase/client'
+import { construirDatasMesmoMes } from '../lib/clinica/agendaMultipleDates'
 import { integracaoTissService } from './integracaoTissService'
 import { normalizarVersaoTiss } from '../utils/tissVersionRegistry'
 import { resolverCodigoCobrancaConvenioClinica } from './clinicaCadastrosService'
@@ -1110,19 +1111,7 @@ export async function criarAgendamentoClinica({ tenantId, unidadeId = null, payl
     if (!Number.isFinite(duracaoMinutos) || duracaoMinutos < 5 || duracaoMinutos > 480) {
       throw new Error('Duração inválida para os agendamentos.')
     }
-    const dataPrincipal = String(payload.inicio).slice(0, 10)
-    const horario = String(payload.inicio).slice(11, 16)
-    const datas = [...new Set([dataPrincipal, ...(payload.datasMes || [])])].sort()
-    if (datas.length < 2 || datas.length > 31 || datas.some((data) => !/^\d{4}-\d{2}-\d{2}$/.test(data) || data.slice(0, 7) !== dataPrincipal.slice(0, 7))) {
-      throw new Error('Escolha de 2 a 31 datas válidas dentro do mesmo mês.')
-    }
-    const horarios = datas.map((data) => {
-      const local = new Date(data + 'T' + horario + ':00')
-      if (Number.isNaN(local.getTime()) || Number.isNaN(inicio.getTime())) throw new Error('Data inválida para o agendamento.')
-      const localKey = [local.getFullYear(), String(local.getMonth() + 1).padStart(2, '0'), String(local.getDate()).padStart(2, '0')].join('-')
-      if (localKey !== data) throw new Error('Data ou horário inválido para o agendamento.')
-      return local.toISOString()
-    })
+    const horarios = construirDatasMesmoMes(payload.inicio, payload.datasMes)
     const { data, error } = await supabase.rpc('clinica_criar_agendamentos_multiplas_datas', {
       p_tenant_id: tenantId,
       p_unidade_id: unidadeId,
