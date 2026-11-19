@@ -25,3 +25,64 @@ export function construirDatasMesmoMes(inicio, extras = []) {
     return local.toISOString()
   })
 }
+
+
+/**
+ * Monta sessões independentes do mesmo paciente e mês. A duração é individual
+ * (derivada das configurações da unidade para o tipo da sessão).
+ * O servidor revalida todos os campos e os conflitos dentro de uma transação.
+ */
+export function construirSessoesPersonalizadas(sessoes) {
+  if (!Array.isArray(sessoes) || sessoes.length < 2 || sessoes.length > 120) {
+    throw new Error('Adicione de 2 a 120 sessões para o paciente.')
+  }
+  let mes = null
+  const normalizadas = sessoes.map((item, index) => {
+    const numero = index + 1
+    const data = String(item?.data || '').trim()
+    const horario = String(item?.horario || '').trim()
+    const profissionalId = String(item?.profissionalId || '').trim()
+    const tipo = String(item?.tipo || 'terapia').trim()
+    const salaId = String(item?.salaId || '').trim()
+    const minutos = Number(item?.duracaoMinutos)
+    if (!profissionalId) throw new Error('Selecione o especialista da sessão ' + numero + '.')
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || !/^\d{2}:\d{2}$/.test(horario)) {
+      throw new Error('Informe data e horário da sessão ' + numero + '.')
+    }
+    if (!['consulta', 'retorno', 'terapia', 'exame', 'procedimento'].includes(tipo)) {
+      throw new Error('Tipo de atendimento inválido na sessão ' + numero + '.')
+    }
+    if (!Number.isInteger(minutos) || minutos < 5 || minutos > 480) {
+      throw new Error('Duração inválida na sessão ' + numero + '.')
+    }
+    const local = new Date(data + 'T' + horario + ':00')
+    const dataLocal = [local.getFullYear(), String(local.getMonth() + 1).padStart(2, '0'), String(local.getDate()).padStart(2, '0')].join('-')
+    const horaLocal = [String(local.getHours()).padStart(2, '0'), String(local.getMinutes()).padStart(2, '0')].join(':')
+    if (Number.isNaN(local.getTime()) || dataLocal !== data || horaLocal !== horario) {
+      throw new Error('Data ou horário inexistente na sessão ' + numero + '.')
+    }
+    if (mes === null) mes = data.slice(0, 7)
+    if (data.slice(0, 7) !== mes) {
+      throw new Error('Todos os agendamentos da série devem pertencer ao mesmo mês.')
+    }
+    return {
+      profissional_id: profissionalId,
+      inicio: local.toISOString(),
+      duracao_minutos: minutos,
+      tipo,
+      sala_id: salaId || null,
+      observacao: String(item?.observacao || '').trim() || null,
+    }
+  })
+  // Não permite sessões simultâneas para o mesmo paciente, ainda que
+  // sejam especialidades diferentes (a base também bloqueia sobreposição).
+  const ordenadas = [...normalizadas].sort((a, b) => a.inicio.localeCompare(b.inicio))
+  for (let index = 1; index < ordenadas.length; index += 1) {
+    const anterior = ordenadas[index - 1]
+    const fimAnterior = new Date(anterior.inicio).getTime() + anterior.duracao_minutos * 60000
+    if (new Date(ordenadas[index].inicio).getTime() < fimAnterior) {
+      throw new Error('Existem sessões do paciente com horários sobrepostos. Ajuste a data ou o horário.')
+    }
+  }
+  return normalizadas
+}
