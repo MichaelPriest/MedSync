@@ -13,6 +13,7 @@ import { ClinicDrawer, ClinicModal, ClinicTabs } from '../../../components/clini
 import ClinicCepInput from '../../../components/clinica/ClinicCepInput'
 import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
 import ClinicTussProcedureAutocomplete from '../../../components/clinica/ClinicTussProcedureAutocomplete'
+import ClinicConvenioCboBillingSection from '../../../components/clinica/ClinicConvenioCboBillingSection'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
 import { clinicSuccess } from '../../../lib/clinicFeedback'
@@ -490,7 +491,7 @@ export default function ConveniosClinica() {
                 { value: 'contatos', label: 'Contatos' },
                 { value: 'planos', label: 'Planos' },
                 { value: 'unidades', label: 'Unidades' },
-                { value: 'cobranca', label: 'Códigos de cobrança' },
+                { value: 'cobranca', label: 'Cobrança por CBO' },
                 { value: 'integracao', label: 'TISS / Integração' },
               ]}
             />
@@ -702,11 +703,23 @@ export default function ConveniosClinica() {
 
             {drawerTab === 'cobranca' && (
               <div className="space-y-4">
+                <ClinicConvenioCboBillingSection
+                  key={selecionado.id}
+                  tenantId={tenantAtual?.id}
+                  convenioId={selecionado.id}
+                  codigos={selecionado.clinica_codigos_cbo || []}
+                  onChanged={refreshSelected}
+                />
+                <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-3 text-xs text-slate-600">
+                  <strong className="text-slate-800">Códigos operacionais legados.</strong>
+                  As regras abaixo continuam disponíveis para fluxos administrativos já existentes.
+                  Para o lançamento automático de uma sessão na Agenda, use a tabela de convênio e CBO acima.
+                </div>
                 <form onSubmit={salvarCodigoCobranca} className="space-y-4 rounded-2xl border border-slate-200 p-4">
                   <ClinicFormHint>
                     Associe o código usado pela operadora a cada tipo operacional do atendimento. O código da operadora é independente do Tipo de Atendimento TISS; o TUSS 22 pode ser vinculado quando existir correspondência contratual.
                   </ClinicFormHint>
-                  <ClinicFormSection title="Código por tipo de atendimento" description="Ex.: consulta 56509, terapia 975249. Você pode criar uma regra geral ou específica por unidade." icon={CreditCard} tone="violet">
+                  <ClinicFormSection title="Código operacional por tipo de atendimento (legado)" description="Ex.: consulta 56509, terapia 975249. Você pode criar uma regra geral ou específica por unidade." icon={CreditCard} tone="violet">
                     <ClinicFormGrid columns={3}>
                       <ClinicFormField label="Tipo operacional / cobrança" required>
                         <select required className={clinicFieldClass} value={codigoCobrancaForm.tipoCobranca} onChange={(e) => setCodigoCobrancaForm({ ...codigoCobrancaForm, tipoCobranca: e.target.value })}>
