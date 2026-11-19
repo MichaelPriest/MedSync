@@ -775,7 +775,7 @@ export default function AgendaClinica() {
                     {' · '}{sessao.clinica_profissionais?.nome || 'Profissional'}
                   </span>
                   <span className="font-semibold text-slate-600">{sessao.status}</span>
-                  {new Date(sessao.inicio).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }) < baixaDataAutorizacao
+                  {new Date(sessao.inicio).toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }) < baixaDataAutorizacao
                     && <span className="text-amber-700">Conferir cobertura</span>}
                 </label>
               ))}
