@@ -1274,6 +1274,41 @@ export async function atualizarStatusAgendaClinica({ tenantId, id, status, motiv
     }
     throw clinicRuntimeError(error)
   }
+
+  // A conclusão da sessão na agenda também prepara a guia de faturamento.
+  // A guia permanece em rascunho, aguardando validação TISS e autorização.
+  // O encerramento assistencial formal continua sendo feito no prontuário.
+  if (status === 'atendido') {
+    const { data: atendimento, error: atendimentoError } = await supabase
+      .from('clinica_atendimentos')
+      .select('id')
+      .eq('tenant_id', tenantId)
+      .eq('agenda_id', id)
+      .maybeSingle()
+
+    if (atendimentoError || !atendimento?.id) {
+      return {
+        status,
+        faturamentoErro: 'Sessão concluída, mas o atendimento não foi localizado para preparar a guia TISS.',
+      }
+    }
+
+    const { data: guia, error: guiaError } = await supabase.rpc('clinica_garantir_guia_faturamento', {
+      p_tenant_id: tenantId,
+      p_atendimento_id: atendimento.id,
+    })
+
+    if (guiaError || !guia?.id) {
+      return {
+        status,
+        faturamentoErro: `Sessão concluída, mas a guia TISS não foi preparada: ${clinicRuntimeError(guiaError || new Error('Guia não retornada')).message}`,
+      }
+    }
+
+    return { status, guiaId: guia.id, guiaStatus: guia.status }
+  }
+
+  return { status }
 }
 
 export async function checkinAgendaClinica({ tenantId, agendaId }) {
