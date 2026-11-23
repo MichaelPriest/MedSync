@@ -1,4 +1,5 @@
 import { HttpError } from './auth.ts'
+import { formatTissClinicalDateTime, formatTissClinicalEndTime } from './clinicaTissDateTime.mjs'
 import {
   buildTissHeader,
   buildTissWebServiceEnvelope,
@@ -24,6 +25,26 @@ const tissTime = (value: unknown) => {
   if (/^\d{2}:\d{2}$/.test(text)) return `${text}:00`
   return isoTime(text)
 }
+// data_execucao é timestamptz (UTC); hora_final no metadata é
+// relógio local da agenda. Todos os horários da mesma guia devem
+// ser exportados no fuso da unidade e validados antes de gerar o hash.
+const clinicalTissPeriod = (item: any, description: string) => {
+  let execution: { date: string, time: string }
+  let end: string
+  try {
+    execution = formatTissClinicalDateTime(item?.data_execucao)
+    end = formatTissClinicalEndTime(item?.metadata?.hora_final)
+  } catch (error) {
+    throw new HttpError(409,
+      `Pendência TISS: horário inválido no ${description} ${item?.sequencia || ''}: ${error instanceof Error ? error.message : String(error)}`)
+  }
+  if (execution.time && end && end < execution.time) {
+    throw new HttpError(409,
+      `Pendência TISS: hora final ${end} anterior ao início ${execution.time} no ${description} ${item?.sequencia || ''}. Confira os registros da agenda.`)
+  }
+  return { date: execution.date, start: execution.time, end }
+}
+
 const money = (value: unknown) => Number(value || 0).toFixed(2)
 const quantity = (value: unknown) => {
   const n = Number(value || 0)
@@ -253,9 +274,8 @@ const sadtTeamXml = (item: any, values: unknown[]) => {
 
 const sadtProcedureXml = (item: any, values: unknown[], consolidated = false) => {
   const seq = required(item?.sequencia, 'sequencial do item')
-  const date = required(isoDate(item?.data_execucao), 'data de execução do procedimento')
-  const start = isoTime(item?.data_execucao)
-  const end = tissTime(item?.metadata?.hora_final)
+  const { date: executionDate, start, end } = clinicalTissPeriod(item, 'procedimento')
+  const date = required(executionDate, 'data de execução do procedimento')
   const qty = required(quantity(item?.quantidade), 'quantidade executada')
   const reduction = Number(item?.reducao_acrescimo ?? 1).toFixed(2)
   const unit = money(item?.valor_unitario)
@@ -304,9 +324,8 @@ const sadtOtherExpenseXml = (item: any, values: unknown[]) => {
     item?.codigo_despesa || EXPENSE_CODE_BY_TYPE[trim(item?.tipo_despesa)],
     'código TISS 25 da outra despesa'
   )
-  const date = required(isoDate(item?.data_execucao), 'data de execução da outra despesa')
-  const start = isoTime(item?.data_execucao)
-  const end = tissTime(item?.metadata?.hora_final)
+  const { date: executionDate, start, end } = clinicalTissPeriod(item, 'despesa')
+  const date = required(executionDate, 'data de execução da outra despesa')
   const table = required(item?.codigo_tabela, 'tabela TUSS da outra despesa')
   const code = required(item?.codigo_procedimento, 'código TUSS da outra despesa')
   const qty = required(quantity(item?.quantidade), 'quantidade da outra despesa')
