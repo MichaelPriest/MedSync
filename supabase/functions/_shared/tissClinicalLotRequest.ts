@@ -14,17 +14,6 @@ const isoDate = (value: unknown) => {
   const text = trim(value)
   return text ? text.slice(0, 10) : ''
 }
-const isoTime = (value: unknown) => {
-  const text = trim(value)
-  const match = text.match(/T(\d{2}:\d{2}:\d{2})/) || text.match(/\s(\d{2}:\d{2}:\d{2})/)
-  return match?.[1] || ''
-}
-const tissTime = (value: unknown) => {
-  const text = trim(value)
-  if (/^\d{2}:\d{2}:\d{2}$/.test(text)) return text
-  if (/^\d{2}:\d{2}$/.test(text)) return `${text}:00`
-  return isoTime(text)
-}
 // data_execucao é timestamptz (UTC); hora_final no metadata é
 // relógio local da agenda. Todos os horários da mesma guia devem
 // ser exportados no fuso da unidade e validados antes de gerar o hash.
