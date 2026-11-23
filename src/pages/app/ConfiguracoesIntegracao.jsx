@@ -29,6 +29,7 @@ import { swalClose, swalConfirm, swalError, swalInfo, swalLoading, swalSuccess }
 
 const ORIZON_VERSOES = ['4.02.00', '4.03.00']
 const SULAMERICA_VERSOES = ['4.03.00']
+const CAREPLUS_VERSOES = ['4.03.00']
 const TISS_STATUS_PROTOCOLO = {
   '1': 'Recebido',
   '2': 'Em análise',
@@ -58,6 +59,8 @@ const CONFIG_VAZIA = {
   integration_environment: null,
   url_base: '',
   url_lote_guias: '',
+  url_lote_anexo: '',
+  url_cancelamento: '',
   url_status_protocolo: '',
   url_status_autorizacao: '',
   url_verifica_elegibilidade: '',
@@ -179,9 +182,10 @@ export default function ConfiguracoesIntegracao() {
   const unidadeSelecionada = useMemo(() => unidades.find((item) => String(item.id) === String(unidadeId)) || null, [unidades, unidadeId])
   const isOrizon = String(config.integration_provider || orizonProvider?.integration_provider || '').toUpperCase() === 'ORIZON'
   const isSulAmerica = String(config.integration_provider || '').toUpperCase() === 'SULAMERICA'
+  const isCarePlus = String(config.integration_provider || '').toUpperCase() === 'CAREPLUS'
   const orizonEnvironment = config.integration_environment || orizonProvider?.integration_environment || 'HOMOLOG'
   const sulAmericaEnvironment = config.integration_environment || 'HOMOLOG'
-  const versoesDisponiveis = isOrizon ? ORIZON_VERSOES : (isSulAmerica ? SULAMERICA_VERSOES : TISS_VERSOES_SUPORTADAS)
+  const versoesDisponiveis = isOrizon ? ORIZON_VERSOES : (isSulAmerica ? SULAMERICA_VERSOES : (isCarePlus ? CAREPLUS_VERSOES : TISS_VERSOES_SUPORTADAS))
   const currentScopeKey = convenioId ? `${convenioId}:${unidadeId || 'DEFAULT'}` : ''
   const canTest = Boolean(config.url_status_protocolo || config.url_base) && loadedScopeKey === currentScopeKey && !loading
   const unitPayload = unidadeId ? { unidade_id: unidadeId } : {}
@@ -326,7 +330,7 @@ export default function ConfiguracoesIntegracao() {
         ...config,
         timeout_segundos: Number(config.timeout_segundos || 60),
         intervalo_sincronizacao_minutos: Number(config.intervalo_sincronizacao_minutos || 60),
-        versoes_aceitas: isOrizon ? ORIZON_VERSOES : (isSulAmerica ? SULAMERICA_VERSOES : config.versoes_aceitas),
+        versoes_aceitas: isOrizon ? ORIZON_VERSOES : (isSulAmerica ? SULAMERICA_VERSOES : (isCarePlus ? CAREPLUS_VERSOES : config.versoes_aceitas)),
         ...(isSulAmerica && !unidadeId ? {
           integration_provider: 'SULAMERICA',
           integration_environment: sulAmericaEnvironment,
@@ -480,6 +484,7 @@ export default function ConfiguracoesIntegracao() {
             {unidadeId && !config.configuracao_especifica && <span className="rounded-full bg-amber-100 px-3 py-1 font-semibold text-amber-800">Herdando padrão da operadora</span>}
             {isOrizon && <span className="rounded-full bg-blue-100 px-3 py-1 font-semibold text-blue-700">Orizon/Fature · {orizonEnvironment}</span>}
             {isSulAmerica && <span className="rounded-full bg-orange-100 px-3 py-1 font-semibold text-orange-800">SulAmérica TISS 4.03.00 · {sulAmericaEnvironment}</span>}
+            {isCarePlus && <span className="rounded-full bg-sky-100 px-3 py-1 font-semibold text-sky-800">Care Plus · TISS 4.03.00 · Produção</span>}
             {dirty && <span className="rounded-full bg-amber-100 px-3 py-1 font-semibold text-amber-800">Alterações não salvas</span>}
           </div>
           {unidadeId && !config.configuracao_especifica && (
@@ -536,6 +541,18 @@ export default function ConfiguracoesIntegracao() {
           </div>
         </section>
       )}
+      {convenioId && isCarePlus && (
+        <section className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-950">
+          <p className="font-bold">Care Plus · WebService TISS 4.03.00</p>
+          <p className="mt-1 text-xs leading-5">
+            Foram informados sete endpoints de produção. Não foi fornecido ambiente de homologação.
+            O código de senha criptografada não substitui o login do prestador e deve ser
+            conferido com a operadora antes de usar na autenticação TISS.
+            O envio fica desativado até que as credenciais sejam cadastradas e o teste autorizado.
+            A sincronização automática permanece desligada.
+          </p>
+        </section>
+      )}
       {convenioId && unidadeId && isOrizon && (
         <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs text-blue-800">O canal Orizon/Direto é definido no padrão da operadora. Nesta unidade você altera credenciais, identidade do prestador e parâmetros específicos.</div>
       )}
@@ -548,7 +565,9 @@ export default function ConfiguracoesIntegracao() {
               <div className="grid gap-4 p-5 md:grid-cols-2">
                 <div className="md:col-span-2"><Campo label="URL base" required><input data-manual-id="tiss-config-url-base" className={inputClass} value={config.url_base} onChange={(e) => setField('url_base', e.target.value)} placeholder="https://wstiss.operadora.com.br/tiss/" /></Campo></div>
                 <Campo label="Envio de lote"><input className={inputClass} value={config.url_lote_guias} onChange={(e) => setField('url_lote_guias', e.target.value)} /></Campo>
+                {isCarePlus && <Campo label="Lote de anexos"><input className={inputClass} value={config.url_lote_anexo || ''} onChange={(e) => setField('url_lote_anexo', e.target.value)} /></Campo>}
                 <Campo label="Status do protocolo"><input className={inputClass} value={config.url_status_protocolo} onChange={(e) => setField('url_status_protocolo', e.target.value)} /></Campo>
+                {isCarePlus && <Campo label="Cancelamento de guia"><input className={inputClass} value={config.url_cancelamento || ''} onChange={(e) => setField('url_cancelamento', e.target.value)} /></Campo>}
                 <Campo label="Status da autorização"><input className={inputClass} value={config.url_status_autorizacao} onChange={(e) => setField('url_status_autorizacao', e.target.value)} /></Campo>
                 <Campo label="Elegibilidade"><input className={inputClass} value={config.url_verifica_elegibilidade} onChange={(e) => setField('url_verifica_elegibilidade', e.target.value)} /></Campo>
                 <Campo label="Recurso de glosa"><input className={inputClass} value={config.url_recurso_glosa} onChange={(e) => setField('url_recurso_glosa', e.target.value)} /></Campo>
