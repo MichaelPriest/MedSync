@@ -20,6 +20,7 @@ import {
 } from '../_shared/tiss.ts'
 import { endpointFor, fetchTiss, assertHttpsOrRelative } from '../_shared/tissTransport.ts'
 import { isSulAmericaProvider } from '../_shared/tissProviders/sulamerica.ts'
+import { isCarePlusProvider } from '../_shared/tissProviders/careplus.ts'
 import {
   requestDemonstrative,
   requestEligibility,
@@ -43,7 +44,7 @@ import { buildClinicalLotTissXml } from '../_shared/tissClinicalLotRequest.ts'
 const ADMIN_ROLES = ['admin_grupo']
 const ALLOWED_AUTH_TYPES = ['BASIC', 'API_KEY', 'NONE', 'CERTIFICATE', 'OAUTH2']
 const ALLOWED_BASIC_AUTH_MODES = ['HTTP_BASIC', 'TISS_HEADER', 'BOTH']
-const ALLOWED_INTEGRATION_PROVIDERS = ['DIRECT', 'ORIZON', 'SULAMERICA']
+const ALLOWED_INTEGRATION_PROVIDERS = ['DIRECT', 'ORIZON', 'SULAMERICA', 'CAREPLUS']
 const ALLOWED_INTEGRATION_ENVIRONMENTS = ['HOMOLOG', 'PRODUCTION']
 const ALLOWED_DEMO_TYPES = ['ANALISE_CONTA', 'PAGAMENTO', 'PAGAMENTO_ODONTOLOGICO', 'RETORNO_RECURSO_GLOSA']
 const nowIso = () => new Date().toISOString()
@@ -166,8 +167,10 @@ const sanitizeConfig = (config: any) => ({
   integration_provider: String(config.integration_provider || 'DIRECT').toUpperCase(),
   integration_environment: config.integration_environment || null,
   url_base: config.url_base || '',
-  url_lote_guias: isSulAmericaProvider(config) ? endpointFor(config, 'lote_guias') : (config.url_lote_guias || ''),
-  url_status_protocolo: isSulAmericaProvider(config) ? endpointFor(config, 'status_protocolo') : (config.url_status_protocolo || ''),
+  url_lote_guias: (isSulAmericaProvider(config) || isCarePlusProvider(config)) ? endpointFor(config, 'lote_guias') : (config.url_lote_guias || ''),
+  url_status_protocolo: (isSulAmericaProvider(config) || isCarePlusProvider(config)) ? endpointFor(config, 'status_protocolo') : (config.url_status_protocolo || ''),
+  url_lote_anexo: config.url_lote_anexo || '',
+  url_cancelamento: config.url_cancelamento || '',
   url_status_autorizacao: config.url_status_autorizacao || '',
   url_verifica_elegibilidade: config.url_verifica_elegibilidade || '',
   url_recurso_glosa: config.url_recurso_glosa || '',
@@ -261,16 +264,19 @@ async function saveConfig(admin: any, tenantId: string, convenioId: string, unid
   if (provider === 'SULAMERICA' && version !== '4.03.00') {
     throw new HttpError(400, 'A documentação SulAmérica fornecida é específica para TISS 4.03.00.')
   }
+  if (provider === 'CAREPLUS' && (version !== '4.03.00' || environment !== 'PRODUCTION')) {
+    throw new HttpError(400, 'Os endpoints Care Plus fornecidos são da versão TISS 4.03.00 e somente de produção.')
+  }
 
   const requestedAuthType = String(input?.auth_type || existingBeforeValidation?.auth_type || 'NONE').toUpperCase()
-  const authType = provider === 'SULAMERICA' ? 'BASIC' : requestedAuthType
+  const authType = ['SULAMERICA','CAREPLUS'].includes(provider) ? 'BASIC' : requestedAuthType
   if (!ALLOWED_AUTH_TYPES.includes(authType)) throw new HttpError(400, 'Tipo de autenticação inválido.')
 
   const requestedBasicAuthMode = String(input?.basic_auth_mode || existingBeforeValidation?.basic_auth_mode || 'HTTP_BASIC').toUpperCase()
-  const basicAuthMode = provider === 'SULAMERICA' ? 'TISS_HEADER' : requestedBasicAuthMode
+  const basicAuthMode = ['SULAMERICA','CAREPLUS'].includes(provider) ? 'TISS_HEADER' : requestedBasicAuthMode
   if (!ALLOWED_BASIC_AUTH_MODES.includes(basicAuthMode)) throw new HttpError(400, 'Modo de autenticação Basic inválido.')
 
-  const accepted = provider === 'SULAMERICA'
+  const accepted = ['SULAMERICA','CAREPLUS'].includes(provider)
     ? ['4.03.00']
     : (Array.isArray(input?.versoes_aceitas) ? input.versoes_aceitas.map(assertTissVersion) : [...TISS_SUPPORTED_VERSIONS])
   const demoTypes = provider === 'SULAMERICA'
@@ -305,6 +311,10 @@ async function saveConfig(admin: any, tenantId: string, convenioId: string, unid
   const payload: Record<string, unknown> = {
     url_base: assertHttpsOrRelative(input?.url_base, 'URL base'),
     url_lote_guias: assertHttpsOrRelative(input?.url_lote_guias, 'Endpoint de lote de guias'),
+    ...(normalizedUnitId ? {} : {
+      url_lote_anexo: assertHttpsOrRelative(input?.url_lote_anexo || existing?.url_lote_anexo, 'Endpoint lote de anexos'),
+      url_cancelamento: assertHttpsOrRelative(input?.url_cancelamento || existing?.url_cancelamento, 'Endpoint cancelamento de guia'),
+    }),
     url_status_protocolo: assertHttpsOrRelative(input?.url_status_protocolo, 'Endpoint de status de protocolo'),
     url_status_autorizacao: assertHttpsOrRelative(input?.url_status_autorizacao, 'Endpoint de status de autorização'),
     url_verifica_elegibilidade: assertHttpsOrRelative(input?.url_verifica_elegibilidade, 'Endpoint de elegibilidade'),
@@ -329,7 +339,7 @@ async function saveConfig(admin: any, tenantId: string, convenioId: string, unid
     versoes_aceitas: [...new Set(accepted)],
     timeout_segundos: Math.min(180, Math.max(5, Number(input?.timeout_segundos || 60))),
     ativo: input?.ativo !== false,
-    sincronizacao_automatica: provider === 'SULAMERICA' ? false : Boolean(input?.sincronizacao_automatica),
+    sincronizacao_automatica: ['SULAMERICA','CAREPLUS'].includes(provider) ? false : Boolean(input?.sincronizacao_automatica),
     intervalo_sincronizacao_minutos: Math.min(1440, Math.max(15, Number(input?.intervalo_sincronizacao_minutos || 60))),
     tipos_demonstrativos: demoTypes,
     tipo_demonstrativo_pagamento_auto: paymentType,
@@ -347,7 +357,7 @@ async function saveConfig(admin: any, tenantId: string, convenioId: string, unid
   if (input?.certificado_senha) payload.certificado_senha = String(input.certificado_senha)
   if (input?.oauth_client_secret) payload.oauth_client_secret = String(input.oauth_client_secret)
 
-  if (authType === 'BASIC' && (!(trim(input?.login) || trim(secretFallback?.login)) || (!input?.senha && !secretFallback?.senha))) throw new HttpError(400, 'Informe login e senha para Basic Authentication.')
+  if (authType === 'BASIC' && payload.ativo === true && (!(trim(input?.login) || trim(secretFallback?.login)) || (!input?.senha && !secretFallback?.senha))) throw new HttpError(400, 'Para ativar o WebService, informe login e senha de integração.')
   if (authType === 'API_KEY' && (!input?.api_key && !secretFallback?.api_key)) throw new HttpError(400, 'Informe a API Key.')
   if (authType === 'CERTIFICATE' && (!input?.certificado_base64 && !secretFallback?.certificado_base64)) throw new HttpError(400, 'Informe o certificado digital PFX/P12 ou PEM.')
   if (authType === 'OAUTH2') {
