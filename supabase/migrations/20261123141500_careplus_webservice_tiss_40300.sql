@@ -27,7 +27,7 @@ select c.id,
   'CAREPLUS','PRODUCTION','4.03.00',array['4.03.00']::text[],
   'BASIC','TISS_HEADER',false,false,60,now()
 from public.convenios c
-where regexp_replace(coalesce(c.registro_ans,c.codigo_ans,''),'\\D','','g')='379956'
+where regexp_replace(coalesce(c.registro_ans,c.codigo_ans,''),'[^0-9]','','g')='379956'
   and upper(c.nome) like '%CARE PLUS%'
 on conflict (convenio_id) do nothing;
 
