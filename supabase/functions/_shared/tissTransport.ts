@@ -9,6 +9,7 @@ import {
   orizonRequiresGzip,
   type OrizonEndpointKind,
 } from './tissProviders/orizon.ts'
+import { isCarePlusProvider, carePlusEndpointPreset, isManagedCarePlusEndpoint, type CarePlusEndpointKind } from './tissProviders/careplus.ts'
 import {
   isManagedSulAmericaEndpoint,
   isSulAmericaProvider,
@@ -90,7 +91,32 @@ const effectiveOrizonEndpoint = (config: any, field: string, kind: OrizonEndpoin
   return isManagedOrizonEndpoint(validated) ? canonical : validated
 }
 
+const CAREPLUS_KIND_MAP: Record<string,[string,CarePlusEndpointKind]> = {
+  lote_anexo: ['url_lote_anexo','lote_anexo'],
+  lote_guias: ['url_lote_guias','lote_guias'],
+  status_protocolo: ['url_status_protocolo','status_protocolo'],
+  cancelamento: ['url_cancelamento','cancelamento'],
+  solicitacao_demonstrativo: ['url_solicitacao_demonstrativo','solicitacao_demonstrativo'],
+  recurso_glosa: ['url_recurso_glosa','recurso_glosa'],
+  status_recurso_glosa: ['url_status_recurso_glosa','status_recurso_glosa'],
+}
+
 export const endpointFor = (config: any, kind: string) => {
+  if (isCarePlusProvider(config)) {
+    const mapping = CAREPLUS_KIND_MAP[kind]
+    if (!mapping) {
+      throw new HttpError(400, `Operação ${kind} não documentada para Care Plus TISS 4.03.00.`)
+    }
+    const canonical = carePlusEndpointPreset(config?.versao_padrao, config?.integration_environment, mapping[1])
+    const explicit = trim(config?.[mapping[0]])
+    if (explicit) {
+      const checked = assertHttpsOrRelative(explicit, `Endpoint Care Plus ${kind}`)
+      if (!isManagedCarePlusEndpoint(checked)) {
+        throw new HttpError(400, 'Os endpoints Care Plus devem usar ws.careplus.com.br. Homologação/proxy requer documentação e revisão separadas.')
+      }
+    }
+    return canonical
+  }
   if (isSulAmericaProvider(config)) {
     const mapped = SULAMERICA_KIND_MAP[kind]
     if (mapped) return effectiveSulAmericaEndpoint(config, mapped[0], mapped[1])
