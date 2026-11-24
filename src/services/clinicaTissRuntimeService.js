@@ -2196,15 +2196,16 @@ const mapearStatusAutorizacao = (situacao) => {
   return 'solicitada'
 }
 
-export async function listarGuiasAutorizacaoClinica({ tenantId, unidadeId = null }) {
+export async function listarGuiasAutorizacaoClinica({ tenantId, unidadeId = null, pacienteId = null }) {
   if (!tenantId) return []
   let query = supabase
     .from('clinica_guias_tiss')
-    .select('id,tenant_id,unidade_id,atendimento_id,convenio_id,numero_guia_prestador,numero_guia_operadora,protocolo,tipo_guia,status,autorizacao_id,clinica_pacientes(nome),clinica_beneficiarios(numero_carteira,atendimento_rn),convenios(nome)')
+    .select('id,tenant_id,unidade_id,atendimento_id,paciente_id,beneficiario_id,convenio_id,numero_guia_prestador,numero_guia_operadora,protocolo,tipo_guia,status,autorizacao_id,clinica_pacientes(nome),clinica_beneficiarios(numero_carteira,atendimento_rn),convenios(nome)')
     .eq('tenant_id', tenantId)
     .neq('status', 'cancelada')
     .order('created_at', { ascending: false })
   if (unidadeId) query = query.eq('unidade_id', unidadeId)
+  if (pacienteId) query = query.eq('paciente_id',pacienteId)
   const { data: guias, error } = await query
   if (error) throw clinicRuntimeError(error)
 
@@ -2224,7 +2225,8 @@ export async function listarGuiasAutorizacaoClinica({ tenantId, unidadeId = null
     if (!ultima.has(item.atendimento_id)) ultima.set(item.atendimento_id, item)
   }
 
-  return (guias || []).map((guia) => ({ ...guia, ultima_autorizacao: ultima.get(guia.atendimento_id) || null }))
+  const porId=new Map((autorizacoes||[]).map(a=>[a.id,a]))
+  return (guias || []).map((guia) => ({ ...guia, ultima_autorizacao: guia.autorizacao_id ? porId.get(guia.autorizacao_id)||null : ultima.get(guia.atendimento_id) || null }))
 }
 
 export async function listarItensAutorizacaoClinica({ tenantId, atendimentoId, autorizacaoId = null }) {
