@@ -163,6 +163,7 @@ export default function ProntuarioClinica() {
   const [anexoLoading, setAnexoLoading] = useState(false)
   const anexoInputRef = useRef(null)
   const [tab, setTab] = useState('resumo')
+  const [buscaProntuario, setBuscaProntuario] = useState('')
   const [modal, setModal] = useState(null)
 
   const [evolucaoForm, setEvolucaoForm] = useState(emptyEvolucao)
@@ -201,6 +202,11 @@ export default function ProntuarioClinica() {
     }
     return Array.from(map.values())
   }, [atendimentos,pacienteQuery])
+
+  const prontuariosFiltrados = useMemo(() => {
+    const termo = buscaProntuario.trim().toLocaleLowerCase('pt-BR')
+    return termo ? prontuarios.filter(p => [p.paciente?.nome, p.paciente?.numero_prontuario, ...p.episodios.map(e => e.codigo_atendimento)].filter(Boolean).join(' ').toLocaleLowerCase('pt-BR').includes(termo)) : prontuarios
+  }, [prontuarios, buscaProntuario])
 
   const prontuarioSelecionado = useMemo(
     () => prontuarios.find((item) => item.pacienteId === atendimentoSelecionado?.paciente_id) || null,
@@ -955,7 +961,7 @@ export default function ProntuarioClinica() {
         <ClinicMetricCard label="Eventos na timeline" value={longitudinal.timeline.length} hint="todos os atendimentos e registros" icon={Activity} tone="violet" />
       </section>
 
-      <div className="grid gap-5 xl:grid-cols-[330px_minmax(0,1fr)]">
+      <div className="grid gap-5 xl:grid-cols-[280px_minmax(0,1fr)]">
         <ClinicPanel
           className="xl:sticky xl:top-[88px] xl:self-start"
           title="Prontuários"
@@ -963,14 +969,17 @@ export default function ProntuarioClinica() {
           icon={BookOpen}
           contentClassName="p-3 sm:p-3"
         >
-          {loading ? <ClinicLoading label="Carregando prontuários..." /> : prontuarios.length ? (
+          <label className="mb-3 block text-xs font-semibold text-slate-600">Buscar prontuário
+            <input value={buscaProntuario} onChange={e => setBuscaProntuario(e.target.value)} placeholder="Paciente ou número..." className={clinicFieldClass + ' mt-1 w-full'} />
+          </label>
+          {loading ? <ClinicLoading label="Carregando prontuários..." /> : prontuariosFiltrados.length ? (
             <div className="max-h-[760px] space-y-2 overflow-y-auto pr-1">
-              {prontuarios.map((prontuario) => {
+              {prontuariosFiltrados.map((prontuario) => {
                 const active = pacienteId === prontuario.pacienteId
                 const episodioMaisRecente = prontuario.episodios[0]
                 return (
                   <div key={prontuario.pacienteId} className={`rounded-2xl border transition-all ${active ? 'border-blue-300 bg-gradient-to-r from-blue-50 to-indigo-50 shadow-sm ring-2 ring-blue-100' : 'border-slate-200 bg-white'}`}>
-                    <button type="button" onClick={() => episodioMaisRecente && abrirProntuario(episodioMaisRecente.id)} className="w-full p-3 text-left">
+                    <button type="button" onClick={() => episodioMaisRecente && abrirProntuario(episodioMaisRecente.id)} aria-pressed={active} className="w-full p-3 text-left">
                       <div className="flex items-start gap-3">
                         <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${active ? 'bg-gradient-to-br from-blue-500 to-indigo-600 text-white' : 'bg-slate-100 text-slate-500'}`}>
                           <UserRound className="h-4 w-4" />
@@ -1006,7 +1015,7 @@ export default function ProntuarioClinica() {
               })}
             </div>
           ) : (
-            <ClinicEmptyState title="Nenhum prontuário" description="Abra um atendimento ambulatorial para iniciar o prontuário longitudinal do paciente." icon={BookOpen} />
+            <ClinicEmptyState title="Nenhum prontuário encontrado" description="Ajuste a busca ou abra um atendimento ambulatorial." icon={BookOpen} />
           )}
         </ClinicPanel>
 
@@ -1045,7 +1054,7 @@ export default function ProntuarioClinica() {
                     <div className="flex flex-wrap items-center gap-2">
                       <ShieldAlert className="h-4 w-4 text-rose-600" />
                       <span className="text-xs font-bold uppercase tracking-wider text-rose-700">Alertas ativos</span>
-                      {longitudinal.alertasAtivos.slice(0, 4).map((alerta) => (
+                      {longitudinal.alertasAtivos.map((alerta) => (
                         <ClinicStatusBadge key={alerta.id} tone={alertTone[alerta.severidade] || 'rose'}>
                           {alerta.tipo}: {alerta.descricao}
                         </ClinicStatusBadge>
@@ -1095,11 +1104,11 @@ export default function ProntuarioClinica() {
                 <>
                   {['pic','pic_performance'].includes(tab)&&<ClinicPatientPIC key={tenantAtual.id+':'+atendimentoSelecionado.id+':'+tab} tab={tab==='pic'?'pic':'performance'} tenantId={tenantAtual.id} pacienteId={atendimentoSelecionado.paciente_id} unidadeId={atendimentoSelecionado.unidade_id}/>}
                   {tab === 'resumo' && (
-                    <div className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_360px]">
-                      <ClinicPanel title="Linha do tempo assistencial" description="Eventos mais recentes de todo o prontuário longitudinal." icon={Activity}>
+                    <div className="grid gap-4 2xl:grid-cols-[minmax(0,1.2fr)_minmax(280px,0.8fr)]">
+                      <ClinicPanel title="Linha do tempo assistencial" description="Eventos mais recentes de todo o prontuário longitudinal." icon={Activity} action={<button type="button" onClick={() => setTab('timeline')} className={clinicSecondaryButtonClass}>Histórico completo</button>}>
                         {timeline.length ? (
                           <div className="relative space-y-3 before:absolute before:left-[19px] before:top-3 before:h-[calc(100%-24px)] before:w-px before:bg-slate-200">
-                            {timeline.map((item) => (
+                            {timeline.slice(0, 8).map((item) => (
                               <article key={item.id} className="relative pl-11">
                                 <span className="absolute left-3 top-4 h-3 w-3 rounded-full border-2 border-white bg-sky-500 shadow ring-2 ring-blue-100" />
                                 <div className="rounded-2xl border border-slate-200 bg-white p-4">
@@ -1122,24 +1131,47 @@ export default function ProntuarioClinica() {
                       </ClinicPanel>
 
                       <div className="space-y-4">
+                        <ClinicPanel title="Ações rápidas" description="Registros e documentos do episódio selecionado." icon={ClipboardCheck}>
+                          <div className="grid gap-2 sm:grid-cols-2 2xl:grid-cols-1">
+                            <button type="button" disabled={fechado || saving} onClick={() => void abrirNovaEvolucao()} className={clinicPrimaryButtonClass}><Plus className="h-4 w-4" />Nova evolução</button>
+                            <button type="button" disabled={fechado || saving} onClick={abrirNovaPrescricao} className={clinicSecondaryButtonClass}><Pill className="h-4 w-4" />Nova prescrição</button>
+                            <button type="button" disabled={fechado || saving} onClick={() => setModal('exame')} className={clinicSecondaryButtonClass}><FlaskConical className="h-4 w-4" />Solicitar exame</button>
+                            <button type="button" disabled={fechado || saving} onClick={() => setModal('vital')} className={clinicSecondaryButtonClass}><HeartPulse className="h-4 w-4" />Registrar sinais vitais</button>
+                            <button type="button" onClick={() => setTab('anexos')} className={clinicSecondaryButtonClass}><Paperclip className="h-4 w-4" />Documentos e anexos</button>
+                            <button type="button" onClick={() => setTab('diagnosticos')} className={clinicSecondaryButtonClass}><Stethoscope className="h-4 w-4" />Diagnósticos</button>
+                          </div>
+                        </ClinicPanel>
                         <ClinicPanel title="Última aferição" description="Leitura rápida do estado clínico." icon={HeartPulse}>
                           {latestVital ? (
                             <div className="grid grid-cols-2 gap-3">
                               {[
                                 ['PA', latestVital.pressao_sistolica && latestVital.pressao_diastolica ? `${latestVital.pressao_sistolica}/${latestVital.pressao_diastolica}` : '—'],
                                 ['FC', latestVital.frequencia_cardiaca ? `${latestVital.frequencia_cardiaca} bpm` : '—'],
-                                ['SpO₂', latestVital.spo2 ? `${latestVital.spo2}%` : '—'],
-                                ['Temp.', latestVital.temperatura ? `${latestVital.temperatura} °C` : '—'],
+                                ['SpO₂', latestVital.spo2 != null ? `${latestVital.spo2}%` : '—'],
+                                ['Temp.', latestVital.temperatura != null ? `${latestVital.temperatura} °C` : '—'],
                               ].map(([label, value]) => (
                                 <div key={label} className="rounded-xl border border-slate-100 bg-slate-50 p-3">
                                   <p className="text-[10px] font-bold uppercase text-slate-400">{label}</p>
-                                  <p className="mt-1 text-sm font-extrabold text-slate-900">{value}</p>
+                                  <p className="mt-1 text-lg font-extrabold tabular-nums text-slate-900">{value}</p>
                                 </div>
                               ))}
                             </div>
                           ) : <ClinicEmptyState title="Sem aferição" description="Registre os sinais vitais do atendimento." icon={HeartPulse} />}
                         </ClinicPanel>
 
+                        <ClinicPanel title="Prescrições, exames e documentos" description="Registros do episódio atual." icon={FileText}>
+                          <div className="grid gap-2">
+                            {[
+                              ['prescricoes', 'Prescrições', workspace.prescricoes.length, Pill],
+                              ['exames', 'Exames', workspace.exames.length, FlaskConical],
+                              ['anexos', 'Anexos', workspace.anexos.length, Paperclip],
+                            ].map(([target, label, count, Icon]) => (
+                              <button key={target} type="button" onClick={() => setTab(target)} className="flex items-center gap-2 rounded-xl border border-slate-100 bg-slate-50 p-3 text-left hover:border-blue-200 hover:bg-blue-50">
+                                <Icon className="h-4 w-4 text-blue-600" /><span className="flex-1 text-xs font-semibold text-slate-700">{label}</span><ClinicStatusBadge tone="sky">{count}</ClinicStatusBadge>
+                              </button>
+                            ))}
+                          </div>
+                        </ClinicPanel>
                         <ClinicPanel title="Segurança clínica" description="Diagnósticos e pendências do episódio." icon={ShieldAlert}>
                           <div className="space-y-2">
                             <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 p-3">
