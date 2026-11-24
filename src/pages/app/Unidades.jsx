@@ -4,18 +4,8 @@ import { useAuth as _useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
-import { 
-  Building2, Plus, Search, Edit, Trash2, X, Save, 
-  MapPin, Phone, Mail, Hash, RefreshCw, Loader,
-  Calendar, Filter, ChevronDown, Check, ChevronLeft, ChevronRight,
-  Eye, Download, FileText, TrendingUp, TrendingDown, AlertCircle,
-  CheckCircle, Clock, LayoutGrid, List, Columns, HelpCircle,
-  Bell, Info, Archive, Share2, Copy, Printer, Upload,
-  Image as ImageIcon, Star, Award, Users, Settings, Globe,
-  Link, Facebook, Twitter, Instagram, Youtube, Linkedin,
-  Shield, Lock, Key, Fingerprint, QrCode, Smartphone,
-  Zap, Sparkles, Palette, Sun, Moon, Monitor, Cloud
-} from 'lucide-react'
+import { Plus, Search, Edit, Trash2, X, Save, MapPin, Phone, Mail, Hash, RefreshCw, Loader, Filter, ChevronDown, Check, ChevronLeft, ChevronRight, Eye, Download, TrendingUp, TrendingDown, AlertCircle, CheckCircle, Clock, LayoutGrid, List, Columns, Info, Archive, Share2, Copy, Printer, Upload, Image as ImageIcon, Star, Award, Globe, Link, Facebook, Twitter, Instagram, Youtube, Linkedin, Shield, Lock, Key, Fingerprint, QrCode, Smartphone, Zap, Sparkles, Palette, Sun, Moon, Monitor, Cloud } from 'lucide-react'
+import { UnidadeClinicaIcon as Building2, AgendaClinicaIcon as Calendar, DocumentoClinicoIcon as FileText, AjudaIcon as HelpCircle, NotificacaoIcon as Bell, PacienteIcon as Users, ConfiguracaoSistemaIcon as Settings } from '../../components/layout/MedSyncCoreIcons'
 
 // =============================================
 // COMPONENTE: StatusBadge Moderno
