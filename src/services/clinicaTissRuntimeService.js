@@ -2286,6 +2286,9 @@ export async function registrarAutorizacaoManualClinica({
   numeroGuiaOperadora = null,
   senhaAutorizacao = null,
   validadeSenha = null,
+  dataAutorizacao = null,
+  coberturaInicio = null,
+  coberturaFim = null,
   protocolo = null,
   observacao = null,
 }) {
@@ -2294,19 +2297,28 @@ export async function registrarAutorizacaoManualClinica({
   const statuses = ['solicitada', 'autorizada', 'parcial', 'negada', 'cancelada']
   if (!statuses.includes(status)) throw new Error('Status de autorização inválido.')
 
-  const { data, error } = await supabase.rpc('clinica_registrar_autorizacao_manual', {
+  const { data, error } = await supabase.rpc('clinica_registrar_autorizacao_manual_periodo', {
     p_tenant_id: tenantId,
     p_guia_id: guia.id,
     p_status: status,
     p_numero_guia_operadora: clean(numeroGuiaOperadora),
     p_senha_autorizacao: clean(senhaAutorizacao),
     p_validade_senha: validadeSenha || null,
+    p_data_autorizacao:dataAutorizacao||null,
+    p_cobertura_inicio:coberturaInicio||null,
+    p_cobertura_fim:coberturaFim||null,
     p_protocolo: clean(protocolo),
     p_observacao: clean(observacao),
   })
 
   if (error) throw clinicRuntimeError(error)
   return data
+}
+
+export async function definirPeriodoAutorizacaoClinica({tenantId,guiaId,coberturaInicio,coberturaFim}){
+ const {data,error}=await supabase.rpc('clinica_definir_periodo_autorizacao',{p_tenant_id:tenantId,p_guia_id:guiaId,p_cobertura_inicio:coberturaInicio||null,p_cobertura_fim:coberturaFim||null})
+ if(error)throw clinicRuntimeError(error)
+ return data
 }
 
 export async function consultarAutorizacaoClinica({ tenantId, guia }) {
