@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
-import { BarChart3, Building2, CreditCard, RefreshCw, TrendingUp, UserRound, Wallet } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
+import { RelatoriosSaasIcon as BarChart3, EmpresasIcon as Building2, AssinaturasIcon as CreditCard, ReceitaSaasIcon as TrendingUp, PerfilIcon as UserRound, FinanceiroClinicoIcon as Wallet, RelatoriosSaasIcon } from '../../components/layout/MedSyncCoreIcons'
 import { supabase } from '../../lib/supabase/client'
 
 const money = (value) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(value || 0))
@@ -74,7 +75,7 @@ export default function RelatoriosSaaS() {
 
   return (
     <div className="p-4 md:p-8 space-y-6">
-      <div className="rounded-2xl bg-gradient-to-r from-sky-600 to-blue-700 p-6 text-white shadow-sm"><div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between"><div><div className="mb-2 flex items-center gap-2 text-sm text-sky-100"><BarChart3 className="h-5 w-5" /> Indicadores consolidados</div><h1 className="text-2xl font-bold md:text-3xl">Relatórios SaaS</h1><p className="mt-1 text-sm text-sky-100">Indicadores calculados exclusivamente a partir de clientes, billing e leads persistidos.</p></div><button onClick={load} className="inline-flex items-center justify-center gap-2 rounded-xl bg-white/15 px-4 py-2 text-sm"><RefreshCw className="h-4 w-4" /> Atualizar</button></div></div>
+      <div className="rounded-2xl bg-gradient-to-r from-sky-600 to-blue-700 p-6 text-white shadow-sm"><div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between"><div><div className="mb-2 flex items-center gap-2 text-sm text-sky-100"><BarChart3 className="h-5 w-5" /> Indicadores consolidados</div><h1 className="text-2xl font-bold md:text-3xl flex items-center gap-2"><RelatoriosSaasIcon className="h-7 w-7 shrink-0 text-blue-600 dark:text-blue-300"/>Relatórios SaaS</h1><p className="mt-1 text-sm text-sky-100">Indicadores calculados exclusivamente a partir de clientes, billing e leads persistidos.</p></div><button onClick={load} className="inline-flex items-center justify-center gap-2 rounded-xl bg-white/15 px-4 py-2 text-sm"><RefreshCw className="h-4 w-4" /> Atualizar</button></div></div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
         <div className="rounded-2xl border bg-white p-5"><Building2 className="mb-3 h-5 w-5 text-blue-600" /><p className="text-2xl font-bold">{report.totals.tenants}</p><p className="text-xs text-gray-500">Clientes</p></div>
