@@ -6,6 +6,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useEntitlements } from '../../contexts/EntitlementsContext'
 import { ClinicLoading, ClinicEmptyState, ClinicStatusBadge, clinicFieldClass, clinicPrimaryButtonClass, clinicSecondaryButtonClass } from './ClinicUI'
 import ClinicDataTable from './ClinicDataTable'
+import ClinicPatientPIC from './ClinicPatientPIC'
 
 export const patientGroups = [
   {label:'Dados pessoais',items:[['geral','Dados pessoais'],['responsaveis','Dados dos responsáveis'],['escola','Dados da escola'],['convenios','Plano de saúde'],['relatorios','Relatórios','clinica_prontuario'],['equipe','Responsáveis clínicos','clinica_agenda'],['unidades','Unidades','clinica_agenda'],['documentos','Documentos'],['resumo','Resumo'],['contratos','Contratos'],['laudos','Laudo médico','clinica_prontuario'],['privacidade','Consentimentos']]},
@@ -191,7 +192,11 @@ export default function ClinicPatientSections({tab,tenantId,paciente,unidadeId})
  const feature=patientGroups.flatMap(g=>g.items).find(([id])=>id===tab)?.[2]
  if(feature&&!hasFeature(feature))return null
  const key=tenantId+':'+paciente.id+':'+(unidadeId||'')+':'+tab
- if(tab==='performance'||tab==='notas')return <ClinicEmptyState title={tab==='performance'?'Performance de protocolos':'Notas fiscais'} description={tab==='performance'?'A medição de desempenho depende do módulo de execução dos protocolos PIC, ainda não implementado.':'Emissão e histórico de notas fiscais por paciente ainda precisam de integração fiscal. Consulte os títulos e guias existentes.'} icon={FileText}/>
+ if(['pic','protocolos','execucoes','performance'].includes(tab)){
+   if(!hasFeature('clinica_prontuario'))return <ClinicEmptyState title="Prontuário necessário" description="A gestão dos planos e indicadores requer acesso ao prontuário." icon={FileText}/>
+   return <div className="space-y-3"><ClinicPatientPIC key={key} tab={tab} tenantId={tenantId} pacienteId={paciente.id} unidadeId={unidadeId}/>{['pic','protocolos'].includes(tab)&&admin&&config&&<details className="rounded-xl border border-slate-200 p-3"><summary className="cursor-pointer text-sm font-semibold">Rascunhos administrativos anteriores</summary><div className="mt-3"><PatientRecords key={key+':rascunhos'} config={config} tenantId={tenantId} pacienteId={paciente.id} unidadeId={unidadeId}/></div></details>}{tab==='execucoes'&&admin&&<PatientQuery key={key+':procedimentos'} tab="execucoes" tenantId={tenantId} pacienteId={paciente.id} unidadeId={unidadeId}/>}</div>
+ }
+ if(tab==='notas')return <ClinicEmptyState title="Notas fiscais" description="Emissão e histórico de notas fiscais por paciente ainda precisam de integração fiscal. Consulte os títulos e guias existentes." icon={FileText}/>
  if(tab==='resumo')return <div className="grid gap-3 sm:grid-cols-2">{[['Prontuário',paciente.numero_prontuario],['Responsável',paciente.responsavel_nome],['Telefone',paciente.telefone],['Status',paciente.status],['Planos cadastrados',paciente.clinica_beneficiarios?.length||0],['Observações cadastrais',paciente.observacoes_cadastrais]].map(([l,v])=><div key={l} className="rounded-xl border border-slate-200 p-3"><p className="text-xs text-slate-500">{l}</p><p className="mt-1 whitespace-pre-wrap break-words font-semibold text-sm">{textValue(v)}</p></div>)}</div>
  return <div className="space-y-3">
   {tab==='responsaveis'&&<section className="rounded-xl border border-slate-200 p-4"><h3 className="font-bold">Responsável do cadastro</h3><dl className="mt-3 grid gap-3 sm:grid-cols-2">{[['Nome',paciente.responsavel_nome],['Parentesco',paciente.responsavel_parentesco],['Telefone',paciente.responsavel_telefone],['CPF',paciente.responsavel_cpf]].map(([l,v])=><div key={l}><dt className="text-xs text-slate-500">{l}</dt><dd className="text-sm">{textValue(v)}</dd></div>)}</dl></section>}
