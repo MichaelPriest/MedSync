@@ -1,7 +1,7 @@
 const numero = (value) => Number(value || 0)
 
 const mesDaCompetencia = (row) => {
-  const raw = row?.competencia || row?.data_atendimento || row?.created_at
+  const raw = row?.data_competencia || row?.competencia || row?.data_atendimento || row?.created_at
   if (!raw) return 'sem_competencia'
   const text = String(raw)
   const br = text.match(/^(\d{2})\/(\d{4})$/)
