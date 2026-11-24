@@ -316,6 +316,7 @@ export const manualCapitulos = [
       explicar('O produto Clínica é ambulatorial e reúne agenda, atendimento, prontuário, autorizações, guias TISS e operações administrativas.'),
       explicar('Confirme a unidade ativa antes de interpretar agenda, indicadores, guias e valores.'),
       explicar('Use os atalhos da Clínica para chegar ao módulo desejado. O acesso depende do plano, do tenant e das permissões.'),
+      explicar("Use a Central do Paciente como ponto de referência e os atalhos contextuais para Agenda, Atendimento, Prontuário, Autorizações e Faturamento, conforme as permissões."),
       explicar('O painel não substitui a revisão da autorização, a documentação clínica ou a conferência de faturamento.')
     ]
   },
@@ -329,6 +330,9 @@ export const manualCapitulos = [
       explicar('Pesquise o paciente antes de criar outro cadastro, evitando duplicidade de dados e guias.'),
       explicar('Confirme identificação, dados de contato, convênio e beneficiário somente com informações verificadas.'),
       explicar('Acesse Profissionais em /clinica/profissionais para conferir conselho, CBO, especialidade e vínculo quando aplicável.'),
+      explicar("Abra o paciente para acessar os menus Dados pessoais, Anamneses, PIC, Mapa de horas, Atendimentos, Evolução, Financeiro, Conteúdos, Faltas e NPS."),
+      explicar("Use os seletores de profissionais, especialidades, CBO, planos e procedimentos cadastrados. Confira o vínculo; não repita cadastros já existentes."),
+      explicar("No Mapa de horas, registre disponibilidade e padrão semanal. Compare com a agenda efetiva; o padrão não gera sessões nem reserva saldo automaticamente."),
       explicar('Respeite as permissões, não compartilhe fichas ou documentos de pacientes fora do ambiente autorizado.')
     ],
     alertas: ['Dados pessoais e de saúde são sensíveis. Utilize apenas informações necessárias ao atendimento.']
@@ -342,6 +346,8 @@ export const manualCapitulos = [
     passos: [
       explicar('Abra a Agenda e filtre pelo período, unidade e profissional conforme os controles disponíveis.'),
       explicar('Confira conflitos e disponibilidade antes de confirmar ou reagendar horários.'),
+      explicar("Alterne entre dia, semana e mês; clique em horário ocupado para consultar sessões simultâneas. No mês, + X agendamento(s) abre todos os agendamentos da data nos filtros atuais."),
+      explicar("Ao agendar, selecione paciente, plano, profissional, especialidade/CBO, procedimento previsto e horário. Confira recorrência, datas personalizadas e conflitos."),
       explicar('Use Recepção e o Painel de Chamadas para acompanhar a chegada e o fluxo operacional do paciente.'),
       explicar('Confirme o vínculo correto entre paciente, profissional, horário e atendimento antes de avançar.')
     ]
@@ -357,7 +363,9 @@ export const manualCapitulos = [
       explicar('Acesse Prontuário em /clinica/prontuario conforme o perfil autorizado.'),
       explicar('Registre história clínica, evolução, hipóteses, prescrições, exames e anexos somente quando aplicável ao atendimento.'),
       explicar('Confira profissional responsável, data, assinatura e status antes de concluir; registros assinados não devem ser alterados indevidamente.'),
-      explicar('Antes de finalizar, revise pendências clínicas e requisitos para emissão da guia.')
+      explicar('Antes de finalizar, revise pendências clínicas e requisitos para emissão da guia.'),
+      explicar("No Atendimento, registre a execução do PIC somente no episódio correspondente e com plano ativo. Informe tentativas e acertos reais e consulte Performance PIC."),
+      explicar("Na conclusão de sessão com procedimento previsto, confira se a execução foi materializada em item faturável; não repita lançamento manualmente sem verificar.")
     ],
     alertas: ['Não inclua dados reais de pacientes em capturas ou exemplos de suporte não autorizados.']
   },
@@ -370,9 +378,45 @@ export const manualCapitulos = [
     passos: [
       explicar('Selecione o atendimento e o convênio corretos antes de consultar o status de autorização ou elegibilidade.'),
       explicar('Confirme número de guia, prestador, beneficiário, período e itens/quantidades quando o retorno permitir.'),
+      explicar("Para cadastrar concessão antecipada, abra Pacientes → Financeiro → Autorizações ou Central TISS → Solicitações e autorizações antecipadas."),
+      explicar("Selecione o plano, informe número, senha, datas efetivas, validade e quantidades realmente concedidas. Busque procedimentos do contrato (00/22) ou catálogo TUSS."),
+      explicar("Em Período de cobertura dos atendimentos, escolha Período específico e preencha Cobertura de/até conforme a operadora. A validade da senha e a data de concessão continuam sendo validadas."),
+      explicar("Para autorização TISS existente, use Salvar somente período quando aplicável; alterações que excluem reservas ou consumo são bloqueadas. Renove por novo registro, sem reutilizar datas automaticamente."),
       explicar('Não interprete ausência de erro técnico como autorização concedida.'),
       explicar('Em caso de negativa, ambiguidade ou retorno incompleto, mantenha a pendência e revise o contrato/portal da operadora.')
     ]
+  },
+  {
+    id: 'clinica-pic',
+    grupo: "Clínica — assistência",
+    titulo: "PIC, protocolos e performance",
+    rota: '/clinica/pacientes',
+    resumo: "Planeje metas e registre resultados do atendimento real.",
+    passos: [
+      explicar("Abra Central do Paciente → PIC → Plano de intervenção comportamental. Cadastre objetivos, estratégias, metas, critérios e alvo percentual."),
+      explicar("Salve rascunho e valide com profissional autorizado, vinculado ao usuário e com conselho cadastrado. O histórico conserva versões; revisão em rascunho pode suspender a execução até validação."),
+      explicar("No Atendimento → Execução PIC, registre tentativas e acertos da meta no episódio real selecionado; acertos não podem exceder tentativas."),
+      explicar("Consulte Performance PIC no Atendimento, Prontuário ou Central do Paciente. Os indicadores refletem as execuções registradas, sem interpretação clínica automática.")
+    ],
+    alertas: ["A validação do PIC não equivale a assinatura digital certificada. O PIC não gera cobrança."]
+  },
+  {
+    id: 'clinica-baixa-sequencial',
+    grupo: "Clínica — faturamento TISS",
+    titulo: "Baixa sequencial e vínculo de autorizações",
+    rota: '/clinica/agenda',
+    resumo: "Consulte todos os agendamentos do paciente e reserve ou consuma saldo por procedimento.",
+    passos: [
+      explicar("Na Agenda, clique Baixa sequencial para faturamento, confirme competência e unidade e selecione o paciente. A grade mostra todos os agendamentos, inclusive faltas, cancelados, futuros e já lançados."),
+      explicar("Filtre e marque as sessões elegíveis. Avulsos e outros tipos seguem o fluxo individual. Não marque como realizada uma sessão apenas porque o horário terminou."),
+      explicar("Em Autorizações por grupo selecionado, confira o procedimento, plano, cobertura, validade, saldo autorizado, utilizado e reservado. Escolha uma autorização compatível para cada grupo."),
+      explicar("Vincular autorizações (sem baixa) reserva saldo TISS existente em sessões sem check-in, sem concluir atendimento nem criar cobrança."),
+      explicar("Concluir baixa exige declaração de realização efetiva. Uma autorização antecipada é ativada na primeira sessão real; as seguintes compatíveis podem usar a mesma guia SP/SADT."),
+      explicar("Se não houver autorização compatível, encaminhe expressamente para conferência quando disponível. Não crie saldo fictício."),
+      explicar("Cada grupo de baixa é transacional. Em caso de falha, grupos anteriores concluídos permanecem e os seguintes não são iniciados. Atualize a grade antes de repetir."),
+      explicar("Confira os lançamentos no Faturamento TISS. Baixa não transmite à operadora nem comprova pagamento.")
+    ],
+    alertas: ["A cobertura deve abranger as datas de execução, além da concessão, validade e saldo. Sem vínculo não significa autorização concedida."]
   },
   {
     id: 'clinica-guias-lotes',
@@ -383,6 +427,8 @@ export const manualCapitulos = [
     passos: [
       explicar('Localize as guias geradas pelos atendimentos e confira beneficiário, prestador, convênio e unidade.'),
       explicar('Valide códigos TUSS, procedimentos e outras despesas, quantidades, itens executados e regras contratuais aplicáveis.'),
+      explicar("Confira itens materializados pela Agenda e Baixa sequencial, data original, profissional, CBO, preço contratado e vínculo de autorização."),
+      explicar("Edite detalhes ou quantidades apenas quando a guia e a origem do item permitirem; não duplique procedimento executado nem altere item assistencial consolidado."),
       explicar('Confira exigências de autorização e pendências antes de permitir o envio.'),
       explicar('Em /clinica/lotes-tiss, confirme a competência, operadora e versão TISS do lote antes da transmissão.'),
       explicar('O retorno financeiro pós-faturamento deve seguir para a Conciliação sem duplicar pagamentos ou glosas.')
