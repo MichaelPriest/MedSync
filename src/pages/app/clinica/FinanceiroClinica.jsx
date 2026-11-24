@@ -1,15 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import {
-  AlertTriangle,
-  Banknote,
-  CheckCircle2,
-  CircleDollarSign,
-  FileWarning,
-  RefreshCw,
-  ShieldCheck,
-  WalletCards,
-} from 'lucide-react'
+import { AlertTriangle, Banknote, CheckCircle2, RefreshCw } from 'lucide-react'
+import { FinanceiroClinicoIcon as CircleDollarSign, FinanceiroClinicoIcon as WalletCards } from '../../../components/layout/MedSyncCoreIcons'
+import { GlosaGuiaIcon as FileWarning, GuiaAutorizadaIcon as ShieldCheck } from '../../../components/layout/MedSyncTissIcons'
 import {
   ClinicLoading,
   ClinicMetricCard,
