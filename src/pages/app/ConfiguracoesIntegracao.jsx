@@ -1,27 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabase/client'
 import { useTenant } from '../../contexts/TenantContext'
-import {
-  Activity,
-  AlertCircle,
-  Building2,
-  CheckCircle2,
-  Clock3,
-  Eye,
-  EyeOff,
-  FileKey2,
-  KeyRound,
-  Loader2,
-  LockKeyhole,
-  RefreshCw,
-  RotateCcw,
-  Save,
-  Server,
-  Settings2,
-  ShieldCheck,
-  Wifi,
-  Zap,
-} from 'lucide-react'
+import { AlertCircle, CheckCircle2, Clock3, Eye, EyeOff, FileKey2, KeyRound, Loader2, LockKeyhole, RefreshCw, RotateCcw, Save, Server, Settings2, Wifi, Zap } from 'lucide-react'
+import { LimitesIcon as Activity, EmpresasIcon as Building2, AdministradoresIcon as ShieldCheck, IntegracoesIcon } from '../../components/layout/MedSyncCoreIcons'
 import OrizonProviderPanel from '../../components/integracoes/OrizonProviderPanel'
 import ConsultaProtocolosPendentesTiss from '../../components/tiss/ConsultaProtocolosPendentesTiss'
 import { TISS_VERSOES_SUPORTADAS, TISS_VERSAO_PREFERENCIAL_ATUAL } from '../../utils/tissVersionRegistry'
@@ -444,7 +425,7 @@ export default function ConfiguracoesIntegracao() {
           <div className="flex items-center gap-3">
             <div className="rounded-2xl bg-blue-600 p-3 text-white shadow-sm"><Settings2 className="h-6 w-6" /></div>
             <div>
-              <h1 className="text-2xl font-bold tracking-tight text-slate-950">Configuração do WebService TISS</h1>
+              <h1 className="text-2xl font-bold tracking-tight text-slate-950 flex items-center gap-2"><IntegracoesIcon className="h-7 w-7 shrink-0 text-blue-600 dark:text-blue-300"/>Configuração do WebService TISS</h1>
               <p className="mt-1 text-sm text-slate-500">Configuração padrão da operadora e credenciais específicas por unidade.</p>
             </div>
           </div>
