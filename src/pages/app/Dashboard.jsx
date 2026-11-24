@@ -431,7 +431,7 @@ const MetricCardAvancado = ({ title, value, subtitle, icon: Icon, color, change,
           {change !== undefined && (
             <div className={`flex items-center gap-1 mt-1 text-xs font-medium ${change >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
               {change >= 0 ? <ArrowUp className="w-3 h-3" /> : <ArrowDown className="w-3 h-3" />}
-              {change >= 0 ? '+' : ''}{change.toFixed(1)}%
+              {change >= 0 ? '+' : ''}{change.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}{changeLabel?.startsWith('p.p.') ? '' : '%'}
               {changeLabel && <span className="text-gray-400 font-normal">{changeLabel}</span>}
             </div>
           )}
@@ -1551,6 +1551,8 @@ export default function Dashboard() {
   const { tenantAtual, unidadeAtual, unidades } = useTenant()
   
   const [loading, setLoading] = useState(true)
+  const [erroDashboard, setErroDashboard] = useState('')
+  const requestDashboard = _useRef(0)
   const [loadingAnos, setLoadingAnos] = useState(true)
   const [anosDisponiveis, setAnosDisponiveis] = useState([])
   const [mesSelecionado, setMesSelecionado] = useState(new Date().getMonth())
@@ -1720,12 +1722,12 @@ export default function Dashboard() {
     }
   }
 
-  const carregarDadosModais = async () => {
+  const carregarDadosModais = async (request) => {
     try {
       const tenantId = tenantAtual.id
       const unidadeId = unidadeAtual?.id
       const dados = await buscarDadosSemPeriodo(tenantId, unidadeId, convenioSelecionado)
-      setDadosModais(dados)
+      if (request === requestDashboard.current) setDadosModais(dados)
     } catch (error) {
       console.error('Erro ao carregar dados dos modais:', error)
     }
@@ -2091,6 +2093,17 @@ export default function Dashboard() {
     return resultado
   }
 
+  const paginarDashboard = async query => {
+    const rows = []
+    const ordered = query.order('id')
+    for (let offset = 0; ; offset += 500) {
+      const { data, error } = await ordered.range(offset, offset + 499)
+      if (error) throw error
+      rows.push(...(data || []))
+      if ((data || []).length < 500) return rows
+    }
+  }
+
   const buscarTotaisGerais = async (tenantId, unidadeId) => {
     try {
       let queryGlosas = supabase
@@ -2106,8 +2119,7 @@ export default function Dashboard() {
         queryGlosas = queryGlosas.eq('convenio_id', convenioSelecionado)
       }
       
-      const { data: glosas, error: glosasError } = await queryGlosas
-      if (glosasError) throw glosasError
+      const glosas = await paginarDashboard(queryGlosas)
       const glosasComLotes = await enriquecerGlosasComConciliacoes(glosas || [])
       const totalGlosas = agruparGlosasPorLoteConvenio(glosasComLotes).length
       const valorTotalGlosas = (glosas || []).reduce((sum, g) => sum + normalizarNumeroDashboard(g.valor), 0)
@@ -2125,8 +2137,7 @@ export default function Dashboard() {
         queryPagamentos = queryPagamentos.eq('convenio_id', convenioSelecionado)
       }
       
-      const { data: pagamentos, error: pagamentosError } = await queryPagamentos
-      if (pagamentosError) throw pagamentosError
+      const pagamentos = await paginarDashboard(queryPagamentos)
       
       const totalPagamentos = pagamentos?.length || 0
       
@@ -2143,8 +2154,7 @@ export default function Dashboard() {
         queryRecursos = queryRecursos.eq('conciliacoes.convenio_id', convenioSelecionado)
       }
       
-      const { data: recursos, error: recursosError } = await queryRecursos
-      if (recursosError) throw recursosError
+      const recursos = await paginarDashboard(queryRecursos)
       
       const totalRecursos = recursos?.length || 0
       
@@ -2161,8 +2171,7 @@ export default function Dashboard() {
         queryNotas = queryNotas.eq('convenio_id', convenioSelecionado)
       }
       
-      const { data: conciliacoes, error: conciliacoesError } = await queryNotas
-      if (conciliacoesError) throw conciliacoesError
+      const conciliacoes = await paginarDashboard(queryNotas)
       
       const semNota = conciliacoes?.filter(conc => {
         const metadata = typeof conc.metadata === 'string' ? JSON.parse(conc.metadata || '{}') : conc.metadata || {}
@@ -2186,15 +2195,7 @@ export default function Dashboard() {
         valor_total_glosas: valorTotalGlosas
       }
     } catch (error) {
-      console.error('Erro ao buscar totais gerais:', error)
-      return {
-        total_glosas: 0,
-        total_pagamentos_pendentes: 0,
-        total_recursos: 0,
-        total_notas_fiscais: 0,
-        total_sem_protocolo: 0,
-        valor_total_glosas: 0
-      }
+      throw error
     }
   }
 
@@ -2328,17 +2329,7 @@ export default function Dashboard() {
         performanceConvenios
       }
     } catch (error) {
-      console.error('Erro ao buscar métricas avançadas:', error)
-      return {
-        ticketMedioGeral: 0,
-        ticketMedioPorConvenio: [],
-        ticketMedioPorUnidade: [],
-        taxaAprovacaoRecursos: 0,
-        eficienciaConciliacao: 0,
-        tempoMedioPagamento: 0,
-        glosasPorConvenio: [],
-        performanceConvenios: []
-      }
+      throw error
     }
   }
 
@@ -2346,7 +2337,10 @@ export default function Dashboard() {
   // CARREGAR DADOS
   // =============================================
   const carregarDados = async () => {
+    const request = ++requestDashboard.current
+    if (!tenantAtual?.id) return
     setLoading(true)
+    setErroDashboard('')
     try {
       const tenantId = tenantAtual.id
       const unidadeId = unidadeAtual?.id
@@ -2381,6 +2375,7 @@ export default function Dashboard() {
         buscarMetricasAvancadas(tenantId, unidadeId)
       ])
 
+      if (request !== requestDashboard.current) return
       if (statsData) setStats(statsData)
       if (totaisGerais) setTotaisGerais(totaisGerais)
       if (metricas) setMetricasAvancadas(metricas)
@@ -2408,12 +2403,12 @@ export default function Dashboard() {
       setRecursosData(recursos || [])
 
       // Carregar dados para os modais (SEM PERÍODO)
-      await carregarDadosModais()
+      await carregarDadosModais(request)
 
     } catch (error) {
-      console.error('Erro ao carregar dados:', error)
+      if (request === requestDashboard.current) setErroDashboard(error.message || 'Falha ao carregar dados financeiros.')
     } finally {
-      setLoading(false)
+      if (request === requestDashboard.current) setLoading(false)
     }
   }
 
@@ -2801,7 +2796,10 @@ export default function Dashboard() {
   const saldoReceber = (stats.total_cobrado || 0) - (stats.total_conciliado || 0)
   const mesAtual = meses.find(m => m.value === mesSelecionado)?.label || ''
 
-  if (loading && loadingAnos) {
+  if (erroDashboard && !loading) {
+    return <div className="p-6"><div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-5 text-rose-800"><h2 className="font-bold">Não foi possível carregar o dashboard</h2><p className="mt-2 text-sm">{erroDashboard}. Os totais não serão exibidos como zero.</p><button type="button" onClick={handleRefresh} className="mt-3 rounded-lg bg-white px-3 py-2 text-sm font-semibold">Tentar novamente</button></div></div>
+  }
+  if (loading) {
     return (
       <div className="flex items-center justify-center h-screen bg-gradient-to-br from-gray-50 to-gray-100">
         <div className="text-center">
