@@ -24,7 +24,7 @@ import {
 } from '../../../components/clinica/ClinicUI'
 import { ClinicDrawer, ClinicModal, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
 import ClinicPatientHistory from '../../../components/clinica/ClinicPatientHistory'
-import ClinicPatientSections, { PatientSectionNav, patientGroups } from '../../../components/clinica/ClinicPatientSections'
+import ClinicPatientSections, { PatientSectionNav, PatientSectionIcon, patientGroups } from '../../../components/clinica/ClinicPatientSections'
 import { useEntitlements } from '../../../contexts/EntitlementsContext'
 import ClinicCepInput from '../../../components/clinica/ClinicCepInput'
 import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
@@ -1198,7 +1198,7 @@ export default function PacientesClinica() {
             <div className="sticky top-0 z-10 bg-white pb-2">
               <PatientSectionNav value={activeDrawerTab} onChange={setDrawerTab} hasFeature={hasFeature}/>
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-extrabold text-slate-900">{activeDrawerLabel}</h2><ClinicPatientLinks pacienteId={drawerPaciente.id} exclude={['pacientes']} compact/>{hasFeature('clinica_agenda')&&<Link className={clinicPrimaryButtonClass} to={clinicPatientLink('/clinica/agenda',drawerPaciente.id,{novo:'1'})}><Plus className="h-4 w-4"/>Agendar paciente</Link>}</div>
+            <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="flex items-center gap-2 text-lg font-extrabold text-slate-900"><PatientSectionIcon section={activeDrawerTab} className="h-6 w-6 shrink-0 text-blue-700"/>{activeDrawerLabel}</h2><ClinicPatientLinks pacienteId={drawerPaciente.id} exclude={['pacientes']} compact/>{hasFeature('clinica_agenda')&&<Link className={clinicPrimaryButtonClass} to={clinicPatientLink('/clinica/agenda',drawerPaciente.id,{novo:'1'})}><Plus className="h-4 w-4"/>Agendar paciente</Link>}</div>
 
             {activeDrawerTab === 'geral' && (
               <div className="grid items-start gap-4 lg:grid-cols-2">
