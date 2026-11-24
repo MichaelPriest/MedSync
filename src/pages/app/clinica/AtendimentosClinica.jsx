@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import ClinicPatientLinks from '../../../components/clinica/ClinicPatientLinks'
+import ClinicPatientPIC from '../../../components/clinica/ClinicPatientPIC'
+import { useEntitlements } from '../../../contexts/EntitlementsContext'
 import {
   Activity, CheckCircle2, ChevronDown, ClipboardCheck, ExternalLink, FilePlus2, FileText,
   HeartPulse, ListChecks, Loader2, Paperclip, PlayCircle, Plus, Search,
@@ -115,6 +118,7 @@ export default function AtendimentosClinica() {
   const { user, profile } = useAuth()
   const [searchParams] = useSearchParams()
   const pacienteQuery = searchParams.get('paciente')
+  const {hasFeature}=useEntitlements()
   const [pacientes, setPacientes] = useState([])
   const [beneficiarios, setBeneficiarios] = useState([])
   const [profissionais, setProfissionais] = useState([])
@@ -133,7 +137,7 @@ export default function AtendimentosClinica() {
   const [novoOpen, setNovoOpen] = useState(false)
   const [selecionadoId, setSelecionadoId] = useState(null)
   const [tab, setTab] = useState('episodio')
-  const [filtro, setFiltro] = useState('andamento')
+  const [filtro, setFiltro] = useState(pacienteQuery?'todos':'andamento')
   const [busca, setBusca] = useState('')
   const [vitalOpen, setVitalOpen] = useState(false)
   const [prescricaoOpen, setPrescricaoOpen] = useState(false)
@@ -209,8 +213,8 @@ export default function AtendimentosClinica() {
       }
       setSelecionadoId((current) => {
         if (pacienteQuery) {
-          const match = a.find((item) => item.paciente_id === pacienteQuery)
-          if (match) return match.id
+          if(current&&a.some(item=>item.id===current&&item.paciente_id===pacienteQuery))return current
+          return a.find(item=>item.paciente_id===pacienteQuery)?.id||null
         }
         if (current && a.some((item) => item.id === current)) return current
         return a?.[0]?.id || null
@@ -225,8 +229,8 @@ export default function AtendimentosClinica() {
   useEffect(() => { void carregar() }, [carregar])
 
   const selecionado = useMemo(
-    () => atendimentos.find((item) => item.id === selecionadoId) || null,
-    [atendimentos, selecionadoId]
+    () => atendimentos.find((item) => item.id === selecionadoId && (!pacienteQuery||item.paciente_id===pacienteQuery)) || null,
+    [atendimentos, selecionadoId,pacienteQuery]
   )
 
   const carregarAssistencial = useCallback(async () => {
@@ -278,6 +282,7 @@ export default function AtendimentosClinica() {
     const termo = busca.trim().toLowerCase()
     const prioridade = { em_atendimento: 0, aguardando_autorizacao: 1, aberto: 2, pronto_faturar: 3, encerrado: 4, cancelado: 5 }
     return atendimentos.filter((a) => {
+      if(pacienteQuery&&a.paciente_id!==pacienteQuery)return false
       if (termo && ![a.numero_atendimento, a.clinica_pacientes?.nome, a.codigo_atendimento, a.clinica_profissionais?.nome]
         .filter(Boolean).join(' ').toLowerCase().includes(termo)) return false
       if (filtro === 'andamento') return ['aberto', 'em_atendimento', 'aguardando_autorizacao'].includes(a.status)
@@ -287,11 +292,12 @@ export default function AtendimentosClinica() {
       (prioridade[a.status] ?? 9) - (prioridade[b.status] ?? 9)
       || new Date(b.data_entrada) - new Date(a.data_entrada)
     ))
-  }, [atendimentos, busca, filtro])
+  }, [atendimentos, busca, filtro,pacienteQuery])
 
   const abrirNovoAtendimento = () => {
     setForm({
       ...emptyForm,
+      pacienteId:pacientes.some(p=>p.id===pacienteQuery)?pacienteQuery:'',
       profissionalId: isEspecialistaRestrito ? profissionalLogado.id : '',
     })
     setNovoOpen(true)
@@ -672,6 +678,7 @@ export default function AtendimentosClinica() {
         }
       />
 
+      {pacienteQuery&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs font-semibold text-blue-800">Atendimentos do paciente selecionado <Link to="/clinica/atendimentos" className={clinicSecondaryButtonClass}>Ver todos</Link></div>}
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <ClinicMetricCard label="Na fila" value={atendimentos.filter((item) => ['aberto','em_atendimento','aguardando_autorizacao'].includes(item.status)).length} hint="episódios que exigem ação" icon={Activity} tone="sky" />
         <ClinicMetricCard label="Em atendimento" value={atendimentos.filter((item) => item.status === 'em_atendimento').length} hint="episódios iniciados" icon={PlayCircle} tone="emerald" />
@@ -797,10 +804,7 @@ export default function AtendimentosClinica() {
                         <ClinicStatusBadge tone="emerald">Paciente ativo</ClinicStatusBadge>
                       </div>
                       <p className="mt-1 text-xs text-slate-500">CPF não exibido · Convênio: {selecionado.convenios?.nome || '—'}</p>
-                      <div className="mt-2 flex flex-wrap gap-3">
-                        <a href="/clinica/pacientes" className="text-xs font-semibold text-[#0757f2]">Ver dados completos →</a>
-                        <a href={'/clinica/prontuario?paciente=' + selecionado.paciente_id} className="text-xs font-semibold text-indigo-600">Prontuário longitudinal →</a>
-                      </div>
+                      <div className="mt-2"><ClinicPatientLinks pacienteId={selecionado.paciente_id} exclude={['atendimentos']} compact/></div>
                     </div>
                   </div>
 
@@ -874,6 +878,7 @@ export default function AtendimentosClinica() {
                       { value:'anamnese', label:'Anamnese' },
                       { value:'procedimentos', label:'Procedimentos' },
                       { value:'avaliacoes', label:'Avaliações' },
+                      ...(hasFeature('clinica_prontuario')?[{value:'pic_execucoes',label:'Execução PIC'},{value:'pic_performance',label:'Performance PIC'}]:[]),
                       { value:'sinais', label:'Sinais vitais' },
                       { value:'prescricoes', label:'Prescrições e exames' },
                       { value:'laudos', label:'Laudos' },
@@ -893,6 +898,7 @@ export default function AtendimentosClinica() {
                       ['Anamnese', FileText, 'anamnese'],
                       ['Procedimentos', Stethoscope, 'procedimentos'],
                       ['Avaliações', UserRound, 'avaliacoes'],
+                      ...(hasFeature('clinica_prontuario')?[['Execução PIC',ClipboardCheck,'pic_execucoes'],['Performance PIC',Activity,'pic_performance']]:[]),
                       ['Sinais vitais', HeartPulse, 'sinais'],
                       ['Prescrições e exames', FileText, 'prescricoes'],
                       ['Anexos', Paperclip, 'anexos'],
@@ -954,6 +960,7 @@ export default function AtendimentosClinica() {
                       />
                     )}
 
+                    {hasFeature('clinica_prontuario')&&['pic_execucoes','pic_performance'].includes(tab)&&<ClinicPatientPIC key={tenantAtual.id+':'+selecionado.id+':'+tab} tab={tab==='pic_execucoes'?'execucoes':'performance'} tenantId={tenantAtual.id} pacienteId={selecionado.paciente_id} unidadeId={selecionado.unidade_id} atendimentoId={tab==='pic_execucoes'?selecionado.id:null}/>}
                     {tab === 'sinais' && (
                       <div>
                         <div className="mb-3 flex items-center justify-between gap-3"><div><h3 className="text-sm font-bold text-slate-900">Sinais vitais</h3><p className="mt-0.5 text-[10px] text-slate-500">Aferições seriadas do episódio ambulatorial.</p></div><button type="button" onClick={() => setVitalOpen(true)} className={clinicPrimaryButtonClass}><Plus className="h-4 w-4"/>Registrar</button></div>
