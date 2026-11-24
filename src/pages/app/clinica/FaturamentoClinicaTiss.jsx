@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import ClinicPatientLinks from '../../../components/clinica/ClinicPatientLinks'
-import {
-  AlertTriangle, CalendarDays, CheckCircle2, Clock3, FileCheck2, FileText, FilterX,
-  History, Layers3, Loader2, MoreVertical, Paperclip, Plus, Printer, Save, Search, Send,
-  Settings2, SlidersHorizontal, XCircle, Pencil, Copy, ArrowLeft, ShieldCheck
-} from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Clock3, FilterX, Loader2, MoreVertical, Paperclip, Plus, Printer, Save, Search, SlidersHorizontal, XCircle, Pencil, Copy, ArrowLeft } from 'lucide-react'
+import { AgendaClinicaIcon as CalendarDays, ConferenciaIcon as FileCheck2, HistoricoGuiasIcon as History, EnvioTissIcon as Send, ConfiguracaoClinicaIcon as Settings2 } from '../../../components/layout/MedSyncCoreIcons'
+import { GuiaFaturamentoIcon as FileText, LoteGuiasIcon as Layers3, GuiaAutorizadaIcon as ShieldCheck } from '../../../components/layout/MedSyncTissIcons'
 import {
   ClinicCombobox,
   ClinicEmptyState,
