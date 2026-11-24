@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { AlertTriangle, Banknote, CalendarDays, CreditCard, RefreshCw, ServerCog, TrendingUp, Wallet } from 'lucide-react'
+import { AlertTriangle, RefreshCw } from 'lucide-react'
+import { FinanceiroClinicoIcon as Banknote, AgendaClinicaIcon as CalendarDays, AssinaturasIcon as CreditCard, BillingIcon as ServerCog, ReceitaSaasIcon as TrendingUp, FinanceiroClinicoIcon as Wallet, ReceitaSaasIcon } from '../../components/layout/MedSyncCoreIcons'
 import { saasAdminService } from '../../services/saasAdminService'
 
 const money = (value) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(value || 0))
@@ -61,7 +62,7 @@ export default function AdminFaturamento() {
     <div className="p-4 md:p-8 space-y-6">
       <div className="rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-700 p-6 text-white shadow-sm">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div><div className="mb-2 flex items-center gap-2 text-sm text-emerald-100"><TrendingUp className="h-5 w-5" /> Receita real</div><h1 className="text-2xl font-bold md:text-3xl">Faturamento SaaS</h1><p className="mt-1 text-sm text-emerald-100">Faturas e pagamentos persistidos no billing. Nenhum cliente, receita ou projeção simulada.</p></div>
+          <div><div className="mb-2 flex items-center gap-2 text-sm text-emerald-100"><TrendingUp className="h-5 w-5" /> Receita real</div><h1 className="text-2xl font-bold md:text-3xl flex items-center gap-2"><ReceitaSaasIcon className="h-7 w-7 shrink-0"/>Faturamento SaaS</h1><p className="mt-1 text-sm text-emerald-100">Faturas e pagamentos persistidos no billing. Nenhum cliente, receita ou projeção simulada.</p></div>
           <div className="flex gap-2"><button onClick={load} className="inline-flex items-center gap-2 rounded-xl bg-white/15 px-4 py-2 text-sm font-medium"><RefreshCw className="h-4 w-4" /> Atualizar</button><Link to="/saas/billing" className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-semibold text-emerald-700"><ServerCog className="h-4 w-4" /> Billing</Link></div>
         </div>
       </div>
