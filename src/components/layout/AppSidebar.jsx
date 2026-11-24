@@ -308,7 +308,7 @@ export default function AppSidebar() {
     const base = isClinicRoute
       ? 'bg-white border-r border-slate-200/80 flex flex-col transition-all duration-300 shadow-[10px_0_35px_rgba(15,23,42,0.035)] text-slate-900'
       : 'bg-white border-r border-gray-100 flex flex-col transition-all duration-300 shadow-sm'
-    const width = isMobile ? 'w-[min(86vw,20rem)]' : collapsed ? 'w-20' : 'w-64'
+    const width = isMobile ? 'w-[min(86vw,20rem)]' : collapsed ? 'w-20 shrink-0' : 'w-64'
     const mobile = isMobile ? 'fixed inset-y-0 left-0 z-50 transform transition-transform duration-300' : ''
     const transform = isMobile && !mobileOpen ? '-translate-x-full' : 'translate-x-0'
     return `${base} ${width} ${mobile} ${transform}`
@@ -336,7 +336,7 @@ export default function AppSidebar() {
         )}
       </div>
 
-      <nav className="scrollbar-thin scrollbar-thumb-slate-200 scrollbar-track-transparent flex-1 overflow-y-auto px-3 py-4">
+      <nav className={`scrollbar-thin scrollbar-thumb-slate-200 scrollbar-track-transparent flex-1 overflow-y-auto overflow-x-hidden py-4 ${collapsed ? 'px-2' : 'px-3'}`}>
         <div className="space-y-1">
           {clinicMenuItems.filter((item) => !item.feature || hasFeature(item.feature)).map((item, index, visibleItems) => {
             const Icon = item.icon
@@ -354,7 +354,7 @@ export default function AppSidebar() {
                   to={item.href}
                   aria-label={item.label} title={collapsed ? item.label : ''}
                   onClick={() => isMobile && setMobileOpen(false)}
-                  className={`group relative flex min-h-11 items-center rounded-xl px-3 transition-all duration-150 ${collapsed ? 'justify-center' : 'gap-3'} ${active
+                  className={`group relative flex min-h-11 items-center rounded-xl transition-all duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 ${collapsed ? 'justify-center px-1' : 'gap-3 px-3'} ${active
                     ? 'bg-gradient-to-r from-blue-50 to-indigo-50 text-[#0b56e8] shadow-[inset_0_0_0_1px_rgba(59,130,246,0.08)]'
                     : 'text-slate-700 hover:bg-slate-50 hover:text-[#0b56e8]'}`}
                 >
@@ -416,7 +416,7 @@ export default function AppSidebar() {
 
       {!isClinicRoute && <ProductSwitcher collapsed={collapsed} onNavigate={() => isMobile && setMobileOpen(false)} />}
 
-      <nav className={`scrollbar-thin flex-1 overflow-y-auto px-3 py-4 ${isClinicRoute ? 'scrollbar-thumb-slate-700 scrollbar-track-transparent' : 'scrollbar-thumb-gray-200 scrollbar-track-transparent'}`}>
+      <nav className={`scrollbar-thin flex-1 overflow-y-auto overflow-x-hidden py-4 ${collapsed ? 'px-2' : 'px-3'} ${isClinicRoute ? 'scrollbar-thumb-slate-700 scrollbar-track-transparent' : 'scrollbar-thumb-gray-200 scrollbar-track-transparent'}`}>
         {displayMenuGroups.map((group) => {
           const visibleItems = group.items.filter((item) => !item.feature || hasFeature(item.feature))
           if (!visibleItems.length) return null
@@ -447,7 +447,7 @@ export default function AppSidebar() {
                     const Icon = item.icon
                     const active = isActive(item.href)
                     return (
-                      <NavLink key={item.href} to={item.href} aria-label={item.label} title={collapsed ? item.label : ''} onClick={() => isMobile && setMobileOpen(false)} className={`group relative flex items-center rounded-xl px-3 py-2.5 transition-all duration-200 ${collapsed ? 'justify-center' : 'gap-3'} ${isClinicRoute
+                      <NavLink key={item.href} to={item.href} aria-label={item.label} title={collapsed ? item.label : ''} onClick={() => isMobile && setMobileOpen(false)} className={`group relative flex min-h-11 items-center rounded-xl py-2 transition-all duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 ${collapsed ? 'justify-center px-1' : 'gap-3 px-3'} ${isClinicRoute
                         ? (active ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-950/25' : 'text-slate-300 hover:bg-white/[0.07] hover:text-white')
                         : (active ? 'bg-gradient-to-r from-sky-50 to-indigo-50 text-sky-700 shadow-sm' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900')}`}>
                         <MedSyncSidebarIcon href={item.href} fallback={Icon} active={active} />
