@@ -1,7 +1,8 @@
 import { swalConfirmText } from '../../lib/swal'
 import { useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
-import { Building2, Mail, MessageSquare, Plus, RefreshCw, Search, Trash2, UserRound } from 'lucide-react'
+import { Mail, MessageSquare, Plus, RefreshCw, Search, Trash2 } from 'lucide-react'
+import { EmpresasIcon as Building2, PerfilIcon as UserRound, LeadsIcon } from '../../components/layout/MedSyncCoreIcons'
 import { saasAdminService } from '../../services/saasAdminService'
 
 const STATUS = [
@@ -65,7 +66,7 @@ export default function LeadsSaaS() {
     <div className="p-4 md:p-8 space-y-6">
       <div className="rounded-2xl bg-gradient-to-r from-fuchsia-600 to-pink-600 p-6 text-white shadow-sm">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div><div className="mb-2 flex items-center gap-2 text-sm text-fuchsia-100"><UserRound className="h-5 w-5" /> Aquisição comercial</div><h1 className="text-2xl font-bold md:text-3xl">Leads</h1><p className="mt-1 text-sm text-fuchsia-100">Funil para receber e acompanhar oportunidades da futura landing comercial.</p></div>
+          <div><div className="mb-2 flex items-center gap-2 text-sm text-fuchsia-100"><UserRound className="h-5 w-5" /> Aquisição comercial</div><h1 className="text-2xl font-bold md:text-3xl flex items-center gap-2"><LeadsIcon className="h-7 w-7 shrink-0 text-blue-600 dark:text-blue-300"/>Leads</h1><p className="mt-1 text-sm text-fuchsia-100">Funil para receber e acompanhar oportunidades da futura landing comercial.</p></div>
           <button type="button" onClick={() => setModal(true)} className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-semibold text-fuchsia-700"><Plus className="h-4 w-4" /> Novo lead</button>
         </div>
       </div>
