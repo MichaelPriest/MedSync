@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import ClinicPatientLinks from '../../../components/clinica/ClinicPatientLinks'
 import {
   AlertTriangle, CalendarDays, CheckCircle2, Clock3, FileCheck2, FileText, FilterX,
   History, Layers3, Loader2, MoreVertical, Paperclip, Plus, Printer, Save, Search, Send,
@@ -324,6 +325,7 @@ export default function FaturamentoClinicaTiss() {
           tenantId: tenantAtual.id,
           unidadeId: unidadeAtual?.id || null,
           somenteFaturamentoAberto: true,
+          pacienteId:pacienteQuery||null,
         }),
         listarProfissionaisClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null }),
         listarLotesClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null }),
@@ -362,8 +364,7 @@ export default function FaturamentoClinicaTiss() {
       setLotes(l)
       setSelecionada((prev) => {
         if (pacienteQuery) {
-          const match = g.find((row) => row.paciente_id === pacienteQuery)
-          if (match) return match
+          return g.find(row=>row.id===prev?.id&&row.paciente_id===pacienteQuery)||g.find(row=>row.paciente_id===pacienteQuery)||null
         }
         return g.find((row) => row.id === prev?.id) || g[0] || null
       })
@@ -453,6 +454,7 @@ export default function FaturamentoClinicaTiss() {
   const gruposAutorizacao = useMemo(() => {
     const map = new Map()
     for (const g of guias) {
+      if(pacienteQuery&&g.paciente_id!==pacienteQuery)continue
       const a = autorizacoesGuias[g.id]
       if (!a) continue
       if (!map.has(a.key)) map.set(a.key, { key:a.key, numero:a.numero, guias:[], datas:new Set() })
@@ -461,7 +463,7 @@ export default function FaturamentoClinicaTiss() {
       if(a.data) grupo.datas.add(a.data)
     }
     return [...map.values()].filter(grupo => grupo.guias.length > 1)
-  }, [guias, autorizacoesGuias])
+  }, [guias, autorizacoesGuias,pacienteQuery])
   const grupoDaGuia = (id) => gruposAutorizacao.find(g=>g.guias.some(row=>row.id===id))
   const grupoElegivel = (g) => g.guias.length<=100 && g.datas.size<=1 && g.guias.every(row=>['rascunho','pendencia'].includes(row.status)&&row.tem_itens&&!autorizacoesGuias[row.id]?.consolidada&&!autorizacoesGuias[row.id]?.lote&&!autorizacoesGuias[row.id]?.protocolo)
   const prepararGrupo = (g) => {
@@ -510,6 +512,7 @@ export default function FaturamentoClinicaTiss() {
   const filtradas = useMemo(() => {
     const termo = busca.trim().toLowerCase()
     return guias.filter((g) => {
+      if(pacienteQuery&&g.paciente_id!==pacienteQuery)return false
       const matchesSearch = !termo || [
         g.paciente_nome, g.numero_guia_prestador, g.convenio_nome,
         g.profissional_nome, g.codigo_atendimento
@@ -519,7 +522,7 @@ export default function FaturamentoClinicaTiss() {
       if (status && g.status !== status) return false
       return true
     })
-  }, [guias, busca, operadora, status])
+  }, [guias, busca, operadora, status,pacienteQuery])
 
   // Selecionar todas considera todas as páginas da filtragem atual,
   // mas nunca inclui guias que já estão liberadas ou vinculadas a lote.
@@ -851,6 +854,7 @@ export default function FaturamentoClinicaTiss() {
         actions={<Link to="/clinica/lotes-tiss" className={clinicPrimaryButtonClass}><Plus className="h-4 w-4" />Novo lote TISS</Link>}
       />
 
+      {pacienteQuery&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs font-semibold text-blue-800">Guias do paciente selecionado · lotes permanecem no escopo da unidade <Link to="/clinica/faturamento-tiss" className={clinicSecondaryButtonClass}>Ver todos</Link><ClinicPatientLinks pacienteId={pacienteQuery} exclude={['faturamento']} compact/></div>}
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <div className="rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-50 to-indigo-50 p-4 shadow-[0_7px_24px_rgba(15,23,42,0.04)]">
           <div className="flex items-center gap-2 text-blue-700">
@@ -1038,14 +1042,15 @@ export default function FaturamentoClinicaTiss() {
               />
             </section>
 
-            <ClinicDrawer open={guiaAberta && Boolean(selecionada)} onOpenChange={setGuiaAberta} title={'Guia '+(selecionada?.numero_guia_prestador||'TISS')} description={[selecionada?.paciente_nome,selecionada?.convenio_nome,selecionada?.tipo_guia].filter(Boolean).join(' · ')} wide width="max-w-[1600px]">
+            <ClinicDrawer open={guiaAberta && Boolean(selecionada) && (!pacienteQuery||selecionada.paciente_id===pacienteQuery)} onOpenChange={setGuiaAberta} title={'Guia '+(selecionada?.numero_guia_prestador||'TISS')} description={[selecionada?.paciente_nome,selecionada?.convenio_nome,selecionada?.tipo_guia].filter(Boolean).join(' · ')} wide width="max-w-[1600px]">
               {!selecionada ? <ClinicEmptyState title="Selecione uma guia" description="A revisão da guia aparecerá aqui." icon={FileText} /> : (
                 <>
                   <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
                     <h2 className="text-sm font-bold text-slate-900">Revisão da guia TISS</h2>
                     <ClinicStatusBadge tone={pendenciasSelecionada.length ? 'amber' : 'emerald'}>{pendenciasSelecionada.length ? 'Com pendências' : selecionada.status === 'pronta_envio' ? 'Liberada para lote' : 'Pronta para revisão'}</ClinicStatusBadge>
                   </div>
-                  <div className="px-3 pt-3">
+                  <div className="px-3 pt-3 space-y-2">
+                    <ClinicPatientLinks pacienteId={selecionada.paciente_id} exclude={['faturamento']} compact/>
                     <ClinicTabs value={editorTab} onChange={setEditorTab} items={[
                       { value:'cabecalho', label:'Cabeçalho', icon: FileText },
                       { value:'procedimentos', label:`Lançamentos (${itens.length})`, icon: FileCheck2 },
