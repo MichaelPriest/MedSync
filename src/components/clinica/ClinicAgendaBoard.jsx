@@ -22,6 +22,7 @@ import {
   WalletCards,
   XCircle,
 } from 'lucide-react'
+import { VinculoAutorizacaoIcon, DesvinculoIcon } from '../layout/MedSyncCoreIcons'
 import { ClinicCombobox, clinicFieldClass, clinicSecondaryButtonClass } from './ClinicUI'
 import { especialidadesProfissional, cboSelecionado } from '../../lib/clinica/profissionalEspecialidades'
 import { ClinicDrawer, ClinicModal } from './ClinicOverlay'
@@ -253,7 +254,7 @@ function AutorizacaoSessaoEditor({ tenantId, item, onSaved }) {
       {!opcoes.length&&<p className="text-xs text-slate-500">Nenhuma guia aberta com autorização, procedimento e saldo compatíveis. Confira a autorização real na Central de Autorizações.</p>}
       {atual&&<div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{[['Autorizadas',atual.autorizadas],['Utilizadas',atual.utilizadas],['Outras reservas',atual.reservadas],['Disponível para esta sessão',atual.saldo]].map(([label,v])=><div key={label} className="rounded-lg bg-white p-2"><p className="text-[10px] text-slate-500">{label}</p><p className="font-bold text-slate-900">{v}</p></div>)}</div>}
       {item.serie_id&&atual&&<label className="flex items-start gap-2 text-xs text-slate-700"><input type="checkbox" checked={serie} onChange={e=>setSerie(e.target.checked)} disabled={saving}/>Vincular também as sessões compatíveis ainda não iniciadas da mesma série e competência</label>}
-      <div className="flex flex-wrap gap-2"><button type="button" className={clinicSecondaryButtonClass} disabled={saving||!atual} onClick={()=>void salvar()}>{saving?'Salvando...':'Vincular autorização'}</button>{item.autorizacao_item_compartilhado_id&&<button type="button" className={clinicSecondaryButtonClass} disabled={saving} onClick={()=>void salvar(true)}>Desvincular sessão</button>}</div>
+      <div className="flex flex-wrap gap-2"><button type="button" className={clinicSecondaryButtonClass} disabled={saving||!atual} onClick={()=>void salvar()}><VinculoAutorizacaoIcon className="h-4 w-4"/>{saving?'Salvando...':'Vincular autorização'}</button>{item.autorizacao_item_compartilhado_id&&<button type="button" className={clinicSecondaryButtonClass} disabled={saving} onClick={()=>void salvar(true)}><DesvinculoIcon className="h-4 w-4"/>Desvincular sessão</button>}</div>
     </>}
     {erro&&<p role="alert" className="break-words rounded-lg bg-rose-50 p-2 text-xs text-rose-700">{erro}</p>}
   </section>
