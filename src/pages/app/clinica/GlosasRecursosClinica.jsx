@@ -1,13 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import {
-  AlertTriangle,
-  ArrowRight,
-  CheckCircle2,
-  FileWarning,
-  RefreshCw,
-  ShieldCheck,
-} from 'lucide-react'
+import { AlertTriangle, ArrowRight, CheckCircle2, RefreshCw } from 'lucide-react'
+import { GlosaGuiaIcon as FileWarning, GuiaAutorizadaIcon as ShieldCheck } from '../../../components/layout/MedSyncTissIcons'
 import {
   ClinicMetricCard,
   ClinicPage,
