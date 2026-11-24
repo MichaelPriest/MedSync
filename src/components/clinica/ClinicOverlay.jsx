@@ -144,24 +144,26 @@ export function ClinicDrawer({
   title,
   description,
   children,
-  width = 'max-w-xl',
+  width = 'max-w-[1000px]',
   wide = false,
   footer,
 }) {
   const { contentRef, required, valid, invalid } = useClinicFormCompletion(open)
+  // Painéis comuns seguem a largura ampliada da agenda; workspaces wide preservam seu limite maior.
+  const maxWidthClass = wide ? width : 'max-w-[1000px]'
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[80] bg-slate-950/30 backdrop-blur-[4px] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in data-[state=closed]:fade-out" />
         <Dialog.Content
-          className={`fixed inset-y-0 right-0 z-[81] flex w-screen ${width} flex-col border-l border-white/70 bg-white shadow-[0_0_70px_rgba(15,23,42,0.18)] outline-none data-[state=open]:animate-in data-[state=open]:slide-in-from-right data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right ${wide ? 'sm:w-[96vw] lg:w-[88vw]' : 'sm:w-[min(96vw,48rem)] md:w-[min(92vw,56rem)]'}`}
+          className={`fixed inset-y-0 right-0 z-[81] flex w-full ${maxWidthClass} flex-col border-l border-white/70 bg-white shadow-[0_0_70px_rgba(15,23,42,0.18)] outline-none data-[state=open]:animate-in data-[state=open]:slide-in-from-right data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right sm:w-[96vw] lg:w-[88vw]`}
         >
           <div className="flex items-start justify-between gap-4 border-b border-slate-100 bg-gradient-to-r from-white to-blue-50/70 px-5 py-4 sm:px-6 sm:py-5">
             <div className="min-w-0">
               <Dialog.Title className="text-lg font-extrabold tracking-[-0.02em] text-slate-950">{title}</Dialog.Title>
               {description && <Dialog.Description className="mt-1 text-sm text-slate-500">{description}</Dialog.Description>}
             </div>
-            <Dialog.Close className="flex h-11 w-11 touch-manipulation items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">
+            <Dialog.Close aria-label="Fechar painel" className="flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">
               <X className="h-5 w-5" />
             </Dialog.Close>
           </div>
