@@ -13,7 +13,7 @@ export async function listarSessoesBaixaClinica({ tenantId, competencia, unidade
   const primeiroDiaProximoMes = new Date(Date.UTC(ano, mes, 1, 3)).toISOString()
   const registros=[]
   for(let offset=0;;offset+=500){
-    let query=supabase.from('clinica_agenda').select('*,clinica_pacientes(nome),clinica_profissionais(nome),convenios(nome),unidades(nome)').eq('tenant_id',tenantId).eq('tipo','terapia').not('serie_id','is',null).in('status',['agendado','confirmado','presente','atendido']).gte('inicio',primeiroDia).lt('inicio',primeiroDiaProximoMes).order('inicio').order('id')
+    let query=supabase.from('clinica_agenda').select('*,clinica_pacientes(nome),clinica_profissionais(nome),convenios(nome),unidades(nome)').eq('tenant_id',tenantId).gte('inicio',primeiroDia).lt('inicio',primeiroDiaProximoMes).order('inicio').order('id')
     if(unidadeId)query=query.eq('unidade_id',unidadeId)
     const {data,error}=await query.range(offset,offset+499)
     if(error)throw error
@@ -43,7 +43,7 @@ export function agruparSessoesBaixaClinica(sessoes) {
   const grupos = new Map()
   for (const sessao of sessoes || []) {
     if (!sessao.serie_id || sessao.tipo!=='terapia' || !sessao.beneficiario_id || !sessao.codigo_tuss_previsto || !sessao.codigo_tabela_previsto || !['agendado','confirmado','presente','atendido'].includes(sessao.status)) continue
-    const id = [sessao.serie_id, sessao.convenio_id, sessao.paciente_id, sessao.beneficiario_id, sessao.unidade_id,sessao.codigo_tabela_previsto,sessao.codigo_tuss_previsto].join(':')
+    const id = [sessao.serie_id, sessao.convenio_id, sessao.paciente_id, sessao.beneficiario_id, sessao.unidade_id,sessao.codigo_tabela_previsto,sessao.codigo_tuss_previsto,sessao.tiss_tipo_atendimento,sessao.tiss_regime_atendimento,sessao.tiss_indicador_acidente,sessao.autorizacao_guia_compartilhada_id,sessao.autorizacao_item_compartilhado_id].join(':')
     if (!grupos.has(id)) {
       grupos.set(id, {
         id,
@@ -79,7 +79,27 @@ function dataLocalSaoPaulo(value) {
   return `${parts.year}-${parts.month}-${parts.day}`
 }
 
-export const sessaoElegivelBaixa = s => Boolean(!s?.baixa_autorizada && s?.fim && Number.isFinite(Date.parse(s.fim)) && Date.parse(s.fim)<=Date.now() && Date.parse(s.fim)>Date.parse(s.inicio))
+export function agruparPacientesBaixaClinica(sessoes){
+ const pacientes=new Map()
+ for(const s of sessoes||[]){
+  if(!s.paciente_id)continue
+  if(!pacientes.has(s.paciente_id))pacientes.set(s.paciente_id,{id:s.paciente_id,paciente:s.clinica_pacientes?.nome||'Paciente',sessoes:[]})
+  pacientes.get(s.paciente_id).sessoes.push(s)
+ }
+ return [...pacientes.values()].map(p=>({...p,sessoes:p.sessoes.sort((a,b)=>String(a.inicio).localeCompare(String(b.inicio))||a.id.localeCompare(b.id))})).sort((a,b)=>a.paciente.localeCompare(b.paciente,'pt-BR'))
+}
+export function motivoBloqueioBaixa(s){
+ if(s.baixa_autorizada)return 'Já lançada e autorizada'
+ if(['cancelado','faltou'].includes(s.status))return s.status==='faltou'?'Falta registrada':'Cancelado'
+ if(s.tipo!=='terapia')return 'Fora do fluxo de sessões de terapia'
+ if(!s.serie_id)return 'Sessão avulsa — utilizar baixa individual'
+ if(!s.beneficiario_id||!s.convenio_id||!s.codigo_tuss_previsto||!s.codigo_tabela_previsto||!s.profissional_id)return 'Cadastro ou procedimento incompleto'
+ if(!['agendado','confirmado','presente','atendido'].includes(s.status))return 'Status não elegível'
+ if(!s.fim||!Number.isFinite(Date.parse(s.fim))||Date.parse(s.fim)<=Date.parse(s.inicio))return 'Horário inválido'
+ if(Date.parse(s.fim)>Date.now())return 'Horário ainda não encerrado'
+ return ''
+}
+export const sessaoElegivelBaixa=s=>!motivoBloqueioBaixa(s)
 export async function listarAutorizacoesBaixaClinica({tenantId,sessoes}){
  if(!tenantId||!sessoes?.length||sessoes.length>100)return []
  const args={p_tenant_id:tenantId,p_agenda_ids:sessoes.map(s=>s.id)}
@@ -97,4 +117,37 @@ export async function processarBaixaSequencialClinica({tenantId,sessoes,autoriza
  if(error)throw new Error(error.message+' — atualize a Agenda antes de tentar novamente.')
  if(data?.processadas!==sessoes.length)throw new Error('Resposta não confirmada. Atualize a agenda antes de repetir.')
  return data
+}
+
+ // Mantém cada grupo atômico no banco, sem simular uma transação global no navegador.
+ // Quando uma prévia for ativada por outro grupo, reutiliza exclusivamente a guia criada por ela.
+export async function processarBaixaPacienteClinica({tenantId,grupos,confirmouRealizacao,onProgress}){
+ if(!confirmouRealizacao||!grupos?.length)throw new Error('Confirme as sessões e suas autorizações.')
+ const total=grupos.reduce((n,g)=>n+g.sessoes.length,0),resultado={total,processadas:0,pendentesCobertura:0,guias:[],falhas:[],gruposConcluidos:0}
+ const ativadas=new Map()
+ for(const grupo of grupos){
+  let autorizacao=grupo.autorizacao
+  try{
+   onProgress?.({atual:resultado.processadas,total,etapa:'Conferindo '+grupo.tabela+'/'+grupo.codigo})
+   if(autorizacao){
+    const opcoes=await listarAutorizacoesBaixaClinica({tenantId,sessoes:grupo.sessoes})
+    const guia=autorizacao.previa_id&&ativadas.get(autorizacao.previa_id)
+    autorizacao=guia?opcoes.find(a=>a.guia_id===guia&&a.codigo===grupo.codigo&&a.codigo_tabela===grupo.tabela):opcoes.find(a=>a.opcao_id===autorizacao.opcao_id)
+    if(!autorizacao)throw new Error('Autorização não está mais disponível para este grupo. Confira o saldo, validade e vínculo.')
+   }
+   const r=await processarBaixaSequencialClinica({tenantId,sessoes:grupo.sessoes,autorizacao,confirmouRealizacao})
+   if(autorizacao?.previa_id&&r.guias?.[0]?.guiaId)ativadas.set(autorizacao.previa_id,r.guias[0].guiaId)
+   resultado.processadas+=r.processadas
+   resultado.pendentesCobertura+=r.pendentesCobertura||0
+   resultado.guias.push(...(r.guias||[]))
+   resultado.gruposConcluidos++
+  }catch(error){
+   for(const sessao of grupo.sessoes)resultado.falhas.push({id:sessao.id,data:dataLocalSaoPaulo(sessao.inicio),motivo:grupo.tabela+'/'+grupo.codigo+' · '+(error.message||'Falha na baixa')})
+   // Em caso de erro, interromper para que a atualização do estado preceda a próxima baixa.
+   const index=grupos.indexOf(grupo)
+   for(const restante of grupos.slice(index+1))for(const sessao of restante.sessoes)resultado.falhas.push({id:sessao.id,data:dataLocalSaoPaulo(sessao.inicio),motivo:'Não processada — revise a falha anterior e atualize a lista.'})
+   break
+  }
+ }
+ return resultado
 }
