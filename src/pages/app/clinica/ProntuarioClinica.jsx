@@ -154,8 +154,10 @@ export default function ProntuarioClinica() {
   const pacienteQuery = searchParams.get('paciente')
   const [atendimentos, setAtendimentos] = useState([])
   const [atendimentoId, setAtendimentoId] = useState('')
-  const [workspace, setWorkspace] = useState(emptyWorkspace)
-  const [longitudinal, setLongitudinal] = useState(emptyLongitudinal)
+  const [workspaceResult, setWorkspace] = useState({ chave: '', dados: emptyWorkspace })
+  const [longitudinalResult, setLongitudinal] = useState({ chave: '', dados: emptyLongitudinal })
+  const workspaceRequest = useRef(0)
+  const longitudinalRequest = useRef(0)
   const [loading, setLoading] = useState(true)
   const [loadingWorkspace, setLoadingWorkspace] = useState(false)
   const [loadingLongitudinal, setLoadingLongitudinal] = useState(false)
@@ -187,6 +189,11 @@ export default function ProntuarioClinica() {
     [atendimentos, atendimentoId,pacienteQuery]
   )
 
+  const chaveWorkspace = tenantAtual?.id && atendimentoSelecionado?.id ? tenantAtual.id + ':' + atendimentoSelecionado.id : ''
+  const chaveLongitudinal = tenantAtual?.id && atendimentoSelecionado?.paciente_id ? tenantAtual.id + ':' + atendimentoSelecionado.paciente_id : ''
+  const workspace = workspaceResult.chave === chaveWorkspace ? workspaceResult.dados : emptyWorkspace
+  const longitudinal = longitudinalResult.chave === chaveLongitudinal ? longitudinalResult.dados : emptyLongitudinal
+
   const prontuarios = useMemo(() => {
     const map = new Map()
     for (const item of atendimentos) {
@@ -214,8 +221,9 @@ export default function ProntuarioClinica() {
   )
 
   const carregarWorkspace = useCallback(async (atendimento) => {
+    const request = ++workspaceRequest.current
     if (!tenantAtual?.id || !atendimento?.id) {
-      setWorkspace(emptyWorkspace)
+      setWorkspace({ chave: '', dados: emptyWorkspace })
       setLoadingWorkspace(false)
       return
     }
@@ -227,17 +235,18 @@ export default function ProntuarioClinica() {
         atendimentoId: atendimento.id,
         pacienteId: atendimento.paciente_id,
       })
-      setWorkspace(dados)
+      if (request === workspaceRequest.current) setWorkspace({ chave: tenantAtual.id + ':' + atendimento.id, dados })
     } catch (error) {
-      notify.error(error.message || 'Falha ao carregar o prontuário ambulatorial.')
+      if (request === workspaceRequest.current) notify.error(error.message || 'Falha ao carregar o prontuário ambulatorial.')
     } finally {
-      setLoadingWorkspace(false)
+      if (request === workspaceRequest.current) setLoadingWorkspace(false)
     }
   }, [tenantAtual?.id])
 
   const carregarLongitudinal = useCallback(async (pacienteIdAlvo) => {
+    const request = ++longitudinalRequest.current
     if (!tenantAtual?.id || !pacienteIdAlvo) {
-      setLongitudinal(emptyLongitudinal)
+      setLongitudinal({ chave: '', dados: emptyLongitudinal })
       setLoadingLongitudinal(false)
       return
     }
@@ -248,11 +257,11 @@ export default function ProntuarioClinica() {
         tenantId: tenantAtual.id,
         pacienteId: pacienteIdAlvo,
       })
-      setLongitudinal(dados)
+      if (request === longitudinalRequest.current) setLongitudinal({ chave: tenantAtual.id + ':' + pacienteIdAlvo, dados })
     } catch (error) {
-      notify.error(error.message || 'Falha ao carregar a linha do tempo longitudinal.')
+      if (request === longitudinalRequest.current) notify.error(error.message || 'Falha ao carregar a linha do tempo longitudinal.')
     } finally {
-      setLoadingLongitudinal(false)
+      if (request === longitudinalRequest.current) setLoadingLongitudinal(false)
     }
   }, [tenantAtual?.id])
 
@@ -267,7 +276,7 @@ export default function ProntuarioClinica() {
     if (!tenantAtual?.id) {
       setAtendimentos([])
       setAtendimentoId('')
-      setWorkspace(emptyWorkspace)
+      setWorkspace({ chave: '', dados: emptyWorkspace })
       setLoading(false)
       return
     }
@@ -290,7 +299,7 @@ export default function ProntuarioClinica() {
       })
 
       if (!rows.length) {
-        setWorkspace(emptyWorkspace)
+        setWorkspace({ chave: '', dados: emptyWorkspace })
         setLoadingWorkspace(false)
       }
     } catch (error) {
@@ -306,7 +315,7 @@ export default function ProntuarioClinica() {
 
   useEffect(() => {
     if (!atendimentoSelecionado?.id) {
-      setWorkspace(emptyWorkspace)
+      setWorkspace({ chave: '', dados: emptyWorkspace })
       setLoadingWorkspace(false)
       return
     }
@@ -316,7 +325,7 @@ export default function ProntuarioClinica() {
   useEffect(() => {
     const pacienteIdAlvo = atendimentoSelecionado?.paciente_id
     if (!pacienteIdAlvo) {
-      setLongitudinal(emptyLongitudinal)
+      setLongitudinal({ chave: '', dados: emptyLongitudinal })
       setLoadingLongitudinal(false)
       return
     }
@@ -331,8 +340,9 @@ export default function ProntuarioClinica() {
   const profissionalId = atendimentoSelecionado?.profissional_id || null
   const pacienteId = atendimentoSelecionado?.paciente_id || null
   const somenteLeitura = true
-  const fechado = somenteLeitura || Boolean(workspace.encerramento)
-    || ['pronto_faturar', 'encerrado', 'cancelado'].includes(atendimentoSelecionado?.status)
+  const episodioFinalizado = Boolean(workspace.encerramento) || ['pronto_faturar', 'encerrado', 'cancelado'].includes(atendimentoSelecionado?.status)
+  const fechado = somenteLeitura || episodioFinalizado
+  const ultimaEvolucao = workspace.evolucoes[0]
 
   const latestVital = workspace.sinaisVitais[0]
   const signedCount = workspace.evolucoes.filter((item) => item.assinado_em).length
@@ -1049,6 +1059,7 @@ export default function ProntuarioClinica() {
                   <div className="max-w-xl"><ClinicPatientLinks pacienteId={atendimentoSelecionado.paciente_id} exclude={['prontuario']} compact/></div>
                 </div>
 
+                {loadingLongitudinal && <div className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">Carregando informações longitudinais e alertas...</div>}
                 {longitudinal.alertasAtivos.length > 0 && (
                   <div className="border-t border-rose-100 bg-rose-50/60 px-5 py-3">
                     <div className="flex flex-wrap items-center gap-2">
@@ -1080,6 +1091,7 @@ export default function ProntuarioClinica() {
                 </div>
               </section>
 
+              {somenteLeitura && <ClinicFormHint>Prontuário em modo de consulta. Para registrar informações assistenciais, acesse os <Link to={'/clinica/atendimentos?paciente=' + encodeURIComponent(pacienteId)} className="font-bold underline">atendimentos do paciente</Link>.</ClinicFormHint>}
               <ClinicTabs
                 value={tab}
                 onChange={setTab}
@@ -1105,6 +1117,19 @@ export default function ProntuarioClinica() {
                   {['pic','pic_performance'].includes(tab)&&<ClinicPatientPIC key={tenantAtual.id+':'+atendimentoSelecionado.id+':'+tab} tab={tab==='pic'?'pic':'performance'} tenantId={tenantAtual.id} pacienteId={atendimentoSelecionado.paciente_id} unidadeId={atendimentoSelecionado.unidade_id}/>}
                   {tab === 'resumo' && (
                     <div className="grid gap-4 2xl:grid-cols-[minmax(0,1.2fr)_minmax(280px,0.8fr)]">
+                      <div className="min-w-0 space-y-4">
+                      <ClinicPanel title="Resumo clínico" description="Diagnósticos e último registro do episódio selecionado." icon={FileText} action={<button type="button" onClick={() => setTab('evolucoes')} className={clinicSecondaryButtonClass}>Ver evoluções</button>}>
+                        <div className="space-y-3">
+                          <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
+                            <p className="mb-2 text-xs font-bold text-slate-700">Diagnósticos registrados</p>
+                            {workspace.diagnosticos.length ? workspace.diagnosticos.slice(0, 4).map(item => <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-1 text-xs"><span className="font-medium text-slate-800">{item.codigo ? item.codigo + ' · ' : ''}{item.descricao}</span><ClinicStatusBadge tone="slate">{item.status}</ClinicStatusBadge></div>) : <p className="text-xs text-slate-500">Nenhum diagnóstico registrado neste episódio.</p>}
+                          </div>
+                          {ultimaEvolucao ? <div className="rounded-xl border border-slate-200 p-3">
+                            <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-bold text-slate-800">{ultimaEvolucao.titulo || 'Último registro clínico'}</p><ClinicStatusBadge tone={ultimaEvolucao.assinado_em ? 'emerald' : 'amber'}>{ultimaEvolucao.assinado_em ? 'Assinado' : 'Rascunho'}</ClinicStatusBadge></div>
+                            {ultimaEvolucao.subjetivo || ultimaEvolucao.objetivo || ultimaEvolucao.avaliacao || ultimaEvolucao.plano ? <div className="space-y-2">{[['S','Subjetivo',ultimaEvolucao.subjetivo],['O','Objetivo',ultimaEvolucao.objetivo],['A','Avaliação',ultimaEvolucao.avaliacao],['P','Plano',ultimaEvolucao.plano]].map(([sigla,label,valor]) => <div key={sigla} className="flex gap-2 rounded-lg bg-slate-50 p-2"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-blue-100 text-xs font-bold text-blue-700">{sigla}</span><div className="min-w-0"><p className="text-xs font-bold text-slate-700">{label}</p><p className="line-clamp-3 whitespace-pre-wrap break-words text-sm text-slate-600">{valor || 'Não registrado'}</p></div></div>)}</div> : <p className="line-clamp-5 whitespace-pre-wrap break-words text-sm text-slate-600">{ultimaEvolucao.conteudo || 'Sem conteúdo registrado'}</p>}
+                          </div> : <p className="text-xs text-slate-500">Nenhuma evolução neste episódio.</p>}
+                        </div>
+                      </ClinicPanel>
                       <ClinicPanel title="Linha do tempo assistencial" description="Eventos mais recentes de todo o prontuário longitudinal." icon={Activity} action={<button type="button" onClick={() => setTab('timeline')} className={clinicSecondaryButtonClass}>Histórico completo</button>}>
                         {timeline.length ? (
                           <div className="relative space-y-3 before:absolute before:left-[19px] before:top-3 before:h-[calc(100%-24px)] before:w-px before:bg-slate-200">
@@ -1129,19 +1154,20 @@ export default function ProntuarioClinica() {
                           </div>
                         ) : <ClinicEmptyState title="Sem eventos clínicos" description="Adicione uma evolução, aferição, prescrição ou exame." icon={Activity} />}
                       </ClinicPanel>
+                      </div>
 
                       <div className="space-y-4">
                         <ClinicPanel title="Ações rápidas" description="Registros e documentos do episódio selecionado." icon={ClipboardCheck}>
                           <div className="grid gap-2 sm:grid-cols-2 2xl:grid-cols-1">
-                            <button type="button" disabled={fechado || saving} onClick={() => void abrirNovaEvolucao()} className={clinicPrimaryButtonClass}><Plus className="h-4 w-4" />Nova evolução</button>
-                            <button type="button" disabled={fechado || saving} onClick={abrirNovaPrescricao} className={clinicSecondaryButtonClass}><Pill className="h-4 w-4" />Nova prescrição</button>
-                            <button type="button" disabled={fechado || saving} onClick={() => setModal('exame')} className={clinicSecondaryButtonClass}><FlaskConical className="h-4 w-4" />Solicitar exame</button>
-                            <button type="button" disabled={fechado || saving} onClick={() => setModal('vital')} className={clinicSecondaryButtonClass}><HeartPulse className="h-4 w-4" />Registrar sinais vitais</button>
+                            <button type="button" onClick={() => setTab('evolucoes')} className={clinicPrimaryButtonClass}><FileText className="h-4 w-4" />Consultar evoluções</button>
+                            <button type="button" onClick={() => setTab('prescricoes')} className={clinicSecondaryButtonClass}><Pill className="h-4 w-4" />Consultar prescrições</button>
+                            <button type="button" onClick={() => setTab('exames')} className={clinicSecondaryButtonClass}><FlaskConical className="h-4 w-4" />Consultar exames</button>
+                            <button type="button" onClick={() => setTab('vitais')} className={clinicSecondaryButtonClass}><HeartPulse className="h-4 w-4" />Consultar sinais vitais</button>
                             <button type="button" onClick={() => setTab('anexos')} className={clinicSecondaryButtonClass}><Paperclip className="h-4 w-4" />Documentos e anexos</button>
                             <button type="button" onClick={() => setTab('diagnosticos')} className={clinicSecondaryButtonClass}><Stethoscope className="h-4 w-4" />Diagnósticos</button>
                           </div>
                         </ClinicPanel>
-                        <ClinicPanel title="Última aferição" description="Leitura rápida do estado clínico." icon={HeartPulse}>
+                        <ClinicPanel title="Última aferição" description={latestVital ? `Aferição: ${formatDate(latestVital.aferido_em)}` : "Sem aferição registrada neste episódio."} icon={HeartPulse}>
                           {latestVital ? (
                             <div className="grid grid-cols-2 gap-3">
                               {[
@@ -1184,7 +1210,7 @@ export default function ProntuarioClinica() {
                             </div>
                             <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 p-3">
                               <span className="text-xs font-semibold text-slate-600">Handoff faturamento</span>
-                              <ClinicStatusBadge tone={fechado ? 'emerald' : 'slate'}>{fechado ? 'pronto' : 'aberto'}</ClinicStatusBadge>
+                              <ClinicStatusBadge tone={atendimentoSelecionado.status === 'pronto_faturar' ? 'emerald' : 'slate'}>{atendimentoSelecionado.status === 'pronto_faturar' ? 'Pronto para faturar' : atendimentoSelecionado.status?.replaceAll('_', ' ') || '—'}</ClinicStatusBadge>
                             </div>
                           </div>
                         </ClinicPanel>
