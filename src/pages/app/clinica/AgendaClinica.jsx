@@ -710,6 +710,8 @@ export default function AgendaClinica() {
       </section>
 
       <ClinicAgendaBoard
+        tenantId={tenantAtual?.id}
+        onAutorizacaoAlterada={carregar}
         agenda={agenda}
         pacientes={pacientes}
         profissionais={profissionais}
