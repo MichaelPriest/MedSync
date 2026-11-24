@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
-import { Activity, Building2, Gauge, RefreshCw, Search, Users } from 'lucide-react'
+import { RefreshCw, Search } from 'lucide-react'
+import { LimitesIcon as Activity, EmpresasIcon as Building2, LimitesIcon as Gauge, PacienteIcon as Users, LimitesIcon } from '../../components/layout/MedSyncCoreIcons'
 import { saasAdminService } from '../../services/saasAdminService'
 
 const percent = (used, limit) => {
@@ -62,7 +63,7 @@ export default function UsoLimitesSaaS() {
     <div className="p-4 md:p-8 space-y-6">
       <div className="rounded-2xl bg-gradient-to-r from-cyan-600 to-blue-600 p-6 text-white shadow-sm">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div><div className="mb-2 flex items-center gap-2 text-sm text-cyan-100"><Gauge className="h-5 w-5" /> Capacidade contratada</div><h1 className="text-2xl font-bold md:text-3xl">Uso & Limites</h1><p className="mt-1 text-sm text-cyan-100">Acompanhe usuários, unidades e guias processadas sem abrir dados sensíveis dos tenants.</p></div>
+          <div><div className="mb-2 flex items-center gap-2 text-sm text-cyan-100"><Gauge className="h-5 w-5" /> Capacidade contratada</div><h1 className="text-2xl font-bold md:text-3xl flex items-center gap-2"><LimitesIcon className="h-7 w-7 shrink-0"/>Uso & Limites</h1><p className="mt-1 text-sm text-cyan-100">Acompanhe usuários, unidades e guias processadas sem abrir dados sensíveis dos tenants.</p></div>
           <button type="button" onClick={load} className="inline-flex items-center justify-center gap-2 rounded-xl bg-white/15 px-4 py-2 text-sm font-medium hover:bg-white/20"><RefreshCw className="h-4 w-4" /> Atualizar</button>
         </div>
       </div>
