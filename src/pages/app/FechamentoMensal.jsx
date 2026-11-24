@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { FechamentoMensalIcon as CalendarRange, FechamentoMensalIcon } from '../../components/layout/MedSyncCoreIcons'
 import { supabase } from '../../lib/supabase/client'
@@ -9,24 +9,42 @@ import DataTable from '../../components/ui/DataTable'
 const dinheiro = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
 export default function FechamentoMensal() {
-  const { tenantAtual } = useTenant()
+  const { tenantAtual, unidadeAtual } = useTenant()
   const [loading, setLoading] = useState(false)
+  const [erro, setErro] = useState('')
+  const requestRef = useRef(0)
   const [conciliacoes, setConciliacoes] = useState([])
 
   const carregar = async () => {
-    if (!tenantAtual?.id) return
+    const request = ++requestRef.current
+    setConciliacoes([])
+    setErro('')
+    if (!tenantAtual?.id) { setLoading(false); return }
     setLoading(true)
-    const { data, error } = await supabase
-      .from('conciliacoes')
-      .select('id,competencia,created_at,valor_cobrado,valor_glosa,valor_pago,data_pagamento,data_pagamento_realizada,metadata')
-      .eq('tenant_id', tenantAtual.id)
-      .limit(5000)
-    if (error) console.error('Erro ao carregar fechamento mensal:', error)
-    setConciliacoes(data || [])
-    setLoading(false)
+    const paginar = async criarConsulta => {
+      const rows = []
+      const pageSize = 500
+      for (let offset = 0; ; offset += pageSize) {
+        if (request !== requestRef.current) return []
+        let query = criarConsulta()
+        if (unidadeAtual?.id) query = query.eq('unidade_id', unidadeAtual.id)
+        const { data, error } = await query.order('id').range(offset, offset + pageSize - 1)
+        if (error) throw error
+        rows.push(...(data || []))
+        if ((data || []).length < pageSize) return rows
+      }
+    }
+    try {
+      const rows = await paginar(() => supabase.from('conciliacoes').select('id,data_competencia,created_at,valor_cobrado,valor_glosa,valor_pago,data_pagamento,data_pagamento_realizada,metadata').eq('tenant_id', tenantAtual.id))
+      if (request === requestRef.current) setConciliacoes(rows)
+    } catch (error) {
+      if (request === requestRef.current) { setConciliacoes([]); setErro(error.message || 'Falha ao carregar os dados.'); }
+    } finally {
+      if (request === requestRef.current) setLoading(false)
+    }
   }
 
-  useEffect(() => { carregar() }, [tenantAtual?.id])
+  useEffect(() => { void carregar(); return () => { requestRef.current += 1 } }, [tenantAtual?.id, unidadeAtual?.id])
   const meses = useMemo(() => montarFechamentoMensal(conciliacoes), [conciliacoes])
 
   const columns = useMemo(() => [
@@ -70,9 +88,10 @@ export default function FechamentoMensal() {
           <div className="flex items-center gap-2"><CalendarRange className="h-6 w-6 text-indigo-600" /><h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2"><FechamentoMensalIcon className="h-7 w-7 shrink-0 text-blue-700 dark:text-blue-300"/>Fechamento Mensal</h1></div>
           <p className="mt-1 text-sm text-gray-500">Posição operacional por competência. Previsão de pagamento não é tratada como recebimento realizado.</p>
         </div>
-        <button data-manual-id="fechamento-atualizar" type="button" onClick={carregar} className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Atualizar</button>
+        <button data-manual-id="fechamento-atualizar" type="button" disabled={loading} onClick={carregar} className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Atualizar</button>
       </div>
 
+      {erro && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">Não foi possível carregar os dados: {erro}. Os indicadores não estão disponíveis. <button type="button" onClick={carregar} className="font-semibold underline">Tentar novamente</button></div>}
       <div data-manual-id="fechamento-tabela">
       <DataTable
         data={meses}
@@ -81,7 +100,7 @@ export default function FechamentoMensal() {
         pageSize={12}
         pageSizeOptions={[12, 24, 48]}
         searchPlaceholder="Buscar competência..."
-        emptyMessage="Nenhuma competência encontrada."
+        emptyMessage={erro ? 'Dados indisponíveis por erro de consulta.' : 'Nenhuma competência encontrada.'}
         getRowId={(row) => row.competencia}
       />
       </div>
