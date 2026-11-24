@@ -708,6 +708,7 @@ export default function ConveniosClinica() {
                   tenantId={tenantAtual?.id}
                   convenioId={selecionado.id}
                   codigos={selecionado.clinica_codigos_cbo || []}
+                  unidades={unidades.filter((u) => (selecionado.unidades_vinculadas || []).some((v) => v.unidade_id === u.id))}
                   onChanged={refreshSelected}
                 />
                 <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-3 text-xs text-slate-600">
