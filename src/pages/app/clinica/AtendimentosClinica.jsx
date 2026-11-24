@@ -77,6 +77,23 @@ const statusTone = {
   cancelado: 'rose',
 }
 
+const statusLabel = {
+  aberto: 'Aberto',
+  em_atendimento: 'Em atendimento',
+  aguardando_autorizacao: 'Aguardando autorização',
+  pronto_faturar: 'Pronto para faturar',
+  encerrado: 'Encerrado',
+  cancelado: 'Cancelado',
+}
+const dataLocalFila = (value) => {
+  if (!value) return ''
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }).split('/').reverse().join('-')
+}
+const lerPreferenciasFila = (key) => {
+  try { return JSON.parse(sessionStorage.getItem(key) || '{}') || {} } catch { return {} }
+}
+
 const patientInitials = (name) => {
   const parts = String(name || 'Paciente').trim().split(/\s+/).filter(Boolean)
   return (parts.length > 1 ? parts[0][0] + parts[parts.length - 1][0] : parts[0]?.slice(0, 2) || 'P').toUpperCase()
@@ -135,11 +152,29 @@ export default function AtendimentosClinica() {
   const [novoOpen, setNovoOpen] = useState(false)
   const [selecionadoId, setSelecionadoId] = useState(null)
   const [tab, setTab] = useState('episodio')
-  const [filtro, setFiltro] = useState(pacienteQuery?'todos':'andamento')
   const [busca, setBusca] = useState('')
-  const [dataFila, setDataFila] = useState('')
-  const [profissionalFila, setProfissionalFila] = useState('')
-  const profissionaisFila = useMemo(() => [...new Set(atendimentos.map(a => a.clinica_profissionais?.nome).filter(Boolean))].sort((a,b) => a.localeCompare(b,'pt-BR')), [atendimentos])
+  const chaveFila = tenantAtual?.id && user?.id ? 'medsync:fila:v2:' + tenantAtual.id + ':' + (unidadeAtual?.id || 'todas') + ':' + user.id : ''
+  const [preferenciasFila, setPreferenciasFila] = useState({ chave: '', valores: {} })
+  const contextoFila = chaveFila + ':' + (pacienteQuery || '')
+  const prefs = preferenciasFila.chave === contextoFila ? preferenciasFila.valores : pacienteQuery ? {} : chaveFila ? lerPreferenciasFila(chaveFila) : {}
+  const filtro = prefs.filtro || (pacienteQuery ? 'todos' : 'andamento')
+  const dataFila = prefs.data || ''
+  const profissionalFila = prefs.profissional || ''
+  const ordemFila = prefs.ordem || 'status'
+  const atualizarFila = (patch) => {
+    setPreferenciasFila(current => {
+      const anterior = current.chave === contextoFila ? current.valores : pacienteQuery ? {} : chaveFila ? lerPreferenciasFila(chaveFila) : {}
+      const valores = { ...anterior, ...patch }
+      if (chaveFila && !pacienteQuery) {
+        try { sessionStorage.setItem(chaveFila, JSON.stringify(valores)) } catch { /* armazenamento indisponível */ }
+      }
+      return { chave: contextoFila, valores }
+    })
+  }
+  const setFiltro = value => atualizarFila({ filtro: value })
+  const setDataFila = value => atualizarFila({ data: value })
+  const setProfissionalFila = value => atualizarFila({ profissional: value })
+  const profissionaisFila = useMemo(() => Array.from(new Map(atendimentos.filter(a => a.profissional_id && a.clinica_profissionais?.nome).map(a => [a.profissional_id, { id: a.profissional_id, nome: a.clinica_profissionais.nome }])).values()).sort((a,b) => a.nome.localeCompare(b.nome,'pt-BR')), [atendimentos])
   const [vitalOpen, setVitalOpen] = useState(false)
   const [prescricaoOpen, setPrescricaoOpen] = useState(false)
   const [exameOpen, setExameOpen] = useState(false)
@@ -279,23 +314,23 @@ export default function AtendimentosClinica() {
     [beneficiarios, form.pacienteId]
   )
 
-  const filtrados = useMemo(() => {
+  const baseFila = useMemo(() => {
     const termo = busca.trim().toLowerCase()
     const prioridade = { em_atendimento: 0, aguardando_autorizacao: 1, aberto: 2, pronto_faturar: 3, encerrado: 4, cancelado: 5 }
     return atendimentos.filter((a) => {
       if(pacienteQuery&&a.paciente_id!==pacienteQuery)return false
-      if (dataFila && (!a.data_entrada || new Date(a.data_entrada).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) !== dataFila.split('-').reverse().join('/'))) return false
-      if (profissionalFila && a.clinica_profissionais?.nome !== profissionalFila) return false
+      if (dataFila && dataLocalFila(a.data_entrada) !== dataFila) return false
+      if (profissionalFila && !isEspecialistaRestrito && a.profissional_id !== profissionalFila) return false
       if (termo && ![a.numero_atendimento, a.clinica_pacientes?.nome, a.clinica_pacientes?.numero_prontuario, a.codigo_atendimento, a.clinica_profissionais?.nome, a.convenios?.nome]
         .filter(Boolean).join(' ').toLowerCase().includes(termo)) return false
-      if (filtro === 'andamento') return ['aberto', 'em_atendimento', 'aguardando_autorizacao'].includes(a.status)
-      if (filtro === 'finalizados') return ['encerrado', 'pronto_faturar'].includes(a.status)
       return true
-    }).sort((a, b) => (
-      (prioridade[a.status] ?? 9) - (prioridade[b.status] ?? 9)
-      || new Date(b.data_entrada) - new Date(a.data_entrada)
-    ))
-  }, [atendimentos, busca, filtro,pacienteQuery,dataFila,profissionalFila])
+    }).sort((a, b) => ordemFila === 'horario'
+      ? new Date(a.data_entrada) - new Date(b.data_entrada)
+      : (prioridade[a.status] ?? 9) - (prioridade[b.status] ?? 9) || new Date(b.data_entrada) - new Date(a.data_entrada))
+  }, [atendimentos, busca, pacienteQuery, dataFila, profissionalFila, isEspecialistaRestrito, ordemFila])
+  const filtrados = useMemo(() => baseFila.filter(a => filtro === 'andamento'
+    ? ['aberto', 'em_atendimento', 'aguardando_autorizacao'].includes(a.status)
+    : filtro === 'finalizados' ? ['encerrado', 'pronto_faturar'].includes(a.status) : true), [baseFila, filtro])
 
   const abrirNovoAtendimento = () => {
     setForm({
@@ -683,10 +718,10 @@ export default function AtendimentosClinica() {
 
       {pacienteQuery&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs font-semibold text-blue-800">Atendimentos do paciente selecionado <Link to="/clinica/atendimentos" className={clinicSecondaryButtonClass}>Ver todos</Link></div>}
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <ClinicMetricCard label="Na fila" value={atendimentos.filter((item) => ['aberto','em_atendimento','aguardando_autorizacao'].includes(item.status)).length} hint="episódios que exigem ação" icon={Activity} tone="sky" />
-        <ClinicMetricCard label="Em atendimento" value={atendimentos.filter((item) => item.status === 'em_atendimento').length} hint="episódios iniciados" icon={PlayCircle} tone="emerald" />
-        <ClinicMetricCard label="Aguardando autorização" value={atendimentos.filter((item) => item.status === 'aguardando_autorizacao').length} hint="pendência regulatória" icon={ShieldCheck} tone="amber" />
-        <ClinicMetricCard label="Prontos para faturar" value={atendimentos.filter((item) => item.status === 'pronto_faturar').length} hint="episódios encerrados" icon={CheckCircle2} tone="violet" />
+        <ClinicMetricCard label="Na fila" value={baseFila.filter((item) => ['aberto','em_atendimento','aguardando_autorizacao'].includes(item.status)).length} hint="episódios que exigem ação" icon={Activity} tone="sky" />
+        <ClinicMetricCard label="Em atendimento" value={baseFila.filter((item) => item.status === 'em_atendimento').length} hint="episódios iniciados" icon={PlayCircle} tone="emerald" />
+        <ClinicMetricCard label="Aguardando autorização" value={baseFila.filter((item) => item.status === 'aguardando_autorizacao').length} hint="pendência regulatória" icon={ShieldCheck} tone="amber" />
+        <ClinicMetricCard label="Prontos para faturar" value={baseFila.filter((item) => item.status === 'pronto_faturar').length} hint="episódios encerrados" icon={CheckCircle2} tone="violet" />
       </section>
 
       <div className="grid min-h-[calc(100vh-260px)] gap-4 xl:grid-cols-[300px_minmax(0,1fr)]">
@@ -720,9 +755,9 @@ export default function AtendimentosClinica() {
             </label>
             <div className="mt-3 grid grid-cols-3 gap-2">
               {[
-                ['todos', 'Todos', atendimentos.length],
-                ['andamento', 'Em atendimento', atendimentos.filter((a) => ['aberto','em_atendimento','aguardando_autorizacao'].includes(a.status)).length],
-                ['finalizados', 'Finalizados', atendimentos.filter((a) => ['encerrado','pronto_faturar'].includes(a.status)).length],
+                ['todos', 'Todos', baseFila.length],
+                ['andamento', 'Em aberto', baseFila.filter((a) => ['aberto','em_atendimento','aguardando_autorizacao'].includes(a.status)).length],
+                ['finalizados', 'Finalizados', baseFila.filter((a) => ['encerrado','pronto_faturar'].includes(a.status)).length],
               ].map(([value,label,count]) => (
                 <button key={value} type="button" onClick={() => setFiltro(value)} className={`rounded-lg border px-2 py-2 text-[10px] font-semibold ${filtro === value ? 'border-blue-200 bg-blue-50 text-[#0757f2]' : 'border-slate-200 bg-white text-slate-500'}`}>
                   {label} {count ? <span className="ml-1 rounded-full bg-current/10 px-1.5 py-0.5">{count}</span> : null}
@@ -730,9 +765,11 @@ export default function AtendimentosClinica() {
               ))}
             </div>
             <div className="mt-3 grid gap-2 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
-              <div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold text-slate-700">Filtros da fila</span><button type="button" onClick={() => { setDataFila(''); setProfissionalFila(''); setBusca(''); setFiltro('todos') }} className="text-xs font-semibold text-[#0757f2]">Limpar</button></div>
+              <div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold text-slate-700">Filtros da fila</span><button type="button" onClick={() => { atualizarFila({ data: '', profissional: '', ordem: 'status', filtro: 'todos' }); setBusca('') }} className="text-xs font-semibold text-[#0757f2]">Limpar</button></div>
               <label className="text-xs text-slate-600">Data de entrada<input type="date" value={dataFila} onChange={e => setDataFila(e.target.value)} className={clinicFieldClass + ' mt-1 w-full'} /></label>
-              {!isEspecialistaRestrito && <label className="text-xs text-slate-600">Profissional<select value={profissionalFila} onChange={e => setProfissionalFila(e.target.value)} className={clinicFieldClass + ' mt-1 w-full'}><option value="">Todos os profissionais</option>{profissionaisFila.map(nome => <option key={nome} value={nome}>{nome}</option>)}</select></label>}
+              {!isEspecialistaRestrito && <label className="text-xs text-slate-600">Profissional<select value={profissionalFila} onChange={e => setProfissionalFila(e.target.value)} className={clinicFieldClass + ' mt-1 w-full'}><option value="">Todos os profissionais</option>{profissionaisFila.map(p => <option key={p.id} value={p.id}>{p.nome}</option>)}</select></label>}
+              <label className="text-xs text-slate-600">Ordenação<select className={clinicFieldClass + ' mt-1 w-full'} value={ordemFila} onChange={e => atualizarFila({ ordem: e.target.value })}><option value="status">Status e entrada recente</option><option value="horario">Horário de entrada</option></select></label>
+              <div className="flex flex-wrap gap-2"><button type="button" onClick={() => setDataFila(dataLocalFila(new Date()))} className={clinicSecondaryButtonClass}>Hoje</button>{hasFeature('clinica_agenda') && <Link to={'/clinica/agenda?data=' + encodeURIComponent(dataFila || dataLocalFila(new Date())) + (pacienteQuery ? '&paciente=' + encodeURIComponent(pacienteQuery) : '')} className={clinicSecondaryButtonClass}>Ver agenda</Link>}</div>
               <p className="text-xs text-slate-500">{unidadeAtual?.nome || 'Todas as unidades'} · {dataFila ? 'Data selecionada' : 'Todas as datas'}</p>
             </div>
           </div>
@@ -749,10 +786,10 @@ export default function AtendimentosClinica() {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
                         <p className="min-w-0 flex-1 truncate text-xs font-bold text-slate-900">{a.clinica_pacientes?.nome || 'Paciente'}</p>
-                        <ClinicStatusBadge tone={statusTone[a.status] || 'slate'}>{a.status === 'em_atendimento' ? 'Em atendimento' : a.status?.replaceAll('_',' ')}</ClinicStatusBadge>
+                        <ClinicStatusBadge tone={statusTone[a.status] || 'slate'}>{statusLabel[a.status] || a.status}</ClinicStatusBadge>
                       </div>
                       <p className="mt-1 truncate text-[10px] font-semibold text-[#0757f2]">#{a.numero_atendimento || a.codigo_atendimento}</p>
-                      <p className="mt-1 truncate text-[11px] text-slate-600">{new Date(a.data_entrada).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})} · {a.tipo_atendimento}</p>
+                      <p className="mt-1 truncate text-[11px] text-slate-600">{new Date(a.data_entrada).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})} · {a.tipo_atendimento}</p>
                        <p className="mt-1 truncate text-xs text-slate-500">{a.convenios?.nome || 'Sem convênio'} · Pront. {a.clinica_pacientes?.numero_prontuario || '—'}</p>
                       {!isEspecialistaRestrito && <p className="mt-0.5 truncate text-[10px] text-slate-400">{a.clinica_profissionais?.nome || 'Sem profissional'}</p>}
                     </div>
@@ -760,11 +797,11 @@ export default function AtendimentosClinica() {
                 )
               })}
             </div>
-          ) : <ClinicEmptyState title="Nenhum atendimento" description="Abra um atendimento para iniciar o fluxo clínico." icon={Stethoscope} />}
+          ) : <ClinicEmptyState title="Nenhum atendimento encontrado" description="Ajuste os filtros ou abra um novo atendimento." icon={Stethoscope} />}
         </section>
 
         <main className="min-w-0 space-y-3">
-          <div className="flex items-center justify-between gap-3 px-1">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-1">
             <div className="text-xs text-slate-500">Atendimentos <span className="px-2 text-slate-300">›</span> <strong className="text-slate-700">{selecionado ? `#${selecionado.numero_atendimento || selecionado.codigo_atendimento}` : 'Selecione um atendimento'}</strong></div>
             <div className="flex flex-wrap items-center justify-end gap-2">
               {selecionado?.status === 'aberto' && (
