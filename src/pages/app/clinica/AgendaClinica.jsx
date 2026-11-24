@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { CalendarDays, CheckCircle2, Clock3, Plus, UserRound } from 'lucide-react'
+import { especialidadesProfissional, cboSelecionado } from '../../../lib/clinica/profissionalEspecialidades'
 import ClinicCustomSessionsEditor from '../../../components/clinica/ClinicCustomSessionsEditor'
 import { construirSessoesPersonalizadas } from '../../../lib/clinica/agendaMultipleDates'
 import {
@@ -72,6 +73,7 @@ const emptyForm = {
   fim: '',
   tipo: 'consulta',
   regraCboId: '',
+  cboAtendimento: '',
   // Padrões operacionais da Clínica: eletivo, sem acidente e ambulatorial.
   // O usuário pode corrigir o indicador se o caso exigir.
   tissIndicadorAcidente: '9',
@@ -362,9 +364,11 @@ export default function AgendaClinica() {
   const dataFinalMes = mesSelecionado ? mesSelecionado + '-' + String(ultimoDiaMes).padStart(2, '0') : ''
   const datasSessao = [...new Set([dataInicialMes, ...(form.datasMes || [])].filter(Boolean))].sort()
 
+  const profissionalAgendamento = profissionais.find((item) => item.id === form.profissionalId)
+  const opcoesEspecialidade = especialidadesProfissional(profissionalAgendamento)
+  const cboAtendimento = cboSelecionado(profissionalAgendamento, form.cboAtendimento)
   const regrasCobrancaDisponiveis = useMemo(() => {
-    const profissional = profissionais.find((item) => item.id === form.profissionalId)
-    const cbo = profissional?.cbo
+    const cbo = cboAtendimento
     const convenioId = beneficiosPaciente.find((item) => item.id === form.beneficiarioId)?.convenio_id || null
     if (!cbo || !convenioId) return []
     return codigosCobranca.filter((item) => (
@@ -373,7 +377,7 @@ export default function AgendaClinica() {
       && item.tipo_agendamento === form.tipo
       && (!item.unidade_id || item.unidade_id === form.unidadeId)
     ))
-  }, [codigosCobranca, profissionais, form.profissionalId, form.tipo, form.beneficiarioId, form.unidadeId, beneficiosPaciente])
+  }, [codigosCobranca, cboAtendimento, form.tipo, form.beneficiarioId, form.unidadeId, beneficiosPaciente])
 
   const codigoCobrancaPrevisto = useMemo(() => (
     regrasCobrancaDisponiveis.find((item) => item.id === form.regraCboId)
@@ -398,12 +402,18 @@ export default function AgendaClinica() {
 
   const prepararSessoes = () => form.sessoesPersonalizadas.map((sessao) => ({
     ...sessao,
+    cboAtendimento: cboSelecionado(profissionais.find((item) => item.id === sessao.profissionalId), sessao.cboAtendimento),
+    regraCboId: codigosCobranca.find((item) => item.id === sessao.regraCboId && item.cbo === cboSelecionado(profissionais.find((p) => p.id === sessao.profissionalId), sessao.cboAtendimento) && item.convenio_id === beneficiosPaciente.find((b) => b.id === form.beneficiarioId)?.convenio_id && item.tipo_agendamento === sessao.tipo && (!item.unidade_id || item.unidade_id === form.unidadeId))?.id || '',
     duracaoMinutos: durationForType(configForm, sessao.tipo),
   }))
 
   const criar = async (event) => {
     event?.preventDefault()
     if (salvandoAgendamento) return
+    if (step >= 1 && form.modoAgendamento !== 'personalizado' && opcoesEspecialidade.length > 1 && !cboAtendimento) {
+      notify.error('Selecione a especialidade em que o profissional realizará este atendimento.')
+      return
+    }
     if (step >= 1 && form.modoAgendamento !== 'personalizado'
       && regrasCobrancaDisponiveis.length > 1 && !codigoCobrancaPrevisto) {
       notify.error('Selecione o procedimento contratado para este convênio e CBO.')
@@ -413,15 +423,17 @@ export default function AgendaClinica() {
       const convenioId = beneficiosPaciente.find((item) => item.id === form.beneficiarioId)?.convenio_id
       const pendente = form.sessoesPersonalizadas.findIndex((sessao) => {
         const profissional = profissionais.find((item) => item.id === sessao.profissionalId)
+        const cbo = cboSelecionado(profissional, sessao.cboAtendimento)
+        if (especialidadesProfissional(profissional).length > 1 && !cbo) return true
         const regras = codigosCobranca.filter((item) => (
-          item.convenio_id === convenioId && item.cbo === profissional?.cbo
+          item.convenio_id === convenioId && item.cbo === cbo
           && item.tipo_agendamento === sessao.tipo
           && (!item.unidade_id || item.unidade_id === form.unidadeId)
         ))
         return regras.length > 1 && !regras.some((item) => item.id === sessao.regraCboId)
       })
       if (pendente >= 0) {
-        notify.error('Escolha o procedimento contratado da sessão ' + (pendente + 1) + '.')
+        notify.error('Escolha a especialidade e, se necessário, o procedimento contratado da sessão ' + (pendente + 1) + '.')
         return
       }
     }
@@ -481,6 +493,8 @@ export default function AgendaClinica() {
         unidadeId: form.unidadeId,
         payload: {
           ...form,
+          cboAtendimento,
+          regraCboId: codigoCobrancaPrevisto?.id || '',
           convenioId: beneficio?.convenio_id || null,
           sessoesPersonalizadas: form.modoAgendamento === 'personalizado' ? prepararSessoes() : [],
         },
@@ -622,6 +636,7 @@ export default function AgendaClinica() {
     setForm((current) => ({
       ...current,
       tipo,
+      regraCboId: '',
       tissTipoAtendimento: tipo === 'terapia' ? '03' : tipo === 'exame' ? '23' : '',
       tissTipoConsulta: '',
       fim: current.inicio ? aplicarDuracao(current.inicio, tipo, current.unidadeId) : '',
@@ -634,6 +649,8 @@ export default function AgendaClinica() {
       unidadeId,
       salaId: '',
       profissionalId: '',
+      cboAtendimento: '',
+      regraCboId: '',
       fim: current.inicio ? aplicarDuracao(current.inicio, current.tipo, unidadeId) : '',
     }))
   }
@@ -910,7 +927,7 @@ export default function AgendaClinica() {
                     <ClinicFormField label="Convênio / carteira" className="md:col-span-2">
                       <ClinicCombobox
                         value={form.beneficiarioId}
-                        onChange={(value) => setForm({ ...form, beneficiarioId: value })}
+                        onChange={(value) => setForm({ ...form, beneficiarioId: value, regraCboId: '', sessoesPersonalizadas: form.sessoesPersonalizadas.map((sessao) => ({ ...sessao, regraCboId: '' })) })}
                         placeholder="Particular / sem carteira selecionada"
                         searchPlaceholder="Digite convênio, plano ou carteirinha..."
                         options={beneficiosPaciente.map((item) => ({
@@ -968,7 +985,7 @@ export default function AgendaClinica() {
                     <ClinicCombobox
                       required
                       value={form.profissionalId}
-                      onChange={(value) => setForm({ ...form, profissionalId: value })}
+                      onChange={(value) => setForm({ ...form, profissionalId: value, cboAtendimento: '', regraCboId: '' })}
                       placeholder="Selecione o profissional"
                       searchPlaceholder="Digite nome, especialidade, conselho ou CBO..."
                       options={profissionaisDisponiveis.map((item) => ({
@@ -979,6 +996,14 @@ export default function AgendaClinica() {
                     />
                   </ClinicFormField>
 
+                  {opcoesEspecialidade.length > 0 && (
+                    <ClinicFormField label="Especialidade do atendimento" required={opcoesEspecialidade.length > 1}>
+                      <select className={clinicFieldClass} required={opcoesEspecialidade.length > 1} value={cboAtendimento || ''} onChange={(event) => setForm((current) => ({ ...current, cboAtendimento: event.target.value, regraCboId: '' }))}>
+                        <option value="">Selecione a especialidade</option>
+                        {opcoesEspecialidade.map((item) => <option key={item.cbo} value={item.cbo}>{item.especialidade || item.cbo} · CBO {item.cbo}</option>)}
+                      </select>
+                    </ClinicFormField>
+                  )}
                   <ClinicFormField label="Sala / consultório">
                     <ClinicCombobox
                       value={form.salaId}
@@ -1270,7 +1295,7 @@ export default function AgendaClinica() {
                         const profissional = profissionais.find((p) => p.id === sessao.profissionalId)
                         const convenioId = beneficiosPaciente.find((b) => b.id === form.beneficiarioId)?.convenio_id
                         const regra = codigosCobranca.find((c) => (
-                          c.convenio_id === convenioId && c.cbo === profissional?.cbo && c.tipo_agendamento === sessao.tipo
+                          c.convenio_id === convenioId && c.cbo === cboSelecionado(profissional, sessao.cboAtendimento) && c.tipo_agendamento === sessao.tipo && (!c.unidade_id || c.unidade_id === form.unidadeId) && (!sessao.regraCboId || sessao.regraCboId === c.id)
                         ))
                         return (
                           <div key={sessao.id} className="rounded-lg border border-indigo-100 bg-white px-3 py-2">
@@ -1278,7 +1303,7 @@ export default function AgendaClinica() {
                               {sessao.data.split('-').reverse().join('/')} às {sessao.horario}
                             </p>
                             <p className="text-xs text-slate-700">
-                              {profissional?.nome || 'Especialista não informado'} · {appointmentTypes[sessao.tipo]}
+                              {profissional?.nome || 'Especialista não informado'} · {especialidadesProfissional(profissional).find((item) => item.cbo === cboSelecionado(profissional, sessao.cboAtendimento))?.especialidade || 'Especialidade não informada'} · {appointmentTypes[sessao.tipo]}
                             </p>
                             <p className="mt-1 text-[11px] text-slate-500">
                               {durationForType(configForm, sessao.tipo)} min · {regra ? 'TUSS ' + regra.codigo_tuss : 'Cobrança pendente por convênio/CBO'}
@@ -1293,6 +1318,7 @@ export default function AgendaClinica() {
                   <p className="text-xs font-bold uppercase tracking-wider text-sky-600">Agendamento</p>
                   <p className="mt-2 text-lg font-bold text-slate-950">{form.inicio ? new Date(form.inicio).toLocaleString('pt-BR') : 'Data não informada'}</p>
                   <p className="mt-1 text-sm text-slate-500">{profissionais.find((item) => item.id === form.profissionalId)?.nome || 'Profissional não selecionado'} · {appointmentTypes[form.tipo] || form.tipo}</p>
+                  <p className="mt-1 text-xs font-semibold text-slate-700">Especialidade: {opcoesEspecialidade.find((item) => item.cbo === cboAtendimento)?.especialidade || 'Não informada'}</p>
                   <p className="mt-1 text-xs text-slate-500">Sala: {salas.find((sala) => sala.id === form.salaId)?.nome || 'Sem sala específica'}</p>
                   <p className="mt-2 text-xs font-semibold text-[#0757f2]">{durationForType(configForm, form.tipo)} minutos · término {form.fim ? hhmm(form.fim) : 'automático'}</p>
                   {form.encaixe && (
