@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Calendar, Save } from 'lucide-react'
+import { ArrowLeft, Save } from 'lucide-react'
+import { AgendaClinicaIcon as Calendar, ConciliacaoIcon } from '../../components/layout/MedSyncCoreIcons'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
@@ -133,7 +134,7 @@ export default function EditarConciliacaoV3() {
   const financialFields = [['valor_cobrado','Valor cobrado'],['valor_pago','Valor pago'],['valor_pago_sem_recurso','Pago sem recurso'],['valor_glosa','Glosa atual'],['valor_glosa_original','Glosa original'],['valor_glosa_aceito','Glosa aceita'],['valor_recurso','Valor recurso'],['valor_recurso_deferido','Recurso deferido'],['valor_recurso_indeferido','Recurso indeferido'],['valor_recurso_em_aberto','Recurso em aberto']]
 
   return <div className="min-h-screen bg-gray-50 p-4 md:p-6"><div className="mx-auto max-w-7xl space-y-5">
-    <div className="flex items-center gap-3"><Link to="/conciliacao" className="rounded-xl border bg-white p-2"><ArrowLeft className="h-5 w-5" /></Link><div><h1 className="text-2xl font-bold">Editar Conciliação</h1><p className="text-sm text-gray-500">Pagamento real, tributos da operadora e tributos da nota fiscal permanecem separados.</p></div></div>
+    <div className="flex items-center gap-3"><Link to="/conciliacao" className="rounded-xl border bg-white p-2"><ArrowLeft className="h-5 w-5" /></Link><div><h1 className="text-2xl font-bold flex items-center gap-2"><ConciliacaoIcon className="h-7 w-7 shrink-0 text-blue-700 dark:text-blue-300"/>Editar Conciliação</h1><p className="text-sm text-gray-500">Pagamento real, tributos da operadora e tributos da nota fiscal permanecem separados.</p></div></div>
     <form onSubmit={save} className="space-y-5">
       <Section title="Identificação e TISS"><div className="grid gap-4 md:grid-cols-3 lg:grid-cols-4">
         <Select label="Tipo pré-nota" value={form.pre_nota_tipo} onChange={(v)=>set('pre_nota_tipo',v)}><option value="">Selecione</option><option>PS</option><option>INT</option><option>AMB</option><option>EXA</option><option value="LIMINAR">LIMINAR</option></Select><Input label="Número pré-nota / lote" value={form.pre_nota_numero} onChange={(v)=>set('pre_nota_numero',v)} />
