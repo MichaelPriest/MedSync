@@ -3,13 +3,8 @@ import { useState, useEffect, useCallback as _useCallback } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { useTenant } from '../contexts/TenantContext'
 import { notificacaoService, TIPOS_NOTIFICACAO, PRIORIDADES_NOTIFICACAO } from '../services/notificacaoService'
-import { 
-  Bell, Check, Trash2, AlertCircle, FileText, CheckCircle,
-  Settings, ChevronRight, Filter, Search, X, RefreshCw,
-  Eye, EyeOff, Calendar, Clock, Star, TrendingUp, DollarSign,
-  Activity, Award, Target, Users, BarChart3, PieChart, 
-  Mail, MailOpen, Inbox, Zap, Shield, Sparkles, Menu, Stethoscope
-} from 'lucide-react'
+import { Check, Trash2, AlertCircle, CheckCircle, Settings, ChevronRight, Filter, Search, X, RefreshCw, Eye, EyeOff, Clock, Star, TrendingUp, Activity, Award, Target, Users, PieChart, Mail, MailOpen, Inbox, Zap, Shield, Sparkles, Menu, Stethoscope } from 'lucide-react'
+import { NotificacaoIcon as Bell, DocumentoClinicoIcon as FileText, AgendaClinicaIcon as Calendar, FinanceiroClinicoIcon as DollarSign, RelatorioClinicoIcon as BarChart3, NotificacaoIcon } from '../components/layout/MedSyncCoreIcons'
 
 export default function Notificacoes() {
   const { profile } = useAuth()
@@ -201,7 +196,7 @@ export default function Notificacoes() {
                     <Bell className="w-6 h-6 text-white" />
                   </div>
                   <div>
-                    <h1 className="bg-gradient-to-r from-gray-900 to-gray-700 bg-clip-text text-2xl font-bold text-transparent sm:text-3xl lg:text-4xl">
+                    <h1 className="bg-gradient-to-r from-gray-900 to-gray-700 bg-clip-text text-2xl font-bold text-transparent sm:text-3xl lg:text-4xl flex items-center gap-2"><NotificacaoIcon className="h-7 w-7 shrink-0 text-blue-700"/>
                       Central de Notificações
                     </h1>
                     <p className="text-gray-500 mt-1">
