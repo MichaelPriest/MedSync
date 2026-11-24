@@ -44,6 +44,19 @@ const clinicRuntimeError = (error) => {
   return error
 }
 
+// Paginação determinística para listas operacionais: a API pode limitar cada resposta.
+const listarPaginasClinica = async (query) => {
+  const rows = []
+  const pageSize = 500
+  const ordered = query.order('id', { ascending: true })
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await ordered.range(offset, offset + pageSize - 1)
+    if (error) throw clinicRuntimeError(error)
+    rows.push(...(data || []))
+    if ((data || []).length < pageSize) return rows
+  }
+}
+
 const _gerarCodigoAtendimento = () => {
   const stamp = new Date().toISOString().replace(/\D/g, '').slice(0, 14)
   return `ATD-${stamp}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`
@@ -197,9 +210,7 @@ export async function listarPacientesClinica({ tenantId, busca = '' }) {
     .eq('tenant_id', tenantId)
     .order('nome')
   if (busca.trim()) query = query.ilike('nome', `%${busca.trim()}%`)
-  const { data, error } = await query
-  if (error) throw clinicRuntimeError(error)
-  return data || []
+  return listarPaginasClinica(query)
 }
 
 export async function criarPacienteClinica({ tenantId, unidadeId = null, paciente, beneficiario = null }) {
@@ -553,9 +564,7 @@ export async function listarBeneficiariosClinica({ tenantId, pacienteId = null }
     .eq('ativo', true)
     .order('created_at', { ascending: false })
   if (pacienteId) query = query.eq('paciente_id', pacienteId)
-  const { data, error } = await query
-  if (error) throw clinicRuntimeError(error)
-  return data || []
+  return listarPaginasClinica(query)
 }
 
 export async function listarUsuariosClinica({ tenantId }) {
@@ -591,9 +600,7 @@ export async function listarProfissionaisClinica({ tenantId, unidadeId = null })
     .eq('tenant_id', tenantId)
     .order('nome')
   if (unidadeId) query = query.or(`unidade_id.eq.${unidadeId},unidade_id.is.null`)
-  const { data, error } = await query
-  if (error) throw clinicRuntimeError(error)
-  return data || []
+  return listarPaginasClinica(query)
 }
 
 export async function listarSalasClinica({ tenantId, unidadeId = null }) {
@@ -1091,9 +1098,7 @@ export async function listarAgendaClinica({ tenantId, unidadeId = null, inicio =
   if (unidadeId) query = query.eq('unidade_id', unidadeId)
   if (inicio) query = query.gte('inicio', inicio)
   if (fim) query = query.lt('inicio', fim)
-  const { data, error } = await query
-  if (error) throw clinicRuntimeError(error)
-  return data || []
+  return listarPaginasClinica(query)
 }
 
 
@@ -1430,9 +1435,7 @@ export async function listarAtendimentosClinica({ tenantId, unidadeId = null, pr
     .order('data_entrada', { ascending: false })
   if (unidadeId) query = query.eq('unidade_id', unidadeId)
   if (profissionalId) query = query.eq('profissional_id', profissionalId)
-  const { data, error } = await query
-  if (error) throw clinicRuntimeError(error)
-  return data || []
+  return listarPaginasClinica(query)
 }
 
 export async function atualizarStatusAtendimentoClinica({ tenantId, atendimentoId, status }) {
@@ -1759,30 +1762,27 @@ export async function listarGuiasClinica({
   if (somenteFaturamentoAberto) {
     query = query.in('status', ['rascunho', 'pendencia', 'pronta_envio'])
   }
-  const { data, error } = await query
-  if (error) throw clinicRuntimeError(error)
-
-  const guias = data || []
+  const guias = await listarPaginasClinica(query)
   if (!somenteDisponiveisParaLote || !guias.length) return guias
 
-  const { data: lotesAtivos, error: lotesError } = await supabase
+  const lotesAtivos = await listarPaginasClinica(supabase
     .from('clinica_lotes_tiss')
     .select('id')
     .eq('tenant_id', tenantId)
-    .in('status', ['rascunho', 'pronto_envio', 'enviado', 'protocolado', 'processado'])
+    .in('status', ['rascunho', 'pronto_envio', 'enviado', 'protocolado', 'processado']))
 
-  if (lotesError) throw clinicRuntimeError(lotesError)
-
-  const loteIds = (lotesAtivos || []).map((lote) => lote.id).filter(Boolean)
+  const loteIds = lotesAtivos.map(lote => lote.id).filter(Boolean)
   if (!loteIds.length) return guias
 
-  const { data: vinculos, error: vinculosError } = await supabase
-    .from('clinica_lote_guias')
-    .select('guia_id')
-    .eq('tenant_id', tenantId)
-    .in('lote_id', loteIds)
-
-  if (vinculosError) throw clinicRuntimeError(vinculosError)
+  const vinculos = []
+  for (let offset = 0; offset < loteIds.length; offset += 100) {
+    const page = await listarPaginasClinica(supabase
+      .from('clinica_lote_guias')
+      .select('id,guia_id')
+      .eq('tenant_id', tenantId)
+      .in('lote_id', loteIds.slice(offset, offset + 100)))
+    vinculos.push(...page)
+  }
 
   const guiasEmLoteAtivo = new Set((vinculos || []).map((vinculo) => vinculo.guia_id).filter(Boolean))
   return guias.filter((guia) => !guiasEmLoteAtivo.has(guia.id))
@@ -2020,9 +2020,7 @@ export async function listarLotesClinica({ tenantId, unidadeId = null }) {
     .eq('tenant_id', tenantId)
     .order('created_at', { ascending: false })
   if (unidadeId) query = query.eq('unidade_id', unidadeId)
-  const { data, error } = await query
-  if (error) throw clinicRuntimeError(error)
-  return data || []
+  return listarPaginasClinica(query)
 }
 
 // Guias do lote mantidas no historico, mesmo apos cancelamento.
@@ -2208,19 +2206,24 @@ export async function listarGuiasAutorizacaoClinica({ tenantId, unidadeId = null
     .order('created_at', { ascending: false })
   if (unidadeId) query = query.eq('unidade_id', unidadeId)
   if (pacienteId) query = query.eq('paciente_id',pacienteId)
-  const { data: guias, error } = await query
-  if (error) throw clinicRuntimeError(error)
-
-  const ids = (guias || []).map((g) => g.atendimento_id).filter(Boolean)
-  if (!ids.length) return guias || []
-
-  const { data: autorizacoes, error: authError } = await supabase
-    .from('clinica_autorizacoes_tiss')
-    .select('*')
-    .eq('tenant_id', tenantId)
-    .in('atendimento_id', ids)
-    .order('created_at', { ascending: false })
-  if (authError) throw clinicRuntimeError(authError)
+  const guias = await listarPaginasClinica(query)
+  const ids = [...new Set(guias.map(g => g.atendimento_id).filter(Boolean))]
+  const explicitIds = [...new Set(guias.map(g => g.autorizacao_id).filter(Boolean))]
+  const porAutorizacao = new Map()
+  // A autorização compartilhada pode pertencer a outro episódio do mesmo paciente.
+  // O vínculo explícito é prioritário; não substituí-lo por uma autorização recente.
+  for (const [field, values] of [['atendimento_id', ids], ['id', explicitIds]]) {
+    for (let offset = 0; offset < values.length; offset += 100) {
+      const rows = await listarPaginasClinica(supabase
+        .from('clinica_autorizacoes_tiss')
+        .select('*')
+        .eq('tenant_id', tenantId)
+        .in(field, values.slice(offset, offset + 100))
+        .order('created_at', { ascending: false }))
+      rows.forEach(item => porAutorizacao.set(item.id, item))
+    }
+  }
+  const autorizacoes = [...porAutorizacao.values()].sort((a,b) => String(b.created_at || '').localeCompare(String(a.created_at || '')) || String(a.id).localeCompare(String(b.id)))
 
   const ultima = new Map()
   for (const item of autorizacoes || []) {
