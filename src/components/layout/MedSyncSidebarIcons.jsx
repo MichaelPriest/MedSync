@@ -75,6 +75,8 @@ const routes = {
   '/saas/leads': [Users, 'blue'],
   '/saas/administradores': [ShieldCheck, 'slate'],
   '/relatorios-saas': [BarChart3, 'blue'],
+  'produto-conciliacao': [CircleDollarSign, 'emerald'],
+  'produto-clinica': [Stethoscope, 'cyan'],
   'sair': [LogOut, 'rose'],
   'voltar': [ArrowLeft, 'slate'],
 }
