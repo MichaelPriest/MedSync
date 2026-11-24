@@ -4,10 +4,12 @@ import { ChevronDown, RefreshCw, Plus, Pencil, CalendarDays, FileText } from 'lu
 import { supabase } from '../../lib/supabase/client'
 import { useAuth } from '../../contexts/AuthContext'
 import { useEntitlements } from '../../contexts/EntitlementsContext'
-import { ClinicLoading, ClinicEmptyState, ClinicStatusBadge, clinicFieldClass, clinicPrimaryButtonClass, clinicSecondaryButtonClass } from './ClinicUI'
+import { ClinicCombobox, ClinicLoading, ClinicEmptyState, ClinicStatusBadge, clinicFieldClass, clinicPrimaryButtonClass, clinicSecondaryButtonClass } from './ClinicUI'
 import ClinicDataTable from './ClinicDataTable'
 import ClinicPatientPIC from './ClinicPatientPIC'
 import ClinicPatientPriorAuth from './ClinicPatientPriorAuth'
+import ClinicProcedurePicker from './ClinicProcedurePicker'
+import { especialidadesProfissional } from '../../lib/clinica/profissionalEspecialidades'
 
 export const patientGroups = [
   {label:'Dados pessoais',items:[['geral','Dados pessoais'],['responsaveis','Dados dos responsáveis'],['escola','Dados da escola'],['convenios','Plano de saúde'],['relatorios','Relatórios','clinica_prontuario'],['equipe','Responsáveis clínicos','clinica_agenda'],['unidades','Unidades','clinica_agenda'],['documentos','Documentos'],['resumo','Resumo'],['contratos','Contratos'],['laudos','Laudo médico','clinica_prontuario'],['privacidade','Consentimentos']]},
@@ -64,7 +66,7 @@ const range=(from,to)=>({from:from+'T00:00:00-03:00',to:to+'T00:00:00-03:00'})
 const scoped=(table,cols,tenantId,pacienteId)=>supabase.from(table).select(cols).eq('tenant_id',tenantId).eq('paciente_id',pacienteId)
 async function read(query){const {data,error}=await query;if(error)throw error;return data||[]}
 
-function PatientRecords({config,tenantId,pacienteId,unidadeId}){
+function PatientRecords({config,tenantId,pacienteId,unidadeId,paciente}){
  const {profile}=useAuth()
  const allowed=profile?.tenant_id===tenantId&&(profile?.role==='admin_grupo'||profile?.is_tenant_admin===true)
  const [result,setResult]=useState({rows:[],loading:true,error:''})
@@ -72,6 +74,32 @@ function PatientRecords({config,tenantId,pacienteId,unidadeId}){
  const [form,setForm]=useState(null)
  const [saving,setSaving]=useState(false)
  const [history,setHistory]=useState(false)
+ const [references,setReferences]=useState({professionals:[],plans:[],contracts:[],loading:false,error:''})
+ const professionalCategory=['padrao_agenda','equipe_referencia','pic_rascunho'].includes(config.categoria)
+ const planCategory=['padrao_autorizacao','contrato_referencia'].includes(config.categoria)
+ const editingUnit=form?.id?form.unidade_id:unidadeId
+ useEffect(()=>{
+  if(!allowed||!form||(!professionalCategory&&!planCategory))return
+  let alive=true
+  setReferences({professionals:[],plans:[],contracts:[],loading:true,error:''})
+  const load=async()=>{
+   let professionals=[],plans=[],contracts=[]
+   if(professionalCategory){let q=supabase.from('clinica_profissionais').select('id,nome,cbo,especialidade,especialidades_adicionais,ativo,unidade_id').eq('tenant_id',tenantId).eq('ativo',true).order('nome');if(editingUnit)q=q.or('unidade_id.is.null,unidade_id.eq.'+editingUnit);professionals=await read(q)}
+   if(planCategory){let q=scoped('clinica_beneficiarios','id,convenio_id,numero_carteira,plano,ativo,unidade_id,convenios(nome)',tenantId,pacienteId).eq('ativo',true);if(editingUnit)q=q.or('unidade_id.is.null,unidade_id.eq.'+editingUnit);plans=await read(q)}
+   if(config.categoria==='contrato_referencia'&&plans.length){let q=supabase.from('clinica_contratos_precificacao').select('id,convenio_id,unidade_id,nome,numero_contrato,vigencia_inicio,vigencia_fim,status').eq('tenant_id',tenantId).in('convenio_id',[...new Set(plans.map(b=>b.convenio_id))]).order('vigencia_inicio',{ascending:false});if(editingUnit)q=q.or('unidade_id.is.null,unidade_id.eq.'+editingUnit);contracts=await read(q)}
+   return {professionals,plans,contracts,loading:false,error:''}
+  }
+  load().then(v=>{if(alive)setReferences(v)}).catch(e=>{if(alive)setReferences({professionals:[],plans:[],contracts:[],loading:false,error:e.message||'Falha ao consultar cadastros.'})})
+  return()=>{alive=false}
+ },[allowed,Boolean(form),editingUnit,tenantId,pacienteId,config.categoria])
+ const updateDados=values=>setForm(old=>({...old,dados:{...old.dados,...values}}))
+ const prof=references.professionals.find(p=>p.id===form?.dados.profissional_id)
+ const plan=references.plans.find(p=>p.id===form?.dados.beneficiario_id)
+ const profField=config.categoria==='equipe_referencia'?'nome':config.categoria==='pic_rascunho'?'responsavel':'profissional'
+ const profOptions=references.professionals.map(p=>({value:p.id,label:p.nome,description:p.especialidade||''}))
+ const chooseProf=id=>{const p=references.professionals.find(v=>v.id===id);const specs=especialidadesProfissional(p);updateDados({profissional_id:id,[profField]:p?.nome||'',cbo:specs.length===1?specs[0].cbo:'',especialidade:specs.length===1?specs[0].especialidade:''})}
+ const choosePlan=id=>{const b=references.plans.find(v=>v.id===id);updateDados({beneficiario_id:id,convenio_id:b?.convenio_id||'',convenio:b?.convenios?.nome||'',tabela:'22',codigo:'',descricao:''})}
+ const chooseContract=id=>{const c=references.contracts.find(v=>v.id===id);if(c)updateDados({contrato_id:c.id,numero:c.numero_contrato||c.nome,inicio:c.vigencia_inicio||'',fim:c.vigencia_fim||'',referencia:c.nome})}
  useEffect(()=>{
   let active=true
   if(!allowed)return undefined
@@ -93,6 +121,8 @@ function PatientRecords({config,tenantId,pacienteId,unidadeId}){
   if(!form.titulo.trim()){setResult(r=>({...r,error:'Informe um título.'}));return}
   if(config.categoria==='padrao_agenda'&&!form.id&&!unidadeId){setResult(r=>({...r,error:'Selecione uma unidade antes de cadastrar o padrão.'}));return}
   if(['disponibilidade','padrao_agenda'].includes(config.categoria)&&(!form.dados.dia||!form.dados.inicio||!form.dados.fim||form.dados.fim<=form.dados.inicio)){setResult(r=>({...r,error:'Informe dia e horário final posterior ao inicial.'}));return}
+  if(professionalCategory&&(!prof||((config.categoria==='padrao_agenda'||config.categoria==='equipe_referencia')&&!especialidadesProfissional(prof).some(e=>e.cbo===form.dados.cbo)))){setResult(r=>({...r,error:'Selecione um profissional ativo e, quando aplicável, sua especialidade cadastrada.'}));return}
+  if(config.categoria==='padrao_autorizacao'&&(!plan||!form.dados.codigo||!form.dados.descricao)){setResult(r=>({...r,error:'Selecione o plano e o procedimento de referência.'}));return}
   if(config.categoria==='nps'&&!/^(10|[0-9])$/.test(form.dados.nota||'')){setResult(r=>({...r,error:'Informe uma nota inteira entre 0 e 10.'}));return}
   setSaving(true)
   try{
@@ -107,10 +137,16 @@ function PatientRecords({config,tenantId,pacienteId,unidadeId}){
    {result.error&&<p role="alert" className="rounded-lg bg-rose-50 p-3 text-xs text-rose-700">{result.error}</p>}
    {form&&<form className="space-y-3 rounded-xl border border-blue-200 bg-blue-50/30 p-4" onSubmit={save}>
      <label className="block text-xs font-semibold">Título<input className={clinicFieldClass+' mt-1'} required maxLength={200} value={form.titulo} onChange={e=>setForm({...form,titulo:e.target.value})}/></label>
-     <div className="grid gap-3 sm:grid-cols-2">{config.fields.map(([k,l,type])=><label key={k} className={'block text-xs font-semibold '+(type==='textarea'?'sm:col-span-2':'')}>{l}
+     {references.error&&<p role="alert" className="text-xs text-rose-700">{references.error}</p>}
+     {references.loading&&<p className="text-xs text-slate-500">Consultando cadastros existentes...</p>}
+     {professionalCategory&&<div className="grid gap-3 sm:grid-cols-2"><div><label className="text-xs font-semibold">Profissional cadastrado</label><ClinicCombobox required value={form.dados.profissional_id||''} options={profOptions} onChange={chooseProf} disabled={saving||references.loading} placeholder="Selecione o profissional"/>{!prof&&form.dados[profField]&&<p className="text-xs text-amber-700">Registro anterior: {form.dados[profField]}. Selecione o vínculo atual.</p>}</div>{config.categoria!=='pic_rascunho'&&<div><label className="text-xs font-semibold">Especialidade / CBO</label><ClinicCombobox required value={form.dados.cbo||''} options={especialidadesProfissional(prof).map(e=>({value:e.cbo,label:e.especialidade+' · '+e.cbo}))} disabled={!prof||saving} onChange={v=>{const e=especialidadesProfissional(prof).find(x=>x.cbo===v);updateDados({cbo:v,especialidade:e?.especialidade||''})}}/></div>}</div>}
+     {config.categoria==='padrao_autorizacao'&&<div className="space-y-3"><label className="text-xs font-semibold">Plano de saúde do paciente</label><ClinicCombobox required value={form.dados.beneficiario_id||''} options={references.plans.map(b=>({value:b.id,label:(b.convenios?.nome||'Convênio')+' · '+b.numero_carteira,description:b.plano}))} onChange={choosePlan} disabled={saving||references.loading}/><ClinicProcedurePicker tenantId={tenantId} unidadeId={editingUnit} convenioId={plan?.convenio_id} value={form.dados} onChange={updateDados} disabled={saving}/></div>}
+     {config.categoria==='contrato_referencia'&&<div><label className="text-xs font-semibold">Importar referência de contrato comercial existente (opcional)</label><ClinicCombobox value={form.dados.contrato_id||''} options={references.contracts.map(c=>({value:c.id,label:c.nome+' · '+(c.numero_contrato||'Sem número'),description:c.status+' · '+date(c.vigencia_inicio)+' a '+date(c.vigencia_fim)}))} onChange={chooseContract} disabled={saving||references.loading}/><p className="text-xs text-slate-500">A referência comercial preenche número, vigência e nome; não é um contrato individual do paciente.</p></div>}
+     {config.categoria==='nps'&&paciente&&<div className="flex flex-wrap gap-2">{[paciente.nome,paciente.responsavel_nome].filter(Boolean).map((nome,i)=><button key={i} type="button" className={clinicSecondaryButtonClass} onClick={()=>updateDados({respondente:nome})}>Usar {i===0?'paciente':'responsável'} cadastrado</button>)}</div>}
+     <div className="grid gap-3 sm:grid-cols-2">{config.fields.filter(([k])=>!(professionalCategory&&[profField,'especialidade'].includes(k))&&!(config.categoria==='padrao_autorizacao'&&['convenio','tabela','codigo'].includes(k))).map(([k,l,type])=><label key={k} className={'block text-xs font-semibold '+(type==='textarea'?'sm:col-span-2':'')}>{l}
        {type==='textarea'?<textarea rows={4} maxLength={6000} className={clinicFieldClass+' mt-1'} value={form.dados[k]||''} onChange={e=>setForm({...form,dados:{...form.dados,[k]:e.target.value}})}/>:type==='active'?<select className={clinicFieldClass+' mt-1'} value={form.dados[k]||'ativo'} onChange={e=>setForm({...form,dados:{...form.dados,[k]:e.target.value}})}><option value="ativo">Ativo</option><option value="inativo">Inativo</option></select>:type==='weekday'?<select className={clinicFieldClass+' mt-1'} value={form.dados[k]||''} onChange={e=>setForm({...form,dados:{...form.dados,[k]:e.target.value}})}><option value="">Selecione</option>{weekdays.map(d=><option key={d}>{d}</option>)}</select>:<input type={type==='score'?'number':type||'text'} min={type==='score'?0:type==='number'?1:undefined} max={type==='score'?10:undefined} step={type==='score'?1:undefined} required={type==='score'} maxLength={type?undefined:400} className={clinicFieldClass+' mt-1'} value={form.dados[k]??''} onChange={e=>setForm({...form,dados:{...form.dados,[k]:e.target.value}})}/>}
      </label>)}</div>
-     <div className="flex justify-end gap-2"><button type="button" disabled={saving} className={clinicSecondaryButtonClass} onClick={()=>setForm(null)}>Cancelar</button><button disabled={saving} className={clinicPrimaryButtonClass} type="submit">{saving?'Salvando...':'Salvar registro'}</button></div>
+     <div className="flex justify-end gap-2"><button type="button" disabled={saving} className={clinicSecondaryButtonClass} onClick={()=>setForm(null)}>Cancelar</button><button disabled={saving||references.loading} className={clinicPrimaryButtonClass} type="submit">{saving?'Salvando...':'Salvar registro'}</button></div>
    </form>}
    <label className="flex items-center gap-2 text-xs text-slate-500"><input type="checkbox" checked={history} onChange={e=>setHistory(e.target.checked)}/>Exibir versões anteriores</label>
    {config.categoria==='nps'&&current.length>0&&<p className="text-sm font-semibold text-slate-800">{current.length} resposta(s) · média {(current.reduce((n,r)=>n+Number(r.dados.nota),0)/current.length).toFixed(1)} · NPS do conjunto {Math.round(100*(current.filter(r=>Number(r.dados.nota)>=9).length-current.filter(r=>Number(r.dados.nota)<=6).length)/current.length)}</p>}
@@ -209,7 +245,7 @@ export default function ClinicPatientSections({tab,tenantId,paciente,unidadeId})
  const key=tenantId+':'+paciente.id+':'+(unidadeId||'')+':'+tab
  if(['pic','protocolos','execucoes','performance'].includes(tab)){
    if(!hasFeature('clinica_prontuario'))return <ClinicEmptyState title="Prontuário necessário" description="A gestão dos planos e indicadores requer acesso ao prontuário." icon={FileText}/>
-   return <div className="space-y-3"><ClinicPatientPIC key={key} tab={tab} tenantId={tenantId} pacienteId={paciente.id} unidadeId={unidadeId}/>{['pic','protocolos'].includes(tab)&&admin&&config&&<details className="rounded-xl border border-slate-200 p-3"><summary className="cursor-pointer text-sm font-semibold">Rascunhos administrativos anteriores</summary><div className="mt-3"><PatientRecords key={key+':rascunhos'} config={config} tenantId={tenantId} pacienteId={paciente.id} unidadeId={unidadeId}/></div></details>}{tab==='execucoes'&&admin&&<PatientQuery key={key+':procedimentos'} tab="execucoes" tenantId={tenantId} pacienteId={paciente.id} unidadeId={unidadeId}/>}</div>
+   return <div className="space-y-3"><ClinicPatientPIC key={key} tab={tab} tenantId={tenantId} pacienteId={paciente.id} unidadeId={unidadeId}/>{['pic','protocolos'].includes(tab)&&admin&&config&&<details className="rounded-xl border border-slate-200 p-3"><summary className="cursor-pointer text-sm font-semibold">Rascunhos administrativos anteriores</summary><div className="mt-3"><PatientRecords key={key+':rascunhos'} config={config} tenantId={tenantId} pacienteId={paciente.id} unidadeId={unidadeId} paciente={paciente}/></div></details>}{tab==='execucoes'&&admin&&<PatientQuery key={key+':procedimentos'} tab="execucoes" tenantId={tenantId} pacienteId={paciente.id} unidadeId={unidadeId}/>}</div>
  }
  if(tab==='autorizacoes'&&admin)return <div className="space-y-3"><ClinicPatientPriorAuth key={key+':cadastro'} tenantId={tenantId} pacienteId={paciente.id} unidadeId={unidadeId}/><PatientQuery key={key+':saldo'} tab="autorizacoes" tenantId={tenantId} pacienteId={paciente.id} unidadeId={unidadeId}/></div>
  if(tab==='autorizacoes_previas')return admin?<ClinicPatientPriorAuth key={key} tenantId={tenantId} pacienteId={paciente.id} unidadeId={unidadeId}/>:<ClinicEmptyState title="Acesso restrito" description="Solicitações antecipadas disponíveis inicialmente para administradores da organização." icon={FileText}/>
@@ -218,6 +254,6 @@ export default function ClinicPatientSections({tab,tenantId,paciente,unidadeId})
  return <div className="space-y-3">
   {tab==='responsaveis'&&<section className="rounded-xl border border-slate-200 p-4"><h3 className="font-bold">Responsável do cadastro</h3><dl className="mt-3 grid gap-3 sm:grid-cols-2">{[['Nome',paciente.responsavel_nome],['Parentesco',paciente.responsavel_parentesco],['Telefone',paciente.responsavel_telefone],['CPF',paciente.responsavel_cpf]].map(([l,v])=><div key={l}><dt className="text-xs text-slate-500">{l}</dt><dd className="text-sm">{textValue(v)}</dd></div>)}</dl></section>}
   {query&&(admin?<PatientQuery key={key} tab={tab} tenantId={tenantId} pacienteId={paciente.id} unidadeId={unidadeId}/>:<p className="rounded-xl border border-slate-200 p-4 text-sm text-slate-500">Consulta complementar disponível inicialmente para administradores. Utilize os módulos assistenciais existentes conforme suas permissões.</p>)}
-  {config&&<PatientRecords key={key+':registros'} config={config} tenantId={tenantId} pacienteId={paciente.id} unidadeId={unidadeId}/>}
+  {config&&<PatientRecords key={key+':registros'} config={config} tenantId={tenantId} pacienteId={paciente.id} unidadeId={unidadeId} paciente={paciente}/>}
  </div>
 }
