@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Building2, Loader2, MapPin, Pencil, Plus } from 'lucide-react'
+import { Loader2, MapPin, Pencil, Plus } from 'lucide-react'
+import { UnidadeClinicaIcon as Building2 } from '../../../components/layout/MedSyncCoreIcons'
 import {
   ClinicFormField, ClinicFormGrid, ClinicFormHint, ClinicFormSection, ClinicMetricCard, ClinicPage, ClinicPageHeader, ClinicSearch, ClinicStatusBadge, clinicFieldClass, clinicPrimaryButtonClass, clinicSecondaryButtonClass
 } from '../../../components/clinica/ClinicUI'
