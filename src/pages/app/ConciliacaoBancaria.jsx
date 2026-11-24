@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
-import { Banknote, CheckCircle2, FileUp, RefreshCw, Search, ShieldAlert, Undo2 } from 'lucide-react'
+import { CheckCircle2, RefreshCw, Search, ShieldAlert, Undo2 } from 'lucide-react'
+import { FinanceiroClinicoIcon as Banknote, ImportarDemonstrativoIcon as FileUp, ConciliacaoBancariaIcon } from '../../components/layout/MedSyncCoreIcons'
 import { supabase } from '../../lib/supabase/client'
 import { useTenant } from '../../contexts/TenantContext'
 import { sugerirVinculosBancarios } from '../../lib/operacao/conciliacaoBancaria'
@@ -192,7 +193,7 @@ export default function ConciliacaoBancaria() {
     <div className="mx-auto max-w-7xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Conciliação Bancária</h1>
+          <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2"><ConciliacaoBancariaIcon className="h-7 w-7 shrink-0 text-blue-700 dark:text-blue-300"/>Conciliação Bancária</h1>
           <p className="mt-1 text-sm text-gray-500">Importe créditos bancários e compare com conciliações. Nenhum vínculo desta tela confirma pagamento automaticamente.</p>
         </div>
         <button data-manual-id="bancaria-atualizar" type="button" onClick={carregarConciliacoes} className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Atualizar base</button>
