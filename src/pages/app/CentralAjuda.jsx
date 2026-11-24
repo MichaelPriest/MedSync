@@ -1,20 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import {
-  AlertTriangle,
-  ArrowRight,
-  BookOpen,
-  Camera,
-  CheckCircle2,
-  ChevronRight,
-  ExternalLink,
-  HelpCircle,
-  Info,
-  Printer,
-  Search,
-  ShieldCheck,
-  Sparkles
-} from 'lucide-react'
+import { AlertTriangle, ArrowRight, Camera, CheckCircle2, ChevronRight, ExternalLink, Info, Printer, Search, Sparkles } from 'lucide-react'
+import { ProntuarioClinicoIcon as BookOpen, AjudaIcon as HelpCircle, AdministradoresIcon as ShieldCheck, AjudaIcon } from '../../components/layout/MedSyncCoreIcons'
 import { useAuth } from '../../contexts/AuthContext'
 import ManualLiveScreenshot from '../../components/manual/ManualLiveScreenshot'
 import ManualVideoTutorial from '../../components/manual/ManualVideoTutorial'
@@ -111,7 +98,7 @@ export default function CentralAjuda() {
                 <BookOpen className="h-4 w-4" />
                 Manual completo do usuário
               </div>
-              <h1 className="mt-4 text-3xl font-bold tracking-tight lg:text-4xl">Manual MedSync</h1>
+              <h1 className="mt-4 text-3xl font-bold tracking-tight lg:text-4xl flex items-center gap-2"><AjudaIcon className="h-7 w-7 shrink-0 text-blue-600 dark:text-blue-300"/>Manual MedSync</h1>
               <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-200 lg:text-base">
                 Guia operacional do ciclo pós-faturamento com capítulos pesquisáveis, tutorial em vídeo com narração, passo a passo e imagens geradas diretamente das telas reais do próprio MedSync.
               </p>
