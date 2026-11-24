@@ -16,6 +16,25 @@ Revisão: 24/11/2026. O catálogo vetorial é implementado em [MedSyncSidebarIco
 
 O pacote contempla 54 rotas únicas das sidebars da Clínica, Conciliação e SaaS, além dos cabeçalhos de seção, seletor de produtos e ações auxiliares. Ícones de atualização, automação, importação e fechamento possuem símbolos diferenciados. O atalho ativo fica azul (ou branco sobre o fundo ativo SaaS). Os ícones são vetoriais, com fundo de categoria e contraste adaptado ao modo escuro; rótulos e permissões permanecem definidos nos menus existentes.
 
+## Refinamento de Convênios e TISS — versão 2
+
+Os pictogramas próprios estão em [MedSyncTissIcons.jsx](../src/components/layout/MedSyncTissIcons.jsx), em SVG de 24 × 24, com traço de 1,9 e cor herdada do tema.
+
+| Atalho | Pictograma | Família |
+|---|---|---|
+| Convênios | Carteirinha com beneficiário e cruz médica | Lilás |
+| Autorizações | Guia com confirmação | Verde-azulado |
+| Faturamento TISS | Guia médica com cobrança | Violeta |
+| Lotes TISS | Pilha de guias médicas | Índigo |
+| Glosas e recursos | Guia com alerta | Rosa |
+| Retornos TISS | Guia com seta de retorno | Azul |
+| Atualização TISS | Sincronização | Azul |
+| Automação TISS | Fluxo conectado | Azul |
+| Contratos e tabelas | Documento com acordo | Lilás |
+| Tabelas TISS | Grade tabular | Índigo |
+
+As rotas, permissões e rótulos permanecem inalterados. Os ícones são decorativos; a situação real de uma autorização não é indicada pelo símbolo de navegação.
+
 ## Uso e manutenção
 
 - Adicione a nova rota ao mapa `routes` do catálogo e escolha símbolo e família cromática.
