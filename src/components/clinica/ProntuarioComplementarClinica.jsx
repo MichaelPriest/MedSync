@@ -672,6 +672,8 @@ export default function ProntuarioComplementarClinica({
 
   const salvarDocumento = async (event) => {
     event.preventDefault()
+    if (fechado || saving || !atendimento?.id || !pacienteId) return
+    if (documentoForm.prescricaoId && !prescricoes.some(item => item.id === documentoForm.prescricaoId)) { notify.error('A prescrição selecionada não pertence ao atendimento atual.'); return }
     await run(async () => {
       await criarDocumentoClinicoClinica({
         tenantId,
@@ -707,6 +709,8 @@ export default function ProntuarioComplementarClinica({
 
   const salvarLaudo = async (event) => {
     event.preventDefault()
+    if (fechado || saving || !atendimento?.id) return
+    if (!exames.some(item => item.id === laudoForm.exameId)) { notify.error('O exame selecionado não pertence ao atendimento atual.'); return }
     await run(async () => {
       await registrarLaudoExameClinica({
         tenantId,
@@ -1406,7 +1410,7 @@ export default function ProntuarioComplementarClinica({
         </div>
       </ClinicModal>
 
-      <ClinicModal open={modal === 'avaliacao'} onOpenChange={(open) => !open && setModal(null)} title="Solicitar avaliação" description="Interconsulta/parecer dentro do mesmo atendimento ambulatorial." size="lg" footer={footer('clinic-evaluation-form', 'Solicitar avaliação')}>
+      <ClinicModal presentation="drawer" open={modal === 'avaliacao'} onOpenChange={(open) => !open && setModal(null)} title="Solicitar avaliação" description="Interconsulta/parecer dentro do mesmo atendimento ambulatorial." size="lg" footer={footer('clinic-evaluation-form', 'Solicitar avaliação')}>
         <form id="clinic-evaluation-form" onSubmit={salvarAvaliacao} className="space-y-4">
           <ClinicFormSection title="Avaliação interprofissional" description="Solicite avaliação de outro profissional ou especialidade." icon={UsersRound} tone="blue">
             <ClinicFormGrid>
@@ -1442,7 +1446,7 @@ export default function ProntuarioComplementarClinica({
         </form>
       </ClinicModal>
 
-      <ClinicModal open={modal === 'parecer'} onOpenChange={(open) => !open && setModal(null)} title="Registrar parecer" description="Conclusão da avaliação interprofissional." size="lg" footer={footer('clinic-opinion-form', 'Concluir parecer')}>
+      <ClinicModal presentation="drawer" open={modal === 'parecer'} onOpenChange={(open) => !open && setModal(null)} title="Registrar parecer" description="Conclusão da avaliação interprofissional." size="lg" footer={footer('clinic-opinion-form', 'Concluir parecer')}>
         <form id="clinic-opinion-form" onSubmit={salvarParecer} className="space-y-4">
           <ClinicFormSection title="Parecer clínico" description="Registre a resposta da avaliação interprofissional." icon={FileCheck2} tone="blue">
             <ClinicFormField label="Profissional responsável">
@@ -1466,6 +1470,7 @@ export default function ProntuarioComplementarClinica({
       </ClinicModal>
 
       <ClinicModal
+        presentation="drawer"
         open={modal === 'adendo-registro'}
         onOpenChange={(open) => { if (!open) { setModal(null); setAdendoForm(emptyAdendo) } }}
         title={adendoForm.id ? 'Editar adendo clínico' : 'Novo adendo clínico'}
@@ -1492,9 +1497,10 @@ export default function ProntuarioComplementarClinica({
         </form>
       </ClinicModal>
 
-      <ClinicModal open={modal === 'documento'} onOpenChange={(open) => !open && setModal(null)} title="Novo documento clínico" description="Receituário, orientação, atestado, declaração ou relatório." size="lg" footer={footer('clinic-document-form', 'Salvar documento')}>
+      <ClinicModal presentation="drawer" open={modal === 'documento'} onOpenChange={(open) => !open && setModal(null)} title="Novo documento clínico" description={`${atendimento?.clinica_pacientes?.nome || 'Paciente'} · Episódio ${atendimento?.codigo_atendimento || atendimento?.numero_atendimento || '—'}`} size="xl" footer={footer('clinic-document-form', 'Salvar documento')}>
         <form id="clinic-document-form" onSubmit={salvarDocumento} className="space-y-4">
-          <ClinicFormSection title="Documento clínico" description="Receituário, orientação, atestado, declaração ou relatório." icon={FileText} tone="blue">
+          <ClinicFormHint>O documento será salvo como rascunho vinculado ao episódio atual. Confira o conteúdo antes de assiná-lo na lista de documentos.</ClinicFormHint>
+          <ClinicFormSection title="Identificação e vínculo" description="Tipo de documento e prescrição relacionada, quando aplicável." icon={FileText} tone="blue">
             <ClinicFormGrid>
               <ClinicFormField label="Tipo de documento">
                 <select className={clinicFieldClass} value={documentoForm.tipoDocumento} onChange={(e) => setDocumentoForm({ ...documentoForm, tipoDocumento: e.target.value })}>
@@ -1517,22 +1523,25 @@ export default function ProntuarioComplementarClinica({
                   }))}
                 />
               </ClinicFormField>
-              <ClinicFormField label="Conteúdo do documento" required className="md:col-span-2">
-                <textarea required rows={10} className={clinicFieldClass + ' min-h-52'} placeholder="Conteúdo do documento" value={documentoForm.conteudo} onChange={(e) => setDocumentoForm({ ...documentoForm, conteudo: e.target.value })} />
-              </ClinicFormField>
             </ClinicFormGrid>
+          </ClinicFormSection>
+          <ClinicFormSection title="Redação do documento" description="Texto que compõe o documento clínico." icon={FileText}>
+            <ClinicFormField label="Conteúdo do documento" required>
+              <textarea required rows={14} className={clinicFieldClass + ' min-h-64 resize-y'} placeholder="Conteúdo do documento" value={documentoForm.conteudo} onChange={(e) => setDocumentoForm({ ...documentoForm, conteudo: e.target.value })} />
+            </ClinicFormField>
           </ClinicFormSection>
         </form>
       </ClinicModal>
 
-      <ClinicModal open={modal === 'laudo'} onOpenChange={(open) => !open && setModal(null)} title="Registrar laudo" description={exames.find((item) => item.id === laudoForm.exameId)?.descricao || 'Exame'} size="lg" footer={footer('clinic-report-form', laudoForm.assinar ? 'Salvar e assinar' : 'Salvar laudo')}>
+      <ClinicModal presentation="drawer" open={modal === 'laudo'} onOpenChange={(open) => !open && setModal(null)} title="Registrar laudo" description={`${atendimento?.clinica_pacientes?.nome || 'Paciente'} · ${exames.find(item => item.id === laudoForm.exameId)?.descricao || 'Exame'}`} size="xl" footer={footer('clinic-report-form', laudoForm.assinar ? 'Salvar e assinar' : 'Salvar laudo')}>
         <form id="clinic-report-form" onSubmit={salvarLaudo} className="space-y-4">
+          <ClinicFormHint tone="warning">Confira o exame selecionado e o paciente antes de registrar o resultado. A assinatura torna o laudo imutável.</ClinicFormHint>
           <ClinicFormSection title="Laudo do exame" description="Resumo e texto completo do laudo." icon={FlaskConical} tone="blue">
             <ClinicFormField label="Resumo do resultado">
               <textarea rows={4} className={clinicFieldClass + ' min-h-28'} placeholder="Resumo do resultado" value={laudoForm.resultadoResumo} onChange={(e) => setLaudoForm({ ...laudoForm, resultadoResumo: e.target.value })} />
             </ClinicFormField>
             <ClinicFormField label="Texto do laudo" required className="mt-4">
-              <textarea required rows={10} className={clinicFieldClass + ' min-h-52'} placeholder="Texto do laudo" value={laudoForm.laudoTexto} onChange={(e) => setLaudoForm({ ...laudoForm, laudoTexto: e.target.value })} />
+              <textarea required rows={14} className={clinicFieldClass + ' min-h-64 resize-y'} placeholder="Texto do laudo" value={laudoForm.laudoTexto} onChange={(e) => setLaudoForm({ ...laudoForm, laudoTexto: e.target.value })} />
             </ClinicFormField>
             <label className="mt-4 flex cursor-pointer items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm font-semibold text-slate-700">
               <input type="checkbox" checked={laudoForm.assinar} onChange={(e) => setLaudoForm({ ...laudoForm, assinar: e.target.checked })} />
