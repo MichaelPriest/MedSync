@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import {
-  ArrowRight, BarChart3, Building2, CalendarDays, CheckCircle2, CircleDollarSign,
-  FileText, Plus, Stethoscope, UsersRound, Zap, UserRound
-} from 'lucide-react'
+import { ArrowRight, CheckCircle2, Plus, Zap } from 'lucide-react'
+import { RelatorioClinicoIcon as BarChart3, UnidadeClinicaIcon as Building2, AgendaClinicaIcon as CalendarDays, FinanceiroClinicoIcon as CircleDollarSign, AtendimentoClinicoIcon as Stethoscope, PacienteIcon as UsersRound, PacienteIcon as UserRound } from '../../../components/layout/MedSyncCoreIcons'
+import { GuiaFaturamentoIcon as FileText } from '../../../components/layout/MedSyncTissIcons'
 import {
   Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis
 } from 'recharts'
