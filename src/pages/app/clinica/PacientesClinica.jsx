@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  CalendarDays, CreditCard, FileText, Filter, Loader2, Mail, MoreHorizontal, Pencil, Phone,
+  BookOpen, CalendarDays, CreditCard, FileText, Filter, Loader2, Mail, MoreHorizontal, Pencil, Phone, Stethoscope,
   Plus, ShieldCheck, Upload, UserRound, UsersRound
 } from 'lucide-react'
 import {
@@ -22,7 +22,8 @@ import {
   clinicSecondaryButtonClass,
 } from '../../../components/clinica/ClinicUI'
 import { ClinicDrawer, ClinicModal, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
-import { Link } from 'react-router-dom'
+import ClinicPatientHistory from '../../../components/clinica/ClinicPatientHistory'
+import { useEntitlements } from '../../../contexts/EntitlementsContext'
 import ClinicCepInput from '../../../components/clinica/ClinicCepInput'
 import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
 import { useTenant } from '../../../contexts/TenantContext'
@@ -163,6 +164,7 @@ const elegibilidadeLabel = {
 
 export default function PacientesClinica() {
   const { tenantAtual, unidadeAtual } = useTenant()
+  const { hasFeature } = useEntitlements()
   const [pacientes, setPacientes] = useState([])
   const [agenda, setAgenda] = useState([])
   const [convenios, setConvenios] = useState([])
@@ -177,6 +179,11 @@ export default function PacientesClinica() {
   const [editandoId, setEditandoId] = useState(null)
   const [step, setStep] = useState(0)
   const [drawerPaciente, setDrawerPaciente] = useState(null)
+  const [drawerTab, setDrawerTab] = useState('geral')
+  const abrirDetalhesPaciente = (paciente) => {
+    setDrawerTab('geral')
+    setDrawerPaciente(paciente)
+  }
   const [tab, setTab] = useState('todos')
   const [filterOpen, setFilterOpen] = useState(false)
   const [convenioFiltro, setConvenioFiltro] = useState('')
@@ -734,7 +741,17 @@ export default function PacientesClinica() {
   }
 
   const drawerBeneficios = drawerPaciente?.clinica_beneficiarios || []
-  const drawerAgenda = drawerPaciente ? agenda.filter((item) => item.paciente_id === drawerPaciente.id).slice(0, 4) : []
+  const drawerAgenda = drawerPaciente ? agenda.filter((item) => item.paciente_id === drawerPaciente.id).sort((a, b) => new Date(b.inicio) - new Date(a.inicio)).slice(0, 4) : []
+  const drawerTabs = [
+    { value: 'geral', label: 'Visão geral', icon: UserRound },
+    { value: 'convenios', label: 'Convênios', icon: CreditCard },
+    ...(hasFeature('clinica_prontuario') ? [{ value: 'prontuario', label: 'Prontuário', icon: BookOpen }] : []),
+    ...(hasFeature('clinica_atendimentos') ? [{ value: 'atendimentos', label: 'Atendimentos', icon: Stethoscope }] : []),
+    ...(hasFeature('clinica_faturamento_tiss') ? [{ value: 'guias', label: 'Guias TISS', icon: FileText }] : []),
+    { value: 'documentos', label: 'Documentos', icon: FileText },
+    { value: 'privacidade', label: 'Consentimentos', icon: ShieldCheck },
+  ]
+  const activeDrawerTab = drawerTabs.some((item) => item.value === drawerTab) ? drawerTab : 'geral'
 
   return (
     <ClinicPage>
@@ -814,7 +831,7 @@ export default function PacientesClinica() {
             minWidth="980px"
             pageSize={15}
             initialSort={{ key:'nome', direction:'asc' }}
-            onRowClick={setDrawerPaciente}
+            onRowClick={abrirDetalhesPaciente}
             columns={[
               { key:'numero_prontuario', header:'Prontuário', className:'font-mono text-xs font-bold text-[#0757f2]', cell:(p)=>`#${p.numero_prontuario || '—'}` },
               { key:'nome', header:'Paciente', cell:(p)=><div className="flex min-w-0 items-center gap-3"><div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-[#0757f2]">{(p.nome||'?').slice(0,2).toUpperCase()}</div><div className="min-w-0"><p className="truncate text-sm font-semibold text-slate-900">{p.nome}</p><p className="truncate text-[11px] text-slate-400">Prontuário #{p.numero_prontuario || '—'} · CPF {p.cpf || 'não informado'}</p></div></div> },
@@ -823,7 +840,7 @@ export default function PacientesClinica() {
               { key:'convenio', header:'Convênio', sortValue:(p)=>{const b=p.clinica_beneficiarios||[];const principal=b.find((item)=>item.ativo!==false)||b[0];return principal?.convenios?.nome||''}, cell:(p)=>{const b=p.clinica_beneficiarios||[];const principal=b.find((item)=>item.ativo!==false)||b[0];return <div><p className="text-xs font-medium text-slate-700">{principal?.convenios?.nome || 'Sem convênio'}</p><p className="mt-0.5 text-[11px] text-slate-400">{principal?.plano || ''}</p></div>} },
               { key:'ultimo_atendimento', header:'Último atendimento', sortValue:(p)=>agendaByPaciente.get(p.id)?.inicio || '', cell:(p)=>{const ultima=agendaByPaciente.get(p.id);return <div><p className="text-xs text-slate-700">{ultima?new Date(ultima.inicio).toLocaleDateString('pt-BR'):'—'}</p><p className="mt-0.5 max-w-[160px] truncate text-[11px] text-slate-400">{ultima?.clinica_profissionais?.nome || ''}</p></div>} },
               { key:'status', header:'Status', cell:(p)=><ClinicStatusBadge tone={p.status==='inativo'?'slate':'emerald'}>{p.status==='inativo'?'Inativo':'Ativo'}</ClinicStatusBadge> },
-              { key:'acoes', header:'Ações', sortable:false, headerClassName:'text-center', className:'text-center', cell:(p)=><button type="button" onClick={(e)=>{e.stopPropagation();setDrawerPaciente(p)}} className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-400 hover:text-[#0757f2]"><MoreHorizontal className="h-4 w-4"/></button> },
+              { key:'acoes', header:'Ações', sortable:false, headerClassName:'text-center', className:'text-center', cell:(p)=><button type="button" onClick={(e)=>{e.stopPropagation();abrirDetalhesPaciente(p)}} className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-400 hover:text-[#0757f2]"><MoreHorizontal className="h-4 w-4"/></button> },
             ]}
           />
         </ClinicPanel>
@@ -1126,12 +1143,16 @@ export default function PacientesClinica() {
         open={Boolean(drawerPaciente)}
         onOpenChange={(open) => !open && setDrawerPaciente(null)}
         title="Detalhes do paciente"
-        description="Visão geral do cadastro e do vínculo assistencial."
-        width="max-w-[520px]"
+        description="Cadastro e histórico do paciente em um só lugar."
+        wide
+        width="max-w-[1440px]"
         footer={
-          <button type="button" className={`${clinicPrimaryButtonClass} w-full`} onClick={() => { setDrawerPaciente(null); window.location.href = '/clinica/agenda' }}>
-            <CalendarDays className="h-4 w-4" />Novo agendamento
-          </button>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button type="button" className={clinicSecondaryButtonClass} onClick={() => setDrawerPaciente(null)}>Fechar</button>
+            {hasFeature('clinica_agenda') && <button type="button" className={clinicPrimaryButtonClass} onClick={() => { setDrawerPaciente(null); window.location.href = '/clinica/agenda' }}>
+              <CalendarDays className="h-4 w-4" />Novo agendamento
+            </button>}
+          </div>
         }
       >
         {drawerPaciente && (
@@ -1148,13 +1169,12 @@ export default function PacientesClinica() {
               </div>
             </div>
 
-            <div className="flex gap-1 overflow-x-auto border-b border-slate-100">
-              <span className="shrink-0 border-b-2 border-[#0757f2] px-2 py-2 text-[10px] font-semibold text-[#0757f2]">Visão geral</span>
-              <Link to={`/clinica/prontuario?paciente=${drawerPaciente.id}`} className="shrink-0 border-b-2 border-transparent px-2 py-2 text-[10px] font-semibold text-slate-500 hover:text-[#0757f2]">Prontuário</Link>
-              <Link to={`/clinica/atendimentos?paciente=${drawerPaciente.id}`} className="shrink-0 border-b-2 border-transparent px-2 py-2 text-[10px] font-semibold text-slate-500 hover:text-[#0757f2]">Atendimentos</Link>
-              <Link to={`/clinica/faturamento-tiss?paciente=${drawerPaciente.id}`} className="shrink-0 border-b-2 border-transparent px-2 py-2 text-[10px] font-semibold text-slate-500 hover:text-[#0757f2]">Guias</Link>
+            <div className="sticky top-0 z-10 bg-white pb-2">
+              <ClinicTabs items={drawerTabs} value={activeDrawerTab} onChange={setDrawerTab} />
             </div>
 
+            {activeDrawerTab === 'geral' && (
+              <div className="grid items-start gap-4 lg:grid-cols-2">
             <div className="rounded-xl border border-slate-200 p-4">
               <div className="flex items-center justify-between"><p className="text-sm font-bold text-slate-900">Contato</p><button type="button" onClick={() => abrirEdicao(drawerPaciente)} className="min-h-10 touch-manipulation rounded-lg px-3 text-xs font-semibold text-[#0757f2] hover:bg-blue-50">Editar cadastro</button></div>
               <div className="mt-3 space-y-2 text-xs text-slate-600">
@@ -1162,7 +1182,36 @@ export default function PacientesClinica() {
                 <p className="flex items-center gap-2"><Mail className="h-4 w-4 text-slate-400" />{drawerPaciente.email || 'Não informado'}</p>
               </div>
             </div>
-
+            <div className="rounded-xl border border-slate-200 p-4">
+              <div className="flex items-center justify-between"><p className="text-sm font-bold text-slate-900">Últimos agendamentos</p>{hasFeature('clinica_atendimentos') && <button type="button" onClick={() => setDrawerTab('atendimentos')} className="text-xs font-semibold text-[#0757f2]">Ver atendimentos ›</button>}</div>
+              <div className="mt-3 space-y-3">
+                {drawerAgenda.length ? drawerAgenda.map((item) => (
+                  <div key={item.id} className="flex items-start gap-2">
+                    <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-semibold text-slate-800">{item.tipo || 'Atendimento'}</p>
+                      <p className="mt-0.5 text-[10px] text-slate-500">{new Date(item.inicio).toLocaleDateString('pt-BR')} · {item.clinica_profissionais?.nome || 'Equipe clínica'}</p>
+                    </div>
+                  </div>
+                )) : <p className="text-xs text-slate-500">Sem agendamentos registrados.</p>}
+              </div>
+            </div>
+                <div className="rounded-xl border border-slate-200 p-4 lg:col-span-2">
+                  <p className="text-sm font-bold text-slate-900">Informações cadastrais</p>
+                  <div className="mt-3 grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
+                    {[
+                      ['Prontuário', drawerPaciente.numero_prontuario],
+                      ['Nome social', drawerPaciente.nome_social],
+                      ['RG', drawerPaciente.rg],
+                      ['CNS', drawerPaciente.cns],
+                      ['Responsável', drawerPaciente.responsavel_nome],
+                      ['Endereço', [drawerPaciente.logradouro, drawerPaciente.numero, drawerPaciente.bairro, drawerPaciente.cidade, drawerPaciente.uf].filter(Boolean).join(', ')],
+                    ].map(([label, value]) => <div key={label}><p className="text-xs font-medium text-slate-500">{label}</p><p className="mt-1 break-words font-semibold text-slate-800">{value || 'Não informado'}</p></div>)}
+                  </div>
+                </div>
+              </div>
+            )}
+            {activeDrawerTab === 'convenios' && (
             <div className="rounded-xl border border-slate-200 p-4">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-sm font-bold text-slate-900">Convênios e elegibilidade</p>
@@ -1262,7 +1311,8 @@ export default function PacientesClinica() {
                 {!drawerBeneficios.length && <p className="text-xs text-slate-500">Nenhum convênio vinculado.</p>}
               </div>
             </div>
-
+            )}
+            {activeDrawerTab === 'documentos' && (
             <div className="rounded-xl border border-slate-200 p-4">
               <div className="flex items-center justify-between gap-2">
                 <div>
@@ -1290,7 +1340,8 @@ export default function PacientesClinica() {
                 )) : <p className="py-2 text-xs text-slate-500">Nenhum documento cadastrado.</p>}
               </div>
             </div>
-
+            )}
+            {activeDrawerTab === 'privacidade' && (
             <div className="rounded-xl border border-emerald-200 bg-emerald-50/20 p-4">
               <div className="flex items-center justify-between gap-2">
                 <div>
@@ -1345,21 +1396,16 @@ export default function PacientesClinica() {
                 </div>
               )}
             </div>
-
-            <div className="rounded-xl border border-slate-200 p-4">
-              <div className="flex items-center justify-between"><p className="text-sm font-bold text-slate-900">Últimos atendimentos</p><a href="/clinica/atendimentos" className="text-[10px] font-semibold text-[#0757f2]">Ver todos ›</a></div>
-              <div className="mt-3 space-y-3">
-                {drawerAgenda.length ? drawerAgenda.map((item) => (
-                  <div key={item.id} className="flex items-start gap-2">
-                    <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-semibold text-slate-800">{item.tipo || 'Atendimento'}</p>
-                      <p className="mt-0.5 text-[10px] text-slate-500">{new Date(item.inicio).toLocaleDateString('pt-BR')} · {item.clinica_profissionais?.nome || 'Equipe clínica'}</p>
-                    </div>
-                  </div>
-                )) : <p className="text-xs text-slate-500">Sem atendimentos registrados.</p>}
-              </div>
-            </div>
+            )}
+            {['prontuario', 'atendimentos', 'guias'].includes(activeDrawerTab) && (
+              <ClinicPatientHistory
+                key={tenantAtual.id + ':' + drawerPaciente.id + ':' + activeDrawerTab + ':' + (unidadeAtual?.id || '')}
+                tab={activeDrawerTab}
+                tenantId={tenantAtual.id}
+                pacienteId={drawerPaciente.id}
+                unidadeId={unidadeAtual?.id || null}
+              />
+            )}
           </div>
         )}
       </ClinicDrawer>
