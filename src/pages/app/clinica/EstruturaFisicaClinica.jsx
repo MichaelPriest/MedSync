@@ -1,5 +1,7 @@
 import { useCallback,useEffect,useMemo,useState } from 'react'
-import { Building2,Layers3,MapPin,Plus,RefreshCw,DoorOpen } from 'lucide-react'
+import { MapPin, Plus, RefreshCw } from 'lucide-react'
+import { UnidadeClinicaIcon as Building2, EstruturaClinicaIcon as DoorOpen } from '../../../components/layout/MedSyncCoreIcons'
+import { LoteGuiasIcon as Layers3 } from '../../../components/layout/MedSyncTissIcons'
 import { supabase } from '../../../lib/supabase/client'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
