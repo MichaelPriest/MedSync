@@ -1,7 +1,8 @@
 import { swalConfirmText } from '../../lib/swal'
 import { useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
-import { RefreshCw, Search, ShieldCheck, ShieldOff, UserPlus, Users } from 'lucide-react'
+import { RefreshCw, Search, ShieldOff, UserPlus } from 'lucide-react'
+import { AdministradoresIcon as ShieldCheck, PacienteIcon as Users, AdministradoresIcon } from '../../components/layout/MedSyncCoreIcons'
 import { useAuth } from '../../contexts/AuthContext'
 import { saasAdminService } from '../../services/saasAdminService'
 
@@ -70,7 +71,7 @@ export default function AdministradoresSaaS() {
     <div className="p-4 md:p-8 space-y-6">
       <div className="rounded-2xl bg-gradient-to-r from-slate-800 to-slate-950 p-6 text-white shadow-sm">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div><div className="mb-2 flex items-center gap-2 text-sm text-slate-300"><ShieldCheck className="h-5 w-5" /> Segurança da plataforma</div><h1 className="text-2xl font-bold md:text-3xl">Administradores Globais</h1><p className="mt-1 text-sm text-slate-300">Acesso separado do papel <code>admin_grupo</code> dos clientes.</p></div>
+          <div><div className="mb-2 flex items-center gap-2 text-sm text-slate-300"><ShieldCheck className="h-5 w-5" /> Segurança da plataforma</div><h1 className="text-2xl font-bold md:text-3xl flex items-center gap-2"><AdministradoresIcon className="h-7 w-7 shrink-0 text-blue-600 dark:text-blue-300"/>Administradores Globais</h1><p className="mt-1 text-sm text-slate-300">Acesso separado do papel <code>admin_grupo</code> dos clientes.</p></div>
           <button onClick={load} className="inline-flex items-center justify-center gap-2 rounded-xl bg-white/10 px-4 py-2 text-sm font-medium hover:bg-white/15"><RefreshCw className="h-4 w-4" /> Atualizar</button>
         </div>
       </div>
