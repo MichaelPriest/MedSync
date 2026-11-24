@@ -1,6 +1,6 @@
 # Documentação MedSync
 
-**Revisão do índice:** 30/10/2026. **Referência:** código da branch `main` consultado nesta revisão.  
+**Revisão do índice:** 24/11/2026. **Referência:** código da branch `main` consultado nesta revisão.  
 A existência de uma rota, migration ou Edge Function no repositório **não confirma deploy, homologação com operadora nem liberação para o tenant**.
 
 ## Comece por aqui
@@ -9,7 +9,7 @@ A existência de uma rota, migration ou Edge Function no repositório **não con
 - [Arquitetura atual](ARQUITETURA_ATUAL.md) — componentes, fontes de verdade e limites entre Clínica e Conciliação.
 - [Guia de desenvolvimento](GUIA_DESENVOLVIMENTO.md) — ambiente, testes, revisão e implantação.
 - [Guia operacional](GUIA_OPERACIONAL.md) — uso seguro do ciclo financeiro e dos módulos ambulatoriais.
-- **Manual interativo do aplicativo:** [capítulos da Central de Ajuda](../src/data/manualUsuario.js), incluindo 7 capítulos novos da Clínica. Consulte a rota `/ajuda` conforme as permissões do tenant.
+- **Manual interativo do aplicativo:** [capítulos da Central de Ajuda](../src/data/manualUsuario.js), incluindo 9 capítulos da Clínica. Consulte a rota `/ajuda` conforme as permissões do tenant.
 - [Status e evidências](STATUS_E_VALIDACAO.md) — como interpretar implementação, homologação e ativação.
 - [Histórico da documentação](CHANGELOG_DOCUMENTACAO.md) — escopo da atualização e pendências de verificação.
 
@@ -39,6 +39,9 @@ A existência de uma rota, migration ou Edge Function no repositório **não con
 - [Correção de abertura de anexos privados](FIX_ANEXOS_PRIVADOS_POPUP.md)
 
 ## Clínica ambulatorial
+
+- [Manual operacional da Clínica](clinica/MANUAL_OPERACIONAL_CLINICA.md) — cadastros, Central do Paciente, agenda, PIC, atendimento, prontuário e faturamento.
+- [Autorizações e baixa sequencial](clinica/BAIXA_SEQUENCIAL_AUTORIZACOES.md) — cadastro antecipado, cobertura, grade unificada por paciente, reservas e consumo.
 
 - [Gap analysis HIS-MEDSYNC × MedSync Clínica](clinica/GAP_HIS_MEDSYNC_AMBULATORIAL.md) — recorte histórico do levantamento de setembro.
 - [Fluxo de compras e estoque](clinica/FLUXO_COMPRAS_ESTOQUE.md)
