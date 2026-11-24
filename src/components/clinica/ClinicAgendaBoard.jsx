@@ -385,6 +385,25 @@ export default function ClinicAgendaBoard({
       return begin<end && Math.max(finish,begin+60000)>start
     })
   }
+  // Horários ocupados no mês: cada faixa que contém início de sessão,
+  // inclusive horários fora da grade. O contador usa a mesma consulta do painel.
+  const monthTimeGroups = useMemo(() => {
+    const groups = new Map()
+    const interval = Number(agendaConfig.agendaIntervaloMinutos)||30
+    const minutes = label => {const [h,m]=label.split(':').map(Number);return h*60+m}
+    const slotMinutes = slots.map(label=>({label,start:minutes(label)}))
+    for(const [day,items] of appointmentsByDay){
+      const occupied = new Set()
+      for(const item of items){
+        const label=hhmm(item.inicio)
+        const start=minutes(label)
+        const bucket=[...slotMinutes].reverse().find(s=>s.start<=start && start<s.start+interval)
+        occupied.add(bucket?.label||label)
+      }
+      groups.set(day,[...occupied].sort().map(slot=>({slot,items:slotAppointments(day,slot)})).filter(g=>g.items.length))
+    }
+    return groups
+  }, [appointmentsByDay,slots,agendaConfig.agendaIntervaloMinutos])
   const timeDays = timeDetail ? (timeDetail.day?[timeDetail.day]:visibleDays).map(day=>({day,items:slotAppointments(day,timeDetail.slot)})) : []
   const timeCount = timeDays.reduce((n,d)=>n+d.items.length,0)
   const openTime = (slot,day=null) => {setDayDetail(null);setTimeDetail({slot,day})}
@@ -678,6 +697,7 @@ export default function ClinicAgendaBoard({
                 {visibleDays.map((dayKey) => {
                   const day = parseDateKey(dayKey)
                   const items = appointmentsByDay.get(dayKey) || []
+                  const timeGroups = monthTimeGroups.get(dayKey)||[]
                   const currentMonth = isSameMonth(dayKey, anchorDate)
                   const today = dayKey === formatDateKey(new Date())
                   return (
@@ -686,10 +706,14 @@ export default function ClinicAgendaBoard({
                         {day.getDate()}
                       </button><div className="flex items-center gap-1">{items.length>0&&<button type="button" className="rounded-md px-1.5 py-1 text-[10px] font-semibold text-slate-600 hover:bg-slate-100" onClick={()=>setDayDetail(dayKey)} title="Ver todos os agendamentos">{items.length} sessão(ões)</button>}<button type="button" aria-label={'Novo agendamento em '+dayKey} title="Novo agendamento" className="rounded-md p-1 text-slate-500 hover:bg-blue-100 hover:text-blue-700" onClick={()=>onSlotClick(dayKey,slots[0]||agendaConfig.agendaHoraInicio)}><Plus className="h-3.5 w-3.5"/></button></div></div>
                       <div className="space-y-1">
-                        {items.slice(0, cardLimit).map((item) => (
-                          <AppointmentCard key={item.id} item={item} compact onSelect={setSelectedAppointment} />
+                        {timeGroups.slice(0,cardLimit).map(({slot,items:groupItems})=>(
+                          <button key={slot} type="button" onClick={()=>openTime(slot,dayKey)} title={'Ver todos os '+groupItems.length+' atendimentos na faixa de '+slot} aria-label={'Ver '+groupItems.length+' atendimentos em '+dayKey+' às '+slot} className="w-full rounded-lg border border-blue-100 bg-blue-50/60 p-2 text-left hover:border-blue-300 hover:bg-blue-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500">
+                            <span className="flex flex-wrap items-center justify-between gap-1"><span className="flex items-center gap-1 text-xs font-extrabold tabular-nums text-blue-800"><Clock3 className="h-3 w-3"/>{slot}</span><span className="rounded-full bg-white px-1.5 py-0.5 text-[10px] font-bold text-blue-700">{groupItems.length} {'atend.'}</span></span>
+                            {groupItems.slice(0,monthDensity==='expanded'?2:1).map(item=><span key={item.id} className="mt-1 flex min-w-0 items-center gap-1"><span className={'h-2 w-2 shrink-0 rounded-full '+(statusPillClass[item.status]||'bg-slate-400')}/><span className="truncate text-[11px] font-semibold text-slate-700">{item.clinica_pacientes?.nome||'Paciente'}</span></span>)}
+                            {groupItems.length>(monthDensity==='expanded'?2:1)&&<span className="mt-1 block text-[10px] font-medium text-blue-600">Ver todos nesta faixa</span>}
+                          </button>
                         ))}
-                        {items.length > cardLimit && <button type="button" className="w-full rounded-lg bg-blue-50 px-2 py-1.5 text-left text-[11px] font-bold text-blue-700 hover:bg-blue-100" onClick={()=>setDayDetail(dayKey)}>+ {items.length-cardLimit} agendamentos · Ver todos</button>}
+                        {timeGroups.length > cardLimit && <button type="button" className="w-full rounded-lg bg-blue-50 px-2 py-1.5 text-left text-[11px] font-bold text-blue-700 hover:bg-blue-100" onClick={()=>setDayDetail(dayKey)}>+ {timeGroups.length-cardLimit} horários · Ver todos</button>}
                       </div>
                     </div>
                   )
@@ -841,7 +865,7 @@ export default function ClinicAgendaBoard({
         </section>)}</div>
       </ClinicDrawer>
       <ClinicDrawer open={Boolean(dayDetail)} onOpenChange={open=>{if(!open)setDayDetail(null)}} title={dayDetail?'Agenda de '+parseDateKey(dayDetail).toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long',year:'numeric'}):'Agenda do dia'} description={(appointmentsByDay.get(dayDetail)||[]).length+' agendamento(s) nos filtros atuais'} width="max-w-[950px]" footer={<div className="flex flex-wrap gap-2 justify-end"><button type="button" className={clinicSecondaryButtonClass} onClick={()=>{const day=dayDetail;setDayDetail(null);setAnchorDate(day);setViewMode('day')}}>Abrir grade de horários</button><button type="button" className={clinicSecondaryButtonClass} onClick={()=>{const day=dayDetail;setDayDetail(null);onSlotClick(day,slots[0]||agendaConfig.agendaHoraInicio)}}><Plus className="h-4 w-4"/>Novo agendamento</button></div>}>
-        <div className="space-y-2">{(appointmentsByDay.get(dayDetail)||[]).map(item=><AppointmentCard key={item.id} item={item} onSelect={row=>{setDayDetail(null);setSelectedAppointment(row)}}/>)}{!(appointmentsByDay.get(dayDetail)||[]).length&&<p className="rounded-xl border border-dashed p-5 text-sm text-slate-500">Nenhum agendamento nos filtros atuais.</p>}</div>
+        <div className="space-y-3">{(monthTimeGroups.get(dayDetail)||[]).length>0&&<section className="rounded-xl border border-blue-100 bg-blue-50/40 p-3"><h3 className="mb-2 text-sm font-bold text-slate-800">Horários do dia</h3><div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{(monthTimeGroups.get(dayDetail)||[]).map(({slot,items})=><button key={slot} type="button" className="flex items-center justify-between gap-2 rounded-lg border border-blue-200 bg-white p-2 text-xs font-semibold text-blue-700 hover:bg-blue-100" onClick={()=>openTime(slot,dayDetail)}><span>{slot}</span><span>{items.length} atend.</span></button>)}</div><p className="mt-2 text-[11px] text-slate-500">Clique em um horário para ver todos os atendimentos na faixa, inclusive os que já estavam em andamento.</p></section>}{(appointmentsByDay.get(dayDetail)||[]).map(item=><AppointmentCard key={item.id} item={item} onSelect={row=>{setDayDetail(null);setSelectedAppointment(row)}}/>)}{!(appointmentsByDay.get(dayDetail)||[]).length&&<p className="rounded-xl border border-dashed p-5 text-sm text-slate-500">Nenhum agendamento nos filtros atuais.</p>}</div>
       </ClinicDrawer>
       <ClinicDrawer
         open={Boolean(selectedAppointment)}
