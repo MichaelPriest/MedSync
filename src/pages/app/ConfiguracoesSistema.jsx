@@ -5,26 +5,8 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
 import { applyTheme, getSavedTheme, getSavedFontSize, applyFontSize, getSavedAnimations, applyAnimations } from '../../lib/theme'
-import { 
-  Building2, Mail, Phone, Save, User, Lock,
-  Bell, Globe, Camera, CheckCircle, AlertCircle, X,
-  MapPin, Hash, AtSign, Smartphone, Globe2, Award,
-  Upload, Eye, EyeOff, Shield, Moon, Sun, Users,
-  Plus, Edit, Trash2, Search, Filter,
-  DollarSign, CreditCard, Settings, LogOut,
-  HelpCircle, TrendingUp, BarChart3, PieChart, Activity,
-  Database, Download, Printer, FileSpreadsheet,
-  RefreshCw, Copy, Clipboard, Link, ExternalLink,
-  Bookmark, Layers, Grid, List, Menu,
-  ChevronLeft, ChevronRight, ChevronUp, ChevronDown,
-  ArrowLeft, ArrowRight, ArrowUp, ArrowDown,
-  Minus, Check, AlertTriangle, Info, Target,
-  Zap, Wifi, Volume2, Mic, Headphones,
-  Monitor, Tablet, Watch, Speaker, MessageSquare,
-  Folder, File, FileText, Share2, BookOpen,
-  UserPlus, UserMinus, UserCheck, UserX, UserCog,
-  Building, Image
-} from 'lucide-react'
+import { Mail, Phone, Save, Lock, Globe, Camera, CheckCircle, AlertCircle, X, MapPin, Hash, AtSign, Smartphone, Globe2, Award, Upload, Eye, EyeOff, Shield, Moon, Sun, Plus, Edit, Trash2, Search, Filter, DollarSign, LogOut, PieChart, Database, Download, Printer, FileSpreadsheet, RefreshCw, Copy, Clipboard, Link, ExternalLink, Bookmark, Layers, Grid, List, Menu, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, Minus, Check, AlertTriangle, Info, Target, Zap, Wifi, Volume2, Mic, Headphones, Monitor, Tablet, Watch, Speaker, MessageSquare, Folder, File, Share2, UserPlus, UserMinus, UserCheck, UserX, UserCog, Building, Image } from 'lucide-react'
+import { EmpresasIcon as Building2, PerfilIcon as User, NotificacaoIcon as Bell, PacienteIcon as Users, AssinaturasIcon as CreditCard, ConfiguracaoSistemaIcon as Settings, AjudaIcon as HelpCircle, ReceitaSaasIcon as TrendingUp, RelatoriosSaasIcon as BarChart3, LimitesIcon as Activity, DocumentoClinicoIcon as FileText, ProntuarioClinicoIcon as BookOpen } from '../../components/layout/MedSyncCoreIcons'
 
 // =============================================
 // FUNÇÃO PARA BUSCAR ENDEREÇO POR CEP
