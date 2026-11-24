@@ -1,4 +1,6 @@
 import { NavLink } from 'react-router-dom'
+import MedSyncSidebarIcon from '../layout/MedSyncSidebarIcons'
+import { AtendimentoClinicoIcon } from '../layout/MedSyncCoreIcons'
 import {
   BookOpen, CalendarDays, FileText, FileWarning, Layers3, LayoutDashboard, ShieldCheck,
   Sparkles, Stethoscope, Tablet, UserCog, UsersRound, WalletCards
@@ -29,7 +31,7 @@ export default function ClinicaTissNav() {
       <div className="flex flex-col gap-3 border-b border-slate-100 bg-gradient-to-r from-sky-50/90 via-white to-indigo-50/80 px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex min-w-0 items-center gap-3">
           <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white shadow-lg shadow-sky-200/70">
-            <Stethoscope className="h-5 w-5" />
+            <AtendimentoClinicoIcon className="h-5 w-5" />
             <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-white text-sky-600 shadow">
               <Sparkles className="h-2.5 w-2.5" />
             </span>
@@ -66,8 +68,7 @@ export default function ClinicaTissNav() {
                 : 'text-slate-600 hover:-translate-y-0.5 hover:bg-slate-100 hover:text-slate-950'}`
             }
           >
-            <Icon className="h-4 w-4 transition-transform group-hover:scale-110" />
-            {label}
+            {({isActive})=><><MedSyncSidebarIcon href={to} fallback={Icon} active={isActive} compact/>{label}</>}
           </NavLink>
         ))}
       </div>
