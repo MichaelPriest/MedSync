@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, CheckCircle2, Filter, RefreshCw, Search } from 'lucide-react'
 import { GlosaGuiaIcon as FileWarning, GuiaAutorizadaIcon as ShieldCheck, GlosaGuiaIcon } from '../../components/layout/MedSyncTissIcons'
@@ -25,8 +25,10 @@ const statusClasses = (etapa) => {
 }
 
 export default function CentralGlosasRecursos() {
-  const { tenantAtual } = useTenant()
+  const { tenantAtual, unidadeAtual } = useTenant()
   const [loading, setLoading] = useState(false)
+  const [erro, setErro] = useState('')
+  const requestRef = useRef(0)
   const [glosas, setGlosas] = useState([])
   const [recursos, setRecursos] = useState([])
   const [conciliacoes, setConciliacoes] = useState([])
@@ -34,23 +36,39 @@ export default function CentralGlosasRecursos() {
   const [filtro, setFiltro] = useState('todos')
 
   const carregar = async () => {
-    if (!tenantAtual?.id) return
+    const request = ++requestRef.current
+    setGlosas([]); setRecursos([]); setConciliacoes([])
+    setErro('')
+    if (!tenantAtual?.id) { setLoading(false); return }
     setLoading(true)
-    const [g, r, c] = await Promise.all([
-      supabase.from('glosas').select('*').eq('tenant_id', tenantAtual.id).order('created_at', { ascending: false }).limit(1000),
-      supabase.from('recursos').select('*').eq('tenant_id', tenantAtual.id).order('created_at', { ascending: false }).limit(1000),
-      supabase.from('conciliacoes').select('id,numero_lote,protocolo,competencia,valor_cobrado,valor_glosa,unidades(nome),convenios(nome)').eq('tenant_id', tenantAtual.id).limit(1000),
-    ])
-    if (g.error) console.error('Erro ao carregar glosas:', g.error)
-    if (r.error) console.error('Erro ao carregar recursos:', r.error)
-    if (c.error) console.error('Erro ao carregar conciliações:', c.error)
-    setGlosas(g.data || [])
-    setRecursos(r.data || [])
-    setConciliacoes(c.data || [])
-    setLoading(false)
+    const paginar = async criarConsulta => {
+      const rows = []
+      const pageSize = 500
+      for (let offset = 0; ; offset += pageSize) {
+        if (request !== requestRef.current) return []
+        let query = criarConsulta()
+        if (unidadeAtual?.id) query = query.eq('unidade_id', unidadeAtual.id)
+        const { data, error } = await query.order('id').range(offset, offset + pageSize - 1)
+        if (error) throw error
+        rows.push(...(data || []))
+        if ((data || []).length < pageSize) return rows
+      }
+    }
+    try {
+      const [g,r,c] = await Promise.all([
+        paginar(() => supabase.from('glosas').select('*').eq('tenant_id',tenantAtual.id)),
+        paginar(() => supabase.from('recursos').select('*').eq('tenant_id',tenantAtual.id)),
+        paginar(() => supabase.from('conciliacoes').select('id,numero_lote,protocolo,data_competencia,valor_cobrado,valor_glosa,unidades(nome),convenios(nome)').eq('tenant_id',tenantAtual.id)),
+      ])
+      if (request === requestRef.current) { setGlosas(g); setRecursos(r); setConciliacoes(c) }
+    } catch (error) {
+      if (request === requestRef.current) { setGlosas([]); setRecursos([]); setConciliacoes([]); setErro(error.message || 'Falha ao carregar os dados.'); }
+    } finally {
+      if (request === requestRef.current) setLoading(false)
+    }
   }
 
-  useEffect(() => { carregar() }, [tenantAtual?.id])
+  useEffect(() => { void carregar(); return () => { requestRef.current += 1 } }, [tenantAtual?.id, unidadeAtual?.id])
 
   const itens = useMemo(() => montarCentralGlosas({ glosas, recursos, conciliacoes }), [glosas, recursos, conciliacoes])
   const totais = useMemo(() => totaisCentralGlosas(itens), [itens])
@@ -136,14 +154,15 @@ export default function CentralGlosasRecursos() {
           <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2"><GlosaGuiaIcon className="h-7 w-7 shrink-0 text-blue-700 dark:text-blue-300"/>Central de Glosas e Recursos</h1>
           <p className="mt-1 text-sm text-gray-500">Visão operacional somente leitura. Valores deferidos representam decisão do recurso e não comprovam recebimento financeiro.</p>
         </div>
-        <button type="button" onClick={carregar} className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Atualizar</button>
+        <button type="button" disabled={loading} onClick={carregar} className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Atualizar</button>
       </div>
 
+      {erro && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">Não foi possível carregar os dados: {erro}. Os indicadores não estão disponíveis. <button type="button" onClick={carregar} className="font-semibold underline">Tentar novamente</button></div>}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border bg-white p-4 shadow-sm"><p className="text-xs font-medium uppercase tracking-wide text-gray-500">Total glosado</p><p className="mt-1 text-2xl font-bold text-gray-900">{dinheiro(totais.total_glosado)}</p></div>
-        <div className="rounded-2xl border border-sky-100 bg-sky-50 p-4"><p className="text-xs font-medium uppercase tracking-wide text-sky-600">Em recurso</p><p className="mt-1 text-2xl font-bold text-sky-700">{totais.em_recurso}</p></div>
-        <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4"><p className="text-xs font-medium uppercase tracking-wide text-emerald-600">Deferido em recurso</p><p className="mt-1 text-2xl font-bold text-emerald-700">{dinheiro(totais.total_deferido)}</p></div>
-        <div className="rounded-2xl border border-rose-100 bg-rose-50 p-4"><p className="text-xs font-medium uppercase tracking-wide text-rose-600">Saldo glosado administrativo</p><p className="mt-1 text-2xl font-bold text-rose-700">{dinheiro(totais.saldo_glosa_administrativo)}</p></div>
+        <div className="rounded-2xl border bg-white p-4 shadow-sm"><p className="text-xs font-medium uppercase tracking-wide text-gray-500">Total glosado</p><p className="mt-1 text-2xl font-bold text-gray-900">{erro || loading ? '—' : dinheiro(totais.total_glosado)}</p></div>
+        <div className="rounded-2xl border border-sky-100 bg-sky-50 p-4"><p className="text-xs font-medium uppercase tracking-wide text-sky-600">Em recurso</p><p className="mt-1 text-2xl font-bold text-sky-700">{erro || loading ? '—' : totais.em_recurso}</p></div>
+        <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4"><p className="text-xs font-medium uppercase tracking-wide text-emerald-600">Deferido em recurso</p><p className="mt-1 text-2xl font-bold text-emerald-700">{erro || loading ? '—' : dinheiro(totais.total_deferido)}</p></div>
+        <div className="rounded-2xl border border-rose-100 bg-rose-50 p-4"><p className="text-xs font-medium uppercase tracking-wide text-rose-600">Saldo glosado administrativo</p><p className="mt-1 text-2xl font-bold text-rose-700">{erro || loading ? '—' : dinheiro(totais.saldo_glosa_administrativo)}</p></div>
       </div>
 
       <div data-manual-id="glosas-recursos-filtros" className="flex flex-col gap-3 md:flex-row">
@@ -159,7 +178,7 @@ export default function CentralGlosasRecursos() {
         searchable={false}
         pageSize={25}
         pageSizeOptions={[10, 25, 50, 100]}
-        emptyMessage="Nenhuma glosa encontrada para os filtros atuais."
+        emptyMessage={erro ? 'Dados indisponíveis por erro de consulta.' : 'Nenhuma glosa encontrada para os filtros atuais.'}
         getRowId={(row) => row.glosa.id}
       />
       </div>
