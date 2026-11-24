@@ -16,12 +16,12 @@ function useClinicFormCompletion(open) {
     const root = contentRef.current
     const update = () => {
       const controls = Array.from(root.querySelectorAll('input,select,textarea'))
-        .filter((element) => !element.disabled)
+        .filter((element) => !element.disabled && element.willValidate)
 
       controls.forEach((element) => {
         if (element.getAttribute('aria-label') || element.getAttribute('aria-labelledby')) return
         const id = element.getAttribute('id')
-        if (id && root.querySelector(`label[for="${id}"]`)) return
+        if (id && Array.from(root.querySelectorAll('label[for]')).some(label => label.htmlFor === id)) return
         if (element.closest('label')) return
         const fallback = element.getAttribute('placeholder')
           || (element.tagName === 'SELECT' ? element.options?.[0]?.textContent : '')
@@ -32,7 +32,7 @@ function useClinicFormCompletion(open) {
       const requiredControls = controls.filter((element) => element.required)
       const valid = requiredControls.filter((element) => element.checkValidity()).length
       const invalid = controls.filter((element) => !element.checkValidity()).length
-      setState({ required: requiredControls.length, valid, invalid })
+      setState(current => current.required === requiredControls.length && current.valid === valid && current.invalid === invalid ? current : { required: requiredControls.length, valid, invalid })
     }
 
     const onInvalid = (event) => {
@@ -54,7 +54,10 @@ function useClinicFormCompletion(open) {
       const form = event.target?.closest?.('form') || root.querySelector('form')
       if (!form || typeof form.requestSubmit !== 'function') return
       event.preventDefault()
-      form.requestSubmit()
+      const dialog = root.closest('[role="dialog"]') || root
+      const submitter = Array.from(dialog.querySelectorAll('button[type="submit"], input[type="submit"]')).find(button => button.form === form && !button.disabled)
+      if (!submitter || event.repeat) return
+      form.requestSubmit(submitter)
     }
 
     root.addEventListener('input', onChange, true)
@@ -80,7 +83,7 @@ function ClinicFormCompletion({ required, valid, invalid }) {
   if (!required) return null
   const percentage = Math.round((valid / required) * 100)
   return (
-    <div className="border-b border-slate-100 bg-gradient-to-r from-slate-50/90 to-blue-50/50 px-5 py-2.5 sm:px-6">
+    <div className="shrink-0 border-b border-slate-100 bg-gradient-to-r from-slate-50/90 to-blue-50/50 px-5 py-2.5 sm:px-6" role="status" aria-live="polite">
       <div className="flex items-center justify-between gap-3 text-[10px]">
         <div className="flex items-center gap-2 text-slate-500">
           {invalid > 0 && <AlertTriangle className="h-3.5 w-3.5 text-rose-500" />}
@@ -88,7 +91,7 @@ function ClinicFormCompletion({ required, valid, invalid }) {
         </div>
         <span className="font-bold text-[#0757f2]">{percentage}%</span>
       </div>
-      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-200/80">
+      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-200/80" role="progressbar" aria-label="Campos obrigatórios preenchidos" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percentage}>
         <div className="h-full rounded-full bg-gradient-to-r from-blue-600 to-indigo-500 transition-all duration-300" style={{ width: percentage + '%' }} />
       </div>
     </div>
@@ -104,7 +107,13 @@ export function ClinicModal({
   footer,
   size = 'lg',
   fullscreen = false,
+  presentation = 'modal',
 }) {
+  if (presentation === 'drawer') return <ClinicDrawer open={open} onOpenChange={onOpenChange} title={title} description={description} footer={footer} wide={size === 'xl'} width={size === 'xl' ? 'max-w-[1200px]' : 'max-w-[1000px]'}>{children}</ClinicDrawer>
+  return <ClinicModalCentered open={open} onOpenChange={onOpenChange} title={title} description={description} footer={footer} size={size} fullscreen={fullscreen}>{children}</ClinicModalCentered>
+}
+
+function ClinicModalCentered({ open, onOpenChange, title, description, children, footer, size, fullscreen }) {
   const { contentRef, required, valid, invalid } = useClinicFormCompletion(open)
   const sizeClass = fullscreen
     ? 'h-[94vh] w-[96vw] max-w-none'
@@ -126,7 +135,7 @@ export function ClinicModal({
               <Dialog.Title className="flex items-center gap-2 text-lg font-extrabold tracking-[-0.02em] text-slate-950"><MedSyncContextIcon label={title} className="h-6 w-6 shrink-0 text-blue-700"/>{title}</Dialog.Title>
               {description && <Dialog.Description className="mt-1 text-sm leading-5 text-slate-500">{description}</Dialog.Description>}
             </div>
-            <Dialog.Close className="flex h-10 w-10 shrink-0 touch-manipulation items-center justify-center rounded-xl border border-slate-200/70 bg-white/80 text-slate-400 shadow-sm transition hover:bg-slate-100 hover:text-slate-700">
+            <Dialog.Close aria-label="Fechar janela" className="flex h-10 w-10 shrink-0 touch-manipulation items-center justify-center rounded-xl border border-slate-200/70 bg-white/80 text-slate-400 shadow-sm transition hover:bg-slate-100 hover:text-slate-700">
               <X className="h-5 w-5" />
             </Dialog.Close>
           </div>
