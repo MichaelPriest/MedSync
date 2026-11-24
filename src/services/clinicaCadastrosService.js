@@ -344,19 +344,22 @@ export async function salvarCodigoCboConvenioClinica({ tenantId, convenioId, cod
   const codigoTuss = clean(codigo?.codigoTuss)
   const descricao = clean(codigo?.descricao)
   const tipo = clean(codigo?.tipoAgendamento)
+  const codigoTabela = clean(codigo?.codigoTabela) || '22'
+  const unidadeId = clean(codigo?.unidadeId)
   if (!/^\d{6}$/.test(cbo || '')) throw new Error('Escolha um CBO válido da tabela TUSS 24.')
   if (!['consulta','retorno','terapia','exame','procedimento'].includes(tipo)) throw new Error('Selecione o tipo de sessão.')
-  if (!/^\d{8}$/.test(codigoTuss || '')) throw new Error('Informe o procedimento TUSS 22 com 8 dígitos.')
+  if (!/^\d{2}$/.test(codigoTabela)) throw new Error('Informe a tabela TISS com dois dígitos (ex.: 00 ou 22).')
+  if (!/^\d{8}$/.test(codigoTuss || '')) throw new Error('Informe o código do procedimento com 8 dígitos.')
   if (!descricao) throw new Error('Informe a descrição do procedimento do contrato.')
 
   const payload = {
     tenant_id: tenantId, convenio_id: convenioId, cbo,
-    tipo_agendamento: tipo, codigo_tabela: '22',
+    tipo_agendamento: tipo, codigo_tabela: codigoTabela, unidade_id: unidadeId,
     codigo_tuss: codigoTuss, descricao,
     codigo_cobranca_operadora: clean(codigo.codigoOperadora),
     ativo: true, updated_at: new Date().toISOString(),
   }
-  // Uma regra ativa para cada combinação convênio + CBO + tipo.
+  // Cada operadora/unidade pode possuir vários procedimentos por CBO e tipo.
   // A atualização é autorizada pelas políticas RLS de admin_grupo.
   const query = codigo?.id
     ? supabase.from('clinica_convenio_cbo_codigos').update(payload)
@@ -364,7 +367,7 @@ export async function salvarCodigoCboConvenioClinica({ tenantId, convenioId, cod
     : supabase.from('clinica_convenio_cbo_codigos').insert(payload)
   const { data, error } = await query.select('*').single()
   if (error) {
-    if (String(error.code || '') === '23505') throw new Error('Este convênio já possui regra ativa para o mesmo CBO e tipo de sessão. Edite a regra existente.')
+    if (String(error.code || '') === '23505') throw new Error('Esta combinação de operadora, unidade, CBO, tabela e procedimento já está cadastrada. Edite a regra existente.')
     throw error
   }
   return data
