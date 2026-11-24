@@ -68,6 +68,16 @@ import {
   TISS_TIPO_GUIA_CLINICA,
 } from '../../../constants/clinicaTissAtendimento'
 
+const prontidaoVazia = {
+    temRegistroAssinado: false,
+    evolucaoAssinada: false,
+    anamneseAssinada: false,
+    prescricoesRascunho: 0,
+    documentosRascunho: 0,
+    bloqueios: ['registro_assinado'],
+    podeEncerrar: false,
+  }
+
 const statusTone = {
   aberto: 'sky',
   em_atendimento: 'emerald',
@@ -131,19 +141,17 @@ const emptyForm = {
 export default function AtendimentosClinica() {
   const { tenantAtual, unidadeAtual } = useTenant()
   const { user, profile } = useAuth()
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const pacienteQuery = searchParams.get('paciente')
+  const atendimentoQuery = searchParams.get('atendimento')
   const {hasFeature}=useEntitlements()
   const [pacientes, setPacientes] = useState([])
   const [beneficiarios, setBeneficiarios] = useState([])
   const [profissionais, setProfissionais] = useState([])
   const [profissionalLogado, setProfissionalLogado] = useState(null)
   const [atendimentos, setAtendimentos] = useState([])
-  const [evolucoes, setEvolucoes] = useState([])
-  const [sinais, setSinais] = useState([])
-  const [prescricoes, setPrescricoes] = useState([])
-  const [exames, setExames] = useState([])
-  const [anexos, setAnexos] = useState([])
+  const [assistencialResult, setAssistencialResult] = useState(null)
+  const assistencialRequest = useRef(0)
   const [anexoLoading, setAnexoLoading] = useState(false)
   const anexoInputRef = useRef(null)
   const [loading, setLoading] = useState(true)
@@ -181,15 +189,7 @@ export default function AtendimentosClinica() {
   const [encerrarOpen, setEncerrarOpen] = useState(false)
   const [acoesOpen, setAcoesOpen] = useState(false)
   const [encerrando, setEncerrando] = useState(false)
-  const [prontidaoEncerramento, setProntidaoEncerramento] = useState({
-    temRegistroAssinado: false,
-    evolucaoAssinada: false,
-    anamneseAssinada: false,
-    prescricoesRascunho: 0,
-    documentosRascunho: 0,
-    bloqueios: ['registro_assinado'],
-    podeEncerrar: false,
-  })
+
   const [encerramentoForm, setEncerramentoForm] = useState({
     desfecho: 'conclusao',
     tissMotivoEncerramento: '',
@@ -248,6 +248,7 @@ export default function AtendimentosClinica() {
         setForm((current) => ({ ...current, profissionalId: profissionalAtual.id }))
       }
       setSelecionadoId((current) => {
+        if (atendimentoQuery) return a.find(item => item.id === atendimentoQuery && (!pacienteQuery || item.paciente_id === pacienteQuery))?.id || null
         if (pacienteQuery) {
           if(current&&a.some(item=>item.id===current&&item.paciente_id===pacienteQuery))return current
           return a.find(item=>item.paciente_id===pacienteQuery)?.id||null
@@ -260,54 +261,53 @@ export default function AtendimentosClinica() {
     } finally {
       setLoading(false)
     }
-  }, [tenantAtual?.id, unidadeAtual?.id, pacienteQuery, user?.id, isTenantAdmin])
+  }, [tenantAtual?.id, unidadeAtual?.id, pacienteQuery, atendimentoQuery, user?.id, isTenantAdmin])
 
   useEffect(() => { void carregar() }, [carregar])
 
   const selecionado = useMemo(
-    () => atendimentos.find((item) => item.id === selecionadoId && (!pacienteQuery||item.paciente_id===pacienteQuery)) || null,
-    [atendimentos, selecionadoId,pacienteQuery]
+    () => atendimentos.find((item) => item.id === selecionadoId && (!pacienteQuery||item.paciente_id===pacienteQuery) && (!atendimentoQuery || item.id === atendimentoQuery)) || null,
+    [atendimentos, selecionadoId,pacienteQuery,atendimentoQuery]
   )
 
+  const chaveAssistencial = tenantAtual?.id && selecionado?.id ? tenantAtual.id + ':' + selecionado.id : ''
+  const assistencial = assistencialResult?.chave === chaveAssistencial ? assistencialResult : null
+  const evolucoes = assistencial?.evolucoes || []
+  const sinais = assistencial?.sinais || []
+  const prescricoes = assistencial?.prescricoes || []
+  const exames = assistencial?.exames || []
+  const anexos = assistencial?.anexos || []
+  const prontidaoEncerramento = assistencial?.prontidao || prontidaoVazia
   const carregarAssistencial = useCallback(async () => {
-    if (!selecionadoId || !tenantAtual?.id) {
-      setEvolucoes([])
-      setSinais([])
-      setPrescricoes([])
-      setExames([])
-      setAnexos([])
-      setProntidaoEncerramento({
-        temRegistroAssinado: false,
-        evolucaoAssinada: false,
-        anamneseAssinada: false,
-        prescricoesRascunho: 0,
-        documentosRascunho: 0,
-        bloqueios: ['registro_assinado'],
-        podeEncerrar: false,
-      })
+    const request = ++assistencialRequest.current
+    const id = selecionado?.id
+    if (!id || !tenantAtual?.id) {
+      setAssistencialResult(null)
       return
     }
     try {
       const [ev, sv, pr, ex, an, prontidao] = await Promise.all([
-        listarEvolucoesClinica({ tenantId: tenantAtual.id, atendimentoId: selecionadoId }),
-        listarSinaisVitaisClinica({ tenantId: tenantAtual.id, atendimentoId: selecionadoId }),
-        listarPrescricoesClinica({ tenantId: tenantAtual.id, atendimentoId: selecionadoId }),
-        listarExamesClinica({ tenantId: tenantAtual.id, atendimentoId: selecionadoId }),
-        listarAnexosClinica({ tenantId: tenantAtual.id, atendimentoId: selecionadoId }),
-        obterProntidaoEncerramentoClinica({ tenantId: tenantAtual.id, atendimentoId: selecionadoId }),
+        listarEvolucoesClinica({ tenantId: tenantAtual.id, atendimentoId: id }),
+        listarSinaisVitaisClinica({ tenantId: tenantAtual.id, atendimentoId: id }),
+        listarPrescricoesClinica({ tenantId: tenantAtual.id, atendimentoId: id }),
+        listarExamesClinica({ tenantId: tenantAtual.id, atendimentoId: id }),
+        listarAnexosClinica({ tenantId: tenantAtual.id, atendimentoId: id }),
+        obterProntidaoEncerramentoClinica({ tenantId: tenantAtual.id, atendimentoId: id }),
       ])
-      setEvolucoes(ev)
-      setSinais(sv)
-      setPrescricoes(pr)
-      setExames(ex)
-      setAnexos(an)
-      setProntidaoEncerramento(prontidao)
+      if (request === assistencialRequest.current) setAssistencialResult({ chave: tenantAtual.id + ':' + id, evolucoes: ev, sinais: sv, prescricoes: pr, exames: ex, anexos: an, prontidao })
     } catch (error) {
-      notify.error(error.message || 'Falha ao carregar dados assistenciais.')
+      if (request === assistencialRequest.current) notify.error(error.message || 'Falha ao carregar dados assistenciais.')
     }
-  }, [selecionadoId, tenantAtual?.id])
+  }, [selecionado?.id, tenantAtual?.id])
 
   useEffect(() => { void carregarAssistencial() }, [carregarAssistencial])
+
+  const selecionarEpisodio = (id) => {
+    if (atendimentoQuery && id !== atendimentoQuery) { const params = new URLSearchParams(searchParams); params.set('atendimento', id); setSearchParams(params) }
+    setSelecionadoId(id)
+    setTab('episodio')
+    setVitalOpen(false); setPrescricaoOpen(false); setExameOpen(false); setEncerrarOpen(false); setAcoesOpen(false)
+  }
 
   const beneficiosPaciente = useMemo(
     () => beneficiarios.filter((b) => b.paciente_id === form.pacienteId),
@@ -373,7 +373,7 @@ export default function AtendimentosClinica() {
         profissionalId: isEspecialistaRestrito ? profissionalLogado.id : '',
       })
       await carregar()
-      setSelecionadoId(novo?.id || null)
+      if (novo?.id) selecionarEpisodio(novo.id)
       await clinicSuccess('Atendimento aberto!', 'O atendimento foi iniciado e já está disponível no workspace clínico.')
     } catch (error) {
       notify.error(error.message || 'Falha ao abrir atendimento.')
@@ -779,7 +779,7 @@ export default function AtendimentosClinica() {
               {filtrados.map((a) => {
                 const active = a.id === selecionadoId
                 return (
-                  <button key={a.id} type="button" onClick={() => setSelecionadoId(a.id)} aria-pressed={active} className={`mb-1.5 flex w-full gap-3 rounded-lg border p-3 text-left transition ${active ? 'border-blue-200 bg-blue-50/70 ring-1 ring-blue-100' : 'border-transparent hover:bg-slate-50'}`}>
+                  <button key={a.id} type="button" onClick={() => selecionarEpisodio(a.id)} aria-pressed={active} className={`mb-1.5 flex w-full gap-3 rounded-lg border p-3 text-left transition ${active ? 'border-blue-200 bg-blue-50/70 ring-1 ring-blue-100' : 'border-transparent hover:bg-slate-50'}`}>
                     <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[11px] font-extrabold ${active ? 'bg-blue-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600'}`}>
                       {patientInitials(a.clinica_pacientes?.nome)}
                     </span>
@@ -832,7 +832,7 @@ export default function AtendimentosClinica() {
           </div>
 
           {!selecionado ? (
-            <section className="rounded-xl border border-slate-200 bg-white"><ClinicEmptyState title="Selecione um atendimento" description="O workspace clínico aparecerá aqui." icon={Activity} /></section>
+            <section className="rounded-xl border border-slate-200 bg-white"><ClinicEmptyState title={atendimentoQuery && !loading ? "Episódio indisponível" : "Selecione um atendimento"} description={atendimentoQuery && !loading ? "O episódio solicitado não está disponível nesta unidade ou no seu perfil de acesso. Selecione um atendimento disponível na fila." : "O workspace clínico aparecerá aqui."} icon={Activity} /></section>
           ) : (
             <>
               <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_10px_30px_rgba(15,23,42,0.05)]">
@@ -847,7 +847,7 @@ export default function AtendimentosClinica() {
                         <ClinicStatusBadge tone="emerald">Paciente ativo</ClinicStatusBadge>
                       </div>
                       <p className="mt-1 text-xs text-slate-500">Prontuário: {selecionado.clinica_pacientes?.numero_prontuario || '—'} · Convênio: {selecionado.convenios?.nome || '—'}</p>
-                      <div className="mt-2"><ClinicPatientLinks pacienteId={selecionado.paciente_id} exclude={['atendimentos']} compact/></div>
+                      <div className="mt-2 flex flex-wrap gap-2"><ClinicPatientLinks pacienteId={selecionado.paciente_id} exclude={['atendimentos','prontuario']} compact/>{hasFeature('clinica_prontuario') && <Link to={'/clinica/prontuario?paciente=' + encodeURIComponent(selecionado.paciente_id) + '&atendimento=' + encodeURIComponent(selecionado.id)} className={clinicSecondaryButtonClass}><FileText className="h-4 w-4"/>Abrir prontuário</Link>}</div>
                     </div>
                   </div>
 
@@ -967,6 +967,7 @@ export default function AtendimentosClinica() {
 
                     {['triagem','anamnese','procedimentos','avaliacoes','laudos','documentos'].includes(tab) && (
                       <ProntuarioComplementarClinica
+                        key={tenantAtual.id + ':' + selecionado.id}
                         tab={tab}
                         tenantId={tenantAtual.id}
                         atendimento={selecionado}
@@ -1093,7 +1094,7 @@ export default function AtendimentosClinica() {
                     </div>
 
                     <div className="rounded-xl border border-slate-200 p-3">
-                      <div className="mb-2 flex items-center justify-between"><p className="text-sm font-bold text-slate-900">Conduta</p><a href="/clinica/prontuario" className="text-[10px] font-semibold text-[#0757f2]">Editar</a></div>
+                      <div className="mb-2 flex items-center justify-between"><p className="text-sm font-bold text-slate-900">Conduta</p><Link to={'/clinica/prontuario?paciente=' + encodeURIComponent(selecionado.paciente_id) + '&atendimento=' + encodeURIComponent(selecionado.id)} className="text-[10px] font-semibold text-[#0757f2]">Consultar</Link></div>
                       <p className="text-[11px] leading-5 text-slate-600">{latestByType.get('conduta')?.conteudo || 'Nenhuma conduta registrada.'}</p>
                     </div>
 
