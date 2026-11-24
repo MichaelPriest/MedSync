@@ -1,0 +1,202 @@
+import { useEffect, useMemo, useState } from 'react'
+import * as Popover from '@radix-ui/react-popover'
+import { ChevronDown, RefreshCw, Plus, Pencil, CalendarDays, FileText } from 'lucide-react'
+import { supabase } from '../../lib/supabase/client'
+import { useAuth } from '../../contexts/AuthContext'
+import { useEntitlements } from '../../contexts/EntitlementsContext'
+import { ClinicLoading, ClinicEmptyState, ClinicStatusBadge, clinicFieldClass, clinicPrimaryButtonClass, clinicSecondaryButtonClass } from './ClinicUI'
+import ClinicDataTable from './ClinicDataTable'
+
+export const patientGroups = [
+  {label:'Dados pessoais',items:[['geral','Dados pessoais'],['responsaveis','Dados dos responsáveis'],['escola','Dados da escola'],['convenios','Plano de saúde'],['relatorios','Relatórios','clinica_prontuario'],['equipe','Responsáveis clínicos','clinica_agenda'],['unidades','Unidades','clinica_agenda'],['documentos','Documentos'],['resumo','Resumo'],['contratos','Contratos'],['laudos','Laudo médico','clinica_prontuario'],['privacidade','Consentimentos']]},
+  {label:'Anamneses',items:[['prontuario','Resumo clínico','clinica_prontuario'],['pre_anamnese','Pré-anamnese','clinica_prontuario'],['anamnese','Anamnese geral','clinica_prontuario'],['anamnese_clinica','Anamnese clínica','clinica_prontuario'],['externo','Externo','clinica_prontuario']]},
+  {label:'PIC',items:[['pic','Plano de intervenção comportamental','clinica_prontuario'],['protocolos','Protocolos','clinica_prontuario']]},
+  {label:'Mapa de horas',items:[['mapa','Padrão de agenda','clinica_agenda'],['disponibilidade','Disponibilidade do paciente','clinica_agenda']]},
+  {label:'Atendimentos',items:[['atendimentos','Geral','clinica_atendimentos'],['execucoes','Execuções de programa','clinica_atendimentos'],['performance','Performance de protocolos','clinica_atendimentos']]},
+  {label:'Evolução',items:[['evolucao','Evolução','clinica_prontuario']]},
+  {label:'Financeiro',items:[['contratos','Contratos'],['autorizacoes','Autorizações','clinica_faturamento_tiss'],['padrao_autorizacao','Padrão de autorizações','clinica_faturamento_tiss'],['guias','Faturamento','clinica_faturamento_tiss'],['notas','Notas fiscais','clinica_faturamento_tiss'],['titulos','Títulos financeiros','clinica_faturamento_tiss']]},
+  {label:'Conteúdos',items:[['conteudos','Conteúdos'],['feed','Feed']]},
+  {label:'Faltas',items:[['faltas','Faltas','clinica_agenda']]},
+  {label:'NPS',items:[['nps','NPS']]},
+]
+export function PatientSectionNav({value,onChange,hasFeature}){
+ const [open,setOpen]=useState('')
+ const groups=patientGroups.map(g=>({...g,items:g.items.filter(([, ,feature])=>!feature||hasFeature(feature))})).filter(g=>g.items.length)
+ return <nav aria-label="Seções do paciente" className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-2">
+   {groups.map(g=>{
+     const active=g.items.some(([id])=>id===value)
+     const cls='flex min-h-10 items-center gap-1 rounded-lg px-3 text-xs font-bold '+(active?'bg-blue-50 text-blue-700':'text-slate-600 hover:bg-slate-50')
+     return g.items.length===1?<button key={g.label} type="button" className={cls} onClick={()=>{setOpen('');onChange(g.items[0][0])}}>{g.label}</button>:<Popover.Root key={g.label} open={open===g.label} onOpenChange={v=>setOpen(v?g.label:'')}>
+        <Popover.Trigger asChild><button type="button" className={cls}>{g.label}<ChevronDown className="h-3.5 w-3.5"/></button></Popover.Trigger>
+        <Popover.Portal><Popover.Content align="start" sideOffset={5} collisionPadding={10} className="z-[120] w-64 max-h-[var(--radix-popover-content-available-height)] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
+          {g.items.map(([id,label])=><button key={id} type="button" className={'block w-full rounded-lg px-3 py-2.5 text-left text-xs font-semibold '+(id===value?'bg-blue-50 text-blue-700':'text-slate-600 hover:bg-slate-50')} onClick={()=>{onChange(id);setOpen('')}}>{label}</button>)}
+        </Popover.Content></Popover.Portal>
+     </Popover.Root>
+   })}
+ </nav>
+}
+
+const recordConfigs = {
+ responsaveis:{categoria:'responsavel',title:'Responsáveis adicionais',fields:[['nome','Nome'],['parentesco','Parentesco'],['telefone','Telefone'],['email','E-mail'],['legal','Responsabilidade legal / referência']]},
+ escola:{categoria:'escola',title:'Dados da escola',fields:[['escola','Escola'],['ano','Ano / turma'],['turno','Turno'],['contato','Contato da escola'],['telefone','Telefone'],['observacoes','Observações','textarea']]},
+ disponibilidade:{categoria:'disponibilidade',title:'Disponibilidade do paciente',fields:[['dia','Dia da semana','weekday'],['inicio','Início','time'],['fim','Fim','time'],['observacoes','Observações','textarea']]},
+ equipe:{categoria:'equipe_referencia',title:'Responsáveis clínicos de referência',fields:[['nome','Profissional de referência'],['especialidade','Especialidade'],['papel','Papel / função'],['observacoes','Observações','textarea']]},
+ contratos:{categoria:'contrato_referencia',title:'Contratos individuais — referências',fields:[['numero','Número / referência do contrato'],['inicio','Vigência inicial','date'],['fim','Vigência final','date'],['referencia','Referência documental'],['condicoes','Condições registradas','textarea']],hint:'Referência administrativa; não altera contrato comercial, preço ou cobertura.'},
+ padrao_autorizacao:{categoria:'padrao_autorizacao',title:'Padrão de autorizações',fields:[['convenio','Operadora'],['tabela','Tabela TISS'],['codigo','Código do procedimento'],['quantidade','Quantidade de referência','number'],['periodicidade','Periodicidade'],['observacoes','Orientações','textarea']],hint:'Modelo de referência; não representa uma autorização concedida nem reserva saldo.'},
+ conteudos:{categoria:'conteudo',title:'Conteúdos internos',fields:[['tipo','Tipo de conteúdo'],['referencia','Referência'],['texto','Descrição / orientação','textarea']],hint:'Material de referência interno. Não envia ao paciente.'},
+ feed:{categoria:'feed',title:'Feed interno do paciente',fields:[['texto','Registro / comunicado interno','textarea']],hint:'Não é uma rede social nem envia notificações externas.'},
+ nps:{categoria:'nps',title:'NPS — respostas registradas',fields:[['nota','Nota de 0 a 10','score'],['data','Data da resposta','date'],['respondente','Respondente / vínculo'],['comentario','Comentário','textarea']],hint:'Registre apenas uma resposta efetivamente recebida. Não dispara pesquisa.'},
+ observacoes:{categoria:'observacao',title:'Observações administrativas',fields:[['texto','Observação','textarea']]},
+ pre_anamnese:{categoria:'pre_anamnese',title:'Pré-anamnese — informações preliminares',fields:[['fonte','Fonte das informações'],['motivo','Motivo relatado','textarea'],['historico','Histórico relatado','textarea']],hint:'Registro preliminar não assinado; não substitui a anamnese do prontuário.'},
+ externo:{categoria:'externo',title:'Documentos externos — referências',fields:[['origem','Origem'],['data','Data','date'],['referencia','Referência do documento'],['resumo','Resumo informado','textarea']],hint:'Referência sem upload de arquivo ou validação de autenticidade.'},
+ pic:{categoria:'pic_rascunho',title:'Plano de intervenção comportamental — rascunhos',fields:[['responsavel','Responsável indicado'],['objetivos','Objetivos propostos','textarea'],['estrategias','Estratégias propostas','textarea'],['revisao','Data prevista de revisão','date']],hint:'Rascunho administrativo, sem assinatura clínica ou aplicação automática. Não substitui plano terapêutico aprovado.'},
+ protocolos:{categoria:'protocolo_rascunho',title:'Protocolos — rascunhos',fields:[['referencia','Referência do protocolo'],['objetivo','Objetivo','textarea'],['criterios','Critérios propostos','textarea']],hint:'Cadastro preliminar; execução e avaliação clínica ainda não implementadas.'},
+}
+const date=(v)=>v?String(v).slice(0,10).split('-').reverse().join('/'):'—'
+const dateTime=(v)=>v?new Date(v).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}):'—'
+const money=(v)=>v==null?'—':Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})
+const textValue=(v)=>v==null||v===''?'—':String(v)
+const weekdays=['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado']
+const range=(from,to)=>({from:from+'T00:00:00-03:00',to:to+'T00:00:00-03:00'})
+const scoped=(table,cols,tenantId,pacienteId)=>supabase.from(table).select(cols).eq('tenant_id',tenantId).eq('paciente_id',pacienteId)
+async function read(query){const {data,error}=await query;if(error)throw error;return data||[]}
+
+function PatientRecords({config,tenantId,pacienteId,unidadeId}){
+ const {profile}=useAuth()
+ const allowed=profile?.tenant_id===tenantId&&(profile?.role==='admin_grupo'||profile?.is_tenant_admin===true)
+ const [result,setResult]=useState({rows:[],loading:true,error:''})
+ const [refresh,setRefresh]=useState(0)
+ const [form,setForm]=useState(null)
+ const [saving,setSaving]=useState(false)
+ const [history,setHistory]=useState(false)
+ useEffect(()=>{
+  let active=true
+  if(!allowed)return undefined
+  setResult({rows:[],loading:true,error:''})
+  let q=scoped('clinica_paciente_registros_complementares','id,unidade_id,categoria,titulo,dados,substitui_id,created_at',tenantId,pacienteId).eq('categoria',config.categoria).order('created_at',{ascending:false})
+  q=unidadeId?q.or('unidade_id.is.null,unidade_id.eq.'+unidadeId):q
+  read(q).then(rows=>{if(active)setResult({rows,loading:false,error:''})}).catch(e=>{if(active)setResult({rows:[],loading:false,error:e.message})})
+  return()=>{active=false}
+ },[allowed,tenantId,pacienteId,unidadeId,config.categoria,refresh])
+ const replaced=new Set(result.rows.map(r=>r.substitui_id).filter(Boolean))
+ const current=result.rows.filter(r=>!replaced.has(r.id))
+ const save=async(e)=>{
+  e.preventDefault();if(!form||saving||!allowed)return
+  if(!form.titulo.trim()){setResult(r=>({...r,error:'Informe um título.'}));return}
+  if(config.categoria==='disponibilidade'&&(!form.dados.dia||!form.dados.inicio||!form.dados.fim||form.dados.fim<=form.dados.inicio)){setResult(r=>({...r,error:'Informe dia e horário final posterior ao inicial.'}));return}
+  if(config.categoria==='nps'&&!/^(10|[0-9])$/.test(form.dados.nota||'')){setResult(r=>({...r,error:'Informe uma nota inteira entre 0 e 10.'}));return}
+  setSaving(true)
+  try{
+    const {error}=await supabase.from('clinica_paciente_registros_complementares').insert({tenant_id:tenantId,paciente_id:pacienteId,unidade_id:form.id?form.unidade_id:unidadeId||null,categoria:config.categoria,titulo:form.titulo.trim(),dados:form.dados,substitui_id:form.id||null})
+    if(error)throw error
+    setForm(null);setRefresh(v=>v+1)
+  }catch(error){setResult(r=>({...r,error:error.message||'Não foi possível salvar.'}))}finally{setSaving(false)}
+ }
+ return <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+   <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-bold text-slate-900">{config.title}</h3><p className="mt-1 text-xs text-slate-500">{config.hint||'Registros internos vinculados ao paciente. Edições preservam as versões anteriores.'}</p></div>{allowed&&<button type="button" className={clinicPrimaryButtonClass} onClick={()=>setForm({titulo:'',dados:{}})}><Plus className="h-4 w-4"/>Novo registro</button>}</div>
+   {!allowed?<p className="text-sm text-slate-500">A gestão destes registros está disponível inicialmente para administradores da organização.</p>:<>
+   {result.error&&<p role="alert" className="rounded-lg bg-rose-50 p-3 text-xs text-rose-700">{result.error}</p>}
+   {form&&<form className="space-y-3 rounded-xl border border-blue-200 bg-blue-50/30 p-4" onSubmit={save}>
+     <label className="block text-xs font-semibold">Título<input className={clinicFieldClass+' mt-1'} required maxLength={200} value={form.titulo} onChange={e=>setForm({...form,titulo:e.target.value})}/></label>
+     <div className="grid gap-3 sm:grid-cols-2">{config.fields.map(([k,l,type])=><label key={k} className={'block text-xs font-semibold '+(type==='textarea'?'sm:col-span-2':'')}>{l}
+       {type==='textarea'?<textarea rows={4} maxLength={6000} className={clinicFieldClass+' mt-1'} value={form.dados[k]||''} onChange={e=>setForm({...form,dados:{...form.dados,[k]:e.target.value}})}/>:type==='weekday'?<select className={clinicFieldClass+' mt-1'} value={form.dados[k]||''} onChange={e=>setForm({...form,dados:{...form.dados,[k]:e.target.value}})}><option value="">Selecione</option>{weekdays.map(d=><option key={d}>{d}</option>)}</select>:<input type={type==='score'?'number':type||'text'} min={type==='score'?0:type==='number'?1:undefined} max={type==='score'?10:undefined} step={type==='score'?1:undefined} required={type==='score'} maxLength={type?undefined:400} className={clinicFieldClass+' mt-1'} value={form.dados[k]??''} onChange={e=>setForm({...form,dados:{...form.dados,[k]:e.target.value}})}/>}
+     </label>)}</div>
+     <div className="flex justify-end gap-2"><button type="button" disabled={saving} className={clinicSecondaryButtonClass} onClick={()=>setForm(null)}>Cancelar</button><button disabled={saving} className={clinicPrimaryButtonClass} type="submit">{saving?'Salvando...':'Salvar registro'}</button></div>
+   </form>}
+   <label className="flex items-center gap-2 text-xs text-slate-500"><input type="checkbox" checked={history} onChange={e=>setHistory(e.target.checked)}/>Exibir versões anteriores</label>
+   {config.categoria==='nps'&&current.length>0&&<p className="text-sm font-semibold text-slate-800">{current.length} resposta(s) · média {(current.reduce((n,r)=>n+Number(r.dados.nota),0)/current.length).toFixed(1)} · NPS do conjunto {Math.round(100*(current.filter(r=>Number(r.dados.nota)>=9).length-current.filter(r=>Number(r.dados.nota)<=6).length)/current.length)}</p>}
+   {result.loading?<ClinicLoading label="Carregando registros..."/>:(history?result.rows:current).length?(history?result.rows:current).map(r=><article key={r.id} className="rounded-xl border border-slate-200 p-3">
+     <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-semibold text-slate-900">{r.titulo}</p><p className="text-xs text-slate-500">{dateTime(r.created_at)} · {r.unidade_id?'Unidade vinculada':'Organização'} {replaced.has(r.id)?'· Versão anterior':''}</p></div>{!replaced.has(r.id)&&<button type="button" className={clinicSecondaryButtonClass} onClick={()=>setForm({...r,dados:{...r.dados}})}><Pencil className="h-4 w-4"/>Editar</button>}</div>
+     <dl className="mt-3 grid gap-3 sm:grid-cols-2">{config.fields.filter(([k])=>r.dados?.[k]!=null&&r.dados[k]!=='').map(([k,l])=><div key={k}><dt className="text-xs text-slate-500">{l}</dt><dd className="whitespace-pre-wrap break-words text-sm">{textValue(r.dados[k])}</dd></div>)}</dl>
+   </article>):<ClinicEmptyState title="Nenhum registro cadastrado" description="Adicione informações reais do paciente quando disponíveis." icon={FileText}/>}
+   </>}
+ </section>
+}
+
+const queryLabels={mapa:'Mapa de horas',faltas:'Faltas',equipe:'Equipe de atendimento registrada',unidades:'Unidades vinculadas por plano ou atendimento',anamnese:'Anamnese geral',anamnese_clinica:'Anamnese clínica',evolucao:'Evoluções',relatorios:'Documentos e relatórios clínicos',laudos:'Laudos e documentos médicos',autorizacoes:'Autorizações e saldo por procedimento',titulos:'Títulos financeiros',execucoes:'Procedimentos executados'}
+const dateCols=[{key:'inicio',header:'Início',cell:r=>dateTime(r.inicio)},{key:'fim',header:'Fim',cell:r=>dateTime(r.fim)},{key:'profissional',header:'Profissional',cell:r=>r.clinica_profissionais?.nome||'—'},{key:'especialidade',header:'Especialidade',cell:r=>r.especialidade_atendimento||'—'},{key:'status',header:'Status'}]
+function PatientQuery({tab,tenantId,pacienteId,unidadeId}){
+ const [result,setResult]=useState({loading:true,rows:[],error:''})
+ const [refresh,setRefresh]=useState(0)
+ const [month,setMonth]=useState(()=>new Date().toISOString().slice(0,7))
+ useEffect(()=>{
+  let active=true
+  setResult({loading:true,rows:[],error:''})
+  const load=async()=>{
+   const unit=q=>unidadeId?q.eq('unidade_id',unidadeId):q
+   const atds=()=>read(unit(scoped('clinica_atendimentos','id,unidade_id,profissional_id,clinica_profissionais(nome,especialidade),unidades(nome)',tenantId,pacienteId)))
+   if(['mapa','faltas','equipe','unidades'].includes(tab)){
+    let q=unit(scoped('clinica_agenda','id,inicio,fim,status,unidade_id,profissional_id,especialidade_atendimento,clinica_profissionais(nome,especialidade),unidades(nome)',tenantId,pacienteId)).order('inicio',{ascending:false})
+    if(tab==='mapa'||tab==='faltas'){
+     const [y,m]=month.split('-').map(Number)
+     if(!y||!m)return []
+     const next=new Date(Date.UTC(y,m,1)).toISOString().slice(0,10)
+     const r=range(month+'-01',next)
+     q=q.gte('inicio',r.from).lt('inicio',r.to)
+     if(tab==='faltas')q=q.eq('status','faltou')
+    }
+    const rows=await read(q)
+    if(tab==='equipe')return [...new Map(rows.filter(r=>r.profissional_id).map(r=>[r.profissional_id,{id:r.profissional_id,nome:r.clinica_profissionais?.nome,especialidade:r.especialidade_atendimento||r.clinica_profissionais?.especialidade}])).values()]
+    if(tab==='unidades'){
+      const beneficios=await read(unit(scoped('clinica_beneficiarios','id,unidade_id,unidades(nome)',tenantId,pacienteId)))
+      const episodios=await atds()
+      return [...new Map([...rows,...beneficios,...episodios].filter(r=>r.unidade_id).map(r=>[r.unidade_id,{id:r.unidade_id,nome:r.unidades?.nome||'Unidade vinculada'}])).values()]
+    }
+    return rows
+   }
+   if(tab==='titulos')return read(unit(scoped('clinica_financeiro_titulos','id,descricao,numero_documento,competencia,vencimento_em,valor_liquido,saldo,status',tenantId,pacienteId)).order('vencimento_em',{ascending:false}))
+   const ids=(await atds()).map(r=>r.id)
+   if(!ids.length)return []
+   // Fracionar consultas por episódio evita URLs excessivas.
+   const byIds=async(table,columns)=>{
+    let rows=[]
+    for(let i=0;i<ids.length;i+=100)rows=rows.concat(await read(supabase.from(table).select(columns).eq('tenant_id',tenantId).in('atendimento_id',ids.slice(i,i+100))))
+    return rows
+   }
+   if(tab==='autorizacoes'){
+    const [auth,items]=await Promise.all([byIds('clinica_autorizacoes_tiss','id,numero_guia_operadora,status,validade_senha,respondido_em'),byIds('clinica_autorizacao_itens','id,autorizacao_id,codigo_tabela,codigo_procedimento,descricao,quantidade_autorizada,quantidade_utilizada,status,validade_ate')])
+    const map=new Map(auth.map(r=>[r.id,r]))
+    const seen=new Set(items.map(r=>r.autorizacao_id))
+    // Autorizações sem itens permanecem visíveis, sem presumir saldo.
+    return [...items.map(r=>({...r,numero:map.get(r.autorizacao_id)?.numero_guia_operadora,headerStatus:map.get(r.autorizacao_id)?.status,saldo:Number(r.quantidade_autorizada)-Number(r.quantidade_utilizada)})),...auth.filter(r=>!seen.has(r.id)).map(r=>({...r,numero:r.numero_guia_operadora,headerStatus:r.status}))].filter(r=>r.numero||r.codigo_procedimento||r.headerStatus)
+   }
+   if(tab==='anamnese'||tab==='anamnese_clinica')return (await byIds('clinica_anamneses','id,queixa_principal,historia_doenca_atual,antecedentes_pessoais,antecedentes_familiares,hipotese_diagnostica,conduta_inicial,assinado_em,created_at')).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)))
+   if(tab==='evolucao')return (await byIds('clinica_prontuario_evolucoes','id,titulo,tipo,conteudo,assinado_em,created_at,clinica_profissionais(nome)')).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)))
+   if(tab==='relatorios'||tab==='laudos')return (await byIds('clinica_documentos_clinicos','id,titulo,tipo_documento,status,emitido_em,assinado_em')).filter(r=>tab==='relatorios'||/laudo|atestado|relat[oó]rio/i.test(r.tipo_documento||'')).sort((a,b)=>String(b.emitido_em).localeCompare(String(a.emitido_em)))
+   if(tab==='execucoes')return read(supabase.from('clinica_procedimentos_executados').select('id,codigo_tabela,codigo_tuss,descricao,executado_em,quantidade,status,clinica_profissionais(nome)').eq('tenant_id',tenantId).in('atendimento_id',ids.slice(0,100)))
+   return []
+  }
+  load().then(rows=>{if(active)setResult({loading:false,rows,error:''})}).catch(e=>{if(active)setResult({loading:false,rows:[],error:e.message||'Falha na consulta.'})})
+  return()=>{active=false}
+ },[tab,tenantId,pacienteId,unidadeId,refresh,month])
+ const rows=result.rows
+ const cols=tab==='autorizacoes'?[{key:'numero',header:'Guia operadora'},{key:'codigo_procedimento',header:'Código',cell:r=>[r.codigo_tabela,r.codigo_procedimento].filter(Boolean).join(' · ')||'—'},{key:'descricao',header:'Descrição'},{key:'quantidade_autorizada',header:'Autorizadas'},{key:'quantidade_utilizada',header:'Utilizadas'},{key:'saldo',header:'Saldo registrado',cell:r=>r.saldo??'—'},{key:'validade_ate',header:'Validade',cell:r=>date(r.validade_ate)},{key:'headerStatus',header:'Autorização'},{key:'status',header:'Item'}]:tab==='titulos'?[{key:'descricao',header:'Título'},{key:'numero_documento',header:'Documento'},{key:'vencimento_em',header:'Vencimento',cell:r=>date(r.vencimento_em)},{key:'valor_liquido',header:'Valor',cell:r=>money(r.valor_liquido)},{key:'saldo',header:'Saldo',cell:r=>money(r.saldo)},{key:'status',header:'Status'}]:tab==='equipe'?[{key:'nome',header:'Profissional'},{key:'especialidade',header:'Especialidade'}]:tab==='unidades'?[{key:'nome',header:'Unidade'}]:['mapa','faltas'].includes(tab)?dateCols:tab==='execucoes'?[{key:'executado_em',header:'Execução',cell:r=>dateTime(r.executado_em)},{key:'codigo_tuss',header:'Código'},{key:'descricao',header:'Procedimento'},{key:'quantidade',header:'Qtd.'},{key:'status',header:'Status'}]:[{key:'titulo',header:'Documento'},{key:'tipo_documento',header:'Tipo'},{key:'emitido_em',header:'Emissão',cell:r=>date(r.emitido_em)},{key:'status',header:'Status'}]
+ const anamnese=['anamnese','anamnese_clinica','evolucao'].includes(tab)
+ const hours=rows.filter(r=>!['cancelado','faltou'].includes(r.status)).reduce((s,r)=>s+Math.max(0,(new Date(r.fim)-new Date(r.inicio))/3600000),0)
+ return <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+  <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-bold text-slate-900">{queryLabels[tab]}</h3><p className="text-xs text-slate-500">Consulta dos registros existentes do paciente{unidadeId?' na unidade selecionada':''}.</p></div><button type="button" className={clinicSecondaryButtonClass} onClick={()=>setRefresh(v=>v+1)}><RefreshCw className="h-4 w-4"/>Atualizar</button></div>
+  {['mapa','faltas'].includes(tab)&&<div className="flex flex-wrap items-center gap-3"><input aria-label="Competência" type="month" className={clinicFieldClass+' max-w-48'} value={month} onChange={e=>setMonth(e.target.value)}/>{tab==='mapa'&&<span className="text-sm font-semibold">{hours.toFixed(1)} h agendadas no mês, excluindo faltas e cancelamentos</span>}{tab==='faltas'&&<span className="text-sm font-semibold">{rows.length} falta(s)</span>}</div>}
+  {tab==='autorizacoes'&&<p className="text-xs text-slate-500">Saldo do item registrado; reservas de sessões futuras não estão deduzidas nesta consulta. Não consolide nem some autorizações duplicadas.</p>}
+  {tab==='execucoes'&&<p className="text-xs text-slate-500">Procedimentos registrados; ainda não há execução de programas PIC integrada.</p>}
+  {['anamnese','anamnese_clinica'].includes(tab)&&<p className="text-xs text-slate-500">Consulta do mesmo histórico de anamnese existente; o sistema ainda não possui modelos separados por tipo.</p>}
+  {result.error?<p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{result.error}</p>:result.loading?<ClinicLoading label="Carregando registros do paciente..."/>:anamnese?rows.length?rows.map(r=><details key={r.id} className="rounded-xl border border-slate-200 p-3"><summary className="cursor-pointer font-semibold text-sm">{r.titulo||r.queixa_principal||'Anamnese'} · {dateTime(r.created_at)} <ClinicStatusBadge tone={r.assinado_em?'emerald':'amber'}>{r.assinado_em?'Assinado':'Não assinado'}</ClinicStatusBadge></summary><dl className="mt-3 space-y-3">{[['queixa_principal','Queixa principal'],['historia_doenca_atual','História atual'],['antecedentes_pessoais','Antecedentes pessoais'],['antecedentes_familiares','Antecedentes familiares'],['hipotese_diagnostica','Hipótese diagnóstica'],['conduta_inicial','Conduta inicial'],['conteudo','Evolução']].filter(([k])=>r[k]).map(([k,l])=><div key={k}><dt className="text-xs font-semibold text-slate-500">{l}</dt><dd className="whitespace-pre-wrap break-words text-sm">{textValue(r[k])}</dd></div>)}</dl></details>):<ClinicEmptyState title="Nenhum registro disponível" icon={FileText}/>:<ClinicDataTable data={rows} columns={cols} minWidth={tab==='autorizacoes'?'950px':'600px'} pageSize={10} emptyTitle="Nenhum registro encontrado"/>}
+ </section>
+}
+
+export default function ClinicPatientSections({tab,tenantId,paciente,unidadeId}){
+ const {hasFeature}=useEntitlements()
+ const {profile}=useAuth()
+ const admin=profile?.tenant_id===tenantId&&(profile?.role==='admin_grupo'||profile?.is_tenant_admin===true)
+ const config=recordConfigs[tab]
+ const query=queryLabels[tab]
+ const feature=patientGroups.flatMap(g=>g.items).find(([id])=>id===tab)?.[2]
+ if(feature&&!hasFeature(feature))return null
+ const key=tenantId+':'+paciente.id+':'+(unidadeId||'')+':'+tab
+ if(tab==='performance'||tab==='notas')return <ClinicEmptyState title={tab==='performance'?'Performance de protocolos':'Notas fiscais'} description={tab==='performance'?'A medição de desempenho depende do módulo de execução dos protocolos PIC, ainda não implementado.':'Emissão e histórico de notas fiscais por paciente ainda precisam de integração fiscal. Consulte os títulos e guias existentes.'} icon={FileText}/>
+ if(tab==='resumo')return <div className="grid gap-3 sm:grid-cols-2">{[['Prontuário',paciente.numero_prontuario],['Responsável',paciente.responsavel_nome],['Telefone',paciente.telefone],['Status',paciente.status],['Planos cadastrados',paciente.clinica_beneficiarios?.length||0],['Observações cadastrais',paciente.observacoes_cadastrais]].map(([l,v])=><div key={l} className="rounded-xl border border-slate-200 p-3"><p className="text-xs text-slate-500">{l}</p><p className="mt-1 whitespace-pre-wrap break-words font-semibold text-sm">{textValue(v)}</p></div>)}</div>
+ return <div className="space-y-3">
+  {tab==='responsaveis'&&<section className="rounded-xl border border-slate-200 p-4"><h3 className="font-bold">Responsável do cadastro</h3><dl className="mt-3 grid gap-3 sm:grid-cols-2">{[['Nome',paciente.responsavel_nome],['Parentesco',paciente.responsavel_parentesco],['Telefone',paciente.responsavel_telefone],['CPF',paciente.responsavel_cpf]].map(([l,v])=><div key={l}><dt className="text-xs text-slate-500">{l}</dt><dd className="text-sm">{textValue(v)}</dd></div>)}</dl></section>}
+  {query&&(admin?<PatientQuery key={key} tab={tab} tenantId={tenantId} pacienteId={paciente.id} unidadeId={unidadeId}/>:<p className="rounded-xl border border-slate-200 p-4 text-sm text-slate-500">Consulta complementar disponível inicialmente para administradores. Utilize os módulos assistenciais existentes conforme suas permissões.</p>)}
+  {config&&<PatientRecords key={key+':registros'} config={config} tenantId={tenantId} pacienteId={paciente.id} unidadeId={unidadeId}/>}
+ </div>
+}
