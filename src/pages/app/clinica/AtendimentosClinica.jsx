@@ -3,11 +3,9 @@ import { Link, useSearchParams } from 'react-router-dom'
 import ClinicPatientLinks from '../../../components/clinica/ClinicPatientLinks'
 import ClinicPatientPIC from '../../../components/clinica/ClinicPatientPIC'
 import { useEntitlements } from '../../../contexts/EntitlementsContext'
-import {
-  Activity, CheckCircle2, ChevronDown, ClipboardCheck, ExternalLink, FilePlus2, FileText,
-  HeartPulse, ListChecks, Loader2, Paperclip, PlayCircle, Plus, Search,
-  ShieldCheck, Sparkles, Stethoscope, Upload, UserRound
-} from 'lucide-react'
+import { CheckCircle2, ChevronDown, ExternalLink, FilePlus2, HeartPulse, ListChecks, Loader2, Paperclip, PlayCircle, Plus, Search, Sparkles, Upload } from 'lucide-react'
+import { AtendimentoClinicoIcon as Activity, PlanoPicIcon as ClipboardCheck, DocumentoClinicoIcon as FileText, AtendimentoClinicoIcon as Stethoscope, PacienteIcon as UserRound } from '../../../components/layout/MedSyncCoreIcons'
+import { GuiaAutorizadaIcon as ShieldCheck } from '../../../components/layout/MedSyncTissIcons'
 import {
   ClinicCombobox,
   ClinicEmptyState,
