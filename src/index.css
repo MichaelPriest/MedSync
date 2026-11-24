@@ -816,3 +816,13 @@ html[data-theme-mode='dark'] .clinic-app .recharts-cartesian-grid line {
 html[data-theme-mode='dark'] .clinic-app .recharts-text {
   fill: var(--text-muted) !important;
 }
+
+/* Ícones da navegação: tema escolhido no MedSync, não o tema do SO. */
+html[data-theme-mode='dark'] [data-medsync-sidebar-icon] {
+  color: var(--ms-icon-dark-fg) !important;
+  background-color: var(--ms-icon-dark-bg) !important;
+}
+[data-medsync-sidebar-icon] > svg {
+  flex-shrink: 0;
+  opacity: 1;
+}
