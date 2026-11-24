@@ -393,7 +393,7 @@ const parseXMLCompleto = (xmlText) => {
   
   const parseError = xmlDoc.querySelector('parsererror');
   if (parseError) {
-    throw new Error('Erro ao parsear XML: ' + parseError.textContent);
+    throw new Error('XML inválido: ' + parseError.textContent);
   }
   
   const getElementsByTagNameLocal = (parent, tagName) => {
@@ -875,6 +875,17 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
 // =============================================
 // FUNÇÃO CORRIGIDA: processarDemonstrativoPagamento
 // =============================================
+const listarPaginasDemonstrativo = async (query) => {
+  const rows = [];
+  const ordered = query.order('id');
+  for (let offset = 0; ; offset += 500) {
+    const { data, error } = await ordered.range(offset, offset + 499);
+    if (error) throw error;
+    rows.push(...(data || []));
+    if ((data || []).length < 500) return rows;
+  }
+};
+
 const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLog, _setArquivoProgress) => {
   const demonstrativos = getElementsByLocalName(xmlDoc, 'demonstrativoPagamento');
   const guiasSalvas = [];
@@ -890,15 +901,10 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
 
   addLog(`   🔍 Buscando conciliações...`);
   
-  const { data: todasConciliacoes, error: concError } = await supabase
+  const todasConciliacoes = await listarPaginasDemonstrativo(supabase
     .from('conciliacoes')
     .select('id, tenant_id, unidade_id, convenio_id, numero_lote, protocolo, valor_cobrado, valor_glosa, valor_tributos, status, metadata, data_pagamento_realizada, historico_pagamentos, observacoes')
-    .eq('tenant_id', tenantId);
-
-  if (concError) {
-    console.error('❌ Erro ao buscar conciliações:', concError);
-    throw new Error('Erro ao buscar conciliações: ' + concError.message);
-  }
+    .eq('tenant_id', tenantId));
 
   addLog(`   📊 ${todasConciliacoes?.length || 0} conciliações encontradas`);
 
@@ -923,12 +929,11 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
     const unicos = [...new Set(valores.filter(Boolean))];
     for (let inicio = 0; inicio < unicos.length; inicio += 100) {
       const loteValores = unicos.slice(inicio, inicio + 100);
-      const { data, error } = await supabase
+      const data = await listarPaginasDemonstrativo(supabase
         .from('guias_tiss')
         .select('id, conciliacao_id, numero_guia_prestador, numero_guia_operadora, numero_carteira')
         .eq('tenant_id', tenantId)
-        .in(campo, loteValores);
-      if (error) throw error;
+        .in(campo, loteValores));
       (data || []).forEach(guia => guiasIndiceMap.set(String(guia.id), guia));
     }
   };
@@ -1376,19 +1381,18 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
     
     let valorPagoCalculado = Number(Math.max(0, Number(valorTotalLiberado || 0)).toFixed(2));
 
-    const { data: todasGuiasLote, error: guiasError } = await supabase
+    const todasGuiasLote = await listarPaginasDemonstrativo(supabase
       .from('guias_tiss')
       .select('id, valor_pago_guia, valor_liberado_guia, valor_glosa_guia, valor_informado_guia, status_conciliacao, valor_recurso_deferido, valor_recurso_indeferido')
-      .eq('conciliacao_id', conciliacaoId);
+      .eq('tenant_id', tenantId)
+      .eq('conciliacao_id', conciliacaoId));
 
     let statusFinal = 'processada';
     let totalGlosaGuias = null;
     let _totalRecursoDeferidoGuias = null;
     let _totalRecursoIndeferidoGuias = null;
 
-    if (guiasError) {
-      console.error(`Erro ao buscar guias do lote ${conciliacao.numero_lote}:`, guiasError);
-    } else if (todasGuiasLote && todasGuiasLote.length > 0) {
+    if (todasGuiasLote.length > 0) {
       valorPagoCalculado = Number(todasGuiasLote.reduce((sum, guia) => sum + (Number(guia.valor_pago_guia) || Number(guia.valor_liberado_guia) || 0), 0).toFixed(2));
       const guiasNaoPagas = todasGuiasLote.filter(g => {
         const valorPago = Number(g.valor_pago_guia) || 0;
@@ -2221,7 +2225,7 @@ export default function ImportarDemonstrativo() {
           setArquivoStatus(prev => ({ ...prev, [arquivo.name]: 'erro' }));
           updateArquivoProgress(arquivo.name, 100);
           arquivosComErro++;
-          addLog(`   ❌ ERRO: ${error.message}`, 'error');
+          addLog(`   ❌ ERRO: ${error.message || 'Falha inesperada'}. Se o processamento já iniciou, confira os registros e o histórico antes de reimportar: podem existir alterações parciais.`, 'error');
         }
         
         setUploadProgress(progressoBase + ((i + 1) / arquivos.length) * 100);
