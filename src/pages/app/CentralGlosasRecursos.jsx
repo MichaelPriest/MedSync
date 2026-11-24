@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, CheckCircle2, FileWarning, Filter, RefreshCw, Search, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Filter, RefreshCw, Search } from 'lucide-react'
+import { GlosaGuiaIcon as FileWarning, GuiaAutorizadaIcon as ShieldCheck, GlosaGuiaIcon } from '../../components/layout/MedSyncTissIcons'
 import { supabase } from '../../lib/supabase/client'
 import { useTenant } from '../../contexts/TenantContext'
 import { montarCentralGlosas, totaisCentralGlosas } from '../../lib/operacao/centralGlosas'
@@ -132,7 +133,7 @@ export default function CentralGlosasRecursos() {
     <div className="mx-auto max-w-7xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Central de Glosas e Recursos</h1>
+          <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2"><GlosaGuiaIcon className="h-7 w-7 shrink-0 text-blue-700 dark:text-blue-300"/>Central de Glosas e Recursos</h1>
           <p className="mt-1 text-sm text-gray-500">Visão operacional somente leitura. Valores deferidos representam decisão do recurso e não comprovam recebimento financeiro.</p>
         </div>
         <button type="button" onClick={carregar} className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Atualizar</button>
