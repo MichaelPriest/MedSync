@@ -40,4 +40,16 @@ join public.clinica_tabela_itens_precificacao i
   on i.tabela_id=c.tabela_id and i.tenant_id=c.tenant_id and i.codigo_origem=r.codigo and i.ativo=true
 join public.clinica_tabela_depara_tuss d
   on d.item_id=i.id and d.tenant_id=i.tenant_id and d.tabela_tuss=0 and d.codigo_tuss=r.codigo and d.ativo=true
+where not exists (
+  select 1 from public.clinica_convenio_cbo_codigos anterior
+  where anterior.tenant_id=c.tenant_id and anterior.convenio_id=c.convenio_id
+    and anterior.unidade_id=c.unidade_id and anterior.cbo=r.cbo
+    and anterior.tipo_agendamento=r.tipo and anterior.codigo_tuss=r.codigo
+)
+and (r.codigo <> '84250950' or not exists (
+  -- Nao reintroduzir ocupacoes de musicoterapia removidas pela equipe.
+  select 1 from public.clinica_convenio_cbo_codigos musica
+  where musica.tenant_id=c.tenant_id and musica.convenio_id=c.convenio_id
+    and musica.unidade_id=c.unidade_id and musica.codigo_tuss='84250950'
+))
 on conflict do nothing;
