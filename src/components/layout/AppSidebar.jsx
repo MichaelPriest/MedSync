@@ -51,6 +51,7 @@ import { useNotifications } from '../../contexts/NotificationContext'
 import { useEntitlements } from '../../contexts/EntitlementsContext'
 import { applyTheme, getSavedTheme, resolveTheme } from '../../lib/theme'
 import ProductSwitcher from './ProductSwitcher'
+import MedSyncSidebarIcon from './MedSyncSidebarIcons'
 
 export default function AppSidebar() {
   const { tenantAtual } = useTenant()
@@ -298,7 +299,7 @@ export default function AppSidebar() {
   ], [])
 
   const isActive = useCallback((href) => {
-    if (href === '/dashboard') return location.pathname === '/dashboard'
+    if (href === '/dashboard' || href === '/clinica') return location.pathname === href
     if (href === '/conciliacao') return location.pathname === '/conciliacao'
     return location.pathname.startsWith(href)
   }, [location.pathname])
@@ -344,20 +345,21 @@ export default function AppSidebar() {
             return (
               <div key={item.href}>
                 {showGroup && (
-                  <div className={`${index ? 'mt-5' : 'mt-1'} mb-1.5 px-3 text-[9px] font-extrabold uppercase tracking-[0.16em] text-slate-400`}>
-                    {item.group}
+                  <div className={`${index ? 'mt-5' : 'mt-1'} mb-1.5 flex items-center gap-2 px-2 text-[10px] font-extrabold uppercase tracking-[0.10em] text-slate-500 dark:text-slate-400`}>
+                    <MedSyncSidebarIcon section={item.group} compact />
+                    <span>{item.group}</span>
                   </div>
                 )}
                 <NavLink
                   to={item.href}
-                  title={collapsed ? item.label : ''}
+                  aria-label={item.label} title={collapsed ? item.label : ''}
                   onClick={() => isMobile && setMobileOpen(false)}
                   className={`group relative flex min-h-11 items-center rounded-xl px-3 transition-all duration-150 ${collapsed ? 'justify-center' : 'gap-3'} ${active
                     ? 'bg-gradient-to-r from-blue-50 to-indigo-50 text-[#0b56e8] shadow-[inset_0_0_0_1px_rgba(59,130,246,0.08)]'
                     : 'text-slate-700 hover:bg-slate-50 hover:text-[#0b56e8]'}`}
                 >
                   {active && <span className="absolute left-0 top-1/2 h-6 w-1 -translate-y-1/2 rounded-r-full bg-gradient-to-b from-blue-500 to-indigo-500" />}
-                  <Icon className={`h-[19px] w-[19px] shrink-0 transition-transform duration-150 group-hover:scale-105 ${active ? 'text-[#0b56e8]' : 'text-slate-500 group-hover:text-[#0b56e8]'}`} strokeWidth={1.85} />
+                  <MedSyncSidebarIcon href={item.href} fallback={Icon} active={active} />
                   {!collapsed && <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">{item.label}</span>}
                 </NavLink>
               </div>
@@ -434,7 +436,7 @@ export default function AppSidebar() {
                     ? (groupIsActive ? 'border-sky-400/20 bg-sky-500/10 text-sky-200' : 'border-white/5 bg-white/[0.03] text-slate-400 hover:bg-white/[0.06] hover:text-white')
                     : (groupIsActive ? 'border-sky-100 bg-sky-50 text-sky-800' : 'border-gray-100 bg-white text-gray-600 hover:bg-gray-50')}`}
                 >
-                  <span className="text-xs font-bold uppercase tracking-wider">{group.label}</span>
+                  <span className="flex min-w-0 items-center gap-2 text-xs font-bold uppercase tracking-wider"><MedSyncSidebarIcon section={group.label} compact active={groupIsActive}/><span>{group.label}</span></span>
                   <ChevronDown className={`h-4 w-4 shrink-0 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
                 </button>
               )}
@@ -445,10 +447,10 @@ export default function AppSidebar() {
                     const Icon = item.icon
                     const active = isActive(item.href)
                     return (
-                      <NavLink key={item.href} to={item.href} title={collapsed ? item.label : ''} onClick={() => isMobile && setMobileOpen(false)} className={`group relative flex items-center rounded-xl px-3 py-2.5 transition-all duration-200 ${collapsed ? 'justify-center' : 'gap-3'} ${isClinicRoute
+                      <NavLink key={item.href} to={item.href} aria-label={item.label} title={collapsed ? item.label : ''} onClick={() => isMobile && setMobileOpen(false)} className={`group relative flex items-center rounded-xl px-3 py-2.5 transition-all duration-200 ${collapsed ? 'justify-center' : 'gap-3'} ${isClinicRoute
                         ? (active ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-950/25' : 'text-slate-300 hover:bg-white/[0.07] hover:text-white')
                         : (active ? 'bg-gradient-to-r from-sky-50 to-indigo-50 text-sky-700 shadow-sm' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900')}`}>
-                        <div className={`rounded-lg p-1 transition-all ${collapsed ? '' : 'group-hover:scale-110'}`}><Icon className={`h-5 w-5 shrink-0 ${isClinicRoute ? (active ? 'text-white' : 'text-slate-300') : item.color}`} /></div>
+                        <MedSyncSidebarIcon href={item.href} fallback={Icon} active={active} />
                         {!collapsed && <><span className="flex-1 text-sm font-medium">{item.label}</span>{item.badge && <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${item.badge === 'NOVO' ? 'bg-emerald-500 text-white' : 'bg-rose-100 text-rose-700'}`}>{item.badge}</span>}</>}
                         {collapsed && item.badge && item.badge !== 'NOVO' && <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">{item.badge}</span>}
                       </NavLink>
@@ -502,10 +504,10 @@ export default function AppSidebar() {
                 <div className="absolute bottom-full left-0 right-0 z-50 mb-2 rounded-xl border border-gray-100 bg-white py-2 shadow-lg">
                   {userMenuItems.filter((item) => (!item.feature || hasFeature(item.feature)) && (!item.roles || item.roles.includes(profile?.role))).map((item) => {
                     const Icon = item.icon
-                    return <NavLink key={item.href} to={item.href} onClick={() => setShowUserMenu(false)} className="flex items-center gap-3 px-4 py-2 text-sm text-gray-700 transition hover:bg-gray-50"><Icon className="h-4 w-4 text-gray-400" />{item.label}</NavLink>
+                    return <NavLink key={item.href} to={item.href} onClick={() => setShowUserMenu(false)} className="flex items-center gap-3 px-4 py-2 text-sm text-gray-700 transition hover:bg-gray-50"><MedSyncSidebarIcon href={item.href} fallback={Icon} compact/>{item.label}</NavLink>
                   })}
                   <div className="my-1 border-t border-gray-100" />
-                  <button type="button" onClick={signOut} className="flex w-full items-center gap-3 px-4 py-2 text-sm text-rose-600 transition hover:bg-rose-50"><LogOut className="h-4 w-4" />Sair</button>
+                  <button type="button" onClick={signOut} className="flex w-full items-center gap-3 px-4 py-2 text-sm text-rose-600 transition hover:bg-rose-50"><MedSyncSidebarIcon href="sair" fallback={LogOut} compact/>Sair</button>
                 </div>
               )}
             </div>
