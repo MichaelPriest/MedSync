@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { clinicPatientLink } from '../../../components/clinica/ClinicPatientLinks'
-import { CalendarDays, CheckCircle2, Clock3, Plus, UserRound } from 'lucide-react'
+import { CheckCircle2, Clock3, Plus } from 'lucide-react'
+import { AgendaClinicaIcon as CalendarDays, PacienteIcon as UserRound, BaixaSequencialIcon, VinculoAutorizacaoIcon } from '../../../components/layout/MedSyncCoreIcons'
 import { especialidadesProfissional, cboSelecionado } from '../../../lib/clinica/profissionalEspecialidades'
 import ClinicCustomSessionsEditor from '../../../components/clinica/ClinicCustomSessionsEditor'
 import { construirSessoesPersonalizadas } from '../../../lib/clinica/agendaMultipleDates'
@@ -679,7 +680,7 @@ export default function AgendaClinica() {
           <div className="flex flex-wrap items-center gap-2">
             {podeBaixa&&<button type="button" onClick={() => {setBaixaCompetencia(anchorDate.slice(0,7));setBaixaAberta(true)}}
               className={clinicSecondaryButtonClass}>
-              <CheckCircle2 className="h-4 w-4" /> Baixa sequencial para faturamento
+              <BaixaSequencialIcon className="h-5 w-5" /> Baixa sequencial para faturamento
             </button>}
             <button type="button" onClick={() => abrirNovo({ modoAgendamento: 'personalizado' })} className={clinicPrimaryButtonClass}>
               <Plus className="h-4 w-4" /> Agendar várias sessões
@@ -768,7 +769,7 @@ export default function AgendaClinica() {
               onClick={() => setBaixaAberta(false)} className={clinicSecondaryButtonClass}>
               Fechar
             </button>
-            <button type="button" onClick={vincularBaixa} disabled={baixaProcessando||baixaAuthLoading||Boolean(baixaAuthError)||!baixaPodeVincular} className={clinicSecondaryButtonClass}>Vincular autorizações (sem baixa)</button>
+            <button type="button" onClick={vincularBaixa} disabled={baixaProcessando||baixaAuthLoading||Boolean(baixaAuthError)||!baixaPodeVincular} className={clinicSecondaryButtonClass}><VinculoAutorizacaoIcon className="h-5 w-5"/>Vincular autorizações (sem baixa)</button>
             <button type="button"
               onClick={executarBaixaSequencial}
               disabled={baixaProcessando || baixaCarregando || baixaAuthLoading || Boolean(baixaAuthError) || !baixaDeclaracao || !baixaPodeProcessar || baixaSelecionadasAtuais.length===0}
@@ -812,7 +813,7 @@ export default function AgendaClinica() {
             </tr>)}</tbody></table>{!sessoesVisiveis.length&&<p className="p-4 text-xs text-slate-500">Nenhum agendamento neste filtro.</p>}</div>}
           </section>
           <section className="space-y-3 rounded-xl border border-blue-200 bg-blue-50/40 p-3">
-            <div className="flex flex-wrap justify-between gap-2"><h3 className="text-sm font-bold">Autorizações por grupo selecionado</h3>{grupoBaixaAtual&&<Link className={clinicSecondaryButtonClass} to={clinicPatientLink('/clinica/pacientes',grupoBaixaAtual.id,{secao:'autorizacoes'})}>Consultar autorizações do paciente</Link>}</div>
+            <div className="flex flex-wrap justify-between gap-2"><h3 className="flex items-center gap-2 text-sm font-bold"><VinculoAutorizacaoIcon className="h-5 w-5 text-teal-700"/>Autorizações por grupo selecionado</h3>{grupoBaixaAtual&&<Link className={clinicSecondaryButtonClass} to={clinicPatientLink('/clinica/pacientes',grupoBaixaAtual.id,{secao:'autorizacoes'})}>Consultar autorizações do paciente</Link>}</div>
             {baixaAuthLoading?<p className="text-xs">Consultando datas, procedimentos e saldo...</p>:baixaAuthError?<p role="alert" className="text-xs text-rose-700">{baixaAuthError}</p>:!baixaPlano.length?<p className="text-xs text-slate-500">Selecione os atendimentos para escolher as autorizações.</p>:baixaPlano.map(g=><div key={g.id} className="space-y-2 rounded-xl border bg-white p-3"><div className="flex flex-wrap justify-between gap-2"><div><p className="font-bold text-sm">{g.tabela}/{g.codigo} · {g.descricao||'Procedimento'}</p><p className="text-xs text-slate-500">{g.convenio} · {g.unidade} · {g.sessoes.length} sessão(ões) · {g.sessoes.map(s=>new Date(s.inicio).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})).join(', ')}</p></div></div>
               <ClinicCombobox value={g.escolha} disabled={baixaProcessando} placeholder="Selecione a autorização deste grupo" onChange={v=>{setBaixaAuthId(old=>({...old,[g.id]:v}));setBaixaDeclaracao(false)}} options={[...g.opcoes.map(a=>({value:a.opcao_id,label:(a.previa_id?'Antecipada · ':'TISS · ')+a.numero_guia_operadora,description:'Saldo '+a.saldo+' · cobertura '+(a.cobertura_inicio?a.cobertura_inicio+' a '+a.cobertura_fim:'sem período adicional')+' · validade '+(a.validade_ate||'não informada')})),...(g.podePendente?[{value:'pendente',label:'Sem vínculo — conferir cobertura no faturamento'}]:[])]}/>
               {g.autorizacao&&<div className="grid grid-cols-2 gap-2 sm:grid-cols-5 text-xs">{[['Autorizadas',g.autorizacao.autorizadas],['Utilizadas',g.autorizacao.utilizadas],['Reservadas',g.autorizacao.reservadas],['Saldo livre',g.autorizacao.saldo],['Validade',g.autorizacao.validade_ate||'—'],['Cobertura de',g.autorizacao.cobertura_inicio||'—'],['Cobertura até',g.autorizacao.cobertura_fim||'—']].map(([l,v])=><div key={l} className="rounded-lg bg-slate-50 p-2"><p className="text-slate-500">{l}</p><p className="font-semibold">{v}</p></div>)}</div>}
