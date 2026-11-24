@@ -3,9 +3,8 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../../contexts/AuthContext'
 import ClinicPatientLinks from '../../../components/clinica/ClinicPatientLinks'
 import ClinicPatientPriorAuth from '../../../components/clinica/ClinicPatientPriorAuth'
-import {
-  AlertCircle, CheckCircle2, KeyRound, Loader2, ShieldCheck, XCircle
-} from 'lucide-react'
+import { AlertCircle, CheckCircle2, KeyRound, Loader2, XCircle } from 'lucide-react'
+import { GuiaAutorizadaIcon as ShieldCheck } from '../../../components/layout/MedSyncTissIcons'
 import {
   ClinicCombobox,
   ClinicEmptyState,
