@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Archive, BookOpen, Boxes, Check, ClipboardList, Package, Pencil, Plus, Search, ShieldCheck, Stethoscope, Tags, X } from 'lucide-react'
+import { Archive, Check, ClipboardList, Pencil, Plus, Search, Tags, X } from 'lucide-react'
+import { ProntuarioClinicoIcon as BookOpen, EstoqueClinicoIcon as Boxes, CatalogoClinicoIcon as Package, AtendimentoClinicoIcon as Stethoscope } from '../../../components/layout/MedSyncCoreIcons'
+import { GuiaAutorizadaIcon as ShieldCheck } from '../../../components/layout/MedSyncTissIcons'
 import { useTenant } from '../../../contexts/TenantContext'
 import { useAuth } from '../../../contexts/AuthContext'
 import { supabase } from '../../../lib/supabase/client'
