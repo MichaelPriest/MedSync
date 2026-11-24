@@ -9,6 +9,7 @@ import {
   clinicFieldClass,
   clinicSecondaryButtonClass,
 } from './ClinicUI'
+import { especialidadesProfissional, cboSelecionado } from '../../lib/clinica/profissionalEspecialidades'
 import { durationForType } from '../../lib/clinica/agendaSlots'
 import { TISS_TIPO_ATENDIMENTO, TISS_TIPO_CONSULTA } from '../../constants/clinicaTissAtendimento'
 
@@ -27,6 +28,7 @@ const novaSessao = (base = {}) => ({
   profissionalId: base.profissionalId || '',
   tipo: base.tipo || 'terapia',
   regraCboId: base.regraCboId || '',
+  cboAtendimento: base.cboAtendimento || '',
   tissTipoAtendimento: base.tissTipoAtendimento || '',
   tissTipoConsulta: base.tissTipoConsulta || '',
   salaId: base.salaId || '',
@@ -77,9 +79,11 @@ export default function ClinicCustomSessionsEditor({
       <div className="space-y-3">
         {sessoes.map((sessao, index) => {
           const profissional = nomeProfissional.get(sessao.profissionalId)
+          const especialidades = especialidadesProfissional(profissional)
+          const cbo = cboSelecionado(profissional, sessao.cboAtendimento)
           const regras = codigosCobranca.filter((item) => (
             item.convenio_id === convenioId
-            && item.cbo === profissional?.cbo
+            && item.cbo === cbo
             && item.tipo_agendamento === sessao.tipo
             && (!item.unidade_id || item.unidade_id === unidadeId)
           ))
@@ -117,12 +121,18 @@ export default function ClinicCustomSessionsEditor({
                   <ClinicCombobox
                     required
                     value={sessao.profissionalId || ''}
-                    onChange={(value) => atualizar(sessao.id, { profissionalId: value, regraCboId: '' })}
+                    onChange={(value) => atualizar(sessao.id, { profissionalId: value, cboAtendimento: '', regraCboId: '' })}
                     placeholder="Escolher especialista desta sessão"
                     searchPlaceholder="Pesquisar por nome, especialidade ou CBO"
                     options={especialistas}
                   />
                 </ClinicFormField>
+                {especialidades.length > 0 && <ClinicFormField label="Especialidade da sessão" required={especialidades.length > 1}>
+                  <select className={clinicFieldClass} required={especialidades.length > 1} value={cbo || ''} onChange={(event) => atualizar(sessao.id, { cboAtendimento: event.target.value, regraCboId: '' })}>
+                    <option value="">Selecione a especialidade</option>
+                    {especialidades.map((item) => <option key={item.cbo} value={item.cbo}>{item.especialidade || item.cbo} · CBO {item.cbo}</option>)}
+                  </select>
+                </ClinicFormField>}
                 <ClinicFormField label="Tipo da sessão">
                   <select className={clinicFieldClass} value={sessao.tipo} onChange={(event) => atualizar(sessao.id, { tipo: event.target.value, regraCboId: '', tissTipoAtendimento: '', tissTipoConsulta: '' })}>
                     {tipos.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
