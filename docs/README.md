@@ -48,6 +48,10 @@ A existência de uma rota, migration ou Edge Function no repositório **não con
 - [Plano técnico financeiro/compras/estoque](PLANO_FINANCEIRO_COMPRAS_ESTOQUE_CLINICA.md)
 - [Bridge DLNA local](../tools/dlna-bridge/README.md)
 
+## Interface e navegação
+
+- [Pacote de ícones da sidebar](ICONE_SIDEBAR.md) — catálogo vetorial, paleta e manutenção dos atalhos.
+
 ## SaaS e segurança
 
 - [Backoffice SaaS](SAAS_BACKOFFICE.md)
