@@ -50,6 +50,14 @@ O módulo [MedSyncCoreIcons.jsx](../src/components/layout/MedSyncCoreIcons.jsx) 
 
 Todos os desenhos usam a grade de 24 × 24, traço uniforme e herdam a cor da categoria. As rotas, entitlements e permissões permanecem os mesmos. A verificação estática confirmou 54 rotas cobertas, 74 associações válidas e 56 símbolos exportados. O teste automatizado verifica regressões de cobertura e exportação. A inspeção visual e o build devem ser confirmados separadamente.
 
+## Versão 4 — páginas internas e ícones ausentes
+
+O catálogo passou a incluir 73 desenhos próprios (56 existentes e 17 novos para as páginas internas). Foram reutilizados os símbolos em cabeçalhos, indicadores, navegação interna e ações dos módulos Clínica, Conciliação e SaaS. Os desenhos novos incluem baixa sequencial, vínculo/desvínculo de autorização, PIC, anamneses, responsáveis, escola, documentos, consentimentos, evolução, faltas, NPS, conteúdo, feed, nota fiscal, envio e histórico TISS.
+
+O [MedSyncContextIcon](../src/components/layout/MedSyncContextIcon.jsx) preenche ícones ausentes nos cabeçalhos dos drawers e modais, painéis e seções de formulário, abas e outros componentes compartilhados da Clínica. A Central do Paciente usa um mapa explícito de seção/subseção. Para títulos não mapeados, a alternativa é um documento neutro. Ícones universais de controles (fechar, salvar, editar, excluir, filtrar, busca e indicadores de estado) podem continuar sendo Lucide por clareza e acessibilidade. Os símbolos SVG aceitam tamanho, cor e espessura de traço.
+
+A revisão é visual e preserva as permissões, rotas e operações. A inspeção estática e a compilação/validação no navegador são evidências distintas.
+
 ## Uso e manutenção
 
 - Adicione a nova rota ao mapa `routes` do catálogo e escolha símbolo e família cromática.
