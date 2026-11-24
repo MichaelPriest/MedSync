@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
-import { AlertTriangle, BellOff, BellRing, CheckCircle2, Clock3, Loader2, Save, Settings, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, BellOff, BellRing, CheckCircle2, Clock3, Loader2, Save } from 'lucide-react'
+import { ConfiguracaoClinicaIcon as Settings } from '../../../components/layout/MedSyncCoreIcons'
+import { GuiaAutorizadaIcon as ShieldCheck } from '../../../components/layout/MedSyncTissIcons'
 import {
   ClinicLoading,
   ClinicPage,
