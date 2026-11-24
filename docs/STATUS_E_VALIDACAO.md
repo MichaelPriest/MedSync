@@ -22,6 +22,18 @@ Revisão documental e correções CI: **30/10/2026**. Fonte: arquivos da `main` 
 | E-mail TISS | `api/tiss-email-send.js`, funções de notificação e fila documentada | Estado atual da fila e segredo SMTP configurado em produção |
 | Testes | PR #204 aprovada em cinco workflows GitHub Actions (MedSync CI, Quality Gate, Frontend Build e duas validações TISS) | Resultado do deploy Vercel e testes manuais no ambiente final |
 
+## Clínica — atualização de 24/11/2026
+
+| Fluxo | Evidência disponível | Verificação ainda necessária |
+|---|---|---|
+| Central do Paciente, agenda e PIC | Componentes e migrations na main; testes SQL de rascunho, proteção de edição e vínculos conforme fluxo | Navegação real e validação/execução PIC por profissional habilitado |
+| Baixa sequencial | Teste SQL controlado de lançamento pendente, repetição sem duplicidade, ativação antecipada, consumo parcial e saldo restante | Grade unificada e seleção de múltiplos grupos no navegador |
+| Vinculação | Teste SQL de reserva sem baixa e bloqueio de sessão duplicada | Operação em interface com autorizações reais e saldo |
+| Cobertura | Teste SQL de seleção, baixa e vínculo dentro/fora do intervalo, transferência ao TISS e histórico | Cadastro e edição no navegador; validação por operadora |
+| Materialização | Teste de correção de permissão e reprocessamento sem duplicidade | Monitoramento operacional e revisão de pendências |
+
+Os testes simulados foram revertidos; não equivalem a homologação TISS ou aceitação de lotes. A validação visual e o estado do deploy devem ser consultados separadamente. [Manual da Clínica](clinica/MANUAL_OPERACIONAL_CLINICA.md).
+
 ## Pontos que exigem atenção
 
 1. [Financeiro V2](operacao/FINANCEIRO_V2.md) registra uma PR histórica e condições de liberação. **As rotas já aparecem no código da main**, mas não se pode concluir que todos os fluxos estejam disponíveis ao usuário nem que as migrations tenham sido aplicadas.
