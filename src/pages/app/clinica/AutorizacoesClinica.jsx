@@ -27,6 +27,7 @@ import { clinicSuccess, clinicWarning } from '../../../lib/clinicFeedback'
 import {
   consultarAutorizacaoClinica,
   registrarAutorizacaoManualClinica,
+  definirPeriodoAutorizacaoClinica,
   listarGuiasAutorizacaoClinica,
   listarPacientesClinica,
   listarItensAutorizacaoClinica,
@@ -87,6 +88,7 @@ export default function AutorizacoesClinica() {
     numeroGuiaOperadora: '',
     senhaAutorizacao: '',
     validadeSenha: '',
+    dataAutorizacao:'',coberturaInicio:'',coberturaFim:'',periodoEspecifico:false,
     protocolo: '',
     observacao: '',
   })
@@ -163,10 +165,11 @@ export default function AutorizacoesClinica() {
       numeroGuiaOperadora: a?.numero_guia_operadora || selecionada?.numero_guia_operadora || '',
       senhaAutorizacao: a?.senha_autorizacao || '',
       validadeSenha: a?.validade_senha || '',
+      dataAutorizacao:a?.resposta?.data_autorizacao_informada||'',coberturaInicio:a?.cobertura_inicio||'',coberturaFim:a?.cobertura_fim||'',periodoEspecifico:Boolean(a?.cobertura_inicio&&a?.cobertura_fim),
       protocolo: a?.resposta?.protocolo || selecionada?.protocolo || '',
       observacao: a?.resposta?.observacao || '',
     })
-  }, [selecionada?.id, selecionada?.ultima_autorizacao?.id])
+  }, [selecionada?.id, selecionada?.ultima_autorizacao?.id,selecionada?.ultima_autorizacao?.cobertura_inicio,selecionada?.ultima_autorizacao?.cobertura_fim])
 
   const atualizarItemForm = (guiaItemId, patch) => {
     setItemForms((current) => ({
@@ -215,14 +218,24 @@ export default function AutorizacoesClinica() {
     }
   }
 
+  const periodoValido=()=>!manualForm.periodoEspecifico||Boolean(manualForm.coberturaInicio&&manualForm.coberturaFim&&manualForm.coberturaInicio<=manualForm.coberturaFim)
+  const salvarPeriodo=async()=>{
+    if(!admin||!selecionada?.id||!selecionada.autorizacao_id||salvandoManual)return
+    if(!periodoValido()){notify.error('Informe um período de cobertura válido.');return}
+    setSalvandoManual(true)
+    try{const a=await definirPeriodoAutorizacaoClinica({tenantId:tenantAtual.id,guiaId:selecionada.id,coberturaInicio:manualForm.periodoEspecifico?manualForm.coberturaInicio:null,coberturaFim:manualForm.periodoEspecifico?manualForm.coberturaFim:null});setSelecionada(old=>old?.id===selecionada.id?{...old,ultima_autorizacao:a}:old);await carregar();notify.success('Período de cobertura salvo.')}catch(e){notify.error(e.message||'Falha ao salvar período.')}finally{setSalvandoManual(false)}
+  }
   const salvarManual = async () => {
-    if (!selecionada?.id) return
+    if (!admin||!selecionada?.id) return
+    if(!periodoValido()){notify.error('Informe um período de cobertura válido.');return}
     setSalvandoManual(true)
     try {
       const resultado = await registrarAutorizacaoManualClinica({
         tenantId: tenantAtual.id,
         guia: selecionada,
         ...manualForm,
+        coberturaInicio:manualForm.periodoEspecifico?manualForm.coberturaInicio:null,
+        coberturaFim:manualForm.periodoEspecifico?manualForm.coberturaFim:null,
       })
       const autorizacao = resultado?.autorizacao || null
       await carregar()
@@ -231,7 +244,7 @@ export default function AutorizacoesClinica() {
             ...current,
             ultima_autorizacao: autorizacao,
             numero_guia_operadora: autorizacao?.numero_guia_operadora || current.numero_guia_operadora,
-            protocolo: manualForm.protocolo || current.protocolo,
+            autorizacao_id: autorizacao?.id||current.autorizacao_id,
           }
         : current)
       await carregarItensSelecionada({
@@ -430,9 +443,11 @@ export default function AutorizacoesClinica() {
                     <input className={clinicFieldClass + ' mt-1'} value={manualForm.senhaAutorizacao} onChange={(event) => setManualForm((current) => ({ ...current, senhaAutorizacao: event.target.value }))} />
                   </label>
                   <label className="text-[10px] font-semibold text-slate-500">
-                    Validade
+                    Validade da senha
                     <input type="date" className={clinicFieldClass + ' mt-1'} value={manualForm.validadeSenha} onChange={(event) => setManualForm((current) => ({ ...current, validadeSenha: event.target.value }))} />
                   </label>
+                  <label className="text-[10px] font-semibold text-slate-500">Data efetiva da autorização<input type="date" className={clinicFieldClass+' mt-1'} value={manualForm.dataAutorizacao} max={new Date().toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'})} onChange={e=>setManualForm(old=>({...old,dataAutorizacao:e.target.value}))}/></label>
+                  <div className="sm:col-span-2 space-y-2 rounded-lg border border-blue-200 bg-blue-50/30 p-3"><h4 className="font-semibold text-xs">Período de cobertura dos atendimentos</h4><p className="text-xs text-slate-500">Intervalo efetivamente autorizado, independente da validade da senha.</p><select aria-label="Modalidade de cobertura" className={clinicFieldClass} disabled={!admin||salvandoManual} value={manualForm.periodoEspecifico?'periodo':'sem_periodo'} onChange={e=>setManualForm(old=>({...old,periodoEspecifico:e.target.value==='periodo',coberturaInicio:'',coberturaFim:''}))}><option value="sem_periodo">Sem período adicional informado</option><option value="periodo">Período específico</option></select>{manualForm.periodoEspecifico&&<div className="grid gap-2 sm:grid-cols-2"><label className="text-xs font-semibold">Cobertura de<input type="date" disabled={!admin||salvandoManual} className={clinicFieldClass+' mt-1'} max={manualForm.coberturaFim||undefined} value={manualForm.coberturaInicio} onChange={e=>setManualForm(old=>({...old,coberturaInicio:e.target.value}))}/></label><label className="text-xs font-semibold">Cobertura até<input type="date" disabled={!admin||salvandoManual} min={manualForm.coberturaInicio||undefined} className={clinicFieldClass+' mt-1'} value={manualForm.coberturaFim} onChange={e=>setManualForm(old=>({...old,coberturaFim:e.target.value}))}/></label></div>}{admin&&selecionada.autorizacao_id&&<button type="button" disabled={salvandoManual||!periodoValido()} onClick={salvarPeriodo} className={clinicSecondaryButtonClass}>Salvar somente período</button>}</div>
                   <label className="text-[10px] font-semibold text-slate-500 sm:col-span-2">
                     Protocolo
                     <input className={clinicFieldClass + ' mt-1'} value={manualForm.protocolo} onChange={(event) => setManualForm((current) => ({ ...current, protocolo: event.target.value }))} />
@@ -445,7 +460,7 @@ export default function AutorizacoesClinica() {
 
                 <button
                   type="button"
-                  disabled={salvandoManual}
+                  disabled={!admin||salvandoManual||!periodoValido()}
                   onClick={() => void salvarManual()}
                   className={clinicPrimaryButtonClass + ' mt-3 w-full'}
                 >
@@ -460,6 +475,7 @@ export default function AutorizacoesClinica() {
                   ['Guia operadora', a?.numero_guia_operadora || selecionada.numero_guia_operadora || '—'],
                   ['Senha autorização', a?.senha_autorizacao || '—'],
                   ['Validade senha', a?.validade_senha ? new Date(a.validade_senha + 'T00:00:00').toLocaleDateString('pt-BR') : '—'],
+                  ['Período de cobertura',a?.cobertura_inicio?a.cobertura_inicio.split('-').reverse().join('/')+' a '+a.cobertura_fim.split('-').reverse().join('/'):'Sem período adicional informado'],
                   ['Carteirinha', selecionada.clinica_beneficiarios?.numero_carteira || '—'],
                   ['Tipo de guia', selecionada.tipo_guia || '—'],
                 ].map(([label,value]) => (
