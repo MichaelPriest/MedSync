@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, BadgeCheck, Briefcase, CalendarDays, Clock3, FileText, Loader2, Pencil, Plus, ShieldCheck, Stethoscope, Trash2, UserCog } from 'lucide-react'
+import { AlertTriangle, BadgeCheck, Briefcase, Clock3, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
+import { AgendaClinicaIcon as CalendarDays, DocumentoClinicoIcon as FileText, AtendimentoClinicoIcon as Stethoscope, ProfissionalClinicoIcon as UserCog } from '../../../components/layout/MedSyncCoreIcons'
+import { GuiaAutorizadaIcon as ShieldCheck } from '../../../components/layout/MedSyncTissIcons'
 import {
   ClinicCombobox,
   ClinicEmptyState,
