@@ -35,6 +35,7 @@ import {
 } from '../../../services/clinicaBaixaSequencialService'
 import { ClinicModal, ClinicStepper } from '../../../components/clinica/ClinicOverlay'
 import { useTenant } from '../../../contexts/TenantContext'
+import { useAuth } from '../../../contexts/AuthContext'
 import { notify } from '../../../lib/notify'
 import { clinicConfirm, clinicSuccess, clinicWarning } from '../../../lib/clinicFeedback'
 import {
@@ -114,6 +115,8 @@ const sameLocalDate = (dateLike, dateKey) => formatDateKey(new Date(dateLike)) =
 
 export default function AgendaClinica() {
   const { tenantAtual, unidadeAtual, unidades } = useTenant()
+  const {profile}=useAuth()
+  const podeBaixa=profile?.tenant_id===tenantAtual?.id&&(profile?.role==='admin_grupo'||profile?.is_tenant_admin===true)
   const [pacientes, setPacientes] = useState([])
   const [beneficiarios, setBeneficiarios] = useState([])
   const [profissionais, setProfissionais] = useState([])
@@ -264,7 +267,7 @@ export default function AgendaClinica() {
   }, [tenantAtual?.id, unidadeAtual?.id,pacienteQuery,baixaCompetencia, baixaAberta,baixaRevisao])
 
   const executarBaixaSequencial = async () => {
-    if (baixaProcessando || !tenantAtual?.id || !baixaSelecionadasAtuais.length) return
+    if (!podeBaixa || baixaProcessando || !tenantAtual?.id || !baixaSelecionadasAtuais.length) return
     if (!baixaDeclaracao) {
       notify.error('Confirme a realização efetiva das sessões selecionadas.')
       return
@@ -298,6 +301,7 @@ export default function AgendaClinica() {
       setBaixaDeclaracao(false)
       setBaixaSelecionadas([])
       await carregar()
+      try{const registros=await listarSessoesBaixaClinica({tenantId:tenantAtual.id,competencia:baixaCompetencia,unidadeId:unidadeAtual?.id||null});setBaixaRegistros(pacienteQuery?registros.filter(s=>s.paciente_id===pacienteQuery):registros)}catch(e){notify.error('Baixa concluída; atualize a lista de sessões para conferir o resultado.')}
       if (resultado.falhas.length) {
         notify.error(`${resultado.processadas} sessão(ões) processadas; ${resultado.falhas.length} com erro. Consulte os detalhes e repita apenas as pendentes.`)
         setBaixaSelecionadas(resultado.falhas.map((erro) => erro.id))
@@ -710,10 +714,10 @@ export default function AgendaClinica() {
         meta={<ClinicStatusBadge tone="emerald">{unidadeAtual?.nome || 'Todas as unidades'}</ClinicStatusBadge>}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={() => {setBaixaCompetencia(anchorDate.slice(0,7));setBaixaAberta(true)}}
+            {podeBaixa&&<button type="button" onClick={() => {setBaixaCompetencia(anchorDate.slice(0,7));setBaixaAberta(true)}}
               className={clinicSecondaryButtonClass}>
               <CheckCircle2 className="h-4 w-4" /> Baixa sequencial para faturamento
-            </button>
+            </button>}
             <button type="button" onClick={() => abrirNovo({ modoAgendamento: 'personalizado' })} className={clinicPrimaryButtonClass}>
               <Plus className="h-4 w-4" /> Agendar várias sessões
             </button>
