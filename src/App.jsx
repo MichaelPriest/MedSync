@@ -115,8 +115,8 @@ const RouteLoading = () => <div className="min-h-screen flex items-center justif
 const ProtectedRoute = ({ children, requiredPlan = null, requiredRoles = null, feature = null, platformAdminOnly = false }) => {
   const { user, profile, profileError, loading, logout, isPlatformAdmin, platformAccessLoading } = useAuth()
   const { tenantAtual, loading: tenantLoading, tenantError } = useTenant()
-  const { hasFeature, hasProduct, loading: entitlementsLoading, planSlug, source: entitlementSource } = useEntitlements()
-  const tenantRestoring = Boolean(user && profile?.tenant_id && !tenantError && (tenantLoading || !tenantAtual))
+  const { hasFeature, hasProduct, loading: entitlementsLoading, planSlug, source: entitlementSource, error: entitlementError } = useEntitlements()
+  const tenantRestoring = Boolean(user && profile?.tenant_id && !tenantError && (tenantLoading || tenantAtual?.id !== profile.tenant_id))
   const entitlementsRestoring = Boolean(user && profile && feature && (entitlementsLoading || (tenantAtual?.id && entitlementSource === 'initial')))
   if (loading || tenantRestoring || entitlementsRestoring || (user && profile && platformAdminOnly && platformAccessLoading) || (user && profile && requiredPlan && (tenantLoading || entitlementsLoading))) return <RouteLoading />
   if (!user) return <Navigate to="/login" replace />
@@ -124,10 +124,11 @@ const ProtectedRoute = ({ children, requiredPlan = null, requiredRoles = null, f
   if (profile.status && profile.status !== 'ativo') return <AccessBlocked message="Seu usuário está inativo. Procure um administrador." onLogout={logout} />
   if (!profile.tenant_id) return <AccessBlocked message="Seu usuário não está associado a uma organização." onLogout={logout} />
   if (tenantError) return <AccessBlocked message={`Não foi possível restaurar sua organização: ${tenantError}`} onLogout={logout} />
-  const fallbackPath = hasProduct('clinica') && !hasProduct('conciliacao') ? '/clinica' : '/dashboard'
+  if (feature && entitlementError) return <AccessBlocked message="Não foi possível validar as permissões da organização. Atualize a página ou procure o administrador." onLogout={logout} />
+  const fallbackPath = hasProduct('clinica') && hasFeature('clinica_dashboard') && (!hasProduct('conciliacao') || !hasFeature('dashboard')) ? '/clinica' : hasFeature('dashboard') ? '/dashboard' : '/configuracoes/conta'
   if (platformAdminOnly && !isPlatformAdmin) return <Navigate to={fallbackPath} replace state={{ denied: true, platformAdminRequired: true }} />
   if (requiredRoles?.length && !requiredRoles.includes(profile.role)) return <Navigate to={fallbackPath} replace state={{ denied: true }} />
-  if (feature && !hasFeature(feature)) return <Navigate to={fallbackPath} replace state={{ requiredFeature: feature, denied: true }} />
+  if (feature && !hasFeature(feature)) return <AccessBlocked message="Seu perfil ou plano não possui acesso a esta funcionalidade." onLogout={logout} />
   if (requiredPlan) {
     const planoAtual = planSlug || tenantAtual?.plano || 'trial'
     if (PLANOS_HIERARQUIA.indexOf(requiredPlan) >= 0 && PLANOS_HIERARQUIA.indexOf(planoAtual) < PLANOS_HIERARQUIA.indexOf(requiredPlan)) return <Navigate to={fallbackPath} replace state={{ required: requiredPlan, feature }} />
