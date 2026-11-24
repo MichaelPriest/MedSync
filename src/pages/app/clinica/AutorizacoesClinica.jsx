@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { useAuth } from '../../../contexts/AuthContext'
+import ClinicPatientLinks from '../../../components/clinica/ClinicPatientLinks'
+import ClinicPatientPriorAuth from '../../../components/clinica/ClinicPatientPriorAuth'
 import {
   AlertCircle, CheckCircle2, KeyRound, Loader2, ShieldCheck, XCircle
 } from 'lucide-react'
 import {
+  ClinicCombobox,
   ClinicEmptyState,
   ClinicLoading,
   ClinicMetricCard,
@@ -23,6 +28,7 @@ import {
   consultarAutorizacaoClinica,
   registrarAutorizacaoManualClinica,
   listarGuiasAutorizacaoClinica,
+  listarPacientesClinica,
   listarItensAutorizacaoClinica,
   listarItensGuiaClinica,
   salvarItemAutorizacaoClinica,
@@ -48,6 +54,22 @@ const statusLabel = (status) => ({
 
 export default function AutorizacoesClinica() {
   const { tenantAtual, unidadeAtual } = useTenant()
+  const {profile}=useAuth()
+  const [searchParams]=useSearchParams()
+  const pacienteQuery=searchParams.get('paciente')||''
+  const admin=profile?.tenant_id===tenantAtual?.id&&(profile?.role==='admin_grupo'||profile?.is_tenant_admin===true)
+  const [previasOpen,setPreviasOpen]=useState(false)
+  const [pacientesPrevias,setPacientesPrevias]=useState([])
+  const [pacientePrevia,setPacientePrevia]=useState('')
+  const [loadingPrevias,setLoadingPrevias]=useState(false)
+  const [erroPrevias,setErroPrevias]=useState('')
+  useEffect(()=>{setPreviasOpen(false);setPacientePrevia('');setPacientesPrevias([]);setSelecionada(null)},[tenantAtual?.id,unidadeAtual?.id,pacienteQuery])
+  useEffect(()=>{
+    if(!previasOpen||!admin||!tenantAtual?.id)return
+    let alive=true;setLoadingPrevias(true);setErroPrevias('');setPacientesPrevias([])
+    listarPacientesClinica({tenantId:tenantAtual.id}).then(rows=>{if(!alive)return;setPacientesPrevias(rows);setPacientePrevia(rows.some(p=>p.id===pacienteQuery)?pacienteQuery:'')}).catch(e=>{if(alive)setErroPrevias(e.message||'Falha ao consultar pacientes.')}).finally(()=>{if(alive)setLoadingPrevias(false)})
+    return ()=>{alive=false}
+  },[previasOpen,admin,tenantAtual?.id,unidadeAtual?.id,pacienteQuery])
   const [guias, setGuias] = useState([])
   const [loading, setLoading] = useState(true)
   const [consultando, setConsultando] = useState(null)
@@ -73,13 +95,13 @@ export default function AutorizacoesClinica() {
     if (!tenantAtual?.id) return
     setLoading(true)
     try {
-      setGuias(await listarGuiasAutorizacaoClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null }))
+      setGuias(await listarGuiasAutorizacaoClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null,pacienteId:pacienteQuery||null }))
     } catch (error) {
       notify.error(error.message || 'Falha ao carregar autorizações.')
     } finally {
       setLoading(false)
     }
-  }, [tenantAtual?.id, unidadeAtual?.id])
+  }, [tenantAtual?.id, unidadeAtual?.id,pacienteQuery])
 
   useEffect(() => { void carregar() }, [carregar])
 
@@ -280,7 +302,9 @@ export default function AutorizacoesClinica() {
         description="Acompanhe solicitações, senhas, validade e retornos das operadoras em uma central única."
         icon={ShieldCheck}
         eyebrow="Autorizações › Central TISS"
+        actions={admin&&<button type="button" className={clinicPrimaryButtonClass} onClick={()=>setPreviasOpen(true)}><ShieldCheck className="h-4 w-4"/>Solicitações e autorizações antecipadas</button>}
       />
+      {pacienteQuery&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs font-semibold text-blue-800">Autorizações do paciente selecionado <Link to="/clinica/autorizacoes" className={clinicSecondaryButtonClass}>Ver todos</Link><ClinicPatientLinks pacienteId={pacienteQuery} exclude={['autorizacoes']} compact/></div>}
 
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <ClinicMetricCard label="Guias" value={stats.total} hint="disponíveis para autorização" icon={ShieldCheck} tone="sky" />
@@ -334,6 +358,9 @@ export default function AutorizacoesClinica() {
         />
       </section>
 
+      <ClinicDrawer open={previasOpen&&admin} onOpenChange={setPreviasOpen} title="Solicitações e autorizações antecipadas" description="Mesmos registros da Central do Paciente, sem duplicar autorizações." wide width="max-w-[1500px]">
+        {!unidadeAtual?.id?<ClinicEmptyState title="Selecione uma unidade" description="O cadastro de autorizações antecipadas exige uma unidade específica." icon={ShieldCheck}/>:loadingPrevias?<ClinicLoading label="Carregando pacientes..."/>:erroPrevias?<p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{erroPrevias}</p>:<div className="space-y-4"><ClinicCombobox value={pacientePrevia} onChange={setPacientePrevia} placeholder="Selecione o paciente" searchPlaceholder="Buscar paciente..." options={pacientesPrevias.map(p=>({value:p.id,label:p.nome}))}/>{pacientePrevia&&pacientesPrevias.some(p=>p.id===pacientePrevia)&&<><ClinicPatientLinks pacienteId={pacientePrevia} exclude={['autorizacoes']} compact/><ClinicPatientPriorAuth key={tenantAtual.id+':'+unidadeAtual.id+':'+pacientePrevia} tenantId={tenantAtual.id} pacienteId={pacientePrevia} unidadeId={unidadeAtual.id}/></>}</div>}
+      </ClinicDrawer>
       <ClinicDrawer
         open={Boolean(selecionada)}
         onOpenChange={(open) => !open && setSelecionada(null)}
@@ -357,6 +384,7 @@ export default function AutorizacoesClinica() {
           const status = a?.status || 'nao_solicitada'
           return (
             <div className="space-y-4">
+              <ClinicPatientLinks pacienteId={selecionada.paciente_id} exclude={['autorizacoes']} compact/>
               <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>
