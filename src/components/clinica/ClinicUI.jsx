@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import * as Popover from '@radix-ui/react-popover'
 import {
   ArrowRight,
   Check,
@@ -269,7 +270,7 @@ export function ClinicCombobox({
   className = '',
   emptyText = 'Nenhuma opção encontrada.',
 }) {
-  const rootRef = useRef(null)
+  const searchRef = useRef(null)
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const selected = useMemo(
@@ -296,12 +297,8 @@ export function ClinicCombobox({
   }, [open])
 
   useEffect(() => {
-    const close = (event) => {
-      if (!rootRef.current?.contains(event.target)) setOpen(false)
-    }
-    document.addEventListener('mousedown', close)
-    return () => document.removeEventListener('mousedown', close)
-  }, [])
+    if (disabled) setOpen(false)
+  }, [disabled])
 
   const choose = (option) => {
     if (option.disabled) return
@@ -311,11 +308,12 @@ export function ClinicCombobox({
   }
 
   return (
-    <div ref={rootRef} className={`relative ${className}`}>
+    <div className={`relative min-w-0 ${className}`}>
+      <Popover.Root open={open && !disabled} onOpenChange={(next) => setOpen(!disabled && next)} modal={false}>
+      <Popover.Trigger asChild>
       <button
         type="button"
         disabled={disabled}
-        onClick={() => setOpen((current) => !current)}
         className={`${clinicFieldClass} flex items-center justify-between gap-3 text-left ${!selected ? 'text-slate-400' : ''}`}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -325,6 +323,7 @@ export function ClinicCombobox({
         </span>
         <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition ${open ? 'rotate-180' : ''}`} />
       </button>
+      </Popover.Trigger>
 
       {required && (
         <input
@@ -337,23 +336,33 @@ export function ClinicCombobox({
         />
       )}
 
-      {open && !disabled && (
-        <div className="absolute z-50 mt-1 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
-          <div className="border-b border-slate-100 p-2">
+      <Popover.Portal>
+        <Popover.Content
+          align="start"
+          side="bottom"
+          sideOffset={4}
+          collisionPadding={12}
+          avoidCollisions
+          hideWhenDetached
+          onOpenAutoFocus={(event) => {
+            event.preventDefault()
+            searchRef.current?.focus({ preventScroll: true })
+          }}
+          className="z-[110] flex w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-24px)] max-h-[var(--radix-popover-content-available-height)] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl outline-none"
+        >
+          <div className="shrink-0 border-b border-slate-100 p-2">
             <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 focus-within:border-blue-300 focus-within:bg-white">
               <Search className="h-3.5 w-3.5 shrink-0 text-slate-400" />
               <input
-                autoFocus
+                ref={searchRef}
+                aria-label={searchPlaceholder}
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 onKeyDown={(event) => {
-                  if (event.key === 'Escape') setOpen(false)
                   if (event.key === 'Enter') {
+                    event.preventDefault()
                     const firstEnabled = filtered.find((option) => !option.disabled)
-                    if (firstEnabled) {
-                      event.preventDefault()
-                      choose(firstEnabled)
-                    }
+                    if (firstEnabled) choose(firstEnabled)
                   }
                 }}
                 placeholder={searchPlaceholder}
@@ -362,7 +371,7 @@ export function ClinicCombobox({
             </label>
           </div>
 
-          <div role="listbox" className="max-h-64 overflow-y-auto p-1">
+          <div role="listbox" className="min-h-0 max-h-64 flex-1 overflow-y-auto overscroll-contain p-1">
             {filtered.length ? filtered.map((option) => {
               const active = String(option.value) === String(value)
               return (
@@ -397,8 +406,9 @@ export function ClinicCombobox({
               <p className="px-3 py-6 text-center text-xs text-slate-400">{emptyText}</p>
             )}
           </div>
-        </div>
-      )}
+        </Popover.Content>
+      </Popover.Portal>
+      </Popover.Root>
     </div>
   )
 }
