@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  Calculator, FileSpreadsheet, Link2, Loader2, Plus, FileText, Settings2,
-  ShieldCheck, Stethoscope, Table2, CalendarDays, FolderOpen, LayoutDashboard, History, Pencil, RefreshCw
-} from 'lucide-react'
+import { Calculator, Link2, Loader2, Plus, Table2, FolderOpen, LayoutDashboard, Pencil, RefreshCw } from 'lucide-react'
+import { ConfiguracaoClinicaIcon as Settings2, AtendimentoClinicoIcon as Stethoscope, AgendaClinicaIcon as CalendarDays, HistoricoGuiasIcon as History } from '../../../components/layout/MedSyncCoreIcons'
+import { TabelaTissIcon as FileSpreadsheet, ContratoConvenioIcon as FileText, GuiaAutorizadaIcon as ShieldCheck } from '../../../components/layout/MedSyncTissIcons'
 import {
   ClinicCombobox, ClinicEmptyState, ClinicFormField, ClinicFormGrid, ClinicFormHint,
   ClinicFormSection, ClinicLoading, ClinicMetricCard, ClinicPage, ClinicPageHeader,
