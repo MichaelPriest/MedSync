@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { Activity, Building2, CreditCard, Gauge, RefreshCw, ServerCog, TrendingUp, UserRound, Wallet } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
+import { LimitesIcon as Activity, EmpresasIcon as Building2, AssinaturasIcon as CreditCard, LimitesIcon as Gauge, BillingIcon as ServerCog, ReceitaSaasIcon as TrendingUp, PerfilIcon as UserRound, FinanceiroClinicoIcon as Wallet, DashboardSaasIcon } from '../../components/layout/MedSyncCoreIcons'
 import { supabase } from '../../lib/supabase/client'
 
 const money = (value) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(value || 0))
@@ -79,7 +80,7 @@ export default function DashboardSaaS() {
     <div className="p-4 md:p-8 space-y-6">
       <div className="rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-700 p-6 text-white shadow-sm">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div><div className="mb-2 flex items-center gap-2 text-sm text-blue-100"><Gauge className="h-5 w-5" /> Operação SaaS</div><h1 className="text-2xl font-bold md:text-3xl">Dashboard da Plataforma</h1><p className="mt-1 text-sm text-blue-100">Somente dados reais do Supabase; sem projeções ou clientes simulados.</p></div>
+          <div><div className="mb-2 flex items-center gap-2 text-sm text-blue-100"><Gauge className="h-5 w-5" /> Operação SaaS</div><h1 className="text-2xl font-bold md:text-3xl flex items-center gap-2"><DashboardSaasIcon className="h-7 w-7 shrink-0"/>Dashboard da Plataforma</h1><p className="mt-1 text-sm text-blue-100">Somente dados reais do Supabase; sem projeções ou clientes simulados.</p></div>
           <button onClick={load} className="inline-flex items-center justify-center gap-2 rounded-xl bg-white/15 px-4 py-2 text-sm font-medium hover:bg-white/20"><RefreshCw className="h-4 w-4" /> Atualizar</button>
         </div>
       </div>
