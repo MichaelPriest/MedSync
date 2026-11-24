@@ -1,18 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Clock3,
-  Eye,
-  Filter,
-  Inbox,
-  Loader2,
-  RefreshCw,
-  Search,
-  ServerCog,
-  ShieldCheck,
-} from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Clock3, Eye, Filter, Loader2, RefreshCw, Search } from 'lucide-react'
+import { BillingIcon as ServerCog } from '../../components/layout/MedSyncCoreIcons'
+import { RetornoTissIcon as Inbox, GuiaAutorizadaIcon as ShieldCheck, RetornoTissIcon } from '../../components/layout/MedSyncTissIcons'
 import { useTenant } from '../../contexts/TenantContext'
 import { notify } from '../../lib/notify'
 import {
@@ -235,7 +225,7 @@ export default function RetornosTiss() {
         <div className="flex items-start gap-3">
           <div className="rounded-2xl bg-indigo-50 p-3 text-indigo-700"><Inbox className="h-6 w-6" /></div>
           <div>
-            <h1 className="text-2xl font-bold text-gray-900">Caixa de Retornos TISS</h1>
+            <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2"><RetornoTissIcon className="h-7 w-7 shrink-0 text-blue-700 dark:text-blue-300"/>Caixa de Retornos TISS</h1>
             <p className="mt-1 max-w-3xl text-sm text-gray-500">
               {modo === 'acao'
                 ? 'Pendências que realmente exigem intervenção humana. Retornos técnicos e sem dados ficam preservados na auditoria.'
