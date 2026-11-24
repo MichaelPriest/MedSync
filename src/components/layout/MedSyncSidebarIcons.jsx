@@ -144,7 +144,7 @@ const sections = {
 }
 
 // O rótulo/aria-label fica no link; SVG decorativo, sem texto redundante.
-export default function MedSyncSidebarIcon({ href, section, fallback: Fallback = CadastrosIcon, active = false, compact = false, onDark = false }) {
+export default function MedSyncSidebarIcon({ href, section, fallback: Fallback = CadastrosIcon, active = false, compact = false, onDark = false, large = false }) {
   const [Icon, tone] = (section ? sections[section] : routes[href]) || [Fallback, 'slate']
   const colors = onDark
     ? active ? 'bg-white/20 text-white' : 'bg-slate-700 text-slate-200'
@@ -157,7 +157,7 @@ export default function MedSyncSidebarIcon({ href, section, fallback: Fallback =
     amber:'bg-amber-500/20 text-amber-300', rose:'bg-rose-500/20 text-rose-300',
     slate:'bg-slate-500/20 text-slate-300',
   }[tone] : colors
-  return <span aria-hidden="true" className={`inline-flex shrink-0 items-center justify-center rounded-lg ${compact ? 'h-6 w-6' : 'h-8 w-8'} ${platformColors} ${section ? '' : 'transition-colors'}`}>
-    <Icon className={compact ? 'h-3.5 w-3.5' : 'h-[18px] w-[18px]'} strokeWidth={1.9} focusable="false" />
+  return <span aria-hidden="true" className={`inline-flex shrink-0 items-center justify-center rounded-lg ${large ? 'h-11 w-11' : compact ? 'h-6 w-6' : 'h-8 w-8'} ${platformColors} ${section ? '' : 'transition-colors'}`}>
+    <Icon className={large ? 'h-6 w-6' : compact ? 'h-3.5 w-3.5' : 'h-[18px] w-[18px]'} strokeWidth={1.9} focusable="false" />
   </span>
 }
