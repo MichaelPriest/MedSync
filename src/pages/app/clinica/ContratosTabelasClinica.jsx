@@ -439,7 +439,7 @@ export default function ContratosTabelasClinica() {
                     { key:'codigo_origem', header:'Origem', className:'text-xs font-bold text-slate-900' },
                     { key:'descricao', header:'Descrição', className:'text-xs text-slate-600' },
                     { key:'categoria', header:'Categoria', cell:(item)=><ClinicStatusBadge tone="sky">{item.categoria}</ClinicStatusBadge> },
-                    { key:'tuss', header:'TUSS', sortValue:(item)=>item.deparas_tuss?.[0]?.codigo_tuss || '', className:'text-xs text-slate-600', cell:(item)=>{const depara=item.deparas_tuss?.[0];return depara?`${depara.tabela_tuss} · ${depara.codigo_tuss}`:'—'} },
+                    { key:'tuss', header:'TUSS', sortValue:(item)=>item.deparas_tuss?.[0]?.codigo_tuss || '', className:'text-xs text-slate-600', cell:(item)=>{const depara=item.deparas_tuss?.[0];return depara?`${String(depara.tabela_tuss).padStart(2, '0')} · ${depara.codigo_tuss}`:'—'} },
                     { key:'componentes_amb', header:'CH/SADT/Filme', sortValue:(item)=>Number(item.quantidade_hm||item.quantidade_ch||0)+Number(item.quantidade_sadt||0)+Number(item.quantidade_filme_m2||item.quantidade_filme||0), className:'text-xs text-slate-600', cell:(item)=>`${Number(item.quantidade_hm || item.quantidade_ch || 0)} HM / ${Number(item.quantidade_sadt || 0)} SADT / ${Number(item.quantidade_filme_m2 || item.quantidade_filme || 0)} m²` },
                     { key:'porte_uco', header:'Porte/UCO', sortValue:(item)=>item.porte || Number(item.quantidade_uco || 0), className:'text-xs text-slate-600', cell:(item)=>`${item.porte || '—'} / ${Number(item.quantidade_uco || 0)}` },
                     { key:'valor_base', header:'Valor', className:'text-xs font-semibold text-slate-800', cell:(item)=>item.valor_base==null?'—':money(item.valor_base) },
@@ -759,7 +759,7 @@ export default function ContratosTabelasClinica() {
           <ClinicFormSection title="De-para TUSS" description="Mapeamento para o código TUSS utilizado na cobrança." icon={Link2}>
             <ClinicFormGrid columns={3}>
               <ClinicFormField label="Tabela TUSS">
-                <input className={clinicFieldClass} value={itemForm.tussTabela} onChange={(e) => setItemForm({ ...itemForm, tussTabela: e.target.value })} placeholder="22 / 19 / 20..." />
+                <input required inputMode="numeric" maxLength={2} className={clinicFieldClass} value={itemForm.tussTabela} onChange={(e) => setItemForm({ ...itemForm, tussTabela: e.target.value })} placeholder="00 / 22 / 19 / 20..." />
               </ClinicFormField>
               <ClinicFormField label="Código TUSS" required>
                 <input required className={clinicFieldClass} value={itemForm.tussCodigo} onChange={(e) => setItemForm({ ...itemForm, tussCodigo: e.target.value })} placeholder="Código oficial" />
