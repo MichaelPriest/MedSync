@@ -1746,6 +1746,7 @@ export async function listarGuiasClinica({
   unidadeId = null,
   somenteDisponiveisParaLote = false,
   somenteFaturamentoAberto = false,
+  pacienteId = null,
 }) {
   if (!tenantId) return []
   let query = supabase
@@ -1754,6 +1755,7 @@ export async function listarGuiasClinica({
     .eq('tenant_id', tenantId)
     .order('created_at', { ascending: false })
   if (unidadeId) query = query.eq('unidade_id', unidadeId)
+  if (pacienteId) query = query.eq('paciente_id',pacienteId)
   if (somenteFaturamentoAberto) {
     query = query.in('status', ['rascunho', 'pendencia', 'pronta_envio'])
   }
