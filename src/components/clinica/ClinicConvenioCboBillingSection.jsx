@@ -28,12 +28,12 @@ const TIPOS = [
 ]
 
 const vazio = {
-  id: '', cbo: '', tipoAgendamento: 'terapia', codigoTuss: '',
+  id: '', cbo: '', tipoAgendamento: 'terapia', codigoTabela: '22', unidadeId: '', codigoTuss: '',
   descricao: '', codigoOperadora: '',
 }
 
 export default function ClinicConvenioCboBillingSection({
-  tenantId, convenioId, codigos = [], onChanged,
+  tenantId, convenioId, codigos = [], unidades = [], onChanged,
 }) {
   const { profile } = useAuth()
   const podeEditar = profile?.role === 'admin_grupo'
@@ -59,6 +59,8 @@ export default function ClinicConvenioCboBillingSection({
       id: codigo.id,
       cbo: codigo.cbo,
       tipoAgendamento: codigo.tipo_agendamento,
+      codigoTabela: codigo.codigo_tabela || '22',
+      unidadeId: codigo.unidade_id || '',
       codigoTuss: codigo.codigo_tuss,
       descricao: codigo.descricao,
       codigoOperadora: codigo.codigo_cobranca_operadora || '',
@@ -73,7 +75,7 @@ export default function ClinicConvenioCboBillingSection({
       await salvarCodigoCboConvenioClinica({ tenantId, convenioId, codigo: form })
       setForm(vazio)
       await onChanged?.()
-      await clinicSuccess('Regra por CBO salva!', 'Todos os profissionais deste convênio com o CBO selecionado usarão o procedimento configurado para o tipo de sessão.')
+      await clinicSuccess('Regra por CBO salva!', 'O procedimento ficará disponível para a operadora, unidade e ocupação selecionadas.')
     } catch (error) {
       notify.error(error.message || 'Falha ao salvar regra por CBO.')
     } finally {
@@ -105,9 +107,8 @@ export default function ClinicConvenioCboBillingSection({
             Procedimentos de cobrança por convênio e CBO
           </p>
           <p className="mt-1 text-xs leading-5 text-slate-600">
-            Configure uma única vez para o convênio e para o CBO TUSS 24.
-            Todos os profissionais com esse CBO utilizam o mesmo procedimento no tipo de sessão correspondente.
-            A cobrança só é registrada ao concluir o atendimento, após check-in.
+            Cada operadora pode ter códigos, tabelas TISS e preços diferentes. Quando houver vários procedimentos
+            para o mesmo CBO, selecione o serviço correto na Agenda antes de concluir a sessão.
           </p>
         </div>
         <ClinicStatusBadge tone={codigos.length ? 'emerald' : 'amber'}>{codigos.length} regras ativas</ClinicStatusBadge>
@@ -138,22 +139,49 @@ export default function ClinicConvenioCboBillingSection({
                   {TIPOS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </ClinicFormField>
+              <ClinicFormField label="Tabela TISS" required>
+                <input required inputMode="numeric" maxLength={2} className={clinicFieldClass}
+                  value={form.codigoTabela} placeholder="00 ou 22"
+                  onChange={(event) => setForm((item) => ({ ...item, codigoTabela: event.target.value }))} />
+              </ClinicFormField>
+              <ClinicFormField label="Unidade (opcional)">
+                <select className={clinicFieldClass} value={form.unidadeId}
+                  onChange={(event) => setForm((item) => ({ ...item, unidadeId: event.target.value }))}>
+                  <option value="">Todas as unidades vinculadas</option>
+                  {unidades.map((unit) => <option key={unit.id} value={unit.id}>{unit.nome}</option>)}
+                </select>
+              </ClinicFormField>
               <ClinicFormField label="Código próprio da operadora (opcional)" className="md:col-span-2">
                 <input className={clinicFieldClass} value={form.codigoOperadora} placeholder="Código de cobrança, quando diferente do TUSS" onChange={(event) => setForm((item) => ({ ...item, codigoOperadora: event.target.value }))}/>
               </ClinicFormField>
             </ClinicFormGrid>
             <div className="mt-3">
-              <ClinicTussProcedureAutocomplete
-                codigo={form.codigoTuss}
-                descricao={form.descricao}
-                label="Procedimento TUSS 22 para este CBO e convênio"
-                onSelect={(item) => setForm((current) => ({ ...current, codigoTuss: item.codigo, descricao: item.descricao }))}
-              />
+              {form.codigoTabela === '22' ? (
+                <ClinicTussProcedureAutocomplete
+                  codigo={form.codigoTuss}
+                  descricao={form.descricao}
+                  label="Procedimento TUSS 22 para este CBO e convênio"
+                  onSelect={(item) => setForm((current) => ({ ...current, codigoTuss: item.codigo, descricao: item.descricao }))}
+                />
+              ) : (
+                <ClinicFormGrid columns={2}>
+                  <ClinicFormField label="Código do procedimento contratado" required>
+                    <input required className={clinicFieldClass} value={form.codigoTuss}
+                      placeholder="Ex.: 84250895" maxLength={8} inputMode="numeric"
+                      onChange={(event) => setForm((item) => ({ ...item, codigoTuss: event.target.value }))} />
+                  </ClinicFormField>
+                  <ClinicFormField label="Descrição do procedimento" required>
+                    <input required className={clinicFieldClass} value={form.descricao}
+                      placeholder="Descrição conforme contrato"
+                      onChange={(event) => setForm((item) => ({ ...item, descricao: event.target.value }))} />
+                  </ClinicFormField>
+                </ClinicFormGrid>
+              )}
             </div>
           </ClinicFormSection>
           <div className="flex flex-wrap justify-end gap-2">
             {form.id && <button type="button" className={clinicSecondaryButtonClass} onClick={() => setForm(vazio)}>Cancelar edição</button>}
-            <button type="submit" disabled={salvando || !form.cbo || !/^\d{8}$/.test(form.codigoTuss) || !form.descricao} className={clinicPrimaryButtonClass}>
+            <button type="submit" disabled={salvando || !form.cbo || !/^\d{2}$/.test(form.codigoTabela) || !/^\d{8}$/.test(form.codigoTuss) || !form.descricao} className={clinicPrimaryButtonClass}>
               {salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
               {form.id ? 'Salvar alteração' : 'Associar código ao CBO'}
             </button>
@@ -174,8 +202,9 @@ export default function ClinicConvenioCboBillingSection({
               </p>
               <p className="mt-1 text-xs text-slate-700">
                 {TIPOS.find(([tipo]) => tipo === item.tipo_agendamento)?.[1] || item.tipo_agendamento}
-                {' · '}TUSS {item.codigo_tuss} — {item.descricao}
+                {' · '}Tabela {item.codigo_tabela || '22'} · {item.codigo_tuss} — {item.descricao}
               </p>
+              <p className="mt-1 text-[11px] text-slate-500">{item.unidade_id ? unidades.find((unit) => unit.id === item.unidade_id)?.nome || 'Unidade específica' : 'Todas as unidades'}</p>
               {item.codigo_cobranca_operadora && (
                 <p className="mt-1 text-[11px] text-slate-500">Código operadora: {item.codigo_cobranca_operadora}</p>
               )}
