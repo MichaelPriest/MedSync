@@ -9,19 +9,9 @@ import { consolidarDemonstrativosPagamento } from '../../utils/pagamentoPorData'
 import { recalcularFinanceiroConciliacao } from '../../services/conciliacaoFinanceiroService';
 import { toast } from 'react-hot-toast';
 import { swalError, swalWarning } from '../../lib/swal';
-import {
-  Upload, FileCode, X, CheckCircle, ArrowLeft,
-  Loader, AlertCircle, Eye, FileText, Hash,
-  Save, List, BarChart3, Check, Sparkles,
-  Layers, FolderOpen, FolderSync, Trash2, File,
-  FileCheck, FileWarning, ChevronDown, ChevronRight,
-  Eye as EyeIcon, EyeOff,
-  Building2, CreditCard, Receipt, DollarSign, Calendar,
-  TrendingUp, TrendingDown, Activity, Clock, Zap,
-  Database, Server, Users, Coins, Banknote, ArrowRight,
-  Circle, XCircle,
-  Gauge, PieChart, Timer, RefreshCw
-} from 'lucide-react';
+import { FileCode, X, CheckCircle, ArrowLeft, Loader, AlertCircle, Eye, Hash, Save, List, Check, Sparkles, Layers, FolderSync, Trash2, File, FileCheck, ChevronDown, ChevronRight, Eye as EyeIcon, EyeOff, DollarSign, TrendingUp, TrendingDown, Activity, Clock, Zap, Database, Server, Users, Coins, ArrowRight, Circle, XCircle, Gauge, PieChart, Timer, RefreshCw } from 'lucide-react'
+import { ImportarDemonstrativoIcon as Upload, DocumentoClinicoIcon as FileText, RelatorioClinicoIcon as BarChart3, ImportarDemonstrativoIcon as FolderOpen, UnidadeClinicaIcon as Building2, NotaFiscalIcon as Receipt, AgendaClinicaIcon as Calendar, FinanceiroClinicoIcon as Banknote } from '../../components/layout/MedSyncCoreIcons'
+import { GlosaGuiaIcon as FileWarning, ConvenioCardIcon as CreditCard } from '../../components/layout/MedSyncTissIcons';
 
 // =============================================
 // COMPONENTE: StatusCard - Animado
