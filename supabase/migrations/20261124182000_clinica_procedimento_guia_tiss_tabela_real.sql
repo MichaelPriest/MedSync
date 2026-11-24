@@ -1,4 +1,4 @@
--- Preserva codigo real de tabela TISS por operadora em materializacao, precificacao e guia.
+-- Preserva o codigo real da tabela TISS por operadora em precificacao, materializacao e guia.
 CREATE OR REPLACE FUNCTION private.clinica_materializar_procedimentos_executados(p_tenant_id uuid, p_atendimento_id uuid, p_guia_id uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -159,7 +159,11 @@ begin
     raise exception 'QUANTIDADE_PROCEDIMENTO_INVALIDA' using errcode = '22023';
   end if;
 
-  if btrim(coalesce(p_codigo_tabela,'')) !~ '^[0-9]{2}
+  if btrim(coalesce(p_codigo_tabela,'')) !~ '^[0-9]{2}$' then
+    raise exception 'CODIGO_TABELA_TISS_INVALIDO' using errcode = '22023';
+  end if;
+
+  v_tabela_tuss := p_codigo_tabela::integer;
 
   select *
     into v_guia
@@ -308,194 +312,6 @@ begin
     p_guia_id,
     v_sequencia,
     p_codigo_tabela,
-    btrim(p_codigo_procedimento),
-    v_descricao,
-    v_execucao,
-    v_quantidade,
-    v_valor_unitario,
-    p_profissional_id,
-    nullif(btrim(coalesce(p_cbo, '')), ''),
-    'procedimento',
-    null,
-    v_metadata
-  )
-  returning * into v_item;
-
-  if v_auth_valida then
-    update public.clinica_autorizacao_itens
-       set quantidade_utilizada = quantidade_utilizada + v_quantidade,
-           guia_item_id = coalesce(guia_item_id, v_item.id),
-           updated_at = now()
-     where tenant_id = p_tenant_id
-       and id = v_auth.id;
-  end if;
-
-  return jsonb_build_object(
-    'item', to_jsonb(v_item),
-    'precificacao', v_precificacao,
-    'autorizacao', jsonb_build_object(
-      'status', coalesce(v_metadata->>'autorizacao_status', 'nao_aplicavel'),
-      'item_id', v_auth.id,
-      'saldo_antes', v_metadata->'saldo_autorizado_antes',
-      'saldo_depois', v_metadata->'saldo_autorizado_depois',
-      'mensagem', v_metadata->>'autorizacao_mensagem'
-    )
-  );
-end
-$function$
- then
-    raise exception 'CODIGO_TABELA_TISS_INVALIDO' using errcode = '22023';
-  end if;
-
-  v_tabela_tuss := p_codigo_tabela::integer;
-
-  select *
-    into v_guia
-    from public.clinica_guias_tiss
-   where tenant_id = p_tenant_id
-     and id = p_guia_id
-   for update;
-
-  if not found then
-    raise exception 'GUIA_NAO_LOCALIZADA' using errcode = '22023';
-  end if;
-
-  if v_guia.convenio_id is null then
-    raise exception 'GUIA_SEM_CONVENIO_PARA_PRECIFICACAO' using errcode = '22023';
-  end if;
-
-  begin
-    v_precificacao := public.clinica_calcular_valor_procedimento(
-      p_tenant_id,
-      v_guia.convenio_id,
-      v_guia.unidade_id,
-      v_execucao,
-      v_tabela_tuss,
-      btrim(p_codigo_procedimento),
-      v_quantidade,
-      jsonb_build_object(
-        'origem', 'lancamento_guia',
-        'tipo_lancamento', 'procedimento'
-      )
-    );
-  exception
-    when others then
-      if sqlerrm like '%CONTRATO_PRECIFICACAO_NAO_LOCALIZADO%'
-         or sqlerrm like '%DEPARA_TUSS_PRECIFICACAO_NAO_LOCALIZADO%'
-         or sqlerrm like '%VALOR_BASE_NAO_CONFIGURADO%'
-         or sqlerrm like '%VALOR_REFERENCIAL_NAO_CONFIGURADO%'
-         or sqlerrm like '%REFERENCIA_%_NAO_CONFIGURADA%'
-         or sqlerrm like '%VALOR_%_NAO_CONFIGURADO%' then
-        raise exception 'SEM_PRECO_CONTRATADO_VIGENTE: configure o código % da TUSS 22 na tabela/contrato vigente do convênio antes de lançar.',
-          btrim(p_codigo_procedimento)
-          using errcode = '22023';
-      end if;
-      raise;
-  end;
-
-  v_valor_unitario := nullif(v_precificacao->>'valor_unitario','')::numeric;
-  if v_valor_unitario is null or v_valor_unitario <= 0 then
-    raise exception 'SEM_PRECO_CONTRATADO_VIGENTE: o código % da TUSS 22 não possui preço contratual positivo vigente.',
-      btrim(p_codigo_procedimento)
-      using errcode = '22023';
-  end if;
-
-  v_descricao := coalesce(
-    nullif(v_precificacao #>> '{item,descricao}', ''),
-    nullif(btrim(coalesce(p_descricao,'')), '')
-  );
-
-  v_snapshot := jsonb_build_object(
-    'contrato', v_precificacao->'contrato',
-    'tabela', v_precificacao->'tabela',
-    'item_origem', v_precificacao->'item',
-    'tuss', jsonb_build_object(
-      'tabela', v_tabela_tuss,
-      'codigo', btrim(p_codigo_procedimento)
-    ),
-    'quantidade', v_quantidade,
-    'valor_unitario_calculado', v_valor_unitario,
-    'valor_total_calculado', nullif(v_precificacao->>'valor_total','')::numeric,
-    'componentes', v_precificacao->'componentes_unitarios',
-    'regras_aplicadas', coalesce(v_precificacao->'regras_aplicadas', '[]'::jsonb),
-    'precificado_em', clock_timestamp()
-  );
-
-  select coalesce(max(sequencia), 0) + 1
-    into v_sequencia
-    from public.clinica_guia_itens
-   where tenant_id = p_tenant_id
-     and guia_id = p_guia_id;
-
-  select ai.*
-    into v_auth
-    from public.clinica_autorizacao_itens ai
-   where ai.tenant_id = p_tenant_id
-     and ai.atendimento_id = v_guia.atendimento_id
-     and ai.codigo_procedimento = btrim(p_codigo_procedimento)
-     and ai.status in ('autorizado','parcial')
-   order by ai.updated_at desc, ai.created_at desc
-   limit 1
-   for update;
-
-  if found then
-    if v_auth.validade_ate is null or v_auth.validade_ate >= v_execucao::date then
-      v_auth_valida := true;
-      v_saldo := v_auth.quantidade_autorizada - v_auth.quantidade_utilizada;
-
-      if v_quantidade > v_saldo then
-        raise exception 'QUANTIDADE_EXCEDE_SALDO_AUTORIZADO: saldo disponível %', v_saldo
-          using errcode = '23514';
-      end if;
-
-      v_metadata := jsonb_build_object(
-        'autorizacao_status', 'autorizado',
-        'autorizacao_id', v_auth.autorizacao_id,
-        'autorizacao_item_id', v_auth.id,
-        'saldo_autorizado_antes', v_saldo,
-        'saldo_autorizado_depois', v_saldo - v_quantidade
-      );
-    else
-      v_metadata := jsonb_build_object(
-        'autorizacao_status', 'pendente',
-        'autorizacao_item_id', v_auth.id,
-        'autorizacao_mensagem', 'Autorização encontrada, porém fora da validade na data de execução.'
-      );
-    end if;
-  else
-    v_metadata := jsonb_build_object(
-      'autorizacao_status', 'pendente',
-      'autorizacao_mensagem', 'Procedimento sem autorização registrada; validar antes do faturamento.'
-    );
-  end if;
-
-  v_metadata := v_metadata || jsonb_build_object(
-    'valor_origem', 'tabela_contratada',
-    'tipo_lancamento', 'procedimento',
-    'precificacao_snapshot', v_snapshot,
-    'precificacao', v_precificacao
-  );
-
-  insert into public.clinica_guia_itens (
-    tenant_id,
-    guia_id,
-    sequencia,
-    codigo_tabela,
-    codigo_procedimento,
-    descricao,
-    data_execucao,
-    quantidade,
-    valor_unitario,
-    profissional_id,
-    cbo,
-    tipo_lancamento,
-    tipo_despesa,
-    metadata
-  ) values (
-    p_tenant_id,
-    p_guia_id,
-    v_sequencia,
-    '22',
     btrim(p_codigo_procedimento),
     v_descricao,
     v_execucao,
