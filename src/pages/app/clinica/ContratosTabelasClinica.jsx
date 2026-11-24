@@ -483,7 +483,7 @@ export default function ContratosTabelasClinica() {
 
       {tab === 'tabelas' && (
         <div className="space-y-3">
-          <ClinicPanel title="Tabelas comerciais" description="Escolha a edição para consultar e gerenciar seus itens e regras." icon={Table2} action={<button type="button" className={clinicPrimaryButtonClass} onClick={()=>{setTabelaForm(tabelaVazia);setModalTabela(true)}}><Plus className="h-4 w-4"/>Nova tabela</button>}>
+          <ClinicPanel className="relative z-20 !overflow-visible" title="Tabelas comerciais" description="Escolha a edição para consultar e gerenciar seus itens e regras." icon={Table2} action={<button type="button" className={clinicPrimaryButtonClass} onClick={()=>{setTabelaForm(tabelaVazia);setModalTabela(true)}}><Plus className="h-4 w-4"/>Nova tabela</button>}>
             <div className="grid gap-2 sm:grid-cols-[1fr_2fr]">
               <ClinicSearch value={buscaTabela} onChange={(e)=>setBuscaTabela(e.target.value)} placeholder="Buscar edição ou tabela..."/>
               <ClinicCombobox value={tabelaSelecionada?.id||''} onChange={selecionarTabela} options={tabelasFiltradas.map((r)=>({value:r.id,label:r.nome,description:r.tipo+' · '+(r.edicao||'Sem edição')+' · '+r.total_itens+' itens'}))} placeholder="Selecione uma tabela"/>
@@ -561,7 +561,7 @@ export default function ContratosTabelasClinica() {
 
       {tab === 'contratos' && (
         <div className="space-y-3">
-          <ClinicPanel title="Contratos por convênio" description="Selecione a operadora e o contrato da unidade para consultar suas condições." icon={FileText} action={<button type="button" className={clinicPrimaryButtonClass} onClick={()=>{setContratoForm(contratoVazio);setModalContrato(true)}}><Plus className="h-4 w-4"/>Novo contrato</button>}>
+          <ClinicPanel className="relative z-20 !overflow-visible" title="Contratos por convênio" description="Selecione a operadora e o contrato da unidade para consultar suas condições." icon={FileText} action={<button type="button" className={clinicPrimaryButtonClass} onClick={()=>{setContratoForm(contratoVazio);setModalContrato(true)}}><Plus className="h-4 w-4"/>Novo contrato</button>}>
             <div className="grid gap-2 lg:grid-cols-[1fr_200px_2fr]">
               <ClinicSearch value={buscaContrato} onChange={(e)=>setBuscaContrato(e.target.value)} placeholder="Buscar contrato ou convênio..."/>
               <select aria-label="Filtrar unidade" className={clinicFieldClass} value={filtroUnidade} onChange={(e)=>setFiltroUnidade(e.target.value)}><option value="todas">Todas as unidades</option><option value="geral">Contratos gerais</option>{unidades.map((u)=><option key={u.id} value={u.id}>{u.nome}</option>)}</select>
