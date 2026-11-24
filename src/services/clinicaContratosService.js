@@ -105,7 +105,13 @@ export async function salvarItemTabelaPrecificacaoClinica({ tenantId, tabelaId, 
   if (!tenantId || !tabelaId) throw new Error('Tabela inválida.')
   if (!clean(item?.codigoOrigem)) throw new Error('Informe o código de origem.')
   if (!clean(item?.descricao)) throw new Error('Informe a descrição do item.')
-  if (!item?.tussTabela || !clean(item?.tussCodigo)) throw new Error('Informe o de-para TUSS.')
+  const codigoTabelaTiss = clean(item?.tussTabela)
+  const codigoTuss = clean(item?.tussCodigo)
+  if (!codigoTabelaTiss || !codigoTuss) throw new Error('Informe o de-para TUSS.')
+  if (!/^\d{1,2}$/.test(codigoTabelaTiss)) {
+    throw new Error('Tabela TISS inválida. Informe um código de 00 a 99, como 00 (tabela própria) ou 22 (procedimentos).')
+  }
+  const tabelaTuss = Number(codigoTabelaTiss)
 
   const payload = {
     tenant_id: tenantId,
@@ -156,8 +162,8 @@ export async function salvarItemTabelaPrecificacaoClinica({ tenantId, tabelaId, 
     .select('id')
     .eq('tenant_id', tenantId)
     .eq('item_id', row.id)
-    .eq('tabela_tuss', Number(item.tussTabela))
-    .eq('codigo_tuss', clean(item.tussCodigo))
+    .eq('tabela_tuss', tabelaTuss)
+    .eq('codigo_tuss', codigoTuss)
     .eq('vigencia_inicio', item.vigenciaInicio)
     .maybeSingle()
   if (readError) throw readError
@@ -166,8 +172,8 @@ export async function salvarItemTabelaPrecificacaoClinica({ tenantId, tabelaId, 
     tenant_id: tenantId,
     tabela_id: tabelaId,
     item_id: row.id,
-    tabela_tuss: Number(item.tussTabela),
-    codigo_tuss: clean(item.tussCodigo),
+    tabela_tuss: tabelaTuss,
+    codigo_tuss: codigoTuss,
     vigencia_inicio: item.vigenciaInicio,
     vigencia_fim: item.vigenciaFim || null,
     origem: item.origemDepara || 'manual',
@@ -405,7 +411,7 @@ export async function calcularValorProcedimentoClinica({
     p_convenio_id: convenioId,
     p_unidade_id: unidadeId || null,
     p_data_hora: dataHora || new Date().toISOString(),
-    p_tabela_tuss: Number(tabelaTuss || 22),
+    p_tabela_tuss: Number(clean(tabelaTuss) ?? 22),
     p_codigo_tuss: clean(codigoTuss),
     p_quantidade: Number(quantidade || 1),
     p_contexto: contexto || {},
