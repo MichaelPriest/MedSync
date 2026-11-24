@@ -43,7 +43,7 @@ const vazio = {
   telefone: '', celular: '', email: '', cep: '', logradouro: '', numero: '',
   complemento: '', bairro: '', cidade: '', uf: '', chavePix: '', banco: '',
   agencia: '', conta: '', tipoConta: '', conselho: '', codigoConselhoAns: '',
-  numeroConselho: '', ufConselho: '', cbo: '', especialidade: '',
+  numeroConselho: '', ufConselho: '', cbo: '', especialidade: '', especialidadesAdicionais: [],
   codigoPrestador: '', usuarioId: '', habilitadoTiss: false, ativo: true,
 }
 
@@ -140,6 +140,7 @@ export default function ProfissionaisClinica() {
       ...current,
       cbo: codigo,
       especialidade: option?.display || current.especialidade,
+      especialidadesAdicionais: current.especialidadesAdicionais.filter((item) => item.cbo !== codigo),
     }))
   }
 
@@ -194,6 +195,7 @@ export default function ProfissionaisClinica() {
       ufConselho: profissional.uf_conselho || '',
       cbo: profissional.cbo || '',
       especialidade: profissional.especialidade || '',
+      especialidadesAdicionais: Array.isArray(profissional.especialidades_adicionais) ? profissional.especialidades_adicionais : [],
       codigoPrestador: profissional.codigo_prestador || '',
       usuarioId: profissional.auth_user_id || '',
       habilitadoTiss: profissional.habilitado_tiss === true,
@@ -462,7 +464,7 @@ export default function ProfissionaisClinica() {
 
   const filtrados = useMemo(
     () => lista.filter((p) =>
-      [p.nome, p.cbo, p.especialidade, p.numero_conselho, p.conselho]
+      [p.nome, p.cbo, p.especialidade, p.numero_conselho, p.conselho, ...(p.especialidades_adicionais || []).flatMap((item) => [item.cbo, item.especialidade])]
         .filter(Boolean).join(' ').toLowerCase().includes(busca.toLowerCase())
     ),
     [lista, busca]
@@ -516,7 +518,7 @@ export default function ProfissionaisClinica() {
           initialSort={{ key:'nome', direction:'asc' }}
           columns={[
             { key:'nome', header:'Profissional', cell:(p)=><div className="flex items-center gap-3"><div className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-50 text-[#0757f2]"><Stethoscope className="h-4 w-4"/></div><div><p className="text-sm font-semibold text-slate-900">{p.nome}</p><p className="text-[10px] text-slate-400">{p.cpf || 'CPF não informado'} · {p.ativo===false?'Inativo':'Ativo'}</p></div></div> },
-            { key:'especialidade', header:'Especialidade / ocupação', className:'text-xs text-slate-600', cell:(p)=>p.especialidade||'—' },
+            { key:'especialidade', header:'Especialidade / ocupação', className:'text-xs text-slate-600', cell:(p)=>[p.especialidade, ...(p.especialidades_adicionais || []).map((item) => item.especialidade)].filter(Boolean).join(' · ') || '—' },
             { key:'cbo', header:'CBO TUSS 24', className:'text-xs font-semibold text-slate-800', cell:(p)=>p.cbo||'—' },
             { key:'conselho', header:'Conselho TUSS 26', sortValue:(p)=>p.codigo_conselho_ans || p.conselho || '', cell:(p)=><div className="text-xs text-slate-600">{p.codigo_conselho_ans?`${p.codigo_conselho_ans} · ${p.conselho || 'Conselho'}`:(p.conselho||'—')}{p.numero_conselho?<span className="block text-[10px] text-slate-400">{p.numero_conselho}{p.uf_conselho?`/${p.uf_conselho}`:''}</span>:null}</div> },
             { key:'contrato', header:'Contrato / remuneração', sortValue:(p)=>{const contrato=(p.clinica_profissional_contratos||[]).find((item)=>item.status==='ativo')||p.clinica_profissional_contratos?.[0];return contrato?.valor_salario ?? contrato?.percentual_repasse ?? 0}, cell:(p)=>{const contrato=(p.clinica_profissional_contratos||[]).find((item)=>item.status==='ativo')||p.clinica_profissional_contratos?.[0];if(!contrato)return '—';const valor=contrato.forma_remuneracao==='salario'&&contrato.valor_salario!=null?Number(contrato.valor_salario).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):contrato.forma_remuneracao==='repasse_percentual'&&contrato.percentual_repasse!=null?`${Number(contrato.percentual_repasse)}%`:contrato.forma_remuneracao;return <div className="text-xs text-slate-600"><span className="font-semibold text-slate-800">{valor}</span><span className="block text-[10px] text-slate-400">{contrato.vigencia_inicio} a {contrato.vigencia_fim||'vigente'}</span></div>} },
@@ -613,7 +615,7 @@ export default function ProfissionaisClinica() {
               <input type="checkbox" checked={form.habilitadoTiss} onChange={(e) => setForm({ ...form, habilitadoTiss: e.target.checked })} className="mt-1 h-5 w-5 rounded border-slate-300 text-emerald-600" />
             </label>
             <ClinicFormGrid>
-              <ClinicFormField label="CBO — TUSS 24" required={form.habilitadoTiss}>
+              <ClinicFormField label="CBO principal — TUSS 24" required={form.habilitadoTiss}>
                 <ClinicCombobox
                   required={form.habilitadoTiss}
                   value={form.cbo}
@@ -630,6 +632,28 @@ export default function ProfissionaisClinica() {
               <ClinicFormField label="Especialidade / ocupação">
                 <input readOnly className={`${clinicFieldClass} bg-slate-50`} value={form.especialidade} placeholder="Preenchida pelo CBO" />
               </ClinicFormField>
+              <div className="md:col-span-2 rounded-xl border border-blue-200 bg-blue-50/30 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div><p className="text-sm font-bold text-slate-900">Especialidades adicionais</p><p className="text-xs text-slate-500">Cadastre somente ocupações habilitadas, com o registro profissional correspondente.</p></div>
+                  <button type="button" className={clinicSecondaryButtonClass} onClick={() => setForm((current) => ({ ...current, especialidadesAdicionais: [...current.especialidadesAdicionais, { cbo: '', especialidade: '', codigo_conselho_ans: '', conselho: '', numero_conselho: '', uf_conselho: '' }] }))} disabled={form.especialidadesAdicionais.length >= 30}>Adicionar especialidade</button>
+                </div>
+                {form.especialidadesAdicionais.map((item, index) => {
+                  const alterar = (patch) => setForm((current) => ({ ...current, especialidadesAdicionais: current.especialidadesAdicionais.map((row, i) => i === index ? { ...row, ...patch } : row) }))
+                  return <div key={index} className="mt-3 rounded-lg border border-slate-200 bg-white p-3">
+                    <div className="mb-2 flex items-center justify-between"><span className="text-xs font-bold">Especialidade {index + 1}</span><button type="button" className="text-xs font-semibold text-rose-600" onClick={() => setForm((current) => ({ ...current, especialidadesAdicionais: current.especialidadesAdicionais.filter((_, i) => i !== index) }))}>Remover</button></div>
+                    <ClinicFormGrid>
+                      <ClinicFormField label="CBO adicional" required>
+                        <ClinicCombobox required value={item.cbo} onChange={(value) => alterar({ cbo: value, especialidade: cbos.find((row) => row.codigo === value)?.display || '' })} placeholder="Selecione o CBO" searchPlaceholder="Pesquisar CBO" options={cbos.filter((row) => row.codigo !== '999999' && row.codigo !== form.cbo && !form.especialidadesAdicionais.some((other, i) => i !== index && other.cbo === row.codigo)).map((row) => ({ value: row.codigo, label: row.codigo + ' · ' + row.display }))}/>
+                      </ClinicFormField>
+                      <ClinicFormField label="Conselho da especialidade" required>
+                        <ClinicCombobox required value={item.codigo_conselho_ans} onChange={(value) => alterar({ codigo_conselho_ans: value, conselho: CONSELHO_SIGLA[value] || value })} placeholder="Selecione o conselho" options={conselhos.map((row) => ({ value: row.codigo, label: row.codigo + ' · ' + row.display }))}/>
+                      </ClinicFormField>
+                      <ClinicFormField label="Número do conselho" required><input required className={clinicFieldClass} value={item.numero_conselho} onChange={(event) => alterar({ numero_conselho: event.target.value.replace(/\D/g, '') })}/></ClinicFormField>
+                      <ClinicFormField label="UF do conselho" required><select required className={clinicFieldClass} value={item.uf_conselho} onChange={(event) => alterar({ uf_conselho: event.target.value })}><option value="">Selecione</option>{'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ').map((uf) => <option key={uf}>{uf}</option>)}</select></ClinicFormField>
+                    </ClinicFormGrid>
+                  </div>
+                })}
+              </div>
               <ClinicFormField label="Conselho — TUSS 26" required={form.habilitadoTiss}>
                 <ClinicCombobox
                   required={form.habilitadoTiss}
