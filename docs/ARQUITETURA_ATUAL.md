@@ -54,6 +54,22 @@ Detalhamento: [aplicação TISS](tiss/CONCILIATION_APPLICATION.md), [V2 financei
 
 O atendimento clínico e a guia ambulatorial pertencem ao produto Clínica. O processamento do retorno pós-faturamento e a conciliação financeira pertencem ao domínio Conciliação. Compartilhar vínculos e resultados, sem duplicar o motor de glosas/pagamentos. A existência de um serviço, builder ou schema TISS não garante conformidade XSD para toda combinação de versão/operadora, nem que envio real esteja homologado.
 
+### Integração clínica — atualização de 24/11/2026
+
+| Domínio | Fonte e responsabilidades |
+|---|---|
+| Paciente | Central contextual: `ClinicPatientSections.jsx`, `ClinicPatientLinks.jsx`; registros complementares versionados |
+| PIC | `clinica_pic_versoes`, `clinica_pic_execucoes`; validação e execução por episódio, sem consumo financeiro |
+| Agenda | `clinica_agenda`: especialidade/CBO e procedimento previsto, vínculo com item de autorização, execução assistencial |
+| Autorização antecipada | `clinica_autorizacoes_previas`: revisões imutáveis, retorno real, itens, cobertura; ativação operacional a partir da primeira sessão real |
+| Autorização TISS | `clinica_autorizacoes_tiss`, `clinica_autorizacao_itens`: saldo, validade e período de cobertura; reserva de sessões e consumo por item |
+| Baixa | `clinicaBaixaSequencialService.js`, RPCs `clinica_baixa_sequencial_integrada`, `clinica_baixa_sequencial_previa` e `clinica_vincular_autorizacoes_baixa`; revalidação no servidor |
+| Faturamento | `clinica_procedimentos_executados`, `clinica_guias_tiss`, `clinica_guia_itens`; materialização, precificação contratual e trilha de origem |
+
+A grade unificada por paciente não altera os limites de compatibilidade de cada grupo. O vínculo sem baixa é atômico; a baixa é atômica por grupo, não para toda a seleção de grupos. A cobertura explícita não substitui validade, data de concessão nem saldo. Os campos opcionais de registros anteriores não são preenchidos por inferência. RLS e validações no servidor não devem ser substituídas por ocultação de controles na interface. Não inferir isolamento por unidade exclusivamente a partir dos filtros da UI.
+
+Referências: [manual operacional](clinica/MANUAL_OPERACIONAL_CLINICA.md) e [autorizações/baixa sequencial](clinica/BAIXA_SEQUENCIAL_AUTORIZACOES.md).
+
 ## Segurança
 
 As chaves do frontend são somente `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (não são service role). A autorização dos dados é responsabilidade do banco/RLS e do backend. O bucket `anexos` é privado; usar URL assinada de duração limitada. Funções com `verify_jwt=false` exigem autorização própria de servidor, verificada por função/caso de uso. Não divulgar credenciais, dados pessoais sensíveis ou payloads TISS reais.
