@@ -1,22 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import {
-  AlertTriangle,
-  ArrowRight,
-  BarChart3,
-  Building2,
-  CalendarDays,
-  CircleDollarSign,
-  Clock3,
-  Filter,
-  Landmark,
-  FileText,
-  RefreshCw,
-  ShieldCheck,
-  TrendingUp,
-  WalletCards,
-  X,
-} from 'lucide-react'
+import { AlertTriangle, ArrowRight, CircleDollarSign, Clock3, Filter, RefreshCw, TrendingUp, X } from 'lucide-react'
+import { RelatorioClinicoIcon as BarChart3, UnidadeClinicaIcon as Building2, AgendaClinicaIcon as CalendarDays, ConciliacaoBancariaIcon as Landmark, DocumentoClinicoIcon as FileText, FinanceiroClinicoIcon as WalletCards, ExecutivoIcon } from '../../components/layout/MedSyncCoreIcons'
+import { GuiaAutorizadaIcon as ShieldCheck } from '../../components/layout/MedSyncTissIcons'
 import {
   Area,
   AreaChart,
@@ -199,7 +185,7 @@ export default function DashboardExecutivo() {
               <div className="flex flex-wrap items-center gap-2">
                 <div className="rounded-2xl bg-indigo-600 p-2.5 text-white"><BarChart3 className="h-5 w-5" /></div>
                 <div>
-                  <h1 className="text-2xl font-bold tracking-tight text-slate-950">Dashboard Executivo</h1>
+                  <h1 className="text-2xl font-bold tracking-tight text-slate-950 flex items-center gap-2"><ExecutivoIcon className="h-7 w-7 shrink-0 text-blue-700 dark:text-blue-300"/>Dashboard Executivo</h1>
                   <p className="mt-0.5 text-sm text-slate-500">Visão financeira consolidada, operacional e orientada a decisão.</p>
                 </div>
                 <span className="ml-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">Somente leitura</span>
