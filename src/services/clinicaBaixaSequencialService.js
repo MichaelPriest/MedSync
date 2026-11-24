@@ -68,7 +68,7 @@ function dataLocalSaoPaulo(value) {
 async function carregarRegistroAtual({ tenantId, agendaId }) {
   const { data, error } = await supabase
     .from('clinica_agenda')
-    .select('id,inicio,fim,status,tipo,serie_id,tenant_id,unidade_id,convenio_id,paciente_id,procedimento_executado_id,checkin_em')
+    .select('id,inicio,fim,status,tipo,serie_id,tenant_id,unidade_id,convenio_id,paciente_id,beneficiario_id,procedimento_executado_id,checkin_em,autorizacao_guia_compartilhada_id,autorizacao_item_compartilhado_id')
     .eq('tenant_id', tenantId)
     .eq('id', agendaId)
     .single()
@@ -113,10 +113,26 @@ async function processarUmaSessao({ tenantId, sessao, senha, numeroGuiaOperadora
     || atual.convenio_id !== sessao.convenio_id
     || atual.unidade_id !== sessao.unidade_id
     || atual.inicio !== sessao.inicio
+    || atual.beneficiario_id !== sessao.beneficiario_id
+    || (atual.autorizacao_guia_compartilhada_id || null) !== (sessao.autorizacao_guia_compartilhada_id || null)
+    || (atual.autorizacao_item_compartilhado_id || null) !== (sessao.autorizacao_item_compartilhado_id || null)
     || !['agendado', 'confirmado', 'presente', 'atendido'].includes(atual.status)
     || atual.tipo !== 'terapia'
     || !atual.convenio_id) {
     throw new Error('Os dados ou o status da sessão mudaram. Revise o agendamento.')
+  }
+
+  // A autorização compartilhada é a origem real do saldo, não uma nova
+  // autorização manual para cada sessão.
+  if (atual.autorizacao_guia_compartilhada_id) {
+    const {data: principal,error: principalError}=await supabase.from('clinica_guias_tiss')
+      .select('id,status,autorizacao_id').eq('tenant_id',tenantId).eq('id',atual.autorizacao_guia_compartilhada_id).single()
+    if(principalError||!principal?.autorizacao_id)throw new Error('Guia principal não localizada.')
+    const {data: auth,error: authError}=await supabase.from('clinica_autorizacoes_tiss')
+      .select('status,senha_autorizacao,numero_guia_operadora,resposta,respondido_em').eq('tenant_id',tenantId).eq('id',principal.autorizacao_id).single()
+    const dataReal=auth?.resposta?.data_autorizacao_informada || (auth?.resposta?.origem!=='manual'&&auth?.respondido_em?dataLocalSaoPaulo(auth.respondido_em):null)
+    if(authError||auth?.status!=='autorizada'||auth.senha_autorizacao!==senha||auth.numero_guia_operadora!==numeroGuiaOperadora||dataReal!==dataAutorizacao)throw new Error('Os dados informados divergem da autorização compartilhada. Nenhuma baixa foi iniciada.')
+    if(atual.status!=='atendido'&&!['rascunho','pendencia'].includes(principal.status))throw new Error('A guia principal não está mais aberta.')
   }
 
   // Confirmar -> Check-in -> Concluir, sem pular etapas.
@@ -175,6 +191,14 @@ async function processarUmaSessao({ tenantId, sessao, senha, numeroGuiaOperadora
   }
 
   onEtapa?.('Conferindo guia')
+  if(atual.autorizacao_guia_compartilhada_id){
+    if(resultadoConclusao?.faturamentoErro)throw new Error(resultadoConclusao.faturamentoErro)
+    const {data:principal,error}=await supabase.rpc('clinica_garantir_guia_faturamento',{p_tenant_id:tenantId,p_atendimento_id:atendimento.id})
+    if(error||principal?.id!==atual.autorizacao_guia_compartilhada_id)throw new Error(error?.message||'A sessão não foi lançada na guia principal.')
+    const {data:executados,error:execError}=await supabase.from('clinica_procedimentos_executados').select('id,guia_item_id,guia_id').eq('tenant_id',tenantId).eq('atendimento_id',atendimento.id).eq('guia_id',principal.id)
+    if(execError||!executados?.some(pe=>pe.guia_item_id))throw new Error(execError?.message||'Lançamento compartilhado não confirmado.')
+    return {guiaId:principal.id,precisaConferencia:false,compartilhada:true}
+  }
   const guia = await garantirGuia({
     tenantId,
     agendaId: sessao.id,
@@ -253,6 +277,9 @@ export async function processarBaixaSequencialClinica({
     throw new Error('Selecione sessões de uma única série, paciente, convênio e unidade.')
   }
 
+  const compartilhadas=sessoes.filter(s=>s.autorizacao_guia_compartilhada_id)
+  if(compartilhadas.length&&(compartilhadas.length!==sessoes.length||new Set(compartilhadas.map(s=>s.autorizacao_guia_compartilhada_id)).size!==1))throw new Error('Processe separadamente sessões vinculadas à mesma guia principal e sessões sem autorização compartilhada.')
+
   const { data: userInfo, error: userError } = await supabase.auth.getUser()
   if (userError || !userInfo?.user?.id) throw new Error('Faça login para registrar a baixa.')
   const feitas = []
@@ -283,7 +310,7 @@ export async function processarBaixaSequencialClinica({
   }
   // Após gerar e autorizar as sessões, agrupa os lançamentos elegíveis
   // em UMA guia SP/SADT na mesma autorização, preservando origens.
-  const elegiveis = [...new Set(feitas.filter((item) => !item.precisaConferencia)
+  const elegiveis = [...new Set(feitas.filter((item) => !item.precisaConferencia && !item.compartilhada)
     .map((item) => item.guiaId).filter(Boolean))]
   let consolidacao = null
   let consolidacaoErro = null
