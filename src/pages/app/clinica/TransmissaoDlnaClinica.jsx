@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Activity, Cast, CheckCircle2, AlertCircle, FileAudio, FileImage, FileVideo, MonitorUp, RefreshCw, Tv, Upload, Wifi, WifiOff } from 'lucide-react'
+import { Cast, CheckCircle2, AlertCircle, FileAudio, FileImage, FileVideo, MonitorUp, RefreshCw, Tv, Upload, Wifi, WifiOff } from 'lucide-react'
+import { AtendimentoClinicoIcon as Activity } from '../../../components/layout/MedSyncCoreIcons'
 import { ClinicPage, ClinicPageHeader, clinicPrimaryButtonClass, clinicSecondaryButtonClass } from '../../../components/clinica/ClinicUI'
 
 const DEFAULT_BRIDGE = 'http://127.0.0.1:47831'
