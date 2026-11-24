@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
+import MedSyncContextIcon from '../layout/MedSyncContextIcon'
 import { AlertTriangle, Check, ChevronRight, X } from 'lucide-react'
 
 function useClinicFormCompletion(open) {
@@ -122,7 +123,7 @@ export function ClinicModal({
         >
           <div className="relative flex items-start justify-between gap-4 overflow-hidden border-b border-slate-100 bg-gradient-to-r from-white via-blue-50/45 to-indigo-50/55 px-5 py-4 sm:px-6 sm:py-5">
             <div className="min-w-0">
-              <Dialog.Title className="text-lg font-extrabold tracking-[-0.02em] text-slate-950">{title}</Dialog.Title>
+              <Dialog.Title className="flex items-center gap-2 text-lg font-extrabold tracking-[-0.02em] text-slate-950"><MedSyncContextIcon label={title} className="h-6 w-6 shrink-0 text-blue-700"/>{title}</Dialog.Title>
               {description && <Dialog.Description className="mt-1 text-sm leading-5 text-slate-500">{description}</Dialog.Description>}
             </div>
             <Dialog.Close className="flex h-10 w-10 shrink-0 touch-manipulation items-center justify-center rounded-xl border border-slate-200/70 bg-white/80 text-slate-400 shadow-sm transition hover:bg-slate-100 hover:text-slate-700">
@@ -160,7 +161,7 @@ export function ClinicDrawer({
         >
           <div className="flex items-start justify-between gap-4 border-b border-slate-100 bg-gradient-to-r from-white to-blue-50/70 px-5 py-4 sm:px-6 sm:py-5">
             <div className="min-w-0">
-              <Dialog.Title className="text-lg font-extrabold tracking-[-0.02em] text-slate-950">{title}</Dialog.Title>
+              <Dialog.Title className="flex items-center gap-2 text-lg font-extrabold tracking-[-0.02em] text-slate-950"><MedSyncContextIcon label={title} className="h-6 w-6 shrink-0 text-blue-700"/>{title}</Dialog.Title>
               {description && <Dialog.Description className="mt-1 text-sm text-slate-500">{description}</Dialog.Description>}
             </div>
             <Dialog.Close aria-label="Fechar painel" className="flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">
@@ -235,7 +236,7 @@ export function ClinicTabs({ items = [], value, onChange }) {
             ? 'bg-white text-blue-700 shadow-[0_4px_12px_rgba(15,23,42,0.07)] ring-1 ring-slate-200'
             : 'text-slate-500 hover:bg-white/70 hover:text-slate-800'}`}
         >
-          {Icon && <Icon className={`h-4 w-4 shrink-0 transition-transform duration-200 ${active ? 'scale-110 text-blue-600' : ''}`} />}
+          {Icon ? <Icon className={`h-4 w-4 shrink-0 transition-transform duration-200 ${active ? 'scale-110 text-blue-600' : ''}`} /> : <MedSyncContextIcon label={item.label} />}
           {item.label}
           {item.count !== undefined && <span className={`ml-1 rounded-full px-1.5 py-0.5 text-[10px] ${active ? 'bg-blue-50 text-blue-700' : 'bg-slate-200/70 text-slate-500'}`}>{item.count}</span>}
           {active && <span className="absolute inset-x-3 -bottom-1 h-0.5 rounded-full bg-gradient-to-r from-blue-500 to-indigo-500" />}
