@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import MedSyncSidebarIcon from '../layout/MedSyncSidebarIcons'
+import MedSyncContextIcon from '../layout/MedSyncContextIcon'
 import * as Popover from '@radix-ui/react-popover'
 import {
   ArrowRight,
@@ -158,9 +159,7 @@ export function ClinicPageHeader({
     <section className="relative overflow-hidden rounded-2xl border border-white/80 bg-white/85 px-4 py-4 shadow-[0_10px_35px_rgba(15,23,42,0.05)] backdrop-blur-xl sm:px-5 lg:flex lg:items-center lg:justify-between lg:gap-6">
       <div className="pointer-events-none absolute -right-20 -top-24 h-52 w-52 rounded-full bg-blue-100/50 blur-3xl" />
       <div className="relative flex min-w-0 items-start gap-3.5">
-        {Icon && (
-          <MedSyncSidebarIcon href={pathname} fallback={Icon} large />
-        )}
+        <MedSyncSidebarIcon href={pathname} fallback={Icon} large />
         <div className="min-w-0">
           <div className="mb-1 flex flex-wrap items-center gap-2">
             <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-[0.12em] text-blue-700 ring-1 ring-blue-100">{eyebrow}</span>
@@ -181,9 +180,9 @@ export function ClinicPanel({ title, description, icon: Icon, action, children, 
       {(title || description || action) && (
         <div className="flex flex-col gap-3 border-b border-slate-100 bg-gradient-to-r from-white via-white to-slate-50/70 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
           <div className="flex min-w-0 items-start gap-3">
-            {Icon && (
+            {(Icon || title) && (
               <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#0b56e8] ring-1 ring-blue-100">
-                <Icon className="h-4 w-4" />
+                {Icon ? <Icon className="h-4 w-4" /> : <MedSyncContextIcon label={title} />}
               </div>
             )}
             <div className="min-w-0">
@@ -496,9 +495,9 @@ export function ClinicFormSection({
     <section className={`rounded-2xl border p-4 shadow-[0_2px_10px_rgba(15,23,42,0.02)] sm:p-5 ${toneClass} ${className}`}>
       {(title || description) && (
         <div className="mb-4 flex items-start gap-3">
-          {Icon && (
+          {(Icon || title) && (
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-[#0757f2] shadow-sm ring-1 ring-slate-100">
-              <Icon className="h-4 w-4" />
+              {Icon ? <Icon className="h-4 w-4" /> : <MedSyncContextIcon label={title} />}
             </span>
           )}
           <div className="min-w-0">
