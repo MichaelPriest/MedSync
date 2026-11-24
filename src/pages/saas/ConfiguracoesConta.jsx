@@ -5,21 +5,8 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
 import { applyTheme, getSavedTheme, getSavedFontSize, applyFontSize, getSavedAnimations, applyAnimations } from '../../lib/theme'
-import { 
-  Building2, Mail, Phone, FileText, Save, User, Lock,
-  Bell, CreditCard, Users, Shield, Globe, Camera,
-  CheckCircle, AlertCircle, ChevronRight, LogOut,
-  Home, Settings, HelpCircle, Moon, Sun,
-  Upload, Download, Trash2, Edit, Eye, EyeOff,
-  MapPin, Hash, AtSign, Smartphone, Globe2,
-  Facebook, Twitter, Linkedin, Instagram, Youtube,
-  Monitor, Droplet, Leaf, Flower2,
-  Heart, Coffee, Star, Zap, Award, TrendingUp,
-  Clock, Loader, LayoutGrid, Palette, Sparkles,
-  Database, Server, Cloud, Key, Fingerprint, QrCode,
-  Mailbox, Calendar, Archive, Package, Truck, Gift,
-  ShieldCheck, BadgeCheck, Medal, Trophy, Target
-} from 'lucide-react'
+import { Mail, Phone, Save, Lock, Shield, Globe, Camera, CheckCircle, AlertCircle, ChevronRight, LogOut, Home, Moon, Sun, Upload, Download, Trash2, Edit, Eye, EyeOff, MapPin, Hash, AtSign, Smartphone, Globe2, Facebook, Twitter, Linkedin, Instagram, Youtube, Monitor, Droplet, Leaf, Flower2, Heart, Coffee, Star, Zap, Award, Clock, Loader, LayoutGrid, Palette, Sparkles, Database, Server, Cloud, Key, Fingerprint, QrCode, Mailbox, Archive, Package, Truck, Gift, BadgeCheck, Medal, Trophy, Target } from 'lucide-react'
+import { EmpresasIcon as Building2, DocumentoClinicoIcon as FileText, PerfilIcon as User, NotificacaoIcon as Bell, AssinaturasIcon as CreditCard, PacienteIcon as Users, ConfiguracaoSistemaIcon as Settings, AjudaIcon as HelpCircle, ReceitaSaasIcon as TrendingUp, AgendaClinicaIcon as Calendar, AdministradoresIcon as ShieldCheck } from '../../components/layout/MedSyncCoreIcons'
 
 // =============================================
 // COMPONENTE: Alert de Sucesso
