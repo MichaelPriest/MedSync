@@ -18,7 +18,8 @@ import {
   WalletCards,
   XCircle,
 } from 'lucide-react'
-import { ClinicCombobox } from './ClinicUI'
+import { ClinicCombobox, clinicFieldClass, clinicSecondaryButtonClass } from './ClinicUI'
+import { especialidadesProfissional, cboSelecionado } from '../../lib/clinica/profissionalEspecialidades'
 import { ClinicModal } from './ClinicOverlay'
 import {
   buildAgendaSlots,
@@ -168,6 +169,36 @@ function DetailRow({ label, value, icon: Icon }) {
   )
 }
 
+function EspecialidadeAgendaEditor({ item, profissional, codigos, onSave }) {
+  const opcoes = especialidadesProfissional(profissional)
+  const [escolha, setEscolha] = useState(item.cbo_atendimento || '')
+  const [regraId, setRegraId] = useState(item.codigo_convenio_cbo_id || '')
+  const [saving, setSaving] = useState(false)
+  const cbo = cboSelecionado(profissional, escolha)
+  const regras = codigos.filter((regra) => regra.convenio_id === item.convenio_id && regra.cbo === cbo && regra.tipo_agendamento === item.tipo && (!regra.unidade_id || regra.unidade_id === item.unidade_id) && regra.ativo !== false)
+  const regra = regras.find((regra) => regra.id === regraId) || (regras.length === 1 ? regras[0] : null)
+  if (!opcoes.length || !onSave) return null
+  const salvar = async () => {
+    if (!cbo || (regras.length > 1 && !regra)) return
+    setSaving(true)
+    try { await onSave(item.id, cbo, regra?.id || null) } finally { setSaving(false) }
+  }
+  return <div className="rounded-xl border border-blue-200 bg-blue-50/40 p-4 space-y-3">
+    <p className="text-sm font-bold text-slate-900">Especialidade do atendimento</p>
+    <p className="text-xs text-slate-600">Pode ser corrigida antes do check-in. A cobrança prevista seguirá o CBO escolhido.</p>
+    <select aria-label="Especialidade do atendimento" className={clinicFieldClass} value={cbo || ''} disabled={saving} onChange={(event) => { setEscolha(event.target.value); setRegraId('') }}>
+      <option value="">Selecione a especialidade</option>
+      {opcoes.map((opcao) => <option key={opcao.cbo} value={opcao.cbo}>{opcao.especialidade || opcao.cbo} · CBO {opcao.cbo}</option>)}
+    </select>
+    {regras.length > 1 && <select aria-label="Procedimento contratado" className={clinicFieldClass} value={regraId} disabled={saving} onChange={(event) => setRegraId(event.target.value)}>
+      <option value="">Selecione o procedimento contratado</option>
+      {regras.map((r) => <option key={r.id} value={r.id}>{r.codigo_tabela} · {r.codigo_tuss} — {r.descricao}</option>)}
+    </select>}
+    {regra && <p className="text-xs text-emerald-700">Cobrança prevista: {regra.codigo_tabela} · {regra.codigo_tuss} · {regra.descricao}</p>}
+    <button type="button" className={clinicSecondaryButtonClass} disabled={saving || !cbo || (regras.length > 1 && !regra)} onClick={() => void salvar()}>{saving ? 'Salvando...' : 'Salvar especialidade'}</button>
+  </div>
+}
+
 export default function ClinicAgendaBoard({
   agenda = [],
   pacientes = [],
@@ -183,6 +214,8 @@ export default function ClinicAgendaBoard({
   onCreateAt,
   onStatus,
   onCheckin,
+  onEspecialidade,
+  codigosCobranca = [],
 }) {
   const [patientFilter, setPatientFilter] = useState('todos')
   const [typeFilter, setTypeFilter] = useState('todos')
@@ -370,7 +403,9 @@ export default function ClinicAgendaBoard({
   )
 
   const canConfirm = selectedAppointment?.status === 'agendado'
-  const canCheckin = selectedAppointment?.status === 'confirmado'
+  const profissionalSelecionado = profissionais.find((item) => item.id === selectedAppointment?.profissional_id)
+  const especialidadePendente = especialidadesProfissional(profissionalSelecionado).length > 1 && !selectedAppointment?.cbo_atendimento
+  const canCheckin = selectedAppointment?.status === 'confirmado' && !especialidadePendente
   const canConclude = selectedAppointment?.status === 'presente'
   const canMiss = ['agendado', 'confirmado'].includes(selectedAppointment?.status)
   const canCancel = ['agendado', 'confirmado'].includes(selectedAppointment?.status)
@@ -731,6 +766,7 @@ export default function ClinicAgendaBoard({
               <DetailRow label="Paciente" value={selectedAppointment.clinica_pacientes?.nome} icon={UserRound} />
               <DetailRow label="CPF" value={selectedAppointment.clinica_pacientes?.cpf || 'Não informado'} icon={UserRound} />
               <DetailRow label="Profissional" value={selectedAppointment.clinica_profissionais?.nome || 'Não definido'} icon={Stethoscope} />
+              <DetailRow label="Especialidade" value={[selectedAppointment.especialidade_atendimento, selectedAppointment.cbo_atendimento ? `CBO ${selectedAppointment.cbo_atendimento}` : null].filter(Boolean).join(" · ") || "Não registrada"} icon={Stethoscope} />
               <DetailRow label="Início" value={formatDateTime(selectedAppointment.inicio)} icon={Clock3} />
               <DetailRow label="Término" value={formatDateTime(selectedAppointment.fim || selectedAppointment.inicio)} icon={Clock3} />
               <DetailRow label="Unidade" value={selectedAppointment.unidades?.nome || 'Não definida'} icon={MapPin} />
@@ -743,6 +779,10 @@ export default function ClinicAgendaBoard({
               {selectedAppointment.serie_id && <DetailRow label="Série de agendamentos" value="Sessões agrupadas do mesmo mês" icon={CalendarDays} />}
             </div>
 
+            {['agendado', 'confirmado'].includes(selectedAppointment.status) && !selectedAppointment.checkin_em && <EspecialidadeAgendaEditor key={selectedAppointment.id} item={selectedAppointment} profissional={profissionalSelecionado} codigos={codigosCobranca} onSave={async (...args) => {
+              const atualizado = await onEspecialidade?.(...args)
+              if (atualizado) setSelectedAppointment((current) => current?.id === atualizado.id ? { ...current, ...atualizado } : current)
+            }}/>}
             <div className="rounded-2xl border border-slate-200 bg-white p-4">
               <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Observações</p>
               <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">
