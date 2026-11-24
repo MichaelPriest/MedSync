@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, CalendarClock, FileWarning, Filter, RefreshCw, Receipt, Search, ShieldAlert, WalletCards } from 'lucide-react'
+import { AlertTriangle, CalendarClock, Filter, RefreshCw, Search, ShieldAlert } from 'lucide-react'
+import { NotaFiscalIcon as Receipt, FinanceiroClinicoIcon as WalletCards, PendenciasIcon } from '../../components/layout/MedSyncCoreIcons'
+import { GlosaGuiaIcon as FileWarning } from '../../components/layout/MedSyncTissIcons'
 import { supabase } from '../../lib/supabase/client'
 import { useTenant } from '../../contexts/TenantContext'
 import DataTable from '../../components/ui/DataTable'
@@ -130,7 +132,7 @@ export default function CentralPendencias() {
   return <div className="min-h-screen bg-gray-50 p-4 md:p-6">
     <div className="mx-auto max-w-7xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><h1 className="text-2xl font-bold text-gray-900">Central de Pendências</h1><p className="mt-1 text-sm text-gray-500">Fila operacional gerada somente a partir de dados existentes, sem alterar valores financeiros.</p></div>
+        <div><h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2"><PendenciasIcon className="h-7 w-7 shrink-0 text-blue-700 dark:text-blue-300"/>Central de Pendências</h1><p className="mt-1 text-sm text-gray-500">Fila operacional gerada somente a partir de dados existentes, sem alterar valores financeiros.</p></div>
         <button data-manual-id="pendencias-atualizar" type="button" onClick={carregar} className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Atualizar</button>
       </div>
 
