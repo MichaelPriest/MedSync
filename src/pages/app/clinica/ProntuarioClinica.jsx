@@ -2,31 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import ClinicPatientLinks from '../../../components/clinica/ClinicPatientLinks'
 import ClinicPatientPIC from '../../../components/clinica/ClinicPatientPIC'
-import {
-  Activity,
-  AlertTriangle,
-  BookOpen,
-  CheckCircle2,
-  ClipboardCheck,
-  ExternalLink,
-  FileText,
-  FlaskConical,
-  HeartPulse,
-  History,
-  Loader2,
-  LockKeyhole,
-  Pencil,
-  Save,
-  Paperclip,
-  Pill,
-  Plus,
-  Printer,
-  Trash2,
-  ShieldAlert,
-  Stethoscope,
-  Upload,
-  UserRound,
-} from 'lucide-react'
+import { AlertTriangle, CheckCircle2, ExternalLink, FlaskConical, HeartPulse, Loader2, LockKeyhole, Pencil, Save, Paperclip, Pill, Plus, Printer, Trash2, ShieldAlert, Upload } from 'lucide-react'
+import { AtendimentoClinicoIcon as Activity, ProntuarioClinicoIcon as BookOpen, PlanoPicIcon as ClipboardCheck, DocumentoClinicoIcon as FileText, HistoricoGuiasIcon as History, AtendimentoClinicoIcon as Stethoscope, PacienteIcon as UserRound } from '../../../components/layout/MedSyncCoreIcons'
 import {
   ClinicCombobox,
   ClinicEmptyState,
