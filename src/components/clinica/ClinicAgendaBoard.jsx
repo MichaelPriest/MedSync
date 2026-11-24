@@ -23,7 +23,7 @@ import {
 } from 'lucide-react'
 import { ClinicCombobox, clinicFieldClass, clinicSecondaryButtonClass } from './ClinicUI'
 import { especialidadesProfissional, cboSelecionado } from '../../lib/clinica/profissionalEspecialidades'
-import { ClinicModal } from './ClinicOverlay'
+import { ClinicDrawer, ClinicModal } from './ClinicOverlay'
 import {
   buildAgendaSlots,
   formatDateKey,
@@ -118,10 +118,13 @@ function StatusPill({ status }) {
 
 function AppointmentCard({ item, compact = false, timeline = false, durationMinutes = null, onSelect }) {
   const short = timeline && Number(durationMinutes || 0) <= 20
+  const specialty = item.especialidade_atendimento || appointmentTypeLabel[item.tipo] || capitalize(item.tipo)
+  const shared = Boolean(item.autorizacao_guia_compartilhada_id)
   return (
     <button
       type="button"
       onClick={() => onSelect?.(item)}
+      title={[hhmm(item.inicio)+'–'+hhmm(item.fim||item.inicio),item.clinica_pacientes?.nome,specialty,item.clinica_profissionais?.nome,statusLabel[item.status],shared?'Autorização compartilhada':null].filter(Boolean).join(' · ')}
       className={
         'group w-full overflow-hidden rounded-lg border text-left transition ' +
         (timeline ? 'h-full shadow-sm hover:z-20 hover:shadow-md ' : 'shadow-[0_2px_8px_rgba(15,23,42,0.035)] hover:-translate-y-0.5 hover:shadow-md ') +
@@ -129,29 +132,33 @@ function AppointmentCard({ item, compact = false, timeline = false, durationMinu
       }
     >
       <div className={timeline ? 'h-full px-2 py-1.5' : compact ? 'px-2.5 py-2' : 'px-3 py-2.5'}>
+        {compact && <div className="mb-1 flex flex-wrap items-center justify-between gap-1"><span className="text-[11px] font-bold tabular-nums">{hhmm(item.inicio)}–{hhmm(item.fim || item.inicio)}</span><StatusPill status={item.status}/></div>}
         <div className="flex min-w-0 items-center justify-between gap-1.5">
-          <span className={'min-w-0 flex-1 truncate font-extrabold ' + (timeline || compact ? 'text-[10px]' : 'text-[11px]')}>
+          <span className={'min-w-0 flex-1 truncate font-extrabold ' + (timeline ? 'text-[11px]' : 'text-xs')}>
             {item.clinica_pacientes?.nome || 'Paciente'}
           </span>
-          {!short && <StatusPill status={item.status} />}
+          {!short && !compact && <StatusPill status={item.status} />}
         </div>
         {timeline ? (
           !short && (
             <div className="mt-0.5 min-w-0">
               <p className="truncate text-[9px] font-semibold opacity-80">
-                {hhmm(item.inicio)}–{hhmm(item.fim || item.inicio)} · {appointmentTypeLabel[item.tipo] || capitalize(item.tipo)}
+                {hhmm(item.inicio)}–{hhmm(item.fim || item.inicio)} · {specialty}
               </p>
               {Number(durationMinutes || 0) >= 40 && (
                 <p className="mt-0.5 truncate text-[9px] opacity-70">{item.clinica_profissionais?.nome || 'Sem profissional'}</p>
               )}
             </div>
           )
-        ) : !compact && (
+        ) : compact ? (
+          <p className="mt-1 flex items-center gap-1 text-[10px] font-medium opacity-85"><span className="min-w-0 truncate">{specialty} · {item.clinica_profissionais?.nome || 'Sem profissional'}</span>{shared&&<FileText className="h-3 w-3 shrink-0" aria-label="Autorização compartilhada"/>}</p>
+        ) : (
           <>
             <div className="mt-1 flex items-center justify-between gap-2 text-[9px] opacity-75">
-              <span className="truncate">{hhmm(item.inicio)} · {appointmentTypeLabel[item.tipo] || capitalize(item.tipo)}</span>
+              <span className="truncate">{hhmm(item.inicio)}–{hhmm(item.fim || item.inicio)} · {specialty}</span>
               <span className="truncate">{item.clinica_profissionais?.nome || 'Sem profissional'}</span>
             </div>
+            {shared && <p className="mt-1 flex items-center gap-1 text-[10px] font-semibold"><FileText className="h-3 w-3"/>Autorização compartilhada</p>}
             {item.clinica_salas?.nome && <p className="mt-0.5 truncate text-[9px] font-semibold opacity-70">Sala: {item.clinica_salas.codigo ? item.clinica_salas.codigo + ' · ' : ''}{item.clinica_salas.nome}</p>}
           </>
         )}
@@ -278,7 +285,17 @@ export default function ClinicAgendaBoard({
   const [unitFilter, setUnitFilter] = useState('todos')
   const [statusFilter, setStatusFilter] = useState('todos')
   const [search, setSearch] = useState('')
-  const [filtersOpen, setFiltersOpen] = useState(true)
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [specialtyFilter, setSpecialtyFilter] = useState('todos')
+  const [authFilter, setAuthFilter] = useState('todos')
+  const [dayDetail, setDayDetail] = useState(null)
+  const [monthDensity, setMonthDensity] = useState('compact')
+  const [actionBusy, setActionBusy] = useState(false)
+  const cardLimit = monthDensity==='expanded' ? 4 : 2
+  const normalizeSearch = v => String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+  const specialties = useMemo(()=>[...new Set(agenda.map(a=>a.especialidade_atendimento).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR')),[agenda])
+  useEffect(()=>{setDayDetail(null);setSelectedAppointment(null)},[tenantId,unidadeAtual?.id,anchorDate,viewMode])
+  useEffect(()=>{setUnitFilter('todos')},[unidadeAtual?.id])
   const [selectedAppointment, setSelectedAppointment] = useState(null)
   const [cancelTarget, setCancelTarget] = useState(null)
   const [cancelReason, setCancelReason] = useState('')
@@ -315,7 +332,7 @@ export default function ClinicAgendaBoard({
   }, [agenda])
 
   const filteredAgenda = useMemo(() => {
-    const term = search.trim().toLocaleLowerCase('pt-BR')
+    const term = normalizeSearch(search.trim())
     return agenda.filter((item) => {
       if (patientFilter !== 'todos' && String(item.paciente_id || '') !== patientFilter) return false
       if (typeFilter !== 'todos' && String(item.tipo || '') !== typeFilter) return false
@@ -323,6 +340,9 @@ export default function ClinicAgendaBoard({
       if (convenioFilter !== 'todos' && String(item.convenio_id || '') !== convenioFilter) return false
       if (unitFilter !== 'todos' && String(item.unidade_id || '') !== unitFilter) return false
       if (statusFilter !== 'todos' && String(item.status || '') !== statusFilter) return false
+      if (specialtyFilter !== 'todos' && item.especialidade_atendimento !== specialtyFilter) return false
+      if (authFilter === 'vinculada' && !item.autorizacao_guia_compartilhada_id) return false
+      if (authFilter === 'sem_vinculo' && (item.tipo !== 'terapia' || item.autorizacao_guia_compartilhada_id)) return false
       if (!term) return true
 
       const haystack = [
@@ -332,13 +352,16 @@ export default function ClinicAgendaBoard({
         item.convenios?.nome,
         item.unidades?.nome,
         item.observacao,
+        item.especialidade_atendimento,
+        item.codigo_tuss_previsto,
+        item.clinica_salas?.nome,
         appointmentTypeLabel[item.tipo],
         statusLabel[item.status],
-      ].filter(Boolean).join(' ').toLocaleLowerCase('pt-BR')
+      ].filter(Boolean).join(' ')
 
-      return haystack.includes(term)
+      return normalizeSearch(haystack).includes(term)
     })
-  }, [agenda, patientFilter, typeFilter, professionalFilter, convenioFilter, unitFilter, statusFilter, search])
+  }, [agenda, patientFilter, typeFilter, professionalFilter, convenioFilter, unitFilter, statusFilter, specialtyFilter, authFilter, search])
 
   const appointmentsByDay = useMemo(() => {
     const map = new Map()
@@ -415,6 +438,8 @@ export default function ClinicAgendaBoard({
     convenioFilter,
     unitFilter,
     statusFilter,
+    specialtyFilter,
+    authFilter,
   ].filter((value) => value !== 'todos').length + (search.trim() ? 1 : 0)
 
   const clearFilters = () => {
@@ -424,17 +449,21 @@ export default function ClinicAgendaBoard({
     setConvenioFilter('todos')
     setUnitFilter('todos')
     setStatusFilter('todos')
+    setSpecialtyFilter('todos')
+    setAuthFilter('todos')
     setSearch('')
   }
 
   const performStatus = async (item, status, motivoCancelamento = null) => {
-    await onStatus?.(item.id, status, motivoCancelamento)
-    setSelectedAppointment(null)
+    if(actionBusy)return
+    setActionBusy(true)
+    try { const ok=await onStatus?.(item.id, status, motivoCancelamento);if(ok!==false)setSelectedAppointment(null) } finally {setActionBusy(false)}
   }
 
   const performCheckin = async (item) => {
-    await onCheckin?.(item.id)
-    setSelectedAppointment(null)
+    if(actionBusy)return
+    setActionBusy(true)
+    try { const ok=await onCheckin?.(item.id);if(ok!==false)setSelectedAppointment(null) } finally {setActionBusy(false)}
   }
 
   const openCancel = (item) => {
@@ -444,10 +473,9 @@ export default function ClinicAgendaBoard({
   }
 
   const confirmCancel = async () => {
-    if (!cancelTarget) return
-    await onStatus?.(cancelTarget.id, 'cancelado', cancelReason.trim() || null)
-    setCancelTarget(null)
-    setCancelReason('')
+    if (!cancelTarget || actionBusy) return
+    setActionBusy(true)
+    try {const ok=await onStatus?.(cancelTarget.id, 'cancelado', cancelReason.trim() || null);if(ok!==false){setCancelTarget(null);setCancelReason('')}}finally{setActionBusy(false)}
   }
 
   const currentPosition = timelinePositionForDate(
@@ -524,7 +552,17 @@ export default function ClinicAgendaBoard({
             </div>
           </div>
 
-          <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[10px] font-semibold text-slate-500">
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <label className="relative min-w-[220px] flex-1"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"/><input aria-label="Buscar agenda" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Paciente, profissional, especialidade, código..." className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-sm outline-none focus:border-blue-400"/></label>
+            <input type="date" aria-label="Ir para data" className={clinicFieldClass+' max-w-[165px]'} value={anchorDate} onChange={e=>{if(e.target.value)setAnchorDate(e.target.value)}}/>
+            <button type="button" className={clinicSecondaryButtonClass} onClick={()=>setAnchorDate(formatDateKey(new Date()))}>Hoje</button>
+            {viewMode==='month'&&<select aria-label="Densidade do calendário" className={clinicFieldClass+' max-w-[160px]'} value={monthDensity} onChange={e=>setMonthDensity(e.target.value)}><option value="compact">Compacta</option><option value="expanded">Detalhada</option></select>}
+            {activeFilterCount>0&&<button type="button" className={clinicSecondaryButtonClass} onClick={clearFilters}><RotateCcw className="h-4 w-4"/>Limpar filtros ({activeFilterCount})</button>}
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
+            {[['Todos',filteredAgenda.length,'todos'],...statusOrder.map(status=>[statusLabel[status],filteredAgenda.filter(a=>a.status===status).length,status])].map(([label,count,status])=><button type="button" key={status} onClick={()=>setStatusFilter(statusFilter===status?'todos':status)} aria-pressed={statusFilter===status} className={'rounded-xl border px-3 py-2 text-left transition '+(statusFilter===status?'border-blue-300 bg-blue-50':'border-slate-200 bg-white hover:bg-slate-50')}><span className="block text-[11px] font-semibold text-slate-500">{label}</span><span className="mt-1 flex items-center gap-2 text-lg font-bold tabular-nums text-slate-900">{status!=='todos'&&<span className={'h-2.5 w-2.5 rounded-full '+statusPillClass[status]}/>}{count}</span></button>)}
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[10px] font-semibold text-slate-500">
             <span className="font-bold text-indigo-950">Legenda:</span>
             {statusOrder.map((status) => (
               <button
@@ -546,15 +584,8 @@ export default function ClinicAgendaBoard({
           {filtersOpen && (
             <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-3">
               <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-                <label className="relative xl:col-span-2">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <input
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Buscar paciente, CPF, profissional, convênio, observação..."
-                    className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-xs font-semibold text-slate-600 outline-none transition placeholder:text-slate-400 focus:border-blue-400"
-                  />
-                </label>
+                <ClinicCombobox value={specialtyFilter} onChange={setSpecialtyFilter} searchPlaceholder="Buscar especialidade..." options={[{value:'todos',label:'Especialidades (todas)'},...specialties.map(v=>({value:v,label:v}))]}/>
+                <ClinicCombobox value={authFilter} onChange={setAuthFilter} options={[{value:'todos',label:'Vínculo de autorização (todos)'},{value:'vinculada',label:'Autorização compartilhada vinculada'},{value:'sem_vinculo',label:'Terapias sem vínculo compartilhado'}]}/>
 
                 <ClinicCombobox
                   value={patientFilter}
@@ -620,9 +651,9 @@ export default function ClinicAgendaBoard({
             Carregando agenda...
           </div>
         ) : viewMode === 'month' ? (
-          <div className="overflow-auto">
-            <div className="min-w-[980px]">
-              <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50">
+          <div className="max-h-[72vh] min-h-[350px] overflow-auto">
+            <div className="min-w-[1050px]">
+              <div className="sticky top-0 z-30 grid grid-cols-7 border-b border-slate-200 bg-slate-50 shadow-sm">
                 {['SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB', 'DOM'].map((label) => (
                   <div key={label} className="border-r border-slate-200 px-3 py-2 text-center text-[10px] font-extrabold tracking-wider text-indigo-950 last:border-r-0">
                     {label}
@@ -636,15 +667,15 @@ export default function ClinicAgendaBoard({
                   const currentMonth = isSameMonth(dayKey, anchorDate)
                   const today = dayKey === formatDateKey(new Date())
                   return (
-                    <div key={dayKey} className={'min-h-[138px] border-b border-r border-slate-200 p-2 last:border-r-0 ' + (currentMonth ? 'bg-white' : 'bg-slate-50/70')}>
-                      <button type="button" onClick={() => { setAnchorDate(dayKey); setViewMode('day') }} className={'mb-2 flex h-7 w-7 items-center justify-center rounded-full text-xs font-extrabold ' + (today ? 'bg-blue-500 text-white' : currentMonth ? 'text-slate-700 hover:bg-slate-100' : 'text-slate-400')}>
+                    <div key={dayKey} className={'min-w-0 min-h-[120px] border-b border-r border-slate-200 p-2 ' + (today?'bg-blue-50/40':currentMonth ? 'bg-white' : 'bg-slate-50/70')}>
+                      <div className="flex items-center justify-between gap-1"><button type="button" onClick={() => setDayDetail(dayKey)} className={'mb-2 flex h-7 w-7 items-center justify-center rounded-full text-xs font-extrabold ' + (today ? 'bg-blue-500 text-white' : currentMonth ? 'text-slate-700 hover:bg-slate-100' : 'text-slate-400')}>
                         {day.getDate()}
-                      </button>
+                      </button><div className="flex items-center gap-1">{items.length>0&&<button type="button" className="rounded-md px-1.5 py-1 text-[10px] font-semibold text-slate-600 hover:bg-slate-100" onClick={()=>setDayDetail(dayKey)} title="Ver todos os agendamentos">{items.length} sessão(ões)</button>}<button type="button" aria-label={'Novo agendamento em '+dayKey} title="Novo agendamento" className="rounded-md p-1 text-slate-500 hover:bg-blue-100 hover:text-blue-700" onClick={()=>onSlotClick(dayKey,slots[0]||agendaConfig.agendaHoraInicio)}><Plus className="h-3.5 w-3.5"/></button></div></div>
                       <div className="space-y-1">
-                        {items.slice(0, 4).map((item) => (
+                        {items.slice(0, cardLimit).map((item) => (
                           <AppointmentCard key={item.id} item={item} compact onSelect={setSelectedAppointment} />
                         ))}
-                        {items.length > 4 && <p className="px-1 text-[9px] font-bold text-blue-600">+ {items.length - 4} agendamento(s)</p>}
+                        {items.length > cardLimit && <button type="button" className="w-full rounded-lg bg-blue-50 px-2 py-1.5 text-left text-[11px] font-bold text-blue-700 hover:bg-blue-100" onClick={()=>setDayDetail(dayKey)}>+ {items.length-cardLimit} agendamentos · Ver todos</button>}
                       </div>
                     </div>
                   )
@@ -674,7 +705,7 @@ export default function ClinicAgendaBoard({
             })}
           </div>
         ) : (
-          <div className="overflow-auto">
+          <div className="max-h-[72vh] min-h-[350px] overflow-auto">
             <div className={viewMode === 'week' ? 'min-w-[1240px]' : 'min-w-[680px]'}>
               <div
                 className="sticky top-0 z-30 grid border-b border-slate-200 bg-white"
@@ -689,7 +720,7 @@ export default function ClinicAgendaBoard({
                   return (
                     <div key={dayKey} className={'border-r border-slate-200 px-3 py-2.5 text-center ' + (today ? 'bg-cyan-50' : 'bg-white')}>
                       <div className="flex items-center justify-center gap-2">
-                        <span className={'text-sm font-extrabold ' + (today ? 'text-cyan-700' : 'text-indigo-950')}>{day.getDate()}</span>
+                        <button type="button" onClick={()=>setDayDetail(dayKey)} className={'rounded px-2 py-1 text-sm font-extrabold hover:bg-blue-100 ' + (today ? 'text-cyan-700' : 'text-indigo-950')}>{day.getDate()} <span className="text-[10px] text-slate-500">({(appointmentsByDay.get(dayKey)||[]).length})</span></button>
                         <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
                           {day.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')}
                         </span>
@@ -783,22 +814,25 @@ export default function ClinicAgendaBoard({
         </div>
       </section>
 
-      <ClinicModal
+      <ClinicDrawer open={Boolean(dayDetail)} onOpenChange={open=>{if(!open)setDayDetail(null)}} title={dayDetail?'Agenda de '+parseDateKey(dayDetail).toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long',year:'numeric'}):'Agenda do dia'} description={(appointmentsByDay.get(dayDetail)||[]).length+' agendamento(s) nos filtros atuais'} width="max-w-[950px]" footer={<div className="flex flex-wrap gap-2 justify-end"><button type="button" className={clinicSecondaryButtonClass} onClick={()=>{const day=dayDetail;setDayDetail(null);setAnchorDate(day);setViewMode('day')}}>Abrir grade de horários</button><button type="button" className={clinicSecondaryButtonClass} onClick={()=>{const day=dayDetail;setDayDetail(null);onSlotClick(day,slots[0]||agendaConfig.agendaHoraInicio)}}><Plus className="h-4 w-4"/>Novo agendamento</button></div>}>
+        <div className="space-y-2">{(appointmentsByDay.get(dayDetail)||[]).map(item=><AppointmentCard key={item.id} item={item} onSelect={row=>{setDayDetail(null);setSelectedAppointment(row)}}/>)}{!(appointmentsByDay.get(dayDetail)||[]).length&&<p className="rounded-xl border border-dashed p-5 text-sm text-slate-500">Nenhum agendamento nos filtros atuais.</p>}</div>
+      </ClinicDrawer>
+      <ClinicDrawer
         open={Boolean(selectedAppointment)}
         onOpenChange={(open) => !open && setSelectedAppointment(null)}
         title={selectedAppointment?.clinica_pacientes?.nome || 'Detalhes do agendamento'}
         description={selectedAppointment ? `${appointmentTypeLabel[selectedAppointment.tipo] || capitalize(selectedAppointment.tipo)} · ${formatDateTime(selectedAppointment.inicio)}` : ''}
-        size="lg"
+        width="max-w-[1000px]"
         footer={selectedAppointment && (
           <div className="flex w-full flex-wrap items-center justify-between gap-2">
             <button type="button" onClick={() => setSelectedAppointment(null)} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-50">
               Fechar
             </button>
             <div className="flex flex-wrap gap-2">
-              {canConfirm && <button type="button" onClick={() => void performStatus(selectedAppointment, 'confirmado')} className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white">Confirmar</button>}
-              {canCheckin && <button type="button" onClick={() => void performCheckin(selectedAppointment)} className="rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-bold text-white">Fazer check-in</button>}
-              {canConclude && <button type="button" onClick={() => void performStatus(selectedAppointment, 'atendido')} className="rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white">Concluir</button>}
-              {canMiss && <button type="button" onClick={() => void performStatus(selectedAppointment, 'faltou')} className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm font-bold text-amber-700">Marcar falta</button>}
+              {canConfirm && <button type="button" disabled={actionBusy} onClick={() => void performStatus(selectedAppointment, 'confirmado')} className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white">Confirmar</button>}
+              {canCheckin && <button type="button" disabled={actionBusy} onClick={() => void performCheckin(selectedAppointment)} className="rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-bold text-white">Fazer check-in</button>}
+              {canConclude && <button type="button" disabled={actionBusy} onClick={() => void performStatus(selectedAppointment, 'atendido')} className="rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white">Concluir</button>}
+              {canMiss && <button type="button" disabled={actionBusy} onClick={() => void performStatus(selectedAppointment, 'faltou')} className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm font-bold text-amber-700">Marcar falta</button>}
               {canCancel && <button type="button" onClick={() => openCancel(selectedAppointment)} className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm font-bold text-rose-700">Cancelar</button>}
             </div>
           </div>
@@ -854,7 +888,7 @@ export default function ClinicAgendaBoard({
             )}
           </div>
         )}
-      </ClinicModal>
+      </ClinicDrawer>
 
       <ClinicModal
         open={Boolean(cancelTarget)}
@@ -870,7 +904,7 @@ export default function ClinicAgendaBoard({
         footer={
           <div className="flex w-full items-center justify-end gap-2">
             <button type="button" onClick={() => { setCancelTarget(null); setCancelReason('') }} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-600">Voltar</button>
-            <button type="button" onClick={() => void confirmCancel()} className="rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-bold text-white">Confirmar cancelamento</button>
+            <button type="button" disabled={actionBusy} onClick={() => void confirmCancel()} className="rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-bold text-white">Confirmar cancelamento</button>
           </div>
         }
       >
