@@ -1,0 +1,101 @@
+import { useEffect, useState } from 'react'
+import { Plus, RefreshCw, FileText, Pencil, Link2, CalendarDays } from 'lucide-react'
+import { supabase } from '../../lib/supabase/client'
+import { ClinicEmptyState, ClinicLoading, ClinicStatusBadge, clinicFieldClass, clinicPrimaryButtonClass, clinicSecondaryButtonClass } from './ClinicUI'
+const labels={rascunho:'Rascunho',solicitada:'Solicitada',retorno_registrado:'Retorno registrado',negada:'Negada',cancelada:'Cancelada',vinculada:'Vinculada ao TISS'}
+const next={rascunho:['rascunho','solicitada','cancelada'],solicitada:['solicitada','retorno_registrado','negada','cancelada'],retorno_registrado:['retorno_registrado','vinculada','cancelada'],negada:['cancelada'],cancelada:[],vinculada:[]}
+const today=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'})
+const date=v=>v?v.slice(0,10).split('-').reverse().join('/'):'—'
+const item=()=>({tabela:'22',codigo:'',descricao:'',solicitada:'',concedida:'0'})
+const fresh=()=>({beneficiario_id:'',status:'rascunho',numero_guia_operadora:'',protocolo:'',solicitado_em:'',retorno_em:'',validade_ate:'',observacoes:'',itens:[item()]})
+async function read(q){const {data,error}=await q;if(error)throw error;return data||[]}
+async function all(q){let rows=[];for(let i=0;;i+=500){const chunk=await read(q.range(i,i+499));rows=rows.concat(chunk);if(chunk.length<500)return rows}}
+export default function ClinicPatientPriorAuth({tenantId,pacienteId,unidadeId}){
+ const [state,setState]=useState({loading:true,rows:[],beneficios:[],error:''})
+ const [refresh,setRefresh]=useState(0)
+ const [form,setForm]=useState(null)
+ const [saving,setSaving]=useState(false)
+ const [message,setMessage]=useState('')
+ const [filter,setFilter]=useState('abertas')
+ const [links,setLinks]=useState({loading:false,rows:[],error:''})
+ useEffect(()=>{
+  let active=true
+  if(!unidadeId)return undefined
+  setState({loading:true,rows:[],beneficios:[],error:''})
+  Promise.all([
+   all(supabase.from('clinica_autorizacoes_previas').select('*').eq('tenant_id',tenantId).eq('paciente_id',pacienteId).eq('unidade_id',unidadeId).order('created_at',{ascending:false}).order('id')),
+   read(supabase.from('clinica_beneficiarios').select('id,convenio_id,numero_carteira,plano,ativo,convenios(nome)').eq('tenant_id',tenantId).eq('paciente_id',pacienteId).or('unidade_id.is.null,unidade_id.eq.'+unidadeId).order('created_at',{ascending:false}))
+  ]).then(([rows,beneficios])=>{if(active)setState({rows,beneficios,loading:false,error:''})}).catch(e=>{if(active)setState({rows:[],beneficios:[],loading:false,error:e.message||'Falha na consulta.'})})
+  return()=>{active=false}
+ },[tenantId,pacienteId,unidadeId,refresh])
+ useEffect(()=>{
+  let active=true
+  if(form?.status!=='vinculada'){setLinks({loading:false,rows:[],error:''});return undefined}
+  setLinks({loading:true,rows:[],error:''})
+  const load=async()=>{
+   const episodes=await all(supabase.from('clinica_atendimentos').select('id').eq('tenant_id',tenantId).eq('paciente_id',pacienteId).eq('unidade_id',unidadeId).eq('beneficiario_id',form.beneficiario_id).order('id'))
+   let rows=[]
+   for(let i=0;i<episodes.length;i+=100)rows=rows.concat(await read(supabase.from('clinica_autorizacoes_tiss').select('id,numero_guia_operadora,validade_senha,status').eq('tenant_id',tenantId).in('atendimento_id',episodes.slice(i,i+100).map(a=>a.id)).eq('numero_guia_operadora',form.numero_guia_operadora).in('status',['autorizada','parcial'])))
+   return rows
+  }
+  load().then(rows=>{if(active)setLinks({loading:false,rows,error:''})}).catch(e=>{if(active)setLinks({loading:false,rows:[],error:e.message})})
+  return()=>{active=false}
+ },[tenantId,pacienteId,unidadeId,form?.status,form?.beneficiario_id,form?.numero_guia_operadora])
+ const replaced=new Set(state.rows.map(r=>r.anterior_id).filter(Boolean))
+ const current=state.rows.filter(r=>!replaced.has(r.id))
+ const expiry=r=>r.validade_ate?Math.round((Date.parse(r.validade_ate)-Date.parse(today()))/86400000):null
+ const due=current.filter(r=>['retorno_registrado','vinculada'].includes(r.status)&&expiry(r)!==null&&expiry(r)<=7)
+ const rows=current.filter(r=>filter==='todas'||filter==='renovar'&&due.some(v=>v.id===r.id)||filter==='abertas'&&!['vinculada','cancelada','negada'].includes(r.status)||filter===r.status)
+ const change=(k,v)=>setForm(old=>({...old,[k]:v}))
+ const changeItem=(index,k,v)=>setForm(old=>({...old,itens:old.itens.map((r,i)=>i===index?{...r,[k]:v}:r)}))
+ const edit=r=>{setMessage('');setForm({...r,baseStatus:r.status,itens:r.itens.map(i=>({...i})),autorizacao_tiss_id:''})}
+ const renew=r=>{setMessage('');setForm({...fresh(),beneficiario_id:r.beneficiario_id,renovacao_de_id:r.id,itens:r.itens.map(i=>({...i,concedida:'0'}))})}
+ const save=async(e)=>{
+  e.preventDefault();if(saving||!form||!unidadeId)return
+  const b=state.beneficios.find(x=>x.id===form.beneficiario_id)
+  if(!b){setMessage('Selecione um plano válido.');return}
+  if(form.status==='vinculada'&&!form.autorizacao_tiss_id){setMessage('Selecione a autorização TISS existente.');return}
+  setSaving(true);setMessage('')
+  try{
+   const itens=form.itens.map(i=>({tabela:String(i.tabela).trim().padStart(2,'0'),codigo:String(i.codigo).trim(),descricao:String(i.descricao).trim(),solicitada:Number(i.solicitada),concedida:['retorno_registrado','vinculada','cancelada'].includes(form.status)?Number(i.concedida||0):0}))
+   const payload={tenant_id:tenantId,paciente_id:pacienteId,unidade_id:unidadeId,beneficiario_id:b.id,convenio_id:b.convenio_id,solicitacao_id:form.solicitacao_id||crypto.randomUUID(),versao:(form.versao||0)+1,anterior_id:form.id||null,renovacao_de_id:form.renovacao_de_id||null,status:form.status,numero_guia_operadora:form.numero_guia_operadora?.trim()||null,protocolo:form.protocolo?.trim()||null,solicitado_em:form.solicitado_em||null,retorno_em:form.retorno_em||null,validade_ate:form.validade_ate||null,itens,observacoes:form.observacoes||'',autorizacao_tiss_id:form.status==='vinculada'?form.autorizacao_tiss_id:null}
+   const {error}=await supabase.from('clinica_autorizacoes_previas').insert(payload)
+   if(error)throw error
+   setForm(null);setRefresh(x=>x+1);setMessage('Registro salvo. Nenhuma cobrança ou autorização TISS foi criada ou alterada.')
+  }catch(e){setMessage(e.message||'Falha ao salvar.')}finally{setSaving(false)}
+ }
+ if(!unidadeId)return <ClinicEmptyState title="Selecione uma unidade" description="As solicitações antecipadas são específicas da unidade." icon={FileText}/>
+ if(state.loading)return <ClinicLoading label="Carregando solicitações..."/>
+ if(state.error)return <p role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-700">{state.error}</p>
+ const status=form?.status
+ const returned=['retorno_registrado','vinculada'].includes(status)
+ const locked=status==='vinculada'||status==='cancelada'
+ return <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4">
+  <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-bold text-slate-900">Autorizações antecipadas e renovações</h3><p className="text-xs text-slate-500">Controle administrativo por paciente e plano, antes do atendimento. Não transmite pedidos à operadora nem cria saldo faturável.</p></div><div className="flex gap-2"><button type="button" className={clinicSecondaryButtonClass} disabled={saving} onClick={()=>{setForm(null);setRefresh(x=>x+1)}}><RefreshCw className="h-4 w-4"/>Atualizar</button><button type="button" className={clinicPrimaryButtonClass} disabled={saving} onClick={()=>{setMessage('');setForm(fresh())}}><Plus className="h-4 w-4"/>Nova solicitação</button></div></div>
+  <div className="grid gap-2 sm:grid-cols-4">{[['Rascunhos',current.filter(r=>r.status==='rascunho').length],['Aguardando retorno',current.filter(r=>r.status==='solicitada').length],['Retornos a vincular',current.filter(r=>r.status==='retorno_registrado').length],['Vencidas ou até 7 dias',due.length]].map(([l,v])=><div key={l} className="rounded-lg bg-slate-50 p-3"><p className="text-xs text-slate-500">{l}</p><p className="text-xl font-bold">{v}</p></div>)}</div>
+  {message&&<p role="status" className="rounded-lg bg-blue-50 p-3 text-sm break-words">{message}</p>}
+  {form&&<form onSubmit={save} className="space-y-3 rounded-xl border border-blue-200 p-4">
+   <h4 className="font-bold">{form.id?'Atualizar solicitação':form.renovacao_de_id?'Renovar autorização':'Nova solicitação'}</h4>
+   <div className="grid gap-3 sm:grid-cols-2">
+    <label className="text-xs font-semibold">Plano de saúde<select required disabled={Boolean(form.id||form.renovacao_de_id)} className={clinicFieldClass+' mt-1'} value={form.beneficiario_id} onChange={e=>change('beneficiario_id',e.target.value)}><option value="">Selecione</option>{state.beneficios.filter(b=>b.ativo||b.id===form.beneficiario_id).map(b=><option key={b.id} value={b.id}>{b.convenios?.nome||'Convênio'} · {b.plano||'Plano'} · {b.numero_carteira}</option>)}</select></label>
+    <label className="text-xs font-semibold">Situação<select className={clinicFieldClass+' mt-1'} value={status} onChange={e=>change('status',e.target.value)}>{(form.baseStatus?next[form.baseStatus]:['rascunho']).map(v=><option key={v} value={v}>{labels[v]}</option>)}</select></label>
+    {status!=='rascunho'&&<label className="text-xs font-semibold">Data efetiva da solicitação<input type="date" required={status!=='cancelada'} max={today()} disabled={locked} className={clinicFieldClass+' mt-1'} value={form.solicitado_em||''} onChange={e=>change('solicitado_em',e.target.value)}/></label>}
+    <label className="text-xs font-semibold">Protocolo<input maxLength={200} disabled={locked} className={clinicFieldClass+' mt-1'} value={form.protocolo||''} onChange={e=>change('protocolo',e.target.value)}/></label>
+    {(returned||status==='negada')&&<label className="text-xs font-semibold">Data efetiva do retorno<input type="date" required max={today()} disabled={locked} className={clinicFieldClass+' mt-1'} value={form.retorno_em||''} onChange={e=>change('retorno_em',e.target.value)}/></label>}
+    {returned&&<><label className="text-xs font-semibold">Número da guia operadora<input required disabled={locked} maxLength={100} className={clinicFieldClass+' mt-1'} value={form.numero_guia_operadora||''} onChange={e=>change('numero_guia_operadora',e.target.value)}/></label><label className="text-xs font-semibold">Validade informada pela operadora<input type="date" required disabled={locked} className={clinicFieldClass+' mt-1'} value={form.validade_ate||''} onChange={e=>change('validade_ate',e.target.value)}/></label></>}
+   </div>
+   <div className="flex items-center justify-between"><h4 className="font-semibold text-sm">Procedimentos e quantidades</h4><button type="button" disabled={locked||form.itens.length>=50} className={clinicSecondaryButtonClass} onClick={()=>change('itens',[...form.itens,item()])}><Plus className="h-4 w-4"/>Item</button></div>
+   {form.itens.map((i,index)=><div key={index} className="grid gap-2 rounded-lg border border-slate-200 p-3 sm:grid-cols-6">{[['tabela','Tabela',2],['codigo','Código',30],['descricao','Descrição',500]].map(([k,l,max])=><label key={k} className={'text-xs font-semibold '+(k==='descricao'?'sm:col-span-2':'')}>{l}<input required disabled={locked} maxLength={max} className={clinicFieldClass+' mt-1'} value={i[k]} onChange={e=>changeItem(index,k,e.target.value)}/></label>)}<label className="text-xs font-semibold">Solicitada<input type="number" required disabled={locked} min="1" max="99999" step="1" className={clinicFieldClass+' mt-1'} value={i.solicitada} onChange={e=>changeItem(index,'solicitada',e.target.value)}/></label>{returned&&<label className="text-xs font-semibold">Concedida<input type="number" required disabled={locked} min="0" max={i.solicitada||99999} step="1" className={clinicFieldClass+' mt-1'} value={i.concedida} onChange={e=>changeItem(index,'concedida',e.target.value)}/></label>}{!locked&&form.itens.length>1&&<button type="button" className="text-xs text-rose-700" onClick={()=>change('itens',form.itens.filter((_,idx)=>idx!==index))}>Remover</button>}</div>)}
+   {status==='vinculada'&&<div className="rounded-lg bg-blue-50 p-3"><p className="text-xs text-slate-600">Vincule somente uma autorização TISS já cadastrada. O banco valida paciente, plano, guia, validade e quantidades. O vínculo não gera consumo adicional.</p><select required className={clinicFieldClass+' mt-2'} value={form.autorizacao_tiss_id||''} disabled={links.loading} onChange={e=>change('autorizacao_tiss_id',e.target.value)}><option value="">{links.loading?'Consultando...':'Selecione a autorização TISS'}</option>{links.rows.map(a=><option key={a.id} value={a.id}>{a.numero_guia_operadora} · {date(a.validade_senha)} · {a.status}</option>)}</select>{links.error&&<p className="text-xs text-rose-700">{links.error}</p>}{!links.loading&&!links.rows.length&&<p className="text-xs text-amber-700">Nenhuma autorização TISS correspondente. Registre-a no fluxo existente após o atendimento.</p>}</div>}
+   <label className="block text-xs font-semibold">Observações / referência do retorno<textarea maxLength={6000} rows={3} className={clinicFieldClass+' mt-1'} value={form.observacoes||''} onChange={e=>change('observacoes',e.target.value)}/></label>
+   <div className="flex justify-end gap-2"><button type="button" disabled={saving} className={clinicSecondaryButtonClass} onClick={()=>setForm(null)}>Cancelar</button><button disabled={saving} type="submit" className={clinicPrimaryButtonClass}>{saving?'Salvando...':'Salvar registro'}</button></div>
+  </form>}
+  <select aria-label="Filtrar solicitações" className={clinicFieldClass+' max-w-xs'} value={filter} onChange={e=>setFilter(e.target.value)}><option value="abertas">Em acompanhamento</option><option value="renovar">Vencidas ou a vencer em 7 dias</option><option value="todas">Todas</option>{Object.entries(labels).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>
+  {rows.length?rows.map(r=><article key={r.id} className="space-y-3 rounded-xl border border-slate-200 p-3"><div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-semibold text-sm">{state.beneficios.find(b=>b.id===r.beneficiario_id)?.convenios?.nome||'Convênio'} · {r.numero_guia_operadora||'Sem número de guia'}</p><p className="text-xs text-slate-500">Versão {r.versao} · Protocolo {r.protocolo||'—'} · Validade {date(r.validade_ate)}</p></div><ClinicStatusBadge tone={r.status==='vinculada'?'emerald':r.status==='negada'?'rose':'amber'}>{labels[r.status]}</ClinicStatusBadge></div>
+   {due.some(v=>v.id===r.id)&&<p className="text-xs text-amber-700">{expiry(r)<0?'Validade vencida':'Validade próxima: '+expiry(r)+' dia(s)'}</p>}
+   <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="bg-slate-50 text-left"><th className="p-2">Procedimento</th><th className="p-2">Solicitada</th><th className="p-2">Concedida (registro)</th></tr></thead><tbody>{r.itens.map(i=><tr key={i.tabela+':'+i.codigo} className="border-t"><td className="p-2">{i.tabela} · {i.codigo} — {i.descricao}</td><td className="p-2">{i.solicitada}</td><td className="p-2">{i.concedida}</td></tr>)}</tbody></table></div>
+   <div className="flex flex-wrap gap-2">{next[r.status].length>0&&<button type="button" className={clinicSecondaryButtonClass} disabled={saving} onClick={()=>edit(r)}><Pencil className="h-4 w-4"/>Atualizar</button>}{['retorno_registrado','vinculada'].includes(r.status)&&<button type="button" className={clinicSecondaryButtonClass} disabled={saving} onClick={()=>renew(r)}><CalendarDays className="h-4 w-4"/>Renovar</button>}</div>
+   <details><summary className="cursor-pointer text-xs font-semibold">Histórico de versões</summary>{state.rows.filter(v=>v.solicitacao_id===r.solicitacao_id).map(v=><p key={v.id} className="mt-1 text-xs text-slate-500">v{v.versao} · {labels[v.status]} · {date(v.created_at)} · {v.itens.map(i=>i.codigo+': '+i.solicitada+'/'+i.concedida).join('; ')}</p>)}</details>
+  </article>):<ClinicEmptyState title="Nenhuma solicitação neste filtro" icon={FileText}/>}
+ </section>
+}
