@@ -137,6 +137,9 @@ export default function AtendimentosClinica() {
   const [tab, setTab] = useState('episodio')
   const [filtro, setFiltro] = useState(pacienteQuery?'todos':'andamento')
   const [busca, setBusca] = useState('')
+  const [dataFila, setDataFila] = useState('')
+  const [profissionalFila, setProfissionalFila] = useState('')
+  const profissionaisFila = useMemo(() => [...new Set(atendimentos.map(a => a.clinica_profissionais?.nome).filter(Boolean))].sort((a,b) => a.localeCompare(b,'pt-BR')), [atendimentos])
   const [vitalOpen, setVitalOpen] = useState(false)
   const [prescricaoOpen, setPrescricaoOpen] = useState(false)
   const [exameOpen, setExameOpen] = useState(false)
@@ -281,7 +284,9 @@ export default function AtendimentosClinica() {
     const prioridade = { em_atendimento: 0, aguardando_autorizacao: 1, aberto: 2, pronto_faturar: 3, encerrado: 4, cancelado: 5 }
     return atendimentos.filter((a) => {
       if(pacienteQuery&&a.paciente_id!==pacienteQuery)return false
-      if (termo && ![a.numero_atendimento, a.clinica_pacientes?.nome, a.codigo_atendimento, a.clinica_profissionais?.nome]
+      if (dataFila && (!a.data_entrada || new Date(a.data_entrada).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) !== dataFila.split('-').reverse().join('/'))) return false
+      if (profissionalFila && a.clinica_profissionais?.nome !== profissionalFila) return false
+      if (termo && ![a.numero_atendimento, a.clinica_pacientes?.nome, a.clinica_pacientes?.numero_prontuario, a.codigo_atendimento, a.clinica_profissionais?.nome, a.convenios?.nome]
         .filter(Boolean).join(' ').toLowerCase().includes(termo)) return false
       if (filtro === 'andamento') return ['aberto', 'em_atendimento', 'aguardando_autorizacao'].includes(a.status)
       if (filtro === 'finalizados') return ['encerrado', 'pronto_faturar'].includes(a.status)
@@ -290,7 +295,7 @@ export default function AtendimentosClinica() {
       (prioridade[a.status] ?? 9) - (prioridade[b.status] ?? 9)
       || new Date(b.data_entrada) - new Date(a.data_entrada)
     ))
-  }, [atendimentos, busca, filtro,pacienteQuery])
+  }, [atendimentos, busca, filtro,pacienteQuery,dataFila,profissionalFila])
 
   const abrirNovoAtendimento = () => {
     setForm({
@@ -684,7 +689,7 @@ export default function AtendimentosClinica() {
         <ClinicMetricCard label="Prontos para faturar" value={atendimentos.filter((item) => item.status === 'pronto_faturar').length} hint="episódios encerrados" icon={CheckCircle2} tone="violet" />
       </section>
 
-      <div className="grid min-h-[calc(100vh-260px)] gap-4 xl:grid-cols-[330px_minmax(0,1fr)]">
+      <div className="grid min-h-[calc(100vh-260px)] gap-4 xl:grid-cols-[300px_minmax(0,1fr)]">
         <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_10px_30px_rgba(15,23,42,0.05)] xl:sticky xl:top-[88px] xl:self-start">
           <div className="border-b border-slate-100 p-4">
             <div className="flex items-center justify-between gap-2">
@@ -711,7 +716,7 @@ export default function AtendimentosClinica() {
             )}
             <label className="mt-3 flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3">
               <Search className="h-4 w-4 text-slate-400" />
-              <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por paciente, CPF ou prontuário..." className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-slate-400" />
+              <input value={busca} onChange={(e) => setBusca(e.target.value)} aria-label="Buscar atendimentos" placeholder="Paciente, prontuário, convênio..." className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-slate-400" />
             </label>
             <div className="mt-3 grid grid-cols-3 gap-2">
               {[
@@ -724,18 +729,20 @@ export default function AtendimentosClinica() {
                 </button>
               ))}
             </div>
-            <div className="mt-3 flex min-h-9 items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-2 text-[10px] text-slate-600">
-              <span>Hoje, {new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' })}</span>
-              <span className="truncate font-semibold text-slate-500">{unidadeAtual?.nome || 'Todas as unidades'}</span>
+            <div className="mt-3 grid gap-2 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+              <div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold text-slate-700">Filtros da fila</span><button type="button" onClick={() => { setDataFila(''); setProfissionalFila(''); setBusca(''); setFiltro('todos') }} className="text-xs font-semibold text-[#0757f2]">Limpar</button></div>
+              <label className="text-xs text-slate-600">Data de entrada<input type="date" value={dataFila} onChange={e => setDataFila(e.target.value)} className={clinicFieldClass + ' mt-1 w-full'} /></label>
+              {!isEspecialistaRestrito && <label className="text-xs text-slate-600">Profissional<select value={profissionalFila} onChange={e => setProfissionalFila(e.target.value)} className={clinicFieldClass + ' mt-1 w-full'}><option value="">Todos os profissionais</option>{profissionaisFila.map(nome => <option key={nome} value={nome}>{nome}</option>)}</select></label>}
+              <p className="text-xs text-slate-500">{unidadeAtual?.nome || 'Todas as unidades'} · {dataFila ? 'Data selecionada' : 'Todas as datas'}</p>
             </div>
           </div>
 
           {loading ? <ClinicLoading label="Carregando atendimentos..." /> : filtrados.length ? (
-            <div className="max-h-[calc(100vh-330px)] overflow-y-auto p-2">
+            <div className="max-h-[55vh] overflow-y-auto p-2">
               {filtrados.map((a) => {
                 const active = a.id === selecionadoId
                 return (
-                  <button key={a.id} type="button" onClick={() => setSelecionadoId(a.id)} className={`mb-1.5 flex w-full gap-3 rounded-lg border p-3 text-left transition ${active ? 'border-blue-200 bg-blue-50/70 ring-1 ring-blue-100' : 'border-transparent hover:bg-slate-50'}`}>
+                  <button key={a.id} type="button" onClick={() => setSelecionadoId(a.id)} aria-pressed={active} className={`mb-1.5 flex w-full gap-3 rounded-lg border p-3 text-left transition ${active ? 'border-blue-200 bg-blue-50/70 ring-1 ring-blue-100' : 'border-transparent hover:bg-slate-50'}`}>
                     <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[11px] font-extrabold ${active ? 'bg-blue-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600'}`}>
                       {patientInitials(a.clinica_pacientes?.nome)}
                     </span>
@@ -746,6 +753,7 @@ export default function AtendimentosClinica() {
                       </div>
                       <p className="mt-1 truncate text-[10px] font-semibold text-[#0757f2]">#{a.numero_atendimento || a.codigo_atendimento}</p>
                       <p className="mt-1 truncate text-[11px] text-slate-600">{new Date(a.data_entrada).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})} · {a.tipo_atendimento}</p>
+                       <p className="mt-1 truncate text-xs text-slate-500">{a.convenios?.nome || 'Sem convênio'} · Pront. {a.clinica_pacientes?.numero_prontuario || '—'}</p>
                       {!isEspecialistaRestrito && <p className="mt-0.5 truncate text-[10px] text-slate-400">{a.clinica_profissionais?.nome || 'Sem profissional'}</p>}
                     </div>
                   </button>
@@ -801,7 +809,7 @@ export default function AtendimentosClinica() {
                         <h2 className="text-xl font-extrabold text-slate-950">{selecionado.clinica_pacientes?.nome || 'Paciente'}</h2>
                         <ClinicStatusBadge tone="emerald">Paciente ativo</ClinicStatusBadge>
                       </div>
-                      <p className="mt-1 text-xs text-slate-500">CPF não exibido · Convênio: {selecionado.convenios?.nome || '—'}</p>
+                      <p className="mt-1 text-xs text-slate-500">Prontuário: {selecionado.clinica_pacientes?.numero_prontuario || '—'} · Convênio: {selecionado.convenios?.nome || '—'}</p>
                       <div className="mt-2"><ClinicPatientLinks pacienteId={selecionado.paciente_id} exclude={['atendimentos']} compact/></div>
                     </div>
                   </div>
@@ -821,7 +829,7 @@ export default function AtendimentosClinica() {
                 </div>
 
                 <div className="border-b border-slate-100 bg-white px-4 py-3">
-                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                  <div className="grid gap-2 sm:grid-cols-2 2xl:grid-cols-5">
                     <button type="button" onClick={() => setVitalOpen(true)} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-left transition hover:border-rose-200 hover:bg-rose-50">
                       <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-rose-100 text-rose-600"><HeartPulse className="h-4 w-4" /></span>
                       <span><span className="block text-[11px] font-bold text-slate-800">Sinais vitais</span><span className="text-[9px] text-slate-400">Registrar aferição</span></span>
@@ -888,29 +896,7 @@ export default function AtendimentosClinica() {
                   />
                 </div>
 
-                <div className="grid gap-3 p-3 xl:grid-cols-[170px_minmax(0,1fr)_270px]">
-                  <aside className="flex gap-1 overflow-x-auto rounded-xl border border-slate-100 bg-slate-50/50 p-2 scrollbar-thin scrollbar-thumb-slate-200 scrollbar-track-transparent xl:block xl:space-y-1 xl:overflow-visible">
-                    {[
-                      ['Resumo do episódio', FileText, 'episodio'],
-                      ['Triagem', ClipboardCheck, 'triagem'],
-                      ['Anamnese', FileText, 'anamnese'],
-                      ['Procedimentos', Stethoscope, 'procedimentos'],
-                      ['Avaliações', UserRound, 'avaliacoes'],
-                      ...(hasFeature('clinica_prontuario')?[['Execução PIC',ClipboardCheck,'pic_execucoes'],['Performance PIC',Activity,'pic_performance']]:[]),
-                      ['Sinais vitais', HeartPulse, 'sinais'],
-                      ['Prescrições e exames', FileText, 'prescricoes'],
-                      ['Anexos', Paperclip, 'anexos'],
-                      ['Laudos', FileText, 'laudos'],
-                      ['Documentos', Paperclip, 'documentos'],
-                      ['Guias TISS', FilePlus2, 'guias'],
-                      ['Histórico completo', Activity, 'historico'],
-                    ].map(([label,Icon,target]) => (
-                      <button key={target} type="button" onClick={() => setTab(target)} className={`flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-left text-[11px] font-medium xl:w-full ${tab===target ? 'bg-blue-50 text-[#0757f2]' : 'text-slate-600 hover:bg-white'}`}>
-                        <Icon className="h-3.5 w-3.5" />{label}
-                      </button>
-                    ))}
-                  </aside>
-
+                <div className="grid gap-3 p-3 2xl:grid-cols-[minmax(0,1fr)_270px]">
                   <section className="min-w-0">
                     {['episodio','historico'].includes(tab) && (
                       <>
