@@ -46,3 +46,17 @@ Os testes simulados foram revertidos; não equivalem a homologação TISS ou ace
 Registrar data, branch/SHA, ambiente, migrations presentes, CI/testes, cenário funcional validado, operador/tenant/unidade sem dados pessoais desnecessários, resultado e aprovação. Para TISS incluir resposta mascarada e consistência dos totais sem segredos. Para financeiro verificar que análise, previsão e crédito bancário não são convertidos automaticamente em pagamento.
 
 Mudanças só documentais **não executam testes, migrations ou deploy**. Consulte o [guia de desenvolvimento](GUIA_DESENVOLVIMENTO.md).
+
+## Auditoria corretiva — 24/11/2026
+
+### Alterações registradas
+
+- Segurança clínica: funções de assinatura de evolução, prescrição e anamnese exigem profissional autor ativo, vinculado ao usuário autenticado e ao tenant. Migration `20261124235134_clinica_assinatura_exige_profissional_autor.sql` aplicada e versionada. As três rejeições por não autor foram verificadas em SQL com contexto de autenticação simulado, sem alterações persistidas em registros clínicos. Falta homologar assinatura autorizada e demais tipos de documento.
+- Dashboard: moeda com duas casas decimais, comparação da eficiência com competência anterior em pontos percentuais, ordenação de registros recentes, normalização numérica e paginação das consultas principais e pendências gerais. Erro de consulta principal não é apresentado como zero.
+- Central de Glosas e Fechamento Mensal: uso de `data_competencia`, paginação, filtro da unidade e tratamento explícito de erro. Deferimento administrativo limitado ao valor da glosa, sem criar evidência de recebimento; regressão adicionada, ainda não executada na suíte.
+- Autenticação: proteção contra respostas antigas no contexto de tenant e entitlements, isolamento por login e bloqueio explícito de funcionalidades não disponíveis.
+- Desempenho: quatro índices de apoio por tenant, competência/status e entrada assistencial, confirmados no catálogo PostgreSQL. Migration `20261124235419_indices_dashboard_fila_auditoria.sql` aplicada. Não foram removidos índices existentes nem medidas reduções de latência.
+
+### Pendências
+
+A revisão de 79 apontamentos de segurança e 548 de desempenho permanece em andamento; as contagens incluem objetos privados, backups, funções privilegiadas intencionais e novos índices ainda sem uso registrado. Não aplicar revogações, mudanças de RLS, exclusões de backups ou remoções de índices em massa. Priorizar validação de RPCs e permissões por unidade, planos de execução, fluxo TISS e regressão financeira/assistencial. A publicação da versão corretiva, a suíte automatizada e o teste de navegação ainda precisam ser confirmados. Não há evidência de homologação integral.
