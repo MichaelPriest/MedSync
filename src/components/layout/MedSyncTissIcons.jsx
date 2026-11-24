@@ -1,7 +1,7 @@
 // Pictogramas próprios MedSync, desenhados em grade 24 × 24.
 // Todos herdam currentColor e usam a mesma espessura da sidebar.
-function Glyph({children, className, strokeWidth=1.9, ...props}) {
-  return <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true" {...props}>{children}</svg>
+function Glyph({children, className, size=24, color='currentColor', strokeWidth=1.9, ...props}) {
+  return <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width={size} height={size} fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true" {...props}>{children}</svg>
 }
 export function ConvenioCardIcon(props) {
   return <Glyph {...props}><rect x="2" y="4.5" width="20" height="15" rx="2.5"/><circle cx="7.5" cy="9.5" r="1.8"/><path d="M4.8 16c0-2 1.2-3.1 2.7-3.1s2.7 1.1 2.7 3.1M16.5 8v6m-3-3h6M13 16h6"/></Glyph>
