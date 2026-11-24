@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarDays, CheckCircle2, Clock3, Plus, UserRound } from 'lucide-react'
 import { especialidadesProfissional, cboSelecionado } from '../../../lib/clinica/profissionalEspecialidades'
 import ClinicCustomSessionsEditor from '../../../components/clinica/ClinicCustomSessionsEditor'
@@ -152,8 +152,10 @@ export default function AgendaClinica() {
     [agendaConfig],
   )
 
+  const agendaRequest=useRef(0)
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
+    const request=++agendaRequest.current
     setLoading(true)
     try {
       const range = agendaRangeIso(anchorDate, viewMode)
@@ -170,6 +172,7 @@ export default function AgendaClinica() {
         listarConfiguracoesClinica({ tenantId: tenantAtual.id }),
         listarCodigosCboConvenioClinica({ tenantId: tenantAtual.id }),
       ])
+      if(request!==agendaRequest.current)return
       setPacientes(p)
       setBeneficiarios(b)
       setProfissionais(pr)
@@ -177,13 +180,13 @@ export default function AgendaClinica() {
       setAgenda(a)
       setConfigRows(configs)
     } catch (error) {
-      notify.error(error.message || 'Falha ao carregar agenda.')
+      if(request===agendaRequest.current){setAgenda([]);notify.error(error.message || 'Falha ao carregar agenda.')}
     } finally {
-      setLoading(false)
+      if(request===agendaRequest.current)setLoading(false)
     }
   }, [tenantAtual?.id, unidadeAtual?.id, anchorDate, viewMode])
 
-  useEffect(() => { void carregar() }, [carregar])
+  useEffect(() => { void carregar();return ()=>{agendaRequest.current++} }, [carregar])
 
   useEffect(() => {
     let ativo = true
@@ -534,8 +537,10 @@ export default function AgendaClinica() {
           )
         }
       }
+      return true
     } catch (error) {
       notify.error(error.message || 'Falha ao atualizar agenda.')
+      return false
     }
   }
 
@@ -549,8 +554,10 @@ export default function AgendaClinica() {
           ? 'Atendimento ' + resultado.codigo_atendimento + ' disponível no workspace clínico.'
           : 'O paciente foi marcado como presente e o atendimento está disponível.',
       )
+      return true
     } catch (error) {
       notify.error(error.message || 'Falha ao realizar check-in.')
+      return false
     }
   }
 
@@ -695,8 +702,8 @@ export default function AgendaClinica() {
         />
         <ClinicMetricCard
           label="Em fluxo hoje"
-          value={agenda.filter((item) => ['presente','atendido'].includes(item.status)).length}
-          hint="check-in ou atendimento concluído"
+          value={agenda.filter((item) => formatDateKey(new Date(item.inicio))===formatDateKey(new Date()) && ['presente','atendido'].includes(item.status)).length}
+          hint="check-in ou concluído hoje"
           icon={Clock3}
           tone="violet"
         />
