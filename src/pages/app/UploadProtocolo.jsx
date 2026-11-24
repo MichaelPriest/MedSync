@@ -2,29 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import * as pdfjsLib from 'pdfjs-dist'
 import * as Tesseract from 'tesseract.js'
-import {
-  AlertCircle,
-  ArrowLeft,
-  Building2,
-  Calendar,
-  Check,
-  CreditCard,
-  Edit3,
-  File,
-  FileCheck2,
-  FileCode,
-  FileText,
-  Hash,
-  History,
-  Image,
-  Info,
-  Loader,
-  RotateCcw,
-  Save,
-  Scan,
-  ShieldCheck,
-  Upload,
-} from 'lucide-react'
+import { AlertCircle, ArrowLeft, Check, Edit3, File, Hash, Image, Info, Loader, RotateCcw, Save, Scan } from 'lucide-react'
+import { UnidadeClinicaIcon as Building2, AgendaClinicaIcon as Calendar, ConferenciaIcon as FileCheck2, DocumentoClinicoIcon as FileText, HistoricoGuiasIcon as History, ImportarDemonstrativoIcon as Upload } from '../../components/layout/MedSyncCoreIcons'
+import { ConvenioCardIcon as CreditCard, GuiaFaturamentoIcon as FileCode, GuiaAutorizadaIcon as ShieldCheck } from '../../components/layout/MedSyncTissIcons'
 import { swalInfo } from '../../lib/swal'
 import { supabase } from '../../lib/supabase/client'
 import { extractOcrDocumentData } from '../../lib/protocolOcr'
