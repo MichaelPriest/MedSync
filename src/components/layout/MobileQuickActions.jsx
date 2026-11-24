@@ -1,4 +1,5 @@
 import { NavLink, useLocation } from 'react-router-dom'
+import MedSyncSidebarIcon from './MedSyncSidebarIcons'
 import {
   FileSpreadsheet,
   FileText,
@@ -80,7 +81,7 @@ export default function MobileQuickActions() {
               }`}
             >
               <span className={`rounded-xl p-1.5 transition ${active ? 'bg-sky-50 text-sky-600' : 'text-gray-500'}`}>
-                <Icon className="h-5 w-5" />
+                <MedSyncSidebarIcon href={item.href} fallback={Icon} active={active} />
               </span>
               <span className="max-w-full truncate">{item.label}</span>
               {active && <span className="absolute bottom-1 h-0.5 w-5 rounded-full bg-sky-500" />}
