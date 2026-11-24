@@ -12,19 +12,9 @@ import { calcularResumoFinanceiroConciliacao, extrairDemonstrativosSolusConcilia
 import * as XLSX from 'xlsx'
 import jsPDF from 'jspdf'
 import _autoTable from 'jspdf-autotable'
-import {
-  FileText, Building2, CreditCard, Calendar,
-  DollarSign, RefreshCw, AlertCircle, Edit,
-  Paperclip, Eye, Trash2, Plus, ChevronDown,
-  ChevronRight, ChevronLeft, Image, File, FileCode, Receipt,
-  Download, Clock, Hash, MapPin, Phone, Mail,
-  User, Package, TrendingUp, TrendingDown,
-  CheckCircle, XCircle, BarChart3, ExternalLink,
-  Copy, Check, Info, Wallet, PieChart, Activity,
-  Upload, Send, FileUp, Scale, FileSpreadsheet, FileJson,
-  Sparkles, Shield, Zap, Loader, FolderOpen, FolderSync,
-  XCircle as XCircleIcon, Layers
-} from 'lucide-react'
+import { RefreshCw, AlertCircle, Edit, Paperclip, Eye, Trash2, Plus, ChevronDown, ChevronRight, ChevronLeft, Image, File, Download, Clock, Hash, MapPin, Phone, Mail, User, Package, TrendingUp, TrendingDown, CheckCircle, XCircle, ExternalLink, Copy, Check, Info, PieChart, Activity, Send, FileUp, Scale, FileSpreadsheet, FileJson, Sparkles, Shield, Zap, Loader, FolderOpen, FolderSync, XCircle as XCircleIcon } from 'lucide-react'
+import { DocumentoClinicoIcon as FileText, UnidadeClinicaIcon as Building2, AgendaClinicaIcon as Calendar, FinanceiroClinicoIcon as DollarSign, NotaFiscalIcon as Receipt, RelatorioClinicoIcon as BarChart3, FinanceiroClinicoIcon as Wallet, ImportarDemonstrativoIcon as Upload, ConciliacaoIcon } from '../../components/layout/MedSyncCoreIcons'
+import { ConvenioCardIcon as CreditCard, GuiaFaturamentoIcon as FileCode, LoteGuiasIcon as Layers } from '../../components/layout/MedSyncTissIcons'
 
 // =============================================
 // FUNÇÃO AUXILIAR: formatar data corretamente (SEM FUSO HORÁRIO)
@@ -1398,7 +1388,7 @@ const exportToPDF = () => {
                 <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center backdrop-blur-sm">
                   <FileText className="w-5 h-5" />
                 </div>
-                <h1 className="text-2xl font-bold">{conciliacao.numero_lote || 'N/A'}</h1>
+                <h1 className="text-2xl font-bold flex items-center gap-2"><ConciliacaoIcon className="h-7 w-7 shrink-0"/>{conciliacao.numero_lote || 'N/A'}</h1>
               </div>
               <StatusBadge
                 status={conciliacao.status}
