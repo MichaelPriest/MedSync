@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import ClinicPatientLinks from './ClinicPatientLinks'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
 import { clinicConfirm } from '../../lib/clinicFeedback'
@@ -260,6 +261,8 @@ function AutorizacaoSessaoEditor({ tenantId, item, onSaved }) {
 
 export default function ClinicAgendaBoard({
   tenantId,
+  patientContext='',
+  onClearPatientContext,
   onAutorizacaoAlterada,
   agenda = [],
   pacientes = [],
@@ -335,6 +338,7 @@ export default function ClinicAgendaBoard({
   const filteredAgenda = useMemo(() => {
     const term = normalizeSearch(search.trim())
     return agenda.filter((item) => {
+      if (patientContext && item.paciente_id!==patientContext) return false
       if (patientFilter !== 'todos' && String(item.paciente_id || '') !== patientFilter) return false
       if (typeFilter !== 'todos' && String(item.tipo || '') !== typeFilter) return false
       if (professionalFilter !== 'todos' && String(item.profissional_id || '') !== professionalFilter) return false
@@ -362,7 +366,7 @@ export default function ClinicAgendaBoard({
 
       return normalizeSearch(haystack).includes(term)
     })
-  }, [agenda, patientFilter, typeFilter, professionalFilter, convenioFilter, unitFilter, statusFilter, specialtyFilter, authFilter, search])
+  }, [agenda, patientContext, patientFilter, typeFilter, professionalFilter, convenioFilter, unitFilter, statusFilter, specialtyFilter, authFilter, search])
 
   const appointmentsByDay = useMemo(() => {
     const map = new Map()
@@ -452,6 +456,7 @@ export default function ClinicAgendaBoard({
       dayKey,
       slot,
       professionalFilter === 'todos' ? '' : professionalFilter,
+      patientContext || (patientFilter==='todos'?'':patientFilter),
     )
   }
 
@@ -576,7 +581,7 @@ export default function ClinicAgendaBoard({
               </button>
               <button
                 type="button"
-                onClick={() => onCreate?.()}
+                onClick={() => onCreate?.(patientContext || (patientFilter==='todos'?'':patientFilter))}
                 className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-gradient-to-r from-[#0757f2] to-[#356df3] px-4 py-2.5 text-xs font-extrabold text-white shadow-[0_6px_18px_rgba(7,87,242,0.18)] transition hover:-translate-y-0.5 hover:shadow-md"
               >
                 <Plus className="h-4 w-4" />
@@ -585,6 +590,7 @@ export default function ClinicAgendaBoard({
             </div>
           </div>
 
+          {patientContext&&<div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm"><span className="font-semibold text-blue-800">Agenda do paciente: {pacientes.find(p=>p.id===patientContext)?.nome||'Paciente selecionado'}</span><button type="button" className={clinicSecondaryButtonClass} onClick={()=>{setPatientFilter('todos');onClearPatientContext?.()}}>Ver todos os pacientes</button><ClinicPatientLinks pacienteId={patientContext} exclude={['agenda']} compact/></div>}
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <label className="relative min-w-[220px] flex-1"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"/><input aria-label="Buscar agenda" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Paciente, profissional, especialidade, código..." className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-sm outline-none focus:border-blue-400"/></label>
             <input type="date" aria-label="Ir para data" className={clinicFieldClass+' max-w-[165px]'} value={anchorDate} onChange={e=>{if(e.target.value)setAnchorDate(e.target.value)}}/>
@@ -903,6 +909,7 @@ export default function ClinicAgendaBoard({
               </span>
             </div>
 
+            <ClinicPatientLinks pacienteId={selectedAppointment.paciente_id} exclude={['agenda']} compact/>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <DetailRow label="Paciente" value={selectedAppointment.clinica_pacientes?.nome} icon={UserRound} />
               <DetailRow label="CPF" value={selectedAppointment.clinica_pacientes?.cpf || 'Não informado'} icon={UserRound} />
