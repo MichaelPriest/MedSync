@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import {
-  Building2, CreditCard, FileText, Loader2, Plus, Settings,
-  ShieldCheck, Trash2, UsersRound
-} from 'lucide-react'
+import { Loader2, Plus, Trash2 } from 'lucide-react'
+import { UnidadeClinicaIcon as Building2, DocumentoClinicoIcon as FileText, ConfiguracaoClinicaIcon as Settings, PacienteIcon as UsersRound } from '../../../components/layout/MedSyncCoreIcons'
+import { ConvenioCardIcon as CreditCard, ConvenioCardIcon as ShieldCheck } from '../../../components/layout/MedSyncTissIcons'
 import {
   ClinicCombobox, ClinicEmptyState, ClinicFormField, ClinicFormGrid, ClinicFormHint, ClinicFormSection,
   ClinicLoading, ClinicMetricCard, ClinicPage, ClinicPageHeader, ClinicSearch, ClinicStatusBadge,
