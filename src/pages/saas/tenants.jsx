@@ -2,13 +2,8 @@ import { swalConfirmText, swalInfo } from '../../lib/swal'
 import { useState, useEffect } from 'react'
 import { supabase } from '../../lib/supabase/client'
 import { loadProductsCompat, loadTenantProductsCompat } from '../../services/saasProductCompatibilityService'
-import { 
-  Building2, Users, CreditCard, Calendar, Search, Filter, 
-  Plus, Edit, Trash2, Eye, RefreshCw, Download, X,
-  CheckCircle, AlertCircle, Clock, MoreVertical, Mail,
-  Phone, MapPin, UserPlus, Crown, Zap, DollarSign,
-  TrendingUp, Target, Award, Sparkles, Shield, LayoutGrid
-} from 'lucide-react'
+import { Search, Filter, Plus, Edit, Trash2, Eye, RefreshCw, Download, X, CheckCircle, AlertCircle, Clock, MoreVertical, Mail, Phone, MapPin, UserPlus, Zap, DollarSign, Target, Award, Sparkles, Shield, LayoutGrid } from 'lucide-react'
+import { EmpresasIcon as Building2, PacienteIcon as Users, AssinaturasIcon as CreditCard, AgendaClinicaIcon as Calendar, PlanosIcon as Crown, ReceitaSaasIcon as TrendingUp, EmpresasIcon } from '../../components/layout/MedSyncCoreIcons'
 
 export default function AdminTenants() {
   const [tenants, setTenants] = useState([])
@@ -263,7 +258,7 @@ export default function AdminTenants() {
               <LayoutGrid className="w-6 h-6" />
               <span className="text-sm font-medium text-blue-200">Gestão de Clientes</span>
             </div>
-            <h1 className="text-2xl lg:text-3xl font-bold">Empresas (Tenants)</h1>
+            <h1 className="text-2xl lg:text-3xl font-bold flex items-center gap-2"><EmpresasIcon className="h-7 w-7 shrink-0"/>Empresas (Tenants)</h1>
             <p className="text-blue-100 mt-1">Gerencie todas as empresas clientes da plataforma</p>
           </div>
           <div className="flex items-center gap-3">
