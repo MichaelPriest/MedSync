@@ -226,16 +226,16 @@ export default function AgendaClinica() {
   const baixaSelecionadasAtuais = (grupoBaixaAtual?.sessoes || [])
     .filter((sessao) => baixaSelecionadas.includes(sessao.id)&&sessaoElegivelBaixa(sessao))
   const baixaElegiveis=(grupoBaixaAtual?.sessoes||[]).filter(sessaoElegivelBaixa)
-  const todasBaixaSelecionadas=baixaElegiveis.length>0&&baixaSelecionadasAtuais.length===baixaElegiveis.length
+  const todasBaixaSelecionadas=baixaElegiveis.length>0&&baixaSelecionadasAtuais.length===Math.min(100,baixaElegiveis.length)
   const baixaSelecaoKey=baixaSelecionadasAtuais.map(s=>s.id).sort().join(',')
-  const baixaAuth=baixaAuthOptions.find(a=>a.item_id===baixaAuthId)
+  const baixaAuth=baixaAuthOptions.find(a=>a.opcao_id===baixaAuthId)
   const baixaTemVinculo=baixaSelecionadasAtuais.some(s=>s.autorizacao_guia_compartilhada_id)
   const baixaPodeProcessar=Boolean(baixaAuth||baixaAuthId==='pendente'&&!baixaTemVinculo)
   useEffect(()=>{
     setBaixaAuthOptions([]);setBaixaAuthId('');setBaixaAuthError('');setBaixaDeclaracao(false)
     if(!baixaAberta||!tenantAtual?.id||!baixaSelecaoKey){setBaixaAuthLoading(false);return}
     let alive=true;setBaixaAuthLoading(true)
-    listarAutorizacoesBaixaClinica({tenantId:tenantAtual.id,sessoes:baixaSelecaoKey.split(',').map(id=>({id}))}).then(rows=>{if(alive){setBaixaAuthOptions(rows);if(rows.length===1)setBaixaAuthId(rows[0].item_id)}}).catch(e=>{if(alive)setBaixaAuthError(e.message||'Falha ao consultar autorizações.')}).finally(()=>{if(alive)setBaixaAuthLoading(false)})
+    listarAutorizacoesBaixaClinica({tenantId:tenantAtual.id,sessoes:baixaSelecaoKey.split(',').map(id=>({id}))}).then(rows=>{if(alive){setBaixaAuthOptions(rows);if(rows.length===1)setBaixaAuthId(rows[0].opcao_id)}}).catch(e=>{if(alive)setBaixaAuthError(e.message||'Falha ao consultar autorizações.')}).finally(()=>{if(alive)setBaixaAuthLoading(false)})
     return()=>{alive=false}
   },[baixaAberta,tenantAtual?.id,baixaSelecaoKey,baixaRevisao])
 
@@ -277,7 +277,7 @@ export default function AgendaClinica() {
     const total = baixaSelecionadasAtuais.length
     const confirmada = await clinicConfirm({
       title: `Concluir ${total} sessão(ões) e gerar guias TISS?`,
-      text: baixaAuth?'O sistema reservará e consumirá o saldo da autorização selecionada, lançando as sessões na guia principal. Se uma etapa falhar, o lote inteiro será revertido. Nenhum envio à operadora.':'As sessões serão concluídas e lançadas no faturamento para conferência. Nenhuma autorização será criada ou concedida artificialmente. Se houver erro, todo o lote será revertido.',
+      text: baixaAuth?.previa_id?'A primeira sessão real criará a guia principal, ativará a autorização antecipada e consumirá somente as sessões selecionadas. As demais serão lançadas na mesma guia. Se uma etapa falhar, todo o lote será revertido. Nenhum envio à operadora.':baixaAuth?'O sistema reservará e consumirá o saldo da autorização selecionada, lançando as sessões na guia principal. Se uma etapa falhar, o lote inteiro será revertido. Nenhum envio à operadora.':'As sessões serão concluídas e lançadas no faturamento para conferência. Nenhuma autorização será criada ou concedida artificialmente. Se houver erro, todo o lote será revertido.',
       confirmText: `Processar ${total} sessão(ões)`,
       icon: 'warning',
     })
@@ -310,7 +310,9 @@ export default function AgendaClinica() {
       } else {
         await clinicSuccess(
           'Baixa registrada e guias encaminhadas ao faturamento!',
-          resultado.consolidacao
+          resultado.guiaPrincipal
+            ? `${resultado.processadas} atendimento(s) lançados na guia ${resultado.guiaPrincipal}, utilizando a autorização antecipada. Nenhum envio realizado.`
+            : resultado.consolidacao
             ? `${resultado.processadas} atendimento(s) concluídos. ${resultado.consolidacao.guias_origem} guias reunidas na SP/SADT ${resultado.consolidacao.numero_guia_prestador}, com ${resultado.consolidacao.itens_total} lançamento(s). ${resultado.pendentesCobertura} sessão(ões) aguardam cobertura. Nenhum envio realizado.`
             : `${resultado.processadas} atendimento(s) concluídos, com guias disponíveis no faturamento. ${resultado.pendentesCobertura} aguardam verificação de cobertura. Nenhum envio realizado.`,
         )
@@ -841,7 +843,7 @@ export default function AgendaClinica() {
           </div>
           <section className="space-y-3 rounded-xl border border-blue-200 bg-blue-50/40 p-3">
             <h3 className="font-bold text-sm">Autorização existente</h3>
-            {baixaAuthLoading?<p className="text-xs text-slate-500">Conferindo datas, códigos e saldo...</p>:baixaAuthError?<p role="alert" className="text-xs text-rose-700">{baixaAuthError}</p>:<><ClinicCombobox value={baixaAuthId} onChange={v=>{setBaixaAuthId(v);setBaixaDeclaracao(false)}} disabled={baixaProcessando||!baixaSelecionadasAtuais.length} placeholder="Selecione a autorização" options={[...baixaAuthOptions.map(a=>({value:a.item_id,label:'Guia '+a.numero_guia_operadora+' · '+a.codigo_tabela+'/'+a.codigo,description:'Saldo livre '+a.saldo+' · validade '+(a.validade_ate||'não informada')})),...(!baixaTemVinculo?[{value:'pendente',label:'Sem vínculo — encaminhar para conferência'}]:[])]}/>{baixaAuth&&<div className="grid gap-2 sm:grid-cols-4">{[['Guia operadora',baixaAuth.numero_guia_operadora],['Data da autorização',baixaAuth.data_autorizacao],['Validade',baixaAuth.validade_ate||'Não informada'],['Saldo livre',baixaAuth.saldo],['Autorizadas',baixaAuth.autorizadas],['Utilizadas',baixaAuth.utilizadas],['Reservadas',baixaAuth.reservadas],['Novas reservas',baixaAuth.novas]].map(([l,v])=><div key={l} className="rounded-lg border bg-white p-2"><p className="text-xs text-slate-500">{l}</p><p className="font-semibold text-sm">{v}</p></div>)}</div>}{baixaAuthId==='pendente'&&<p className="text-xs text-amber-800">Não será criada uma autorização. A cobertura permanece sujeita à conferência do faturamento.</p>}{!baixaAuthOptions.length&&baixaSelecionadasAtuais.length>0&&<p className="text-xs text-amber-800">Nenhuma autorização TISS compatível para toda a seleção. Confira o cadastro, saldo, validade e vínculo. Autorizações antecipadas ainda não vinculadas ao TISS não são saldo operacional.</p>}</>}
+            {baixaAuthLoading?<p className="text-xs text-slate-500">Conferindo datas, códigos e saldo...</p>:baixaAuthError?<p role="alert" className="text-xs text-rose-700">{baixaAuthError}</p>:<><ClinicCombobox value={baixaAuthId} onChange={v=>{setBaixaAuthId(v);setBaixaDeclaracao(false)}} disabled={baixaProcessando||!baixaSelecionadasAtuais.length} placeholder="Selecione a autorização" options={[...baixaAuthOptions.map(a=>({value:a.opcao_id,label:(a.previa_id?'Antecipada · ':'Guia TISS · ')+a.numero_guia_operadora+' · '+a.codigo_tabela+'/'+a.codigo,description:'Saldo livre '+a.saldo+' · validade '+(a.validade_ate||'não informada')})),...(!baixaTemVinculo?[{value:'pendente',label:'Sem vínculo — encaminhar para conferência'}]:[])]}/>{baixaAuth&&<div className="grid gap-2 sm:grid-cols-4">{[['Guia operadora',baixaAuth.numero_guia_operadora],['Data da autorização',baixaAuth.data_autorizacao],['Validade',baixaAuth.validade_ate||'Não informada'],['Saldo livre',baixaAuth.saldo],['Autorizadas',baixaAuth.autorizadas],['Utilizadas',baixaAuth.utilizadas],['Reservadas',baixaAuth.reservadas],['Novas reservas',baixaAuth.novas]].map(([l,v])=><div key={l} className="rounded-lg border bg-white p-2"><p className="text-xs text-slate-500">{l}</p><p className="font-semibold text-sm">{v}</p></div>)}</div>}{baixaAuth?.previa_id&&<p className="text-xs font-semibold text-blue-800">Autorização antecipada: será ativada na primeira sessão real, mantendo as quantidades concedidas e o histórico do cadastro.</p>}{baixaAuthId==='pendente'&&<p className="text-xs text-amber-800">Não será criada uma autorização. A cobertura permanece sujeita à conferência do faturamento.</p>}{!baixaAuthOptions.length&&baixaSelecionadasAtuais.length>0&&<p className="text-xs text-amber-800">Nenhuma autorização TISS compatível para toda a seleção. Confira o cadastro, saldo, validade e vínculo. Autorizações antecipadas concedidas, ainda não vinculadas, aparecem quando a seleção é compatível e podem ser ativadas na primeira sessão real.</p>}</>}
             {grupoBaixaAtual?.sessoes[0]?.paciente_id&&<Link className={clinicSecondaryButtonClass} to={clinicPatientLink('/clinica/pacientes',grupoBaixaAtual.sessoes[0].paciente_id,{secao:'autorizacoes'})}>Consultar autorizações do paciente</Link>}
           </section>
           <section className="rounded-xl border border-slate-200">
@@ -873,7 +875,7 @@ export default function AgendaClinica() {
                     {' · '}{sessao.clinica_profissionais?.nome || 'Profissional'}
                   </span>
                   <span className="font-semibold text-slate-600">{sessao.status}</span>
-                  {!sessaoElegivelBaixa(sessao)&&<span className="text-amber-700">Horário ainda não encerrado</span>}{sessao.autorizacao_guia_compartilhada_id&&<span className="text-blue-700">Vinculada</span>}
+                  {sessao.baixa_autorizada?<span className="text-emerald-700 font-semibold">Já lançada e autorizada</span>:!sessaoElegivelBaixa(sessao)?<span className="text-amber-700">Horário ainda não encerrado</span>:sessao.baixa_materializada?<span className="text-amber-700">Lançada · conferir cobertura</span>:null}{sessao.autorizacao_guia_compartilhada_id&&<span className="text-blue-700">Vinculada</span>}
                 </label>
               ))}
             </div>
@@ -894,7 +896,7 @@ export default function AgendaClinica() {
               <p className="font-bold text-slate-900">
                 {baixaResultado.processadas} processada(s) · {baixaResultado.falhas.length} falha(s)
                 {' · '}{baixaResultado.pendentesCobertura} para conferência da cobertura
-                {baixaResultado.consolidacao && ` · 1 guia SP/SADT consolidada com ${baixaResultado.consolidacao.itens_total} itens`}
+                {baixaResultado.guiaPrincipal&&` · Autorização ativada na guia ${baixaResultado.guiaPrincipal}`}{baixaResultado.consolidacao && ` · 1 guia SP/SADT consolidada com ${baixaResultado.consolidacao.itens_total} itens`}
                 {baixaResultado.consolidacaoErro && ' · Consolidação pendente'}
               </p>
               <p className="mt-1 text-xs text-slate-600">Lançamentos no Faturamento TISS, aguardando validação e montagem do lote.</p><button type="button" className={clinicSecondaryButtonClass} disabled={baixaProcessando} onClick={()=>setBaixaRevisao(v=>v+1)}>Atualizar sessões e autorizações</button>
