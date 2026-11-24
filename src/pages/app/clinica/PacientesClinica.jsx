@@ -23,6 +23,7 @@ import {
 } from '../../../components/clinica/ClinicUI'
 import { ClinicDrawer, ClinicModal, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
 import ClinicPatientHistory from '../../../components/clinica/ClinicPatientHistory'
+import ClinicPatientSections, { PatientSectionNav, patientGroups } from '../../../components/clinica/ClinicPatientSections'
 import { useEntitlements } from '../../../contexts/EntitlementsContext'
 import ClinicCepInput from '../../../components/clinica/ClinicCepInput'
 import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
@@ -407,7 +408,9 @@ export default function PacientesClinica() {
     })
   }, [pacientes, busca, tab, convenioFiltro, agendaByPaciente])
 
+  const retornoEdicaoRef = useRef(null)
   const abrirNovo = () => {
+    retornoEdicaoRef.current=null
     setEditandoId(null)
     setForm(vazio)
     setStep(0)
@@ -415,6 +418,7 @@ export default function PacientesClinica() {
   }
 
   const abrirEdicao = (paciente) => {
+    retornoEdicaoRef.current=drawerPaciente?.id===paciente.id?{id:paciente.id,tab:drawerTab}:null
     const principal = paciente.clinica_beneficiarios?.find((item) => item.ativo !== false)
       || paciente.clinica_beneficiarios?.[0]
       || null
@@ -501,7 +505,10 @@ export default function PacientesClinica() {
       setEditandoId(null)
       setForm(vazio)
       setStep(0)
-      await carregar()
+      const lista=await carregar()
+      const retorno=retornoEdicaoRef.current
+      retornoEdicaoRef.current=null
+      if(retorno){const p=lista?.find(v=>v.id===retorno.id);if(p){setDrawerPaciente(p);setDrawerTab(retorno.tab)}}
       notify.success(editandoId ? 'Paciente atualizado com sucesso.' : 'Paciente cadastrado com sucesso.')
     } catch (error) {
       notify.error(error.message || (editandoId ? 'Falha ao atualizar paciente.' : 'Falha ao cadastrar paciente.'))
@@ -742,16 +749,9 @@ export default function PacientesClinica() {
 
   const drawerBeneficios = drawerPaciente?.clinica_beneficiarios || []
   const drawerAgenda = drawerPaciente ? agenda.filter((item) => item.paciente_id === drawerPaciente.id).sort((a, b) => new Date(b.inicio) - new Date(a.inicio)).slice(0, 4) : []
-  const drawerTabs = [
-    { value: 'geral', label: 'Visão geral', icon: UserRound },
-    { value: 'convenios', label: 'Convênios', icon: CreditCard },
-    ...(hasFeature('clinica_prontuario') ? [{ value: 'prontuario', label: 'Prontuário', icon: BookOpen }] : []),
-    ...(hasFeature('clinica_atendimentos') ? [{ value: 'atendimentos', label: 'Atendimentos', icon: Stethoscope }] : []),
-    ...(hasFeature('clinica_faturamento_tiss') ? [{ value: 'guias', label: 'Guias TISS', icon: FileText }] : []),
-    { value: 'documentos', label: 'Documentos', icon: FileText },
-    { value: 'privacidade', label: 'Consentimentos', icon: ShieldCheck },
-  ]
-  const activeDrawerTab = drawerTabs.some((item) => item.value === drawerTab) ? drawerTab : 'geral'
+  const drawerTabs = patientGroups.flatMap(g=>g.items).filter(([, ,feature])=>!feature||hasFeature(feature))
+  const activeDrawerTab = drawerTab==='observacoes'||drawerTabs.some(([value])=>value===drawerTab) ? drawerTab : 'geral'
+  const activeDrawerLabel = activeDrawerTab==='observacoes'?'Observações':drawerTabs.find(([value])=>value===activeDrawerTab)?.[1]||'Dados pessoais'
 
   return (
     <ClinicPage>
@@ -1142,16 +1142,14 @@ export default function PacientesClinica() {
       <ClinicDrawer
         open={Boolean(drawerPaciente)}
         onOpenChange={(open) => !open && setDrawerPaciente(null)}
-        title="Detalhes do paciente"
-        description="Cadastro e histórico do paciente em um só lugar."
+        title="Central do paciente"
+        description="Cadastro, assistência, agenda, autorizações e financeiro em um só lugar."
         wide
-        width="max-w-[1440px]"
+        width="max-w-[1800px]"
         footer={
           <div className="flex flex-wrap items-center justify-between gap-2">
             <button type="button" className={clinicSecondaryButtonClass} onClick={() => setDrawerPaciente(null)}>Fechar</button>
-            {hasFeature('clinica_agenda') && <button type="button" className={clinicPrimaryButtonClass} onClick={() => { setDrawerPaciente(null); window.location.href = '/clinica/agenda' }}>
-              <CalendarDays className="h-4 w-4" />Novo agendamento
-            </button>}
+            {hasFeature('clinica_agenda') && <button type="button" className={clinicPrimaryButtonClass} onClick={() => setDrawerTab('mapa')}><CalendarDays className="h-4 w-4" />Mapa de horas</button>}
           </div>
         }
       >
@@ -1165,13 +1163,15 @@ export default function PacientesClinica() {
                   <ClinicStatusBadge tone={drawerPaciente.status === 'inativo' ? 'slate' : 'emerald'}>{drawerPaciente.status === 'inativo' ? 'Paciente inativo' : 'Paciente ativo'}</ClinicStatusBadge>
                 </div>
                 <p className="mt-1 text-xs text-slate-500">{ageFromDate(drawerPaciente.data_nascimento) !== null ? `${ageFromDate(drawerPaciente.data_nascimento)} anos` : 'Idade não informada'} · {drawerPaciente.data_nascimento || 'Data não informada'} · {drawerPaciente.sexo || '—'}</p>
-                <p className="mt-1 text-xs text-slate-500">CPF {drawerPaciente.cpf || 'não informado'}</p>
+                <p className="mt-1 text-xs text-slate-500">Prontuário {drawerPaciente.numero_prontuario || 'não informado'} · {unidadeAtual?.nome || 'Todas as unidades'}</p>
               </div>
+              <div className="flex flex-wrap gap-2"><button type="button" className={clinicSecondaryButtonClass} onClick={()=>setDrawerTab('observacoes')}><FileText className="h-4 w-4"/>Observações</button><button type="button" className={clinicSecondaryButtonClass} onClick={()=>abrirEdicao(drawerPaciente)}><Pencil className="h-4 w-4"/>Editar cadastro</button></div>
             </div>
 
             <div className="sticky top-0 z-10 bg-white pb-2">
-              <ClinicTabs items={drawerTabs} value={activeDrawerTab} onChange={setDrawerTab} />
+              <PatientSectionNav value={activeDrawerTab} onChange={setDrawerTab} hasFeature={hasFeature}/>
             </div>
+            <h2 className="text-lg font-extrabold text-slate-900">{activeDrawerLabel}</h2>
 
             {activeDrawerTab === 'geral' && (
               <div className="grid items-start gap-4 lg:grid-cols-2">
@@ -1200,6 +1200,18 @@ export default function PacientesClinica() {
                   <p className="text-sm font-bold text-slate-900">Informações cadastrais</p>
                   <div className="mt-3 grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
                     {[
+                      ['Nome completo', drawerPaciente.nome],
+                      ['Data de nascimento', drawerPaciente.data_nascimento],
+                      ['CPF', drawerPaciente.cpf],
+                      ['Sexo', drawerPaciente.sexo],
+                      ['Telefone secundário', drawerPaciente.telefone_secundario],
+                      ['CEP', drawerPaciente.cep],
+                      ['Logradouro', drawerPaciente.logradouro],
+                      ['Número', drawerPaciente.numero],
+                      ['Complemento', drawerPaciente.complemento],
+                      ['Bairro', drawerPaciente.bairro],
+                      ['Cidade', drawerPaciente.cidade],
+                      ['UF', drawerPaciente.uf],
                       ['Prontuário', drawerPaciente.numero_prontuario],
                       ['Nome social', drawerPaciente.nome_social],
                       ['RG', drawerPaciente.rg],
@@ -1396,6 +1408,9 @@ export default function PacientesClinica() {
                 </div>
               )}
             </div>
+            )}
+            {!['geral','convenios','documentos','privacidade','prontuario','atendimentos','guias'].includes(activeDrawerTab) && (
+              <ClinicPatientSections key={tenantAtual.id+':'+drawerPaciente.id+':'+activeDrawerTab+':'+(unidadeAtual?.id||'')} tab={activeDrawerTab} tenantId={tenantAtual.id} paciente={drawerPaciente} unidadeId={unidadeAtual?.id||null}/>
             )}
             {['prontuario', 'atendimentos', 'guias'].includes(activeDrawerTab) && (
               <ClinicPatientHistory
