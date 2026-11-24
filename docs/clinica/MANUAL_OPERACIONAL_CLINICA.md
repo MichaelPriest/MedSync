@@ -44,6 +44,34 @@ Na **Agenda**:
 
 No Atendimento, selecione o episódio correto. Registre a assistência e seus documentos conforme a competência do profissional. O prontuário longitudinal reúne os registros do paciente; não confunda dados de episódios distintos.
 
+### Workspace assistencial e prontuário
+
+- Na fila de Atendimentos, utilize os filtros de data, profissional e situação. As preferências gerais permanecem na sessão do navegador, separadas por usuário, organização e unidade. O atalho Agenda abre a data selecionada.
+- Confirme o nome do paciente e o número do episódio antes de registrar informações. Os atalhos Atendimentos e Prontuário mantêm o episódio quando abertos a partir da identificação do atendimento.
+- Verifique os alertas longitudinais ativos. A mensagem de erro de carregamento não significa ausência de alertas; recarregue antes de prosseguir.
+- Em Evoluções, o profissional responsável vinculado ao login, com acesso ao módulo de prontuário, pode registrar SOAP, salvar rascunho, revisar e editar os próprios registros SOAP não assinados. A assinatura é uma ação separada e usa a validação do servidor. O prontuário longitudinal permanece em modo de consulta.
+- Em Prescrições e exames, confira os itens e a posologia registrados. O profissional responsável pode assinar sua própria prescrição em rascunho, quando permitido pelo servidor. Não interprete uma solicitação de exame como procedimento executado.
+- Utilize os painéis laterais de triagem, anamnese, sinais vitais, prescrições, exames, laudos, documentos, avaliações e adendos. Documentos são criados como rascunhos; a assinatura preserva a imutabilidade conforme o tipo de registro.
+- Consulte Pendências do atendimento: os atalhos levam à evolução/anamnese, prescrições ou documentos que exigem conferência. O percentual é apenas um indicador de preenchimento; não substitui a validação de encerramento. Resolva também os dados TISS necessários. Não encerre episódios fictícios nem utilize assinatura de terceiros.
+- As evoluções SOAP operacionais têm salvamento explícito do rascunho. Não confundir com o autosave já existente no editor de anamnese. Ao mudar de episódio, os formulários operacionais são reinicializados.
+
+### Roteiro de homologação do redesign (pendente de execução)
+
+Usar tenant de teste e dados fictícios, sem transmitir guias às operadoras.
+
+| Cenário | Resultado esperado |
+|---|---|
+| Filtros, agenda e navegação entre páginas | Data selecionada e episódio correto; contadores coerentes |
+| Troca rápida de dois pacientes | Nenhum conteúdo clínico do episódio anterior aparece no novo |
+| SOAP vazio, rascunho, edição e assinatura | Vazio rejeitado; rascunho persistido; registro assinado não editável |
+| Prescrição em rascunho | Itens, autoria e situação visíveis; assinatura pelo profissional habilitado |
+| Acesso de outro profissional e de outro tenant | Nenhuma ampliação de acesso; validações de servidor mantidas |
+| Alertas ativos e erro de carregamento | Alertas exibidos; erro não confundido com ausência de alertas |
+| Laudo e documento | Vínculo com exame/prescrição do episódio atual; assinatura e imutabilidade |
+| Encerramento | Bloqueios reais, validação TISS e encaminhamento correto para faturamento |
+| PIC, autorização e procedimentos | Fluxos anteriores preservados; sem baixa ou cobrança duplicada |
+| Desktop, tablet, mobile | Painéis utilizáveis, rodapés acessíveis e ausência de sobreposição |
+
 PIC: na Central do Paciente → PIC, cadastre o plano, objetivos, estratégias, metas, critérios, alvo percentual e revisão prevista. Salve como rascunho e solicite validação por profissional habilitado, vinculado ao usuário e com conselho cadastrado. O plano validado fica ativo. Revisões mantêm versões; um novo rascunho pode suspender a execução até validação. Encerramento também deve ser realizado conforme o fluxo autorizado.
 
 Em Atendimento → Execução PIC, use somente o episódio real aberto/selecionado e as metas do plano ativo. Informe tentativas e acertos efetivos (acertos não podem superar tentativas). A performance apresenta resultados registrados por meta, não diagnóstico nem inferência clínica automática. O PIC não gera cobrança e sua validação não equivale a assinatura digital certificada. Use Prontuário → PIC e metas / Performance PIC para consultar o contexto longitudinal conforme as permissões.
