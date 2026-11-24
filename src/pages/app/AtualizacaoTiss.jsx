@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertCircle, CheckCircle2, FileSearch, Inbox, RefreshCw, ShieldCheck, WalletCards } from 'lucide-react'
+import { AlertCircle, CheckCircle2, FileSearch, RefreshCw } from 'lucide-react'
+import { FinanceiroClinicoIcon as WalletCards, AtualizacaoTissIcon } from '../../components/layout/MedSyncCoreIcons'
+import { RetornoTissIcon as Inbox, GuiaAutorizadaIcon as ShieldCheck } from '../../components/layout/MedSyncTissIcons'
 import toast from 'react-hot-toast'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
@@ -178,7 +180,7 @@ export default function AtualizacaoTiss() {
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <div className="flex items-center gap-2 text-sm text-indigo-200"><ShieldCheck className="h-4 w-4" /> Central segura de consulta TISS</div>
-              <h1 className="mt-2 text-2xl font-bold">Atualização via Webservice</h1>
+              <h1 className="mt-2 text-2xl font-bold flex items-center gap-2"><AtualizacaoTissIcon className="h-7 w-7 shrink-0 text-blue-700 dark:text-blue-300"/>Atualização via Webservice</h1>
               <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-300">Solicite diretamente à operadora demonstrativos e status. O MedSync preserva o XML retornado e somente atualiza guias, glosas, pagamentos ou recursos quando a resposta da operadora contém evidência compatível.</p>
             </div>
             <Link to="/integracoes/tiss/retornos" className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-medium hover:bg-white/20"><Inbox className="h-4 w-4" /> Caixa de Retornos TISS</Link>
