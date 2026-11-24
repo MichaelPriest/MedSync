@@ -29,23 +29,19 @@ import ProntuarioComplementarClinica from '../../../components/clinica/Prontuari
 import { useTenant } from '../../../contexts/TenantContext'
 import { useAuth } from '../../../contexts/AuthContext'
 import { notify } from '../../../lib/notify'
-import { clinicSuccess } from '../../../lib/clinicFeedback'
+import { clinicConfirm, clinicSuccess } from '../../../lib/clinicFeedback'
 import {
   abrirAtendimentoClinica,
+  assinarPrescricaoClinica,
   atualizarDadosTissAtendimentoClinica,
   atualizarStatusAtendimentoClinica,
   gerarGuiaRascunhoClinica,
   listarAtendimentosClinica,
   criarExameClinica,
   criarPrescricaoClinica,
-  listarAnexosClinica,
   listarBeneficiariosClinica,
-  listarEvolucoesClinica,
-  listarExamesClinica,
   listarPacientesClinica,
-  listarPrescricoesClinica,
   listarProfissionaisClinica,
-  listarSinaisVitaisClinica,
   obterProfissionalLogadoClinica,
   registrarSinaisVitaisClinica,
   uploadAnexoClinica,
@@ -54,6 +50,10 @@ import {
 import {
   encerrarAtendimentoAmbulatorialClinica,
   obterProntidaoEncerramentoClinica,
+  carregarProntuarioAmbulatorial,
+  registrarEvolucaoEstruturadaClinica,
+  atualizarEvolucaoRascunhoClinica,
+  assinarEvolucaoClinica,
 } from '../../../services/clinicaProntuarioService'
 import {
   TISS_ATENDIMENTO_RN,
@@ -68,6 +68,10 @@ import {
   TISS_TIPO_GUIA_CLINICA,
 } from '../../../constants/clinicaTissAtendimento'
 
+const evolucaoVazia = { titulo: '', subjetivo: '', objetivo: '', avaliacao: '', plano: '' }
+const vitalVazio = { pressaoSistolica: '', pressaoDiastolica: '', frequenciaCardiaca: '', frequenciaRespiratoria: '', temperatura: '', spo2: '', pesoKg: '', alturaCm: '', glicemiaMgDl: '', escalaDor: '', observacao: '' }
+const prescricaoVazia = { tipo: 'medicamento', titulo: '', observacoes: '', descricao: '', dose: '', unidade: '', via: '', frequencia: '', duracao: '', instrucoes: '' }
+const exameVazio = { codigoTuss: '', descricao: '', justificativa: '' }
 const prontidaoVazia = {
     temRegistroAssinado: false,
     evolucaoAssinada: false,
@@ -151,6 +155,12 @@ export default function AtendimentosClinica() {
   const [profissionalLogado, setProfissionalLogado] = useState(null)
   const [atendimentos, setAtendimentos] = useState([])
   const [assistencialResult, setAssistencialResult] = useState(null)
+  const [assistencialErro, setAssistencialErro] = useState('')
+  const [evolucaoOpen, setEvolucaoOpen] = useState(false)
+  const [evolucaoForm, setEvolucaoForm] = useState(evolucaoVazia)
+  const [evolucaoEditando, setEvolucaoEditando] = useState(null)
+  const [assinando, setAssinando] = useState(null)
+  const escritaEmCurso = useRef(false)
   const assistencialRequest = useRef(0)
   const [anexoLoading, setAnexoLoading] = useState(false)
   const anexoInputRef = useRef(null)
@@ -278,35 +288,86 @@ export default function AtendimentosClinica() {
   const exames = assistencial?.exames || []
   const anexos = assistencial?.anexos || []
   const prontidaoEncerramento = assistencial?.prontidao || prontidaoVazia
+  const alertas = assistencial?.alertas || []
+  const fechado = !selecionado || ['pronto_faturar','encerrado','cancelado'].includes(selecionado.status) || Boolean(assistencial?.encerramento)
+  const podeRegistrarEvolucao = !fechado && Boolean(assistencial) && hasFeature('clinica_prontuario') && Boolean(profissionalLogado?.id && profissionalLogado.id === selecionado?.profissional_id)
+  const podeAssinarRegistro = !fechado && Boolean(assistencial) && Boolean(profissionalLogado?.id && profissionalLogado.id === selecionado?.profissional_id)
+  const ocupado = salvandoAssistencial || encerrando || anexoLoading || Boolean(assinando) || Boolean(gerando)
   const carregarAssistencial = useCallback(async () => {
     const request = ++assistencialRequest.current
     const id = selecionado?.id
+    setAssistencialErro('')
     if (!id || !tenantAtual?.id) {
       setAssistencialResult(null)
       return
     }
     try {
-      const [ev, sv, pr, ex, an, prontidao] = await Promise.all([
-        listarEvolucoesClinica({ tenantId: tenantAtual.id, atendimentoId: id }),
-        listarSinaisVitaisClinica({ tenantId: tenantAtual.id, atendimentoId: id }),
-        listarPrescricoesClinica({ tenantId: tenantAtual.id, atendimentoId: id }),
-        listarExamesClinica({ tenantId: tenantAtual.id, atendimentoId: id }),
-        listarAnexosClinica({ tenantId: tenantAtual.id, atendimentoId: id }),
+      const [dados, prontidao] = await Promise.all([
+        carregarProntuarioAmbulatorial({ tenantId: tenantAtual.id, atendimentoId: id, pacienteId: selecionado.paciente_id }),
         obterProntidaoEncerramentoClinica({ tenantId: tenantAtual.id, atendimentoId: id }),
       ])
-      if (request === assistencialRequest.current) setAssistencialResult({ chave: tenantAtual.id + ':' + id, evolucoes: ev, sinais: sv, prescricoes: pr, exames: ex, anexos: an, prontidao })
+      if (request === assistencialRequest.current) setAssistencialResult({ chave: tenantAtual.id + ':' + id, evolucoes: dados.evolucoes, sinais: dados.sinaisVitais, prescricoes: dados.prescricoes, exames: dados.exames, anexos: dados.anexos, alertas: dados.alertas, encerramento: dados.encerramento, prontidao })
     } catch (error) {
-      if (request === assistencialRequest.current) notify.error(error.message || 'Falha ao carregar dados assistenciais.')
+      if (request === assistencialRequest.current) { setAssistencialResult(null); setAssistencialErro(error.message || 'Falha ao carregar dados assistenciais.'); notify.error(error.message || 'Falha ao carregar dados assistenciais.') }
     }
-  }, [selecionado?.id, tenantAtual?.id])
+  }, [selecionado?.id, selecionado?.paciente_id, tenantAtual?.id])
 
   useEffect(() => { void carregarAssistencial() }, [carregarAssistencial])
 
+  useEffect(() => {
+    setVitalOpen(false); setPrescricaoOpen(false); setExameOpen(false); setEncerrarOpen(false); setEvolucaoOpen(false); setAcoesOpen(false)
+    setVitalForm(vitalVazio); setPrescricaoForm(prescricaoVazia); setExameForm(exameVazio); setEvolucaoForm(evolucaoVazia); setEvolucaoEditando(null)
+  }, [chaveAssistencial])
+
   const selecionarEpisodio = (id) => {
+    if (ocupado || escritaEmCurso.current) return
     if (atendimentoQuery && id !== atendimentoQuery) { const params = new URLSearchParams(searchParams); params.set('atendimento', id); setSearchParams(params) }
     setSelecionadoId(id)
     setTab('episodio')
     setVitalOpen(false); setPrescricaoOpen(false); setExameOpen(false); setEncerrarOpen(false); setAcoesOpen(false)
+  }
+
+  const abrirEvolucao = (item = null) => {
+    if (!podeRegistrarEvolucao || ocupado) return
+    if (item && (item.assinado_em || item.profissional_id !== profissionalLogado.id || !evolucoes.some(e => e.id === item.id))) return
+    setEvolucaoEditando(item?.id || null)
+    setEvolucaoForm(item ? { titulo: item.titulo || '', subjetivo: item.subjetivo || '', objetivo: item.objetivo || '', avaliacao: item.avaliacao || '', plano: item.plano || '' } : evolucaoVazia)
+    setEvolucaoOpen(true)
+  }
+
+  const salvarEvolucao = async event => {
+    event.preventDefault()
+    if (!podeRegistrarEvolucao || escritaEmCurso.current || ocupado) return
+    if (![evolucaoForm.subjetivo, evolucaoForm.objetivo, evolucaoForm.avaliacao, evolucaoForm.plano].some(v => v.trim())) { notify.error('Preencha ao menos um campo SOAP.'); return }
+    if (evolucaoEditando && !evolucoes.some(item => item.id === evolucaoEditando && !item.assinado_em && item.profissional_id === profissionalLogado.id)) return
+    escritaEmCurso.current = true
+    setSalvandoAssistencial(true)
+    try {
+      const dados = { tenantId: tenantAtual.id, tipo: 'evolucao', ...evolucaoForm }
+      if (evolucaoEditando) await atualizarEvolucaoRascunhoClinica({ ...dados, evolucaoId: evolucaoEditando, formato: 'soap' })
+      else await registrarEvolucaoEstruturadaClinica({ ...dados, atendimentoId: selecionado.id, profissionalId: profissionalLogado.id })
+      setEvolucaoOpen(false); setEvolucaoForm(evolucaoVazia); setEvolucaoEditando(null)
+      await carregarAssistencial()
+      notify.success('Evolução salva como rascunho. Confira antes de assinar.')
+    } catch (error) { notify.error(error.message || 'Falha ao salvar evolução.') }
+    finally { escritaEmCurso.current = false; setSalvandoAssistencial(false) }
+  }
+
+  const assinarRegistro = async (tipo, item) => {
+    if (!podeAssinarRegistro || ocupado || escritaEmCurso.current || item?.assinado_em || item?.profissional_id !== profissionalLogado.id) return
+    const lista = tipo === 'evolucao' ? evolucoes : prescricoes
+    if (!lista.some(registro => registro.id === item.id)) return
+    escritaEmCurso.current = true
+    setAssinando(item.id)
+    try {
+      const confirmed = await clinicConfirm({ title: tipo === 'evolucao' ? 'Assinar evolução?' : 'Assinar prescrição?', text: 'Confira o conteúdo. Após a assinatura, o registro ficará imutável.', confirmText: 'Assinar', cancelText: 'Voltar' })
+      if (!confirmed) return
+      if (tipo === 'evolucao') await assinarEvolucaoClinica({ tenantId: tenantAtual.id, evolucaoId: item.id })
+      else await assinarPrescricaoClinica({ tenantId: tenantAtual.id, prescricaoId: item.id })
+      await carregarAssistencial()
+      notify.success('Registro assinado.')
+    } catch (error) { notify.error(error.message || 'Falha ao assinar registro.') }
+    finally { escritaEmCurso.current = false; setAssinando(null) }
   }
 
   const beneficiosPaciente = useMemo(
@@ -396,7 +457,7 @@ export default function AtendimentosClinica() {
 
 
   const abrirEncerramento = () => {
-    if (!selecionado) return
+    if (fechado || !assistencial || ocupado) return
     setAcoesOpen(false)
     setEncerramentoForm({
       desfecho: 'conclusao',
@@ -415,7 +476,7 @@ export default function AtendimentosClinica() {
 
   const encerrar = async (event) => {
     event.preventDefault()
-    if (!selecionado) return
+    if (fechado || ocupado || !assistencial) return
 
     if (!prontidaoEncerramento.podeEncerrar) {
       notify.error('Resolva as pendências clínicas exibidas antes de encerrar o atendimento.')
@@ -494,7 +555,7 @@ export default function AtendimentosClinica() {
 
   const salvarSinais = async (event) => {
     event.preventDefault()
-    if (!selecionado) return
+    if (fechado || ocupado || !assistencial) return
     setSalvandoAssistencial(true)
     try {
       await registrarSinaisVitaisClinica({
@@ -520,7 +581,7 @@ export default function AtendimentosClinica() {
 
   const salvarPrescricao = async (event) => {
     event.preventDefault()
-    if (!selecionado) return
+    if (fechado || ocupado || !assistencial) return
     setSalvandoAssistencial(true)
     try {
       await criarPrescricaoClinica({
@@ -556,7 +617,7 @@ export default function AtendimentosClinica() {
 
   const salvarExame = async (event) => {
     event.preventDefault()
-    if (!selecionado) return
+    if (fechado || ocupado || !assistencial) return
     if (!exameForm.codigoTuss || !exameForm.descricao) {
       notify.error('Selecione o exame no catálogo TUSS 22 antes de solicitar.')
       return
@@ -585,7 +646,7 @@ export default function AtendimentosClinica() {
   const anexarArquivo = async (event) => {
     const file = event.target.files?.[0]
     event.target.value = ''
-    if (!file || !selecionado || !tenantAtual?.id) return
+    if (!file || fechado || ocupado || !assistencial || !tenantAtual?.id) return
 
     setAnexoLoading(true)
     try {
@@ -621,7 +682,7 @@ export default function AtendimentosClinica() {
   const bloqueiosEncerramento = useMemo(() => {
     const itens = []
     if (!prontidaoEncerramento.temRegistroAssinado) {
-      itens.push({ id: 'registro', label: 'Assine uma anamnese ou evolução clínica', tab: 'anamnese' })
+      itens.push({ id: 'registro', label: 'Assine uma anamnese ou evolução clínica', tab: evolucoes.length ? 'evolucoes' : 'anamnese' })
     }
     if (prontidaoEncerramento.prescricoesRascunho > 0) {
       itens.push({ id: 'prescricoes', label: `${prontidaoEncerramento.prescricoesRascunho} prescrição(ões) em rascunho`, tab: 'prescricoes' })
@@ -630,7 +691,7 @@ export default function AtendimentosClinica() {
       itens.push({ id: 'documentos', label: `${prontidaoEncerramento.documentosRascunho} documento(s) clínico(s) em rascunho`, tab: 'documentos' })
     }
     return itens
-  }, [prontidaoEncerramento])
+  }, [prontidaoEncerramento, evolucoes.length])
 
   const latestByType = useMemo(() => {
     const map = new Map()
@@ -779,7 +840,7 @@ export default function AtendimentosClinica() {
               {filtrados.map((a) => {
                 const active = a.id === selecionadoId
                 return (
-                  <button key={a.id} type="button" onClick={() => selecionarEpisodio(a.id)} aria-pressed={active} className={`mb-1.5 flex w-full gap-3 rounded-lg border p-3 text-left transition ${active ? 'border-blue-200 bg-blue-50/70 ring-1 ring-blue-100' : 'border-transparent hover:bg-slate-50'}`}>
+                  <button key={a.id} type="button" onClick={() => selecionarEpisodio(a.id)} disabled={ocupado} aria-pressed={active} className={`mb-1.5 flex w-full gap-3 rounded-lg border p-3 text-left transition ${active ? 'border-blue-200 bg-blue-50/70 ring-1 ring-blue-100' : 'border-transparent hover:bg-slate-50'}`}>
                     <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[11px] font-extrabold ${active ? 'bg-blue-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600'}`}>
                       {patientInitials(a.clinica_pacientes?.nome)}
                     </span>
@@ -822,7 +883,7 @@ export default function AtendimentosClinica() {
               <button
                 type="button"
                 onClick={abrirEncerramento}
-                disabled={!selecionado || ['pronto_faturar', 'encerrado', 'cancelado'].includes(selecionado.status)}
+                disabled={fechado || ocupado || !assistencial}
                 className={clinicPrimaryButtonClass}
               >
                 Encerrar atendimento <ChevronDown className="h-4 w-4" />
@@ -865,25 +926,30 @@ export default function AtendimentosClinica() {
                   </div>
                 </div>
 
+                <div className="border-b border-slate-100 px-4 py-3">
+                  {!assistencial ? <ClinicFormHint tone={assistencialErro ? 'warning' : 'info'}>{assistencialErro ? 'Não foi possível carregar os registros clínicos. ' : 'Carregando registros e alertas do paciente... '}{assistencialErro && <button type="button" onClick={() => void carregarAssistencial()} className="font-bold underline">Tentar novamente</button>}</ClinicFormHint> : alertas.length ? <div className="rounded-xl border border-rose-200 bg-rose-50 p-3"><p className="mb-2 text-xs font-bold text-rose-800">Alertas longitudinais ativos · {alertas.length}</p><div className="flex flex-wrap gap-2">{alertas.map(a => <ClinicStatusBadge key={a.id} tone={['alta','critica'].includes(a.severidade) || a.tipo === 'alergia' ? 'rose' : 'amber'}>{a.tipo?.replaceAll('_',' ')}: {a.descricao}</ClinicStatusBadge>)}</div></div> : <p className="text-xs text-slate-500">Nenhum alerta ativo registrado para este paciente.</p>}
+                  {fechado && <p className="mt-2 text-xs font-semibold text-slate-600">Episódio finalizado ou cancelado · consulta dos registros.</p>}
+                </div>
                 <div className="border-b border-slate-100 bg-white px-4 py-3">
                   <div className="grid gap-2 sm:grid-cols-2 2xl:grid-cols-5">
-                    <button type="button" onClick={() => setVitalOpen(true)} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-left transition hover:border-rose-200 hover:bg-rose-50">
+                    <button type="button" disabled={fechado || ocupado || !assistencial} onClick={() => setVitalOpen(true)} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-left transition hover:border-rose-200 hover:bg-rose-50">
                       <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-rose-100 text-rose-600"><HeartPulse className="h-4 w-4" /></span>
                       <span><span className="block text-[11px] font-bold text-slate-800">Sinais vitais</span><span className="text-[9px] text-slate-400">Registrar aferição</span></span>
                     </button>
+                    <button type="button" onClick={() => setTab('evolucoes')} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-left transition hover:border-blue-200 hover:bg-blue-50"><span className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-100 text-blue-600"><FileText className="h-4 w-4"/></span><span><span className="block text-[11px] font-bold text-slate-800">Evoluções</span><span className="text-[9px] text-slate-400">SOAP e registros</span></span></button>
                     <button type="button" onClick={() => setTab('anamnese')} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-left transition hover:border-blue-200 hover:bg-blue-50">
                       <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-100 text-blue-600"><FileText className="h-4 w-4" /></span>
                       <span><span className="block text-[11px] font-bold text-slate-800">Anamnese</span><span className="text-[9px] text-slate-400">Registrar no episódio atual</span></span>
                     </button>
-                    <button type="button" onClick={() => setPrescricaoOpen(true)} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-left transition hover:border-violet-200 hover:bg-violet-50">
+                    <button type="button" disabled={fechado || ocupado || !assistencial} onClick={() => setPrescricaoOpen(true)} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-left transition hover:border-violet-200 hover:bg-violet-50">
                       <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-violet-100 text-violet-600"><ClipboardCheck className="h-4 w-4" /></span>
                       <span><span className="block text-[11px] font-bold text-slate-800">Prescrever</span><span className="text-[9px] text-slate-400">Medicamentos e condutas</span></span>
                     </button>
-                    <button type="button" onClick={() => setExameOpen(true)} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-left transition hover:border-cyan-200 hover:bg-cyan-50">
+                    <button type="button" disabled={fechado || ocupado || !assistencial} onClick={() => setExameOpen(true)} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-left transition hover:border-cyan-200 hover:bg-cyan-50">
                       <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-cyan-100 text-cyan-700"><Stethoscope className="h-4 w-4" /></span>
                       <span><span className="block text-[11px] font-bold text-slate-800">Solicitar exame</span><span className="text-[9px] text-slate-400">Catálogo TUSS 22</span></span>
                     </button>
-                    <button type="button" disabled={anexoLoading} onClick={() => anexoInputRef.current?.click()} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-left transition hover:border-amber-200 hover:bg-amber-50 disabled:opacity-50">
+                    <button type="button" disabled={fechado || ocupado || !assistencial} onClick={() => anexoInputRef.current?.click()} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-left transition hover:border-amber-200 hover:bg-amber-50 disabled:opacity-50">
                       <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-100 text-amber-700"><Paperclip className="h-4 w-4" /></span>
                       <span><span className="block text-[11px] font-bold text-slate-800">Anexar</span><span className="text-[9px] text-slate-400">Documentos e imagens</span></span>
                     </button>
@@ -919,6 +985,7 @@ export default function AtendimentosClinica() {
                       { value:'episodio', label:'Resumo do episódio' },
                       { value:'triagem', label:'Triagem' },
                       { value:'anamnese', label:'Anamnese' },
+                      { value:'evolucoes', label:'Evoluções', count:evolucoes.length },
                       { value:'procedimentos', label:'Procedimentos' },
                       { value:'avaliacoes', label:'Avaliações' },
                       ...(hasFeature('clinica_prontuario')?[{value:'pic_execucoes',label:'Execução PIC'},{value:'pic_performance',label:'Performance PIC'}]:[]),
@@ -965,18 +1032,30 @@ export default function AtendimentosClinica() {
                     )}
 
 
-                    {['triagem','anamnese','procedimentos','avaliacoes','laudos','documentos'].includes(tab) && (
+                    {tab === 'evolucoes' && (
+                      <div className="space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-sm font-bold text-slate-900">Evoluções do episódio</h3><p className="text-xs text-slate-500">Registro SOAP, revisão e assinatura.</p></div>{podeRegistrarEvolucao && <button type="button" disabled={ocupado} onClick={() => abrirEvolucao()} className={clinicPrimaryButtonClass}><Plus className="h-4 w-4"/>Nova evolução</button>}</div>
+                        {!podeRegistrarEvolucao && !fechado && <ClinicFormHint>Registro disponível ao profissional responsável autenticado, com acesso ao módulo de prontuário.</ClinicFormHint>}
+                        {evolucoes.length ? evolucoes.map(item => <article key={item.id} className="rounded-xl border border-slate-200 p-4">
+                          <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="font-semibold text-slate-900">{item.titulo || item.tipo || 'Evolução clínica'}</p><p className="text-xs text-slate-500">{item.clinica_profissionais?.nome || 'Equipe clínica'} · {new Date(item.created_at).toLocaleString('pt-BR')}</p></div><ClinicStatusBadge tone={item.assinado_em ? 'emerald' : 'amber'}>{item.assinado_em ? 'Assinado' : 'Não assinado'}</ClinicStatusBadge></div>
+                          <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6 text-slate-700">{item.conteudo || 'Sem conteúdo registrado'}</p>
+                          {podeAssinarRegistro && !item.assinado_em && item.profissional_id === profissionalLogado?.id && <div className="mt-3 flex flex-wrap gap-2">{podeRegistrarEvolucao && item.tipo === 'evolucao' && [item.subjetivo,item.objetivo,item.avaliacao,item.plano].some(Boolean) && <button type="button" disabled={ocupado} onClick={() => abrirEvolucao(item)} className={clinicSecondaryButtonClass}>Editar SOAP</button>}<button type="button" disabled={ocupado} onClick={() => void assinarRegistro('evolucao', item)} className={clinicPrimaryButtonClass}>Assinar registro</button></div>}
+                        </article>) : <ClinicEmptyState title="Sem evoluções" description="Os registros clínicos do episódio aparecerão aqui." icon={FileText}/>}
+                      </div>
+                    )}
+
+                    {['triagem','anamnese','procedimentos','avaliacoes','laudos','documentos'].includes(tab) && assistencial && (
                       <ProntuarioComplementarClinica
                         key={tenantAtual.id + ':' + selecionado.id}
                         tab={tab}
                         tenantId={tenantAtual.id}
                         atendimento={selecionado}
-                        fechado={['pronto_faturar','encerrado','cancelado'].includes(selecionado.status)}
+                        fechado={fechado}
                         sinaisVitais={sinais}
                         exames={exames}
                         prescricoes={prescricoes}
-                        alertas={[]}
-                        encerramento={null}
+                        alertas={alertas}
+                        encerramento={assistencial?.encerramento || null}
                         onChanged={() => { void carregarAssistencial(); void carregar() }}
                         onEncerrar={abrirEncerramento}
                       />
@@ -985,7 +1064,7 @@ export default function AtendimentosClinica() {
                     {hasFeature('clinica_prontuario')&&['pic_execucoes','pic_performance'].includes(tab)&&<ClinicPatientPIC key={tenantAtual.id+':'+selecionado.id+':'+tab} tab={tab==='pic_execucoes'?'execucoes':'performance'} tenantId={tenantAtual.id} pacienteId={selecionado.paciente_id} unidadeId={selecionado.unidade_id} atendimentoId={tab==='pic_execucoes'?selecionado.id:null}/>}
                     {tab === 'sinais' && (
                       <div>
-                        <div className="mb-3 flex items-center justify-between gap-3"><div><h3 className="text-sm font-bold text-slate-900">Sinais vitais</h3><p className="mt-0.5 text-[10px] text-slate-500">Aferições seriadas do episódio ambulatorial.</p></div><button type="button" onClick={() => setVitalOpen(true)} className={clinicPrimaryButtonClass}><Plus className="h-4 w-4"/>Registrar</button></div>
+                        <div className="mb-3 flex items-center justify-between gap-3"><div><h3 className="text-sm font-bold text-slate-900">Sinais vitais</h3><p className="mt-0.5 text-[10px] text-slate-500">Aferições seriadas do episódio ambulatorial.</p></div><button type="button" disabled={fechado || ocupado || !assistencial} onClick={() => setVitalOpen(true)} className={clinicPrimaryButtonClass}><Plus className="h-4 w-4"/>Registrar</button></div>
                         <ClinicDataTable
                           data={sinais}
                           emptyTitle="Sem sinais vitais"
@@ -1010,11 +1089,11 @@ export default function AtendimentosClinica() {
                     {tab === 'prescricoes' && (
                       <div className="grid gap-3 lg:grid-cols-2">
                         <div className="rounded-xl border border-slate-200 p-3">
-                          <div className="mb-3 flex items-center justify-between"><div><h3 className="text-sm font-bold text-slate-900">Prescrições</h3><p className="text-[10px] text-slate-500">{prescricoes.length} registro(s)</p></div><button type="button" onClick={() => setPrescricaoOpen(true)} className="text-[10px] font-semibold text-[#0757f2]">Nova</button></div>
-                          {prescricoes.length ? <div className="space-y-2">{prescricoes.map((p)=><div key={p.id} className="rounded-lg bg-slate-50 p-3"><p className="text-xs font-bold text-slate-900">{p.titulo || p.tipo}</p><p className="mt-1 text-[10px] text-slate-500">{new Date(p.prescrita_em).toLocaleString('pt-BR')}</p></div>)}</div> : <p className="py-6 text-center text-[10px] text-slate-400">Nenhuma prescrição.</p>}
+                          <div className="mb-3 flex items-center justify-between"><div><h3 className="text-sm font-bold text-slate-900">Prescrições</h3><p className="text-[10px] text-slate-500">{prescricoes.length} registro(s)</p></div><button type="button" disabled={fechado || ocupado || !assistencial} onClick={() => setPrescricaoOpen(true)} className="text-[10px] font-semibold text-[#0757f2]">Nova</button></div>
+                          {prescricoes.length ? <div className="space-y-2">{prescricoes.map(p => <article key={p.id} className="rounded-lg border border-slate-100 bg-slate-50 p-3"><div className="flex flex-wrap justify-between gap-2"><p className="text-xs font-bold text-slate-900">{p.titulo || p.tipo}</p><ClinicStatusBadge tone={p.assinado_em ? 'emerald' : 'amber'}>{p.assinado_em ? 'Assinada' : p.status || 'Sem assinatura'}</ClinicStatusBadge></div><p className="mt-1 text-xs text-slate-500">{new Date(p.prescrita_em).toLocaleString('pt-BR')}</p>{(p.clinica_prescricao_itens || []).map(item => <div key={item.id} className="mt-2 rounded-md bg-white p-2"><p className="text-xs font-semibold text-slate-800">{item.descricao}</p><p className="text-xs text-slate-500">{[item.dose,item.unidade,item.via,item.frequencia,item.duracao].filter(Boolean).join(' · ')}</p>{item.instrucoes && <p className="text-xs text-slate-600">{item.instrucoes}</p>}</div>)}{p.observacoes && <p className="mt-2 whitespace-pre-wrap text-xs text-slate-600">{p.observacoes}</p>}{podeAssinarRegistro && p.status === 'rascunho' && !p.assinado_em && p.profissional_id === profissionalLogado?.id && <button type="button" disabled={ocupado} onClick={() => void assinarRegistro('prescricao',p)} className={clinicSecondaryButtonClass + ' mt-2'}>Assinar prescrição</button>}</article>)}</div> : <p className="py-6 text-center text-xs text-slate-400">Nenhuma prescrição.</p>}
                         </div>
                         <div className="rounded-xl border border-slate-200 p-3">
-                          <div className="mb-3 flex items-center justify-between"><div><h3 className="text-sm font-bold text-slate-900">Exames</h3><p className="text-[10px] text-slate-500">{exames.length} solicitação(ões)</p></div><button type="button" onClick={() => setExameOpen(true)} className="text-[10px] font-semibold text-[#0757f2]">Solicitar</button></div>
+                          <div className="mb-3 flex items-center justify-between"><div><h3 className="text-sm font-bold text-slate-900">Exames</h3><p className="text-[10px] text-slate-500">{exames.length} solicitação(ões)</p></div><button type="button" disabled={fechado || ocupado || !assistencial} onClick={() => setExameOpen(true)} className="text-[10px] font-semibold text-[#0757f2]">Solicitar</button></div>
                           {exames.length ? <div className="space-y-2">{exames.map((e)=><div key={e.id} className="rounded-lg bg-slate-50 p-3"><div className="flex items-start justify-between gap-2"><p className="text-xs font-bold text-slate-900">{e.descricao}</p><ClinicStatusBadge tone={e.status==='laudado'||e.status==='realizado'?'emerald':'sky'}>{e.status}</ClinicStatusBadge></div><p className="mt-1 text-[10px] text-slate-500">{e.codigo_tuss ? `TUSS ${e.codigo_tuss} · ` : ''}{new Date(e.solicitado_em).toLocaleDateString('pt-BR')}</p></div>)}</div> : <p className="py-6 text-center text-[10px] text-slate-400">Nenhum exame solicitado.</p>}
                         </div>
                       </div>
@@ -1022,7 +1101,7 @@ export default function AtendimentosClinica() {
 
                     {tab === 'anexos' && (
                       <div>
-                        <div className="mb-3 flex items-center justify-between gap-3"><div><h3 className="text-sm font-bold text-slate-900">Anexos privados</h3><p className="mt-0.5 text-[10px] text-slate-500">{anexos.length} arquivo(s) vinculados ao atendimento.</p></div><button type="button" disabled={anexoLoading} onClick={() => anexoInputRef.current?.click()} className={clinicPrimaryButtonClass}>{anexoLoading?<Loader2 className="h-4 w-4 animate-spin"/>:<Upload className="h-4 w-4"/>}Anexar</button></div>
+                        <div className="mb-3 flex items-center justify-between gap-3"><div><h3 className="text-sm font-bold text-slate-900">Anexos privados</h3><p className="mt-0.5 text-[10px] text-slate-500">{anexos.length} arquivo(s) vinculados ao atendimento.</p></div><button type="button" disabled={fechado || ocupado || !assistencial} onClick={() => anexoInputRef.current?.click()} className={clinicPrimaryButtonClass}>{anexoLoading?<Loader2 className="h-4 w-4 animate-spin"/>:<Upload className="h-4 w-4"/>}Anexar</button></div>
                         {anexos.length ? <div className="space-y-2">{anexos.map((anexo)=><button key={anexo.id} type="button" onClick={() => abrirAnexo(anexo)} className="group flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left transition hover:border-blue-200 hover:bg-blue-50"><Paperclip className="h-4 w-4 text-slate-400"/><div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-slate-800">{anexo.nome_arquivo}</p><p className="mt-1 text-[10px] text-slate-500">{anexo.categoria || 'documento'}{anexo.tamanho_bytes?` · ${(Number(anexo.tamanho_bytes)/1024).toFixed(1)} KB`:''}</p></div><ExternalLink className="h-4 w-4 text-slate-300 group-hover:text-blue-600"/></button>)}</div> : <ClinicEmptyState title="Nenhum anexo" description="Envie documentos, imagens ou arquivos do atendimento." icon={Paperclip}/>}
                       </div>
                     )}
@@ -1045,16 +1124,17 @@ export default function AtendimentosClinica() {
                             <Sparkles className="h-4 w-4" />
                           </span>
                           <div>
-                            <p className="text-sm font-bold text-slate-900">Assistente do atendimento</p>
+                            <p className="text-sm font-bold text-slate-900">Pendências do atendimento</p>
                             <p className="text-[9px] text-slate-400">Resumo local · sem envio externo</p>
                           </div>
                         </div>
-                        <span className="rounded-full bg-white px-2 py-1 text-[10px] font-extrabold text-indigo-700 shadow-sm">{progressoAtendimento}%</span>
+                        <span className="rounded-full bg-white px-2 py-1 text-[10px] font-extrabold text-indigo-700 shadow-sm">{assistencial ? progressoAtendimento + '%' : '—'}</span>
                       </div>
                       <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-indigo-100">
                         <div className="h-full rounded-full bg-indigo-500 transition-all" style={{ width: progressoAtendimento + '%' }} />
                       </div>
                       <div className="mt-3 space-y-1.5">
+                        {assistencial && bloqueiosEncerramento.map(item => <button key={item.id} type="button" onClick={() => setTab(item.tab)} className="w-full rounded-lg border border-amber-200 bg-amber-50 px-2 py-2 text-left text-xs font-semibold text-amber-900">{item.label} ›</button>)}
                         {pendenciasAtendimento.map((item) => (
                           <div key={item.id} className="flex items-center gap-2 text-[10px]">
                             {item.ok
@@ -1064,7 +1144,7 @@ export default function AtendimentosClinica() {
                           </div>
                         ))}
                       </div>
-                      <button type="button" onClick={copiarResumoAssistido} className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-indigo-200 bg-white px-3 py-2 text-[10px] font-bold text-indigo-700 transition hover:bg-indigo-50">
+                      <button type="button" disabled={!assistencial} onClick={copiarResumoAssistido} className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-indigo-200 bg-white px-3 py-2 text-[10px] font-bold text-indigo-700 transition hover:bg-indigo-50">
                         <ClipboardCheck className="h-3.5 w-3.5" />Copiar resumo do episódio
                       </button>
                     </div>
@@ -1075,7 +1155,7 @@ export default function AtendimentosClinica() {
                           <p className="text-sm font-bold text-slate-900">Sinais vitais</p>
                           <p className="text-[10px] text-slate-400">{ultimoSinal ? new Date(ultimoSinal.aferido_em).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}) : 'Sem aferição'}</p>
                         </div>
-                        <button type="button" onClick={() => setVitalOpen(true)} className="inline-flex items-center gap-1 rounded-lg border border-blue-200 px-2 py-1.5 text-[10px] font-semibold text-[#0757f2]"><Plus className="h-3 w-3" />Registrar</button>
+                        <button type="button" disabled={fechado || ocupado || !assistencial} onClick={() => setVitalOpen(true)} className="inline-flex items-center gap-1 rounded-lg border border-blue-200 px-2 py-1.5 text-[10px] font-semibold text-[#0757f2]"><Plus className="h-3 w-3" />Registrar</button>
                       </div>
                       <div className="grid grid-cols-3 gap-2">
                         {[
@@ -1102,7 +1182,7 @@ export default function AtendimentosClinica() {
                       <input ref={anexoInputRef} type="file" className="hidden" onChange={anexarArquivo} />
                       <div className="mb-2 flex items-center justify-between gap-2">
                         <div><p className="text-sm font-bold text-slate-900">Anexos</p><p className="text-[10px] text-slate-400">{anexos.length} arquivo(s) · armazenamento privado</p></div>
-                        <button type="button" disabled={anexoLoading || !selecionado} onClick={() => anexoInputRef.current?.click()} className="inline-flex items-center gap-1 rounded-lg border border-blue-200 px-2 py-1.5 text-[10px] font-semibold text-[#0757f2] transition hover:bg-blue-50 disabled:opacity-50">
+                        <button type="button" disabled={fechado || ocupado || !assistencial} onClick={() => anexoInputRef.current?.click()} className="inline-flex items-center gap-1 rounded-lg border border-blue-200 px-2 py-1.5 text-[10px] font-semibold text-[#0757f2] transition hover:bg-blue-50 disabled:opacity-50">
                           {anexoLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Upload className="h-3 w-3" />}{anexoLoading ? 'Enviando...' : 'Anexar'}
                         </button>
                       </div>
@@ -1488,9 +1568,18 @@ export default function AtendimentosClinica() {
         </form>
       </ClinicModal>
 
+      <ClinicModal presentation="drawer" open={evolucaoOpen && podeRegistrarEvolucao} onOpenChange={open => { if (!ocupado) setEvolucaoOpen(open) }} title={evolucaoEditando ? 'Editar evolução SOAP' : 'Nova evolução SOAP'} description={selecionado ? (selecionado.clinica_pacientes?.nome || 'Paciente') + ' · Episódio ' + (selecionado.codigo_atendimento || selecionado.numero_atendimento || '—') : 'Atendimento'} size="xl" footer={<div className="flex justify-end gap-2"><button type="button" disabled={ocupado} onClick={() => setEvolucaoOpen(false)} className={clinicSecondaryButtonClass}>Cancelar</button><button type="submit" form="clinic-attendance-soap" disabled={ocupado} className={clinicPrimaryButtonClass}>{salvandoAssistencial && <Loader2 className="h-4 w-4 animate-spin"/>}Salvar rascunho</button></div>}>
+        <form id="clinic-attendance-soap" onSubmit={salvarEvolucao} className="space-y-4">
+          <ClinicFormHint>O registro será atribuído ao profissional autenticado e ao episódio identificado acima. Revise o conteúdo antes de assinar.</ClinicFormHint>
+          <ClinicFormSection title="Identificação do registro" icon={FileText} tone="blue"><ClinicFormField label="Título"><input className={clinicFieldClass} value={evolucaoForm.titulo} onChange={e => setEvolucaoForm(v => ({ ...v, titulo: e.target.value }))}/></ClinicFormField></ClinicFormSection>
+          <ClinicFormSection title="Evolução SOAP" description="Preencha ao menos um campo; não registre informações não aferidas." icon={ClipboardCheck}>
+            <ClinicFormGrid>{[['subjetivo','S · Subjetivo','Relato e sintomas'],['objetivo','O · Objetivo','Achados e aferições'],['avaliacao','A · Avaliação','Interpretação clínica'],['plano','P · Plano','Condutas e acompanhamento']].map(([key,label,hint]) => <ClinicFormField key={key} label={label} hint={hint}><textarea rows={8} className={clinicFieldClass + ' min-h-44 resize-y'} value={evolucaoForm[key]} onChange={e => setEvolucaoForm(v => ({ ...v, [key]:e.target.value }))}/></ClinicFormField>)}</ClinicFormGrid>
+          </ClinicFormSection>
+        </form>
+      </ClinicModal>
       <ClinicModal
         presentation="drawer"
-        open={vitalOpen}
+        open={vitalOpen && !fechado}
         onOpenChange={setVitalOpen}
         title="Registrar sinais vitais"
         description={selecionado?.clinica_pacientes?.nome || 'Atendimento clínico'}
@@ -1519,7 +1608,7 @@ export default function AtendimentosClinica() {
 
       <ClinicModal
         presentation="drawer"
-        open={prescricaoOpen}
+        open={prescricaoOpen && !fechado}
         onOpenChange={setPrescricaoOpen}
         title="Nova prescrição"
         description={selecionado?.clinica_pacientes?.nome || 'Atendimento clínico'}
@@ -1556,7 +1645,7 @@ export default function AtendimentosClinica() {
 
       <ClinicModal
         presentation="drawer"
-        open={exameOpen}
+        open={exameOpen && !fechado}
         onOpenChange={setExameOpen}
         title="Solicitar exame"
         description={selecionado?.clinica_pacientes?.nome || 'Atendimento clínico'}
