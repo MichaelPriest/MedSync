@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle, CalendarDays, CheckCircle2, Clock3, FileCheck2, FileText, FilterX,
   History, Layers3, Loader2, MoreVertical, Paperclip, Plus, Printer, Save, Search, Send,
-  Settings2, SlidersHorizontal, XCircle
+  Settings2, SlidersHorizontal, XCircle, Pencil, Copy, ArrowLeft, ShieldCheck
 } from 'lucide-react'
 import {
   ClinicCombobox,
@@ -23,7 +23,8 @@ import {
   clinicSecondaryButtonClass,
   clinicSuccessButtonClass,
 } from '../../../components/clinica/ClinicUI'
-import { ClinicModal, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
+import { supabase } from '../../../lib/supabase/client'
+import { ClinicDrawer, ClinicModal, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
 import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
 import { TISS_OUTRAS_DESPESAS_CATEGORIAS, TISS_UNIDADES_MEDIDA } from '../../../data/clinicaTissCatalogs'
 import { useTenant } from '../../../contexts/TenantContext'
@@ -131,6 +132,13 @@ export default function FaturamentoClinicaTiss() {
   const [editorTab, setEditorTab] = useState('cabecalho')
   const [lotTab, setLotTab] = useState('elaboracao')
   const [itemModal, setItemModal] = useState(false)
+  const [guiaAberta, setGuiaAberta] = useState(false)
+  const [edicaoItem, setEdicaoItem] = useState(null)
+  const [salvandoItem, setSalvandoItem] = useState(false)
+  const [filtroDespesa, setFiltroDespesa] = useState('todos')
+  const [buscaLancamento, setBuscaLancamento] = useState('')
+  const [autorizacoesGuias, setAutorizacoesGuias] = useState({})
+  const [agrupamentoErro, setAgrupamentoErro] = useState('')
   const [imprimindoGuia, setImprimindoGuia] = useState(false)
   const [lancamentosTab, setLancamentosTab] = useState('procedimento')
   const [tussBusca, setTussBusca] = useState('')
@@ -320,6 +328,35 @@ export default function FaturamentoClinicaTiss() {
         listarProfissionaisClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null }),
         listarLotesClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null }),
       ])
+      // Identificar a autorização real, jamais agrupar apenas pelo nome.
+      const autorizacoes = {}
+      setAgrupamentoErro('')
+      try {
+        const headers = []
+        for (let i=0; i<g.length; i+=100) {
+          const { data,error } = await supabase.from('clinica_guias_tiss')
+            .select('id,paciente_id,beneficiario_id,convenio_id,unidade_id,autorizacao_id,versao_tiss,tipo_guia,campos_tiss,numero_lote,protocolo')
+            .eq('tenant_id',tenantAtual.id).in('id',g.slice(i,i+100).map((row)=>row.id))
+          if(error) throw error
+          headers.push(...(data||[]))
+        }
+        const ids=[...new Set(headers.map((row)=>row.autorizacao_id).filter(Boolean))]
+        const auths=new Map()
+        for(let i=0;i<ids.length;i+=100){
+          const {data,error}=await supabase.from('clinica_autorizacoes_tiss').select('id,numero_guia_operadora,senha_autorizacao,status,resposta').eq('tenant_id',tenantAtual.id).in('id',ids.slice(i,i+100))
+          if(error) throw error
+          for(const a of data||[])auths.set(a.id,a)
+        }
+        for(const h of headers){
+          const a=auths.get(h.autorizacao_id)
+          if(a?.status==='autorizada'&&a.numero_guia_operadora&&a.senha_autorizacao&&h.beneficiario_id&&h.paciente_id&&h.convenio_id&&h.unidade_id&&h.tipo_guia==='SP_SADT'){
+            const c=h.campos_tiss||{}
+            const key=JSON.stringify([h.paciente_id,h.beneficiario_id,h.convenio_id,h.unidade_id,h.versao_tiss,a.numero_guia_operadora,a.senha_autorizacao,c.tipoAtendimento,c.caraterAtendimento,c.regimeAtendimento,c.indicadorAcidente,c.atendimentoRN])
+            autorizacoes[h.id]={key,numero:a.numero_guia_operadora,data:a.resposta?.data_autorizacao_informada||'',consolidada:Boolean(c.consolidacaoAutorizacao),lote:h.numero_lote,protocolo:h.protocolo}
+          }
+        }
+      } catch(error){setAgrupamentoErro(error.message||'Não foi possível consultar as autorizações.')}
+      setAutorizacoesGuias(autorizacoes)
       setGuias(g)
       setProfissionais(p)
       setLotes(l)
@@ -363,6 +400,10 @@ export default function FaturamentoClinicaTiss() {
     })
 
     let active = true
+    setItens([])
+    setAnexos([])
+    setHistoricoGuia([])
+    setEdicaoItem(null)
     setDetalheLoading(true)
     void Promise.all([
       listarItensGuiaClinica({ tenantId: tenantAtual?.id, guiaId: selecionada.id }),
@@ -408,6 +449,58 @@ export default function FaturamentoClinicaTiss() {
       : itemAtual.tipo_lancamento !== 'outra_despesa'),
     [itens, lancamentosTab]
   )
+
+  const gruposAutorizacao = useMemo(() => {
+    const map = new Map()
+    for (const g of guias) {
+      const a = autorizacoesGuias[g.id]
+      if (!a) continue
+      if (!map.has(a.key)) map.set(a.key, { key:a.key, numero:a.numero, guias:[], datas:new Set() })
+      const grupo = map.get(a.key)
+      grupo.guias.push(g)
+      if(a.data) grupo.datas.add(a.data)
+    }
+    return [...map.values()].filter(grupo => grupo.guias.length > 1)
+  }, [guias, autorizacoesGuias])
+  const grupoDaGuia = (id) => gruposAutorizacao.find(g=>g.guias.some(row=>row.id===id))
+  const grupoElegivel = (g) => g.guias.length<=100 && g.datas.size<=1 && g.guias.every(row=>['rascunho','pendencia'].includes(row.status)&&row.tem_itens&&!autorizacoesGuias[row.id]?.consolidada&&!autorizacoesGuias[row.id]?.lote&&!autorizacoesGuias[row.id]?.protocolo)
+  const prepararGrupo = (g) => {
+    if (!grupoElegivel(g)) return notify.error('Grupo requer conferência: guia liberada, já consolidada, sem itens ou autorização divergente.')
+    setBusca('');setOperadora('');setStatus('')
+    setGuiasMarcadas(g.guias.map(row=>row.id))
+    setDataAutorizacaoConsolidacao(g.datas.size===1?[...g.datas][0]:'')
+    setGuiaAberta(false)
+    notify.success('Sessões selecionadas. Confira a data efetiva da autorização e clique em Consolidar SP/SADT.')
+  }
+  const guiaEditavel = Boolean(selecionada && ['rascunho','pendencia'].includes(selecionada.status) && !selecionada.numero_lote && !selecionada.protocolo && !autorizacoesGuias[selecionada.id]?.lote && !autorizacoesGuias[selecionada.id]?.protocolo)
+  const linhasLancamento = itensLancamentoFiltrados.filter(i=>
+    (lancamentosTab!=='outra_despesa'||filtroDespesa==='todos'||i.tipo_despesa===filtroDespesa||i.codigo_despesa===TISS_OUTRAS_DESPESAS_CATEGORIAS.find(c=>c.value===filtroDespesa)?.codigoDespesa)
+    && [i.codigo_procedimento,i.descricao,i.cbo,profissionais.find(p=>p.id===i.profissional_id)?.nome].filter(Boolean).join(' ').toLowerCase().includes(buscaLancamento.trim().toLowerCase())
+  )
+  const iniciarEdicao = (i) => setEdicaoItem({id:i.id,guiaId:selecionada.id,codigo:i.codigo_procedimento,descricao:i.descricao,horaFinal:String(i.metadata?.hora_final||'').slice(0,5),via:i.via_acesso||'',tecnica:i.tecnica_utilizada||'',grau:i.metadata?.grau_participacao||'',unidade:i.unidade_medida||'',despesa:i.tipo_lancamento==='outra_despesa'})
+  const salvarEdicao = async (event) => {
+    event.preventDefault()
+    if(!edicaoItem||!guiaEditavel||edicaoItem.guiaId!==selecionada.id||salvandoItem)return
+    setSalvandoItem(true)
+    try {
+      const {data,error}=await supabase.rpc('clinica_editar_detalhes_item_faturamento',{p_tenant_id:tenantAtual.id,p_guia_id:selecionada.id,p_item_id:edicaoItem.id,p_hora_final:edicaoItem.horaFinal||null,p_via_acesso:edicaoItem.via||null,p_tecnica_utilizada:edicaoItem.tecnica||null,p_grau_participacao:edicaoItem.grau||null,p_unidade_medida:edicaoItem.unidade||null})
+      if(error)throw error
+      if(!data?.id)throw new Error('A alteração não foi confirmada.')
+      setItens(old=>old.map(i=>i.id===data.id?data:i));setEdicaoItem(null);notify.success('Detalhes do lançamento atualizados.')
+    }catch(error){notify.error(error.message||'Não foi possível editar o lançamento.')}finally{setSalvandoItem(false)}
+  }
+  const abrirLancamento = (tipo, origem=null) => {
+    if(!guiaEditavel)return
+    const categoria=origem ? TISS_OUTRAS_DESPESAS_CATEGORIAS.find(c=>c.codigoDespesa===origem.codigo_despesa)?.value||'taxa_aluguel' : filtroDespesa==='todos'?'taxa_aluguel':filtroDespesa
+    setLancamentoTipo(tipo);setDespesaCategoria(categoria);setLancamentosTab(tipo);setTussResultados([]);setTussErro('');setPrecificacao(null);setPrecificacaoErro('')
+    const base=criarItemLancamento({tipo,categoria})
+    if(origem){
+      const code=String(origem.codigo_procedimento), desc=origem.descricao||''
+      setItem({...base,codigoTabela:String(origem.codigo_tabela).padStart(2,'0'),codigoProcedimento:code,descricao:desc,quantidade:String(origem.quantidade),profissionalId:origem.profissional_id||'',cbo:origem.cbo||'',unidadeMedida:origem.unidade_medida||'',dataExecucao:localDateTimeInput(origem.data_execucao),horaFinal:String(origem.metadata?.hora_final||'').slice(0,5),viaAcesso:origem.via_acesso||'',tecnicaUtilizada:origem.tecnica_utilizada||'',grauParticipacao:origem.metadata?.grau_participacao||'',reducaoAcrescimo:String(origem.reducao_acrescimo||1)})
+      setTussSelecionado({codigo:code,descricao:desc});setTussBusca(code+' · '+desc)
+    }else{setItem(base);setTussSelecionado(null);setTussBusca('')}
+    setItemModal(true)
+  }
 
   const operadoras = useMemo(
     () => [...new Set(guias.map((g) => g.convenio_nome).filter(Boolean))].sort(),
@@ -510,7 +603,7 @@ export default function FaturamentoClinicaTiss() {
   }), [lotes, lotTab])
 
   const salvarCabecalho = async () => {
-    if (!selecionada) return
+    if (!selecionada || !guiaEditavel) return
     try {
       await atualizarDadosTissAtendimentoClinica({
         tenantId: tenantAtual.id,
@@ -531,7 +624,7 @@ export default function FaturamentoClinicaTiss() {
 
   const adicionarItem = async (event) => {
     event.preventDefault()
-    if (!selecionada) return
+    if (!selecionada || !guiaEditavel || salvandoItem) return
 
     if (lancamentoTipo === 'outra_despesa' && selecionada.tipo_guia !== 'SP_SADT') {
       await clinicWarning(
@@ -564,6 +657,7 @@ export default function FaturamentoClinicaTiss() {
       return
     }
 
+    setSalvandoItem(true)
     try {
       const prof = profissionais.find((p) => p.id === item.profissionalId)
       const lancado = await adicionarItemGuiaClinica({
@@ -598,7 +692,7 @@ export default function FaturamentoClinicaTiss() {
       }
     } catch (error) {
       notify.error(error.message || 'Falha ao incluir procedimento.')
-    }
+    } finally {setSalvandoItem(false)}
   }
 
   const imprimirGuiaSelecionada = async () => {
@@ -627,7 +721,8 @@ export default function FaturamentoClinicaTiss() {
   }
 
   const marcarPronta = async () => {
-    if (!selecionada) return
+    if (!selecionada || !guiaEditavel) return
+    if (grupoDaGuia(selecionada.id)) { await clinicWarning('Sessões da mesma autorização','Reúna as sessões elegíveis desta autorização antes de liberar a guia. Confira o grupo na listagem.'); return }
     if (pendenciasSelecionada.length) {
       await clinicWarning('Existem pendências na guia', pendenciasSelecionada.join(' · '))
       return
@@ -700,6 +795,7 @@ export default function FaturamentoClinicaTiss() {
 
   const liberarGuiasMarcadas = async () => {
     if (liberandoGuias || !tenantAtual?.id || !guiasMarcadasAtuais.length) return
+    if (guiasMarcadasAtuais.some(g=>grupoDaGuia(g.id))) { await clinicWarning('Sessões da mesma autorização','Consolide primeiro os grupos identificados. Nenhuma guia foi liberada.');return }
     const total = guiasMarcadasAtuais.length
     const confirmado = await clinicConfirm({
       title: `Liberar ${total} guia(s) para lote?`,
@@ -839,7 +935,12 @@ export default function FaturamentoClinicaTiss() {
             <button type="button" onClick={() => { setBusca(''); setOperadora(''); setStatus('') }} disabled={!busca && !operadora && !status} className={clinicSecondaryButtonClass}><FilterX className="h-4 w-4" />Limpar filtros</button>
           </section>
 
-          <div className="grid gap-3 2xl:grid-cols-[minmax(470px,1.1fr)_minmax(470px,1fr)_330px]">
+          {agrupamentoErro && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Consulta de grupos indisponível: {agrupamentoErro}. Confira as autorizações manualmente.</p>}
+          {gruposAutorizacao.length>0 && <section className="rounded-xl border border-blue-200 bg-white p-4 space-y-3">
+            <div><h2 className="font-bold text-slate-900">Sessões da mesma autorização</h2><p className="text-xs text-slate-500">Grupos sugeridos das guias abertas carregadas. Confirme as sessões efetivamente realizadas, a data e o saldo antes de consolidar.</p></div>
+            <div className="grid gap-2 lg:grid-cols-2">{gruposAutorizacao.map(g=><div key={g.key} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-3"><div><p className="text-sm font-semibold">{g.guias[0].paciente_nome}</p><p className="text-xs text-slate-600">{g.guias[0].convenio_nome} · Autorização {g.numero} · {g.guias.length} guias · {money(g.guias.reduce((n,row)=>n+Number(row.valor_total||0),0))}</p>{!grupoElegivel(g)&&<p className="text-xs text-amber-700">Requer conferência de guias e autorizações.</p>}</div><button type="button" className={clinicSecondaryButtonClass} disabled={!grupoElegivel(g)||loading||consolidandoGuias||liberandoGuias} onClick={()=>prepararGrupo(g)}><Layers3 className="h-4 w-4"/>Reunir sessões</button></div>)}</div>
+          </section>}
+          <div className="space-y-3">
             <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_3px_16px_rgba(15,23,42,0.035)]">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/70 px-3 py-3">
                 <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700">
@@ -896,7 +997,7 @@ export default function FaturamentoClinicaTiss() {
                 minWidth="780px"
                 pageSize={10}
                 initialSort={{ key:'created_at', direction:'desc' }}
-                onRowClick={(g)=>{ setSelecionada(g); setEditorTab('cabecalho') }}
+                onRowClick={(g)=>{ setSelecionada(g); setEditorTab('procedimentos'); setBuscaLancamento(''); setFiltroDespesa('todos'); setGuiaAberta(true) }}
                 rowClassName={(g)=>guiasMarcadas.includes(g.id)?'bg-blue-50/70':selecionada?.id===g.id?'bg-slate-50/70':''}
                 columns={[
                   {
@@ -931,12 +1032,13 @@ export default function FaturamentoClinicaTiss() {
                   { key:'convenio_nome', header:'Operadora', className:'text-xs text-slate-600' },
                   { key:'valor_total', header:'Valor (R$)', className:'text-xs font-semibold text-slate-800', cell:(g)=>money(g.valor_total) },
                   { key:'status', header:'Status', sortValue:(g)=>avaliarPendenciasGuia(g).length?`alerta-${g.status}`:g.status, cell:(g)=>{const pend=avaliarPendenciasGuia(g);return <ClinicStatusBadge tone={pend.length?'amber':statusTone[g.status]||'slate'}>{pend.length?'Com alerta':statusLabel(g.status)}</ClinicStatusBadge>} },
-                  { key:'menu', header:'', sortable:false, className:'w-9', cell:()=> <MoreVertical className="h-4 w-4 text-slate-400"/> },
+                  { key:'autorizacao', header:'Autorização', cell:(g)=>autorizacoesGuias[g.id]?.numero||g.numero_guia_operadora||'—' },
+                  { key:'menu', header:'Ações', sortable:false, cell:(g)=> <button type="button" className={clinicSecondaryButtonClass} onClick={(e)=>{e.stopPropagation();setSelecionada(g);setEditorTab('procedimentos');setBuscaLancamento('');setFiltroDespesa('todos');setGuiaAberta(true)}}><Pencil className="h-4 w-4"/>Abrir guia</button> },
                 ]}
               />
             </section>
 
-            <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_3px_16px_rgba(15,23,42,0.035)]">
+            <ClinicDrawer open={guiaAberta && Boolean(selecionada)} onOpenChange={setGuiaAberta} title={'Guia '+(selecionada?.numero_guia_prestador||'TISS')} description={[selecionada?.paciente_nome,selecionada?.convenio_nome,selecionada?.tipo_guia].filter(Boolean).join(' · ')} wide width="max-w-[1600px]">
               {!selecionada ? <ClinicEmptyState title="Selecione uma guia" description="A revisão da guia aparecerá aqui." icon={FileText} /> : (
                 <>
                   <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
@@ -957,7 +1059,7 @@ export default function FaturamentoClinicaTiss() {
                       <div className="space-y-4">
                         <div className="flex items-center justify-between">
                           <p className="text-sm font-bold text-slate-900">Dados da guia <span className="ml-1 rounded-full bg-blue-50 px-2 py-1 text-[9px] text-[#0757f2]">TISS {selecionada.versao_tiss}</span></p>
-                          <button type="button" onClick={salvarCabecalho} className="inline-flex items-center gap-1 rounded-lg border border-blue-200 px-2 py-1.5 text-[10px] font-semibold text-[#0757f2]"><Save className="h-3 w-3" />Editar</button>
+                          <button type="button" onClick={salvarCabecalho} disabled={!guiaEditavel} className="inline-flex items-center gap-1 rounded-lg border border-blue-200 px-2 py-1.5 text-[10px] font-semibold text-[#0757f2]"><Save className="h-3 w-3" />Editar</button>
                         </div>
                         <div className="grid grid-cols-2 gap-x-5 gap-y-3 text-xs md:grid-cols-3">
                           <div><p className="text-[10px] text-slate-400">Nº da guia</p><input className="mt-1 w-full bg-transparent font-semibold text-slate-800 outline-none" value={cab.numeroGuiaPrestador} onChange={(e)=>setCab({...cab,numeroGuiaPrestador:e.target.value})} placeholder="Pendente" /></div>
@@ -1027,44 +1129,37 @@ export default function FaturamentoClinicaTiss() {
                     )}
 
                     {editorTab === 'procedimentos' && (
-                      <div>
-                        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                          <div>
-                            <p className="text-sm font-bold text-slate-900">Lançamentos da conta</p>
-                            <p className="mt-0.5 text-[10px] text-slate-400">Valores sempre calculados pela tabela/contrato vigente do convênio.</p>
-                          </div>
-                          <div className="flex flex-wrap gap-2">
-                            <button type="button" onClick={() => { setLancamentosTab('procedimento'); setLancamentoTipo('procedimento'); setItem(criarItemLancamento({ tipo:'procedimento' })); setTussSelecionado(null); setTussBusca(''); setPrecificacao(null); setPrecificacaoErro(''); setItemModal(true) }} className="inline-flex items-center gap-1 rounded-lg border border-blue-200 px-2 py-1.5 text-[10px] font-semibold text-[#0757f2]"><Plus className="h-3 w-3" />Procedimento</button>
-                            <button type="button" disabled={selecionada.tipo_guia !== 'SP_SADT'} title={selecionada.tipo_guia !== 'SP_SADT' ? 'Outras despesas são vinculadas à guia SP/SADT.' : 'Adicionar gases, medicamentos, materiais, diárias, taxas/aluguéis ou OPME'} onClick={() => { setLancamentosTab('outra_despesa'); setLancamentoTipo('outra_despesa'); setDespesaCategoria('taxa_aluguel'); setItem(criarItemLancamento({ tipo:'outra_despesa', categoria:'taxa_aluguel' })); setTussSelecionado(null); setTussBusca(''); setPrecificacao(null); setPrecificacaoErro(''); setItemModal(true) }} className="inline-flex items-center gap-1 rounded-lg border border-violet-200 px-2 py-1.5 text-[10px] font-semibold text-violet-700 transition hover:bg-violet-50 disabled:cursor-not-allowed disabled:opacity-40"><FileText className="h-3 w-3" />Outras despesas</button>
-                          </div>
+                      <div className="space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div><h3 className="font-bold text-slate-900">Lançamentos da guia</h3><p className="text-xs text-slate-500">Valores conforme contrato vigente. Guias liberadas ficam somente leitura.</p></div>
+                          <button type="button" className={clinicPrimaryButtonClass} disabled={!guiaEditavel||detalheLoading} onClick={()=>abrirLancamento(lancamentosTab)}><Plus className="h-4 w-4"/>Novo lançamento</button>
                         </div>
-                        <div className="mb-3">
-                          <ClinicTabs
-                            value={lancamentosTab}
-                            onChange={setLancamentosTab}
-                            items={[
-                              { value:'procedimento', label:`Procedimentos (${itens.filter((i) => i.tipo_lancamento !== 'outra_despesa').length})`, icon: FileCheck2 },
-                              { value:'outra_despesa', label:`Outras despesas (${itens.filter((i) => i.tipo_lancamento === 'outra_despesa').length})`, icon: FileText },
-                            ]}
-                          />
+                        <ClinicTabs value={lancamentosTab} onChange={(v)=>{setLancamentosTab(v);setFiltroDespesa('todos');setBuscaLancamento('')}} items={[
+                          {value:'procedimento',label:'Procedimentos',count:itens.filter(i=>i.tipo_lancamento!=='outra_despesa').length,icon:FileCheck2},
+                          {value:'outra_despesa',label:'Outras despesas',count:itens.filter(i=>i.tipo_lancamento==='outra_despesa').length,icon:FileText}
+                        ]}/>
+                        {lancamentosTab==='outra_despesa'&&<div className="flex flex-wrap gap-2">{[{value:'todos',label:'Todos'},...TISS_OUTRAS_DESPESAS_CATEGORIAS].map(c=><button key={c.value} type="button" onClick={()=>setFiltroDespesa(c.value)} className={'rounded-lg border px-3 py-2 text-xs font-semibold '+(filtroDespesa===c.value?'border-blue-200 bg-blue-50 text-blue-700':'border-slate-200 text-slate-600')}>{c.label}</button>)}</div>}
+                        <ClinicSearch value={buscaLancamento} onChange={e=>setBuscaLancamento(e.target.value)} placeholder="Buscar lançamento, código, descrição ou CBO..."/>
+                        <ClinicDataTable data={linhasLancamento} loading={detalheLoading} minWidth="1180px" pageSize={15} emptyTitle="Nenhum lançamento encontrado" columns={[
+                          {key:'sequencia',header:'Seq.'},
+                          {key:'data_execucao',header:'Execução',cell:i=>i.data_execucao?new Date(i.data_execucao).toLocaleDateString('pt-BR'):'—'},
+                          {key:'hora_inicio',header:'Início',cell:i=>i.data_execucao?new Date(i.data_execucao).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'—'},
+                          {key:'hora_final',header:'Fim',cell:i=>i.metadata?.hora_final||'—'},
+                          ...(lancamentosTab==='outra_despesa'?[{key:'tipo_despesa',header:'Classificação'},{key:'unidade_medida',header:'Unidade',cell:i=>TISS_UNIDADES_MEDIDA.find(u=>u.value===i.unidade_medida)?.label||i.unidade_medida||'—'}]:[]),
+                          {key:'codigo_tabela',header:'Tabela',cell:i=>String(i.codigo_tabela||'').padStart(2,'0')},
+                          {key:'codigo_procedimento',header:'Código'},
+                          {key:'descricao',header:'Descrição',cell:i=><span className="block min-w-[190px] whitespace-normal">{i.descricao||'—'}</span>},
+                          ...(lancamentosTab==='procedimento'?[{key:'profissional_id',header:'Executante',cell:i=>profissionais.find(p=>p.id===i.profissional_id)?.nome||'—'},{key:'cbo',header:'CBO'}]:[]),
+                          {key:'quantidade',header:'Qtd.'},
+                          {key:'valor_unitario',header:'Unitário',cell:i=>money(i.valor_unitario)},
+                          {key:'valor_total',header:'Total',cell:i=><strong>{money(i.valor_total)}</strong>},
+                          {key:'validacao',header:'Autorização',cell:i=><ClinicStatusBadge tone={i.metadata?.autorizacao_status==='autorizado'?'emerald':i.metadata?.autorizacao_status==='pendente'?'amber':'slate'}>{i.metadata?.autorizacao_status||'Não informada'}</ClinicStatusBadge>},
+                          {key:'acoes',header:'Ações',sortable:false,cell:i=><div className="flex gap-1"><button type="button" title="Editar detalhes" aria-label="Editar detalhes" disabled={!guiaEditavel} className="rounded-lg border border-slate-200 p-2 text-blue-600 disabled:opacity-30" onClick={()=>iniciarEdicao(i)}><Pencil className="h-4 w-4"/></button><button type="button" title="Duplicar para novo lançamento" aria-label="Duplicar para novo lançamento" disabled={!guiaEditavel} className="rounded-lg border border-slate-200 p-2 text-slate-600 disabled:opacity-30" onClick={()=>abrirLancamento(i.tipo_lancamento==='outra_despesa'?'outra_despesa':'procedimento',i)}><Copy className="h-4 w-4"/></button></div>}
+                        ]}/>
+                        <div className="grid gap-3 md:grid-cols-[1fr_1fr]">
+                          <div className="rounded-xl border border-slate-200 p-4"><h4 className="font-bold text-slate-900">Resumo financeiro</h4><div className="mt-3 space-y-2 text-sm"><div className="flex justify-between"><span>Procedimentos</span><strong>{money(totaisLancamentos.procedimentos)}</strong></div><div className="flex justify-between"><span>Outras despesas</span><strong>{money(totaisLancamentos.outrasDespesas)}</strong></div><div className="flex justify-between border-t pt-3 font-bold"><span>Total dos itens</span><span>{money(totaisLancamentos.total)}</span></div></div></div>
+                          <div className="rounded-xl border border-slate-200 p-4"><h4 className="flex items-center gap-2 font-bold text-slate-900"><ShieldCheck className="h-4 w-4 text-blue-600"/>Conferência pré-faturamento</h4>{pendenciasSelecionada.length?<ul className="mt-2 space-y-1 text-xs text-amber-700">{pendenciasSelecionada.map((p,i)=><li key={i}>{p}</li>)}</ul>:<p className="mt-2 text-xs text-slate-600">Nenhuma pendência identificada nas validações atuais. Não substitui a validação XML.</p>}{grupoDaGuia(selecionada.id)&&<p className="mt-2 text-xs text-amber-700">Esta autorização possui outras guias abertas. Volte à lista para reunir sessões.</p>}</div>
                         </div>
-                        {itensLancamentoFiltrados.length ? (
-                          <div className="overflow-hidden rounded-lg border border-slate-200">
-                            <div className="grid grid-cols-[90px_86px_minmax(120px,1fr)_50px_90px] gap-2 bg-slate-50 px-3 py-2 text-[9px] font-bold uppercase text-slate-400"><span>Código</span><span>Tipo</span><span>Descrição</span><span>Qtde.</span><span className="text-right">Valor</span></div>
-                            {itensLancamentoFiltrados.map((i) => <div key={i.id} className="grid grid-cols-[90px_86px_minmax(120px,1fr)_50px_90px] gap-2 border-t border-slate-100 px-3 py-2 text-[10px]"><strong>{i.codigo_procedimento}</strong><span className={`font-semibold ${i.tipo_lancamento === 'outra_despesa' ? 'text-violet-700' : 'text-blue-700'}`}>{i.tipo_lancamento === 'outra_despesa' ? (i.tipo_despesa || 'Despesa') : 'Procedimento'}</span><span className="truncate text-slate-600">{i.descricao || 'Sem descrição'}</span><span>{Number(i.quantidade)}</span><strong className="text-right">{money(i.valor_total)}</strong></div>)}
-                            <div className="grid gap-2 border-t border-slate-100 bg-slate-50/60 px-3 py-3 text-xs sm:grid-cols-3">
-                              <div><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Procedimentos</p><p className="mt-1 font-bold text-blue-700">{money(totaisLancamentos.procedimentos)}</p></div>
-                              <div><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Outras despesas</p><p className="mt-1 font-bold text-violet-700">{money(totaisLancamentos.outrasDespesas)}</p></div>
-                              <div className="sm:text-right"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Total da guia</p><p className="mt-1 text-sm font-extrabold text-slate-950">{money(selecionada.valor_total)}</p></div>
-                            </div>
-                          </div>
-                        ) : <ClinicEmptyState
-                          title={lancamentosTab === 'outra_despesa' ? 'Nenhuma outra despesa' : 'Nenhum procedimento'}
-                          description={lancamentosTab === 'outra_despesa'
-                            ? 'Adicione despesas TISS 18/19/20 somente quando houver preço no contrato vigente.'
-                            : 'Adicione procedimentos TUSS 22 somente quando houver preço no contrato vigente.'}
-                          icon={lancamentosTab === 'outra_despesa' ? FileText : FileCheck2}
-                        />}
                       </div>
                     )}
 
@@ -1088,49 +1183,27 @@ export default function FaturamentoClinicaTiss() {
                         {imprimindoGuia ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
                         Imprimir guia TISS
                       </button>
-                      <button type="button" onClick={marcarPronta} disabled={selecionada.status === 'pronta_envio'} className={clinicSuccessButtonClass}>
+                      <button type="button" onClick={marcarPronta} disabled={!guiaEditavel || detalheLoading} className={clinicSuccessButtonClass}>
                         <CheckCircle2 className="h-4 w-4" />{selecionada.status === 'pronta_envio' ? 'Liberada para lote' : 'Liberar para lote'}
                       </button>
                     </div>
                   </div>
                 </>
               )}
-            </section>
+            </ClinicDrawer>
 
-            <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_3px_16px_rgba(15,23,42,0.035)]">
-              <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-                <h2 className="text-sm font-bold text-slate-900">Lotes TISS</h2>
-                <Link to="/clinica/lotes-tiss" className="inline-flex items-center gap-1 rounded-lg bg-[#0757f2] px-3 py-2 text-[10px] font-semibold text-white"><Plus className="h-3 w-3" />Novo lote</Link>
-              </div>
-              <div className="grid grid-cols-3 gap-1 border-b border-slate-100 bg-slate-50 p-2">
-                {[
-                  ['elaboracao','Em elaboração'],
-                  ['enviados','Enviados'],
-                  ['rejeitados','Rejeitados'],
-                ].map(([value,label]) => <button key={value} onClick={() => setLotTab(value)} className={`rounded-lg px-2 py-2 text-[10px] font-semibold ${lotTab===value ? 'bg-white text-[#0757f2] shadow-sm' : 'text-slate-500'}`}>{label}</button>)}
-              </div>
-              <div className="max-h-[470px] space-y-2 overflow-y-auto p-3">
-                {lotesFiltrados.length ? lotesFiltrados.map((lote) => (
-                  <button key={lote.id} type="button" onClick={() => setLoteSelecionadoId(lote.id)} className={`w-full rounded-lg border p-3 text-left ${lote.id===loteSelecionadoId ? 'border-blue-200 bg-blue-50/60' : 'border-slate-200 bg-white'}`}>
-                    <div className="flex items-start justify-between gap-2"><p className="text-xs font-bold text-slate-900">Lote #{lote.numero_lote}</p><ClinicStatusBadge tone={lotTone[lote.status] || 'slate'}>{lote.status}</ClinicStatusBadge></div>
-                    <p className="mt-1 text-[10px] text-slate-500">{lote.convenios?.nome || 'Operadora'} · TISS {lote.versao_tiss}</p>
-                    <p className="mt-2 text-[10px] text-slate-500">{lote.quantidade_guias || lote.clinica_lote_guias?.length || 0} guias <span className="px-2">•</span> <strong className="text-slate-800">{money(lote.valor_total)}</strong></p>
-                  </button>
-                )) : <div className="py-8 text-center text-xs text-slate-500">Nenhum lote nesta categoria.</div>}
-              </div>
-              {loteSelecionado && (
-                <div className="border-t border-slate-100 bg-slate-50/60 p-4">
-                  <p className="text-xs font-bold text-slate-900">Resumo do lote selecionado</p>
-                  <p className="mt-1 text-[10px] text-slate-500">{loteSelecionado.quantidade_guias || loteSelecionado.clinica_lote_guias?.length || 0} guias</p>
-                  <div className="mt-3 flex items-end justify-between"><div><p className="text-[9px] text-slate-400">Valor total</p><p className="text-lg font-extrabold text-slate-950">{money(loteSelecionado.valor_total)}</p></div><ClinicStatusBadge tone={lotTone[loteSelecionado.status] || 'slate'}>{loteSelecionado.status}</ClinicStatusBadge></div>
-                  <Link to="/clinica/lotes-tiss" className={`${clinicPrimaryButtonClass} mt-3 w-full`}><Send className="h-4 w-4" />Abrir lote</Link>
-                </div>
-              )}
-            </section>
           </div>
         </>
       )}
 
+      <ClinicDrawer open={Boolean(edicaoItem)} onOpenChange={v=>{if(!v&&!salvandoItem)setEdicaoItem(null)}} title="Editar lançamento" description={edicaoItem?edicaoItem.codigo+' · '+edicaoItem.descricao:''} width="max-w-2xl">
+        {edicaoItem&&<form onSubmit={salvarEdicao} className="space-y-4">
+          <ClinicFormHint>Esta edição preserva código, quantidade, data de execução, profissional, autorização e preço contratado.</ClinicFormHint>
+          <ClinicFormField label="Hora final"><input className={clinicFieldClass} type="time" value={edicaoItem.horaFinal} onChange={e=>setEdicaoItem({...edicaoItem,horaFinal:e.target.value})}/></ClinicFormField>
+          {!edicaoItem.despesa&&<ClinicFormGrid>{[['via','Via de acesso'],['tecnica','Técnica utilizada'],['grau','Grau de participação']].map(([k,label])=><ClinicFormField key={k} label={label}><input className={clinicFieldClass} value={edicaoItem[k]} onChange={e=>setEdicaoItem({...edicaoItem,[k]:e.target.value})}/></ClinicFormField>)}</ClinicFormGrid>}
+          <div className="flex justify-end gap-2"><button type="button" className={clinicSecondaryButtonClass} disabled={salvandoItem} onClick={()=>setEdicaoItem(null)}>Cancelar</button><button type="submit" className={clinicPrimaryButtonClass} disabled={salvandoItem||!guiaEditavel}><Save className="h-4 w-4"/>{salvandoItem?'Salvando...':'Salvar edição'}</button></div>
+        </form>}
+      </ClinicDrawer>
       <ClinicModal
         open={itemModal}
         onOpenChange={(open) => {
@@ -1145,7 +1218,7 @@ export default function FaturamentoClinicaTiss() {
         title={lancamentoTipo === 'outra_despesa' ? 'Adicionar outra despesa TISS' : 'Adicionar procedimento TUSS'}
         description={selecionada ? `${selecionada.paciente_nome} · ${selecionada.tipo_guia}` : 'Guia TISS'}
         size="lg"
-        footer={<div className="flex justify-end gap-2"><button type="button" onClick={() => setItemModal(false)} className={clinicSecondaryButtonClass}>Cancelar</button><button type="submit" form="clinic-add-tuss-item" disabled={precificacaoLoading || !precificacao || Boolean(precificacaoErro) || (lancamentoTipo === 'outra_despesa' && !item.unidadeMedida)} className={clinicPrimaryButtonClass}>{precificacaoLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}{lancamentoTipo === 'outra_despesa' ? 'Adicionar despesa' : 'Adicionar procedimento'}</button></div>}
+        footer={<div className="flex justify-end gap-2"><button type="button" onClick={() => setItemModal(false)} className={clinicSecondaryButtonClass}>Cancelar</button><button type="submit" form="clinic-add-tuss-item" disabled={!guiaEditavel || salvandoItem || precificacaoLoading || !precificacao || Boolean(precificacaoErro) || (lancamentoTipo === 'outra_despesa' && !item.unidadeMedida)} className={clinicPrimaryButtonClass}>{precificacaoLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}{lancamentoTipo === 'outra_despesa' ? 'Adicionar despesa' : 'Adicionar procedimento'}</button></div>}
       >
         <form id="clinic-add-tuss-item" onSubmit={adicionarItem} className="space-y-4">
           <ClinicFormHint>
@@ -1212,7 +1285,7 @@ export default function FaturamentoClinicaTiss() {
                   {tussLoading && <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-[#0757f2]" />}
 
                   {tussResultados.length > 0 && (
-                    <div className="absolute z-30 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
+                    <div className="relative mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
                       {tussResultados.map((procedimento) => (
                         <button
                           key={`${procedimento.codigo}-${procedimento.descricao}`}
