@@ -289,12 +289,13 @@ export default function ClinicAgendaBoard({
   const [specialtyFilter, setSpecialtyFilter] = useState('todos')
   const [authFilter, setAuthFilter] = useState('todos')
   const [dayDetail, setDayDetail] = useState(null)
+  const [timeDetail,setTimeDetail] = useState(null)
   const [monthDensity, setMonthDensity] = useState('compact')
   const [actionBusy, setActionBusy] = useState(false)
   const cardLimit = monthDensity==='expanded' ? 4 : 2
   const normalizeSearch = v => String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
   const specialties = useMemo(()=>[...new Set(agenda.map(a=>a.especialidade_atendimento).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR')),[agenda])
-  useEffect(()=>{setDayDetail(null);setSelectedAppointment(null)},[tenantId,unidadeAtual?.id,anchorDate,viewMode])
+  useEffect(()=>{setDayDetail(null);setTimeDetail(null);setSelectedAppointment(null)},[tenantId,unidadeAtual?.id,anchorDate,viewMode])
   useEffect(()=>{setUnitFilter('todos')},[unidadeAtual?.id])
   const [selectedAppointment, setSelectedAppointment] = useState(null)
   const [cancelTarget, setCancelTarget] = useState(null)
@@ -374,6 +375,19 @@ export default function ClinicAgendaBoard({
     return map
   }, [filteredAgenda])
 
+  // Interseção de intervalos: inclui atendimentos iniciados antes da faixa que ainda estão ocorrendo.
+  const slotAppointments = (dayKey, slot) => {
+    const start = new Date(dayKey+'T'+slot+':00').getTime()
+    const end = start+Number(agendaConfig.agendaIntervaloMinutos||30)*60000
+    return (appointmentsByDay.get(dayKey)||[]).filter(item=>{
+      const begin=new Date(item.inicio).getTime()
+      const finish=new Date(item.fim||item.inicio).getTime()
+      return begin<end && Math.max(finish,begin+60000)>start
+    })
+  }
+  const timeDays = timeDetail ? (timeDetail.day?[timeDetail.day]:visibleDays).map(day=>({day,items:slotAppointments(day,timeDetail.slot)})) : []
+  const timeCount = timeDays.reduce((n,d)=>n+d.items.length,0)
+  const openTime = (slot,day=null) => {setDayDetail(null);setTimeDetail({slot,day})}
   const layoutsByDay = useMemo(() => {
     const map = new Map()
     for (const dayKey of visibleDays) {
@@ -738,10 +752,12 @@ export default function ClinicAgendaBoard({
                   {slots.map((slot, index) => (
                     <div
                       key={slot}
-                      className="absolute left-0 right-0 border-t border-slate-200 pr-3 pt-1 text-right text-[10px] font-bold text-indigo-950"
+                      className="absolute left-0 right-0 border-t border-slate-200"
                       style={{ top: index * metrics.slotHeight, height: metrics.slotHeight }}
                     >
-                      {slot}
+                      <button type="button" className="flex h-full w-full flex-col items-center justify-start gap-0.5 pt-1 text-[11px] font-bold text-indigo-950 hover:bg-blue-50 hover:text-blue-700" onClick={()=>openTime(slot)} title={'Ver todos os atendimentos da faixa '+slot} aria-label={'Ver todos os atendimentos da faixa '+slot}>
+                        {slot}<span className="text-[9px] text-blue-600">{visibleDays.reduce((n,d)=>n+slotAppointments(d,slot).length,0)||''}</span>
+                      </button>
                     </div>
                   ))}
                 </div>
@@ -759,11 +775,11 @@ export default function ClinicAgendaBoard({
                         <button
                           key={slot}
                           type="button"
-                          onClick={() => onSlotClick(dayKey, slot)}
+                          onClick={() => slotAppointments(dayKey,slot).length?openTime(slot,dayKey):onSlotClick(dayKey,slot)}
                           className="absolute left-0 right-0 border-t border-slate-200 text-left transition hover:bg-cyan-50/50"
                           style={{ top: index * metrics.slotHeight, height: metrics.slotHeight }}
-                          title={'Clique para agendar neste horário · ' + slot}
-                          aria-label={'Criar agendamento em ' + dayKey + ' às ' + slot}
+                          title={slotAppointments(dayKey,slot).length?'Ver atendimentos nesta faixa · '+slot:'Clique para agendar neste horário · '+slot}
+                          aria-label={(slotAppointments(dayKey,slot).length?'Ver atendimentos em ':'Criar agendamento em ') + dayKey + ' às ' + slot}
                         />
                       ))}
 
@@ -777,6 +793,10 @@ export default function ClinicAgendaBoard({
                         </div>
                       )}
 
+                      {slots.map((slot,index)=>{
+                        const count=slotAppointments(dayKey,slot).length
+                        return count>1?<button key={'count-'+slot} type="button" title={count+' atendimentos simultâneos · '+slot} aria-label={'Ver '+count+' atendimentos em '+dayKey+' às '+slot} className="absolute right-0.5 z-[25] min-w-[22px] rounded-md border border-blue-200 bg-white px-1 py-0.5 text-[10px] font-bold text-blue-700 shadow-sm hover:bg-blue-100" style={{top:index*metrics.slotHeight+2}} onClick={()=>openTime(slot,dayKey)}>{count}</button>:null
+                      })}
                       {(layout?.items || []).map((entry) => (
                         <div
                           key={entry.item.id}
@@ -808,12 +828,18 @@ export default function ClinicAgendaBoard({
           <span>{filteredAgenda.length} agendamento(s) no período · Grade {agendaConfig.agendaHoraInicio}–{agendaConfig.agendaHoraFim} · {agendaConfig.agendaIntervaloMinutos} min</span>
           <span>
             {viewMode === 'week' || viewMode === 'day'
-              ? 'A altura do card acompanha a duração real. Clique no card para abrir os detalhes.'
+              ? 'Clique no horário ou no contador de atendimentos simultâneos para ver todos. Os cartões abrem os detalhes.'
               : 'Clique em um agendamento para abrir os detalhes e ações.'}
           </span>
         </div>
       </section>
 
+      <ClinicDrawer open={Boolean(timeDetail)} onOpenChange={open=>{if(!open)setTimeDetail(null)}} title={timeDetail?'Atendimentos às '+timeDetail.slot:'Atendimentos por horário'} description={timeCount+' agendamento(s) que intersectam a faixa de '+agendaConfig.agendaIntervaloMinutos+' minutos · filtros atuais'} width="max-w-[1000px]">
+        <div className="space-y-4">{timeDays.map(({day,items})=><section key={day} className="rounded-xl border border-slate-200 p-3">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-sm font-bold text-slate-900">{parseDateKey(day).toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'2-digit'})}</h3><p className="text-xs text-slate-500">{items.length} atendimento(s)</p></div><button type="button" className={clinicSecondaryButtonClass} onClick={()=>{const slot=timeDetail.slot;setTimeDetail(null);onSlotClick(day,slot)}}><Plus className="h-4 w-4"/>Agendar neste horário</button></div>
+          <div className="space-y-2">{items.map(item=><AppointmentCard key={item.id} item={item} onSelect={row=>{setTimeDetail(null);setSelectedAppointment(row)}}/>)}{!items.length&&<p className="text-xs text-slate-500">Nenhum atendimento nos filtros atuais.</p>}</div>
+        </section>)}</div>
+      </ClinicDrawer>
       <ClinicDrawer open={Boolean(dayDetail)} onOpenChange={open=>{if(!open)setDayDetail(null)}} title={dayDetail?'Agenda de '+parseDateKey(dayDetail).toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long',year:'numeric'}):'Agenda do dia'} description={(appointmentsByDay.get(dayDetail)||[]).length+' agendamento(s) nos filtros atuais'} width="max-w-[950px]" footer={<div className="flex flex-wrap gap-2 justify-end"><button type="button" className={clinicSecondaryButtonClass} onClick={()=>{const day=dayDetail;setDayDetail(null);setAnchorDate(day);setViewMode('day')}}>Abrir grade de horários</button><button type="button" className={clinicSecondaryButtonClass} onClick={()=>{const day=dayDetail;setDayDetail(null);onSlotClick(day,slots[0]||agendaConfig.agendaHoraInicio)}}><Plus className="h-4 w-4"/>Novo agendamento</button></div>}>
         <div className="space-y-2">{(appointmentsByDay.get(dayDetail)||[]).map(item=><AppointmentCard key={item.id} item={item} onSelect={row=>{setDayDetail(null);setSelectedAppointment(row)}}/>)}{!(appointmentsByDay.get(dayDetail)||[]).length&&<p className="rounded-xl border border-dashed p-5 text-sm text-slate-500">Nenhum agendamento nos filtros atuais.</p>}</div>
       </ClinicDrawer>
