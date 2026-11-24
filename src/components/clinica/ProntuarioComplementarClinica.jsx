@@ -1216,14 +1216,15 @@ export default function ProntuarioComplementarClinica({
         </form>
       </ClinicModal>
 
-      <ClinicModal open={modal === 'triagem'} onOpenChange={(open) => !open && setModal(null)} title="Triagem ambulatorial" description={atendimento?.clinica_pacientes?.nome || 'Paciente'} size="lg" footer={footer('clinic-triage-form', 'Salvar triagem')}>
+      <ClinicModal presentation="drawer" open={modal === 'triagem'} onOpenChange={(open) => !open && setModal(null)} title="Triagem ambulatorial" description={atendimento?.clinica_pacientes?.nome || 'Paciente'} size="lg" footer={footer('clinic-triage-form', 'Salvar triagem')}>
         <form id="clinic-triage-form" onSubmit={salvarTriagem} className="space-y-4">
+          <ClinicFormHint>Registre as informações observadas e selecione a prioridade assistencial conforme avaliação do profissional. O formulário não classifica automaticamente o risco.</ClinicFormHint>
           <ClinicFormSection title="Triagem" description="Queixa principal, prioridade assistencial e observações iniciais." icon={HeartPulse} tone="blue">
             <ClinicFormGrid>
               <ClinicFormField label="Queixa principal" className="md:col-span-2">
                 <textarea rows={4} className={clinicFieldClass + ' min-h-28'} placeholder="Queixa principal" value={triagemForm.queixaPrincipal} onChange={(e) => setTriagemForm({ ...triagemForm, queixaPrincipal: e.target.value })} />
               </ClinicFormField>
-              <ClinicFormField label="Prioridade assistencial">
+              <ClinicFormField label="Prioridade assistencial" hint="Classificação registrada pelo profissional.">
                 <select className={clinicFieldClass} value={triagemForm.prioridadeAssistencial} onChange={(e) => setTriagemForm({ ...triagemForm, prioridadeAssistencial: e.target.value })}>
                   <option value="rotina">Rotina</option><option value="atencao">Atenção</option><option value="prioritaria">Prioritária</option>
                 </select>
@@ -1237,10 +1238,11 @@ export default function ProntuarioComplementarClinica({
       </ClinicModal>
 
       <ClinicModal
+        presentation="drawer"
         open={modal === 'anamnese'}
         onOpenChange={(open) => !open && setModal(null)}
         title={anamneseEditandoId ? 'Editar anamnese' : 'Nova anamnese'}
-        description="Registro clínico estruturado do episódio ambulatorial."
+        description={`${atendimento?.clinica_pacientes?.nome || 'Paciente'} · Episódio ${atendimento?.codigo_atendimento || atendimento?.numero_atendimento || '—'}` }
         size="xl"
         footer={footer('clinic-anamnesis-form', anamneseEditandoId ? 'Salvar nova versão' : 'Salvar anamnese')}
       >
@@ -1265,20 +1267,28 @@ export default function ProntuarioComplementarClinica({
             </ClinicFormGrid>
           </ClinicFormSection>
 
-          <ClinicFormSection title="Anamnese" description="História clínica estruturada do episódio." icon={ClipboardList}>
+          <ClinicFormSection title="Queixa e história atual" description="Contexto da consulta e evolução dos sintomas relatados." icon={ClipboardList}>
             <ClinicFormGrid>
               <ClinicFormField label="Queixa principal" className="md:col-span-2">
                 <textarea rows={4} className={clinicFieldClass + ' min-h-28'} placeholder="Queixa principal" value={anamneseForm.queixaPrincipal} onChange={(e) => setAnamneseForm({ ...anamneseForm, queixaPrincipal: e.target.value })} />
               </ClinicFormField>
-              <ClinicFormField label="História da doença atual"><textarea rows={5} className={clinicFieldClass + ' min-h-32'} placeholder="História da doença atual" value={anamneseForm.historiaDoencaAtual} onChange={(e) => setAnamneseForm({ ...anamneseForm, historiaDoencaAtual: e.target.value })} /></ClinicFormField>
+              <ClinicFormField label="História da doença atual" className="md:col-span-2"><textarea rows={5} className={clinicFieldClass + ' min-h-32'} placeholder="História da doença atual" value={anamneseForm.historiaDoencaAtual} onChange={(e) => setAnamneseForm({ ...anamneseForm, historiaDoencaAtual: e.target.value })} /></ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
+          <ClinicFormSection title="Antecedentes e hábitos" description="Histórico pessoal, familiar, hábitos e medicações informadas." icon={BookOpenCheck} tone="blue">
+            <ClinicFormGrid>
               <ClinicFormField label="Antecedentes pessoais"><textarea rows={5} className={clinicFieldClass + ' min-h-32'} placeholder="Antecedentes pessoais" value={anamneseForm.antecedentesPessoais} onChange={(e) => setAnamneseForm({ ...anamneseForm, antecedentesPessoais: e.target.value })} /></ClinicFormField>
               <ClinicFormField label="Antecedentes familiares"><textarea rows={5} className={clinicFieldClass + ' min-h-32'} placeholder="Antecedentes familiares" value={anamneseForm.antecedentesFamiliares} onChange={(e) => setAnamneseForm({ ...anamneseForm, antecedentesFamiliares: e.target.value })} /></ClinicFormField>
               <ClinicFormField label="Hábitos de vida"><textarea rows={5} className={clinicFieldClass + ' min-h-32'} placeholder="Hábitos de vida" value={anamneseForm.habitosVida} onChange={(e) => setAnamneseForm({ ...anamneseForm, habitosVida: e.target.value })} /></ClinicFormField>
               <ClinicFormField label="Medicações em uso"><textarea rows={5} className={clinicFieldClass + ' min-h-32'} placeholder="Medicações em uso" value={anamneseForm.medicacoesUso} onChange={(e) => setAnamneseForm({ ...anamneseForm, medicacoesUso: e.target.value })} /></ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
+          <ClinicFormSection title="Avaliação clínica" description="Revisão de sistemas, exame físico, hipótese e conduta." icon={Stethoscope}>
+            <ClinicFormGrid>
               <ClinicFormField label="Revisão de sistemas"><textarea rows={5} className={clinicFieldClass + ' min-h-32'} placeholder="Revisão de sistemas" value={anamneseForm.revisaoSistemas} onChange={(e) => setAnamneseForm({ ...anamneseForm, revisaoSistemas: e.target.value })} /></ClinicFormField>
               <ClinicFormField label="Exame físico geral"><textarea rows={5} className={clinicFieldClass + ' min-h-32'} placeholder="Exame físico geral" value={anamneseForm.exameFisicoGeral} onChange={(e) => setAnamneseForm({ ...anamneseForm, exameFisicoGeral: e.target.value })} /></ClinicFormField>
               <ClinicFormField label="Hipótese diagnóstica"><textarea rows={5} className={clinicFieldClass + ' min-h-32'} placeholder="Hipótese diagnóstica" value={anamneseForm.hipoteseDiagnostica} onChange={(e) => setAnamneseForm({ ...anamneseForm, hipoteseDiagnostica: e.target.value })} /></ClinicFormField>
-              <ClinicFormField label="Conduta inicial"><textarea rows={5} className={clinicFieldClass + ' min-h-32'} placeholder="Conduta inicial" value={anamneseForm.condutaInicial} onChange={(e) => setAnamneseForm({ ...anamneseForm, condutaInicial: e.target.value })} /></ClinicFormField>
+              <ClinicFormField label="Conduta inicial" className="md:col-span-2"><textarea rows={5} className={clinicFieldClass + ' min-h-32'} placeholder="Conduta inicial" value={anamneseForm.condutaInicial} onChange={(e) => setAnamneseForm({ ...anamneseForm, condutaInicial: e.target.value })} /></ClinicFormField>
             </ClinicFormGrid>
           </ClinicFormSection>
 
