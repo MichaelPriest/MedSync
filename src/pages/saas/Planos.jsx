@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { Check, Crown, Edit, Layers3, Plus, RefreshCw, Save, X } from 'lucide-react'
+import { Check, Edit, Plus, RefreshCw, Save, X } from 'lucide-react'
+import { PlanosIcon as Crown, FuncionalidadesIcon as Layers3, PlanosIcon } from '../../components/layout/MedSyncCoreIcons'
 import { supabase } from '../../lib/supabase/client'
 import { loadPlansCompat, loadProductsCompat } from '../../services/saasProductCompatibilityService'
 
@@ -95,7 +96,7 @@ export default function AdminPlanosConfig() {
     <div className="p-4 md:p-8 space-y-6">
       <div className="rounded-2xl bg-gradient-to-r from-violet-600 to-purple-700 p-6 text-white shadow-sm">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div><div className="mb-2 flex items-center gap-2 text-sm text-violet-100"><Crown className="h-5 w-5" /> Oferta comercial multi-produto</div><h1 className="text-2xl font-bold md:text-3xl">Produtos e planos</h1><p className="mt-1 text-sm text-violet-100">Clínica e Conciliação usam o mesmo SaaS, mas podem ser contratados e precificados separadamente.</p></div>
+          <div><div className="mb-2 flex items-center gap-2 text-sm text-violet-100"><Crown className="h-5 w-5" /> Oferta comercial multi-produto</div><h1 className="text-2xl font-bold md:text-3xl flex items-center gap-2"><PlanosIcon className="h-7 w-7 shrink-0"/>Produtos e planos</h1><p className="mt-1 text-sm text-violet-100">Clínica e Conciliação usam o mesmo SaaS, mas podem ser contratados e precificados separadamente.</p></div>
           <div className="flex flex-wrap gap-2"><button onClick={load} className="inline-flex items-center gap-2 rounded-xl bg-white/15 px-4 py-2 text-sm"><RefreshCw className="h-4 w-4" /> Atualizar</button><Link to="/saas/funcionalidades" className="inline-flex items-center gap-2 rounded-xl bg-white/15 px-4 py-2 text-sm"><Layers3 className="h-4 w-4" /> Funcionalidades</Link><button onClick={() => open()} className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-semibold text-violet-700"><Plus className="h-4 w-4" /> Novo plano</button></div>
         </div>
       </div>
