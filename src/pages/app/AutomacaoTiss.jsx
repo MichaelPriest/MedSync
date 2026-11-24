@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, Bot, Clock3, RefreshCw, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, Clock3, RefreshCw } from 'lucide-react'
+import { AutomacaoTissIcon as Bot, GuiaAutorizadaIcon as ShieldCheck, AutomacaoTissIcon } from '../../components/layout/MedSyncTissIcons'
 import { supabase } from '../../lib/supabase/client'
 import { useTenant } from '../../contexts/TenantContext'
 import { resumirAutomacoesTiss } from '../../lib/operacao/automacaoTiss'
@@ -42,7 +43,7 @@ export default function AutomacaoTiss() {
     <div className="mx-auto max-w-7xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2"><Bot className="h-6 w-6 text-indigo-600" /><h1 className="text-2xl font-bold text-gray-900">Automação TISS</h1></div>
+          <div className="flex items-center gap-2"><Bot className="h-6 w-6 text-indigo-600" /><h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2"><AutomacaoTissIcon className="h-7 w-7 shrink-0 text-blue-700 dark:text-blue-300"/>Automação TISS</h1></div>
           <p className="mt-1 text-sm text-gray-500">Painel somente leitura da sincronização automática já configurada. Não dispara consultas nem altera dados financeiros.</p>
         </div>
         <button data-manual-id="automacao-atualizar" type="button" onClick={carregar} className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Atualizar</button>
