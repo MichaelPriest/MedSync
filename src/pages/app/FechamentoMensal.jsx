@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CalendarRange, RefreshCw } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
+import { FechamentoMensalIcon as CalendarRange, FechamentoMensalIcon } from '../../components/layout/MedSyncCoreIcons'
 import { supabase } from '../../lib/supabase/client'
 import { useTenant } from '../../contexts/TenantContext'
 import { montarFechamentoMensal } from '../../lib/operacao/fechamentoMensal'
@@ -66,7 +67,7 @@ export default function FechamentoMensal() {
     <div className="mx-auto max-w-7xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2"><CalendarRange className="h-6 w-6 text-indigo-600" /><h1 className="text-2xl font-bold text-gray-900">Fechamento Mensal</h1></div>
+          <div className="flex items-center gap-2"><CalendarRange className="h-6 w-6 text-indigo-600" /><h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2"><FechamentoMensalIcon className="h-7 w-7 shrink-0 text-blue-700 dark:text-blue-300"/>Fechamento Mensal</h1></div>
           <p className="mt-1 text-sm text-gray-500">Posição operacional por competência. Previsão de pagamento não é tratada como recebimento realizado.</p>
         </div>
         <button data-manual-id="fechamento-atualizar" type="button" onClick={carregar} className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Atualizar</button>
