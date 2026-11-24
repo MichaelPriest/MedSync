@@ -1,4 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { supabase } from '../../lib/supabase/client'
+import { notify } from '../../lib/notify'
+import { clinicConfirm } from '../../lib/clinicFeedback'
 import {
   CalendarDays,
   CheckCircle2,
@@ -199,7 +202,58 @@ function EspecialidadeAgendaEditor({ item, profissional, codigos, onSave }) {
   </div>
 }
 
+function AutorizacaoSessaoEditor({ tenantId, item, onSaved }) {
+  const [opcoes,setOpcoes]=useState([])
+  const [loading,setLoading]=useState(true)
+  const [saving,setSaving]=useState(false)
+  const [erro,setErro]=useState('')
+  const [selecao,setSelecao]=useState(item.autorizacao_item_compartilhado_id||'')
+  const [serie,setSerie]=useState(false)
+  useEffect(()=>{
+    let ativo=true
+    setLoading(true);setErro('')
+    supabase.rpc('clinica_listar_autorizacoes_sessao',{p_tenant_id:tenantId,p_agenda_id:item.id})
+      .then(({data,error})=>{if(ativo){if(error)setErro(error.message);else setOpcoes(Array.isArray(data)?data:[]);setLoading(false)}})
+      .catch(error=>{if(ativo){setErro(error.message||'Falha ao carregar autorizações.');setLoading(false)}})
+    return ()=>{ativo=false}
+  },[tenantId,item.id,item.codigo_tuss_previsto,item.codigo_tabela_previsto,item.autorizacao_item_compartilhado_id])
+  const atual=opcoes.find(o=>o.item_id===selecao)
+  const salvar=async(desvincular=false)=>{
+    if(saving||(!desvincular&&!atual))return
+    if(serie&&!desvincular){
+      const confirmado=await clinicConfirm({title:'Vincular sessões da série?',text:'Serão vinculadas as sessões ainda não iniciadas, sem vínculo anterior, do mesmo procedimento e competência. Se qualquer sessão estiver fora da validade ou exceder o saldo, nenhuma será vinculada.',confirmText:'Vincular sessões',icon:'question'})
+      if(!confirmado)return
+    }
+    setSaving(true);setErro('')
+    try{
+      const {data,error}=await supabase.rpc('clinica_vincular_autorizacao_sessao',{p_tenant_id:tenantId,p_agenda_id:item.id,p_guia_id:desvincular?null:atual.guia_id,p_item_id:desvincular?null:atual.item_id,p_aplicar_serie:!desvincular&&serie})
+      if(error)throw error
+      if(!data?.agendamento)throw new Error('O vínculo não foi confirmado.')
+      setSelecao(data.agendamento.autorizacao_item_compartilhado_id||'')
+      notify.success(desvincular?'Sessão desvinculada.':data.quantidade+' sessão(ões) vinculada(s) à guia autorizada.')
+      await onSaved?.(data.agendamento)
+    }catch(error){setErro(error.message||'Falha ao vincular autorização.')}finally{setSaving(false)}
+  }
+  return <section className="space-y-3 rounded-xl border border-blue-200 bg-blue-50/40 p-4">
+    <div><p className="text-sm font-bold text-slate-900">Autorização compartilhada</p><p className="mt-1 text-xs leading-relaxed text-slate-600">Reserve uma sessão na guia SP/SADT já autorizada, da mesma competência. A sessão realizada será lançada na guia principal, sem criar guia individual.</p></div>
+    {item.autorizacao_item_compartilhado_id&&<p className="text-xs font-semibold text-emerald-700">Esta sessão está vinculada a uma autorização principal.</p>}
+    {loading?<p className="text-xs text-slate-500">Consultando autorizações e saldo...</p>:<>
+      <select aria-label="Autorização principal" className={clinicFieldClass} value={selecao} disabled={saving} onChange={e=>setSelecao(e.target.value)}>
+        <option value="">Selecione uma autorização</option>
+        {opcoes.map(o=><option key={o.item_id} value={o.item_id}>Guia {o.numero_guia_prestador} · Operadora {o.numero_guia_operadora} · Saldo {o.saldo}</option>)}
+      </select>
+      {!opcoes.length&&<p className="text-xs text-slate-500">Nenhuma guia aberta com autorização, procedimento e saldo compatíveis. Confira a autorização real na Central de Autorizações.</p>}
+      {atual&&<div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{[['Autorizadas',atual.autorizadas],['Utilizadas',atual.utilizadas],['Outras reservas',atual.reservadas],['Disponível para esta sessão',atual.saldo]].map(([label,v])=><div key={label} className="rounded-lg bg-white p-2"><p className="text-[10px] text-slate-500">{label}</p><p className="font-bold text-slate-900">{v}</p></div>)}</div>}
+      {item.serie_id&&atual&&<label className="flex items-start gap-2 text-xs text-slate-700"><input type="checkbox" checked={serie} onChange={e=>setSerie(e.target.checked)} disabled={saving}/>Vincular também as sessões compatíveis ainda não iniciadas da mesma série e competência</label>}
+      <div className="flex flex-wrap gap-2"><button type="button" className={clinicSecondaryButtonClass} disabled={saving||!atual} onClick={()=>void salvar()}>{saving?'Salvando...':'Vincular autorização'}</button>{item.autorizacao_item_compartilhado_id&&<button type="button" className={clinicSecondaryButtonClass} disabled={saving} onClick={()=>void salvar(true)}>Desvincular sessão</button>}</div>
+    </>}
+    {erro&&<p role="alert" className="break-words rounded-lg bg-rose-50 p-2 text-xs text-rose-700">{erro}</p>}
+  </section>
+}
+
 export default function ClinicAgendaBoard({
+  tenantId,
+  onAutorizacaoAlterada,
   agenda = [],
   pacientes = [],
   profissionais = [],
@@ -783,6 +837,8 @@ export default function ClinicAgendaBoard({
               const atualizado = await onEspecialidade?.(...args)
               if (atualizado) setSelectedAppointment((current) => current?.id === atualizado.id ? { ...current, ...atualizado } : current)
             }}/>}
+            {tenantId && selectedAppointment.tipo==='terapia' && ['agendado','confirmado'].includes(selectedAppointment.status) && !selectedAppointment.checkin_em && (selectedAppointment.codigo_tuss_previsto||selectedAppointment.autorizacao_item_compartilhado_id) && <AutorizacaoSessaoEditor key={selectedAppointment.id+':'+selectedAppointment.codigo_tuss_previsto} tenantId={tenantId} item={selectedAppointment} onSaved={async(atualizado)=>{setSelectedAppointment(current=>current?.id===atualizado.id?{...current,...atualizado}:current);await onAutorizacaoAlterada?.()}}/>}
+            {selectedAppointment.autorizacao_guia_compartilhada_id && !['agendado','confirmado'].includes(selectedAppointment.status) && <p className="rounded-xl bg-blue-50 p-3 text-xs font-semibold text-blue-700">Sessão vinculada à guia principal da autorização.</p>}
             <div className="rounded-2xl border border-slate-200 bg-white p-4">
               <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Observações</p>
               <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">
