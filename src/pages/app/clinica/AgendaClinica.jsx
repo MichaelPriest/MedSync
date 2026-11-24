@@ -71,6 +71,7 @@ const emptyForm = {
   inicio: '',
   fim: '',
   tipo: 'consulta',
+  regraCboId: '',
   // Padrões operacionais da Clínica: eletivo, sem acidente e ambulatorial.
   // O usuário pode corrigir o indicador se o caso exigir.
   tissIndicadorAcidente: '9',
@@ -361,19 +362,23 @@ export default function AgendaClinica() {
   const dataFinalMes = mesSelecionado ? mesSelecionado + '-' + String(ultimoDiaMes).padStart(2, '0') : ''
   const datasSessao = [...new Set([dataInicialMes, ...(form.datasMes || [])].filter(Boolean))].sort()
 
-  const codigoCobrancaPrevisto = useMemo(() => {
+  const regrasCobrancaDisponiveis = useMemo(() => {
     const profissional = profissionais.find((item) => item.id === form.profissionalId)
     const cbo = profissional?.cbo
     const convenioId = beneficiosPaciente.find((item) => item.id === form.beneficiarioId)?.convenio_id || null
-    if (!cbo || !convenioId) return null
-    // Uma mesma regra do convênio serve para todos os profissionais com o CBO.
-    return codigosCobranca.find((item) => (
+    if (!cbo || !convenioId) return []
+    return codigosCobranca.filter((item) => (
       item.convenio_id === convenioId
       && item.cbo === cbo
       && item.tipo_agendamento === form.tipo
-    )) || null
-  }, [codigosCobranca, profissionais, form.profissionalId, form.tipo, form.beneficiarioId, beneficiosPaciente])
+      && (!item.unidade_id || item.unidade_id === form.unidadeId)
+    ))
+  }, [codigosCobranca, profissionais, form.profissionalId, form.tipo, form.beneficiarioId, form.unidadeId, beneficiosPaciente])
 
+  const codigoCobrancaPrevisto = useMemo(() => (
+    regrasCobrancaDisponiveis.find((item) => item.id === form.regraCboId)
+      || (regrasCobrancaDisponiveis.length === 1 ? regrasCobrancaDisponiveis[0] : null)
+  ), [regrasCobrancaDisponiveis, form.regraCboId])
 
   const adicionarDataMes = () => {
     if (!novaDataMes || !mesSelecionado || novaDataMes.slice(0, 7) !== mesSelecionado) {
@@ -399,6 +404,27 @@ export default function AgendaClinica() {
   const criar = async (event) => {
     event?.preventDefault()
     if (salvandoAgendamento) return
+    if (step >= 1 && form.modoAgendamento !== 'personalizado'
+      && regrasCobrancaDisponiveis.length > 1 && !codigoCobrancaPrevisto) {
+      notify.error('Selecione o procedimento contratado para este convênio e CBO.')
+      return
+    }
+    if (step >= 1 && form.modoAgendamento === 'personalizado') {
+      const convenioId = beneficiosPaciente.find((item) => item.id === form.beneficiarioId)?.convenio_id
+      const pendente = form.sessoesPersonalizadas.findIndex((sessao) => {
+        const profissional = profissionais.find((item) => item.id === sessao.profissionalId)
+        const regras = codigosCobranca.filter((item) => (
+          item.convenio_id === convenioId && item.cbo === profissional?.cbo
+          && item.tipo_agendamento === sessao.tipo
+          && (!item.unidade_id || item.unidade_id === form.unidadeId)
+        ))
+        return regras.length > 1 && !regras.some((item) => item.id === sessao.regraCboId)
+      })
+      if (pendente >= 0) {
+        notify.error('Escolha o procedimento contratado da sessão ' + (pendente + 1) + '.')
+        return
+      }
+    }
     if (step < 2) {
       if (step === 0 && (!form.unidadeId || !form.pacienteId)) {
         notify.error('Selecione a unidade e o paciente antes de continuar.')
@@ -931,6 +957,7 @@ export default function AgendaClinica() {
                     salas={salas}
                     codigosCobranca={codigosCobranca}
                     convenioId={beneficiosPaciente.find((item) => item.id === form.beneficiarioId)?.convenio_id || null}
+                    unidadeId={form.unidadeId}
                     config={configForm}
                   />
                 ) : (
@@ -1057,15 +1084,28 @@ export default function AgendaClinica() {
                   )}
 
                   {form.profissionalId && (
-                    <div className="md:col-span-2 xl:col-span-3">
+                    <div className="md:col-span-2 xl:col-span-3 space-y-2">
+                      {regrasCobrancaDisponiveis.length > 1 && (
+                        <ClinicFormField label="Procedimento de cobrança (operadora e CBO)" required>
+                          <select required className={clinicFieldClass} value={form.regraCboId}
+                            onChange={(event) => setForm((current) => ({ ...current, regraCboId: event.target.value }))}>
+                            <option value="">Selecione o serviço contratado</option>
+                            {regrasCobrancaDisponiveis.map((item) => (
+                              <option key={item.id} value={item.id}>
+                                {item.codigo_tabela} · {item.codigo_tuss} — {item.descricao}
+                              </option>
+                            ))}
+                          </select>
+                        </ClinicFormField>
+                      )}
                       {codigoCobrancaPrevisto ? (
                         <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
-                          Procedimento previsto: <strong>{codigoCobrancaPrevisto.codigo_tuss} · {codigoCobrancaPrevisto.descricao}</strong>.
+                          Procedimento previsto: <strong>{codigoCobrancaPrevisto.codigo_tabela} · {codigoCobrancaPrevisto.codigo_tuss} · {codigoCobrancaPrevisto.descricao}</strong>.
                           Regra do convênio e CBO; será lançado após o check-in e a conclusão da sessão, com preço contratual.
                         </p>
                       ) : (
                         <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                          Não existe código de cobrança parametrizado para o convênio, CBO e tipo desta agenda.
+                          {regrasCobrancaDisponiveis.length > 1 ? 'Selecione o procedimento específico para este CBO.' : 'Não existe código de cobrança parametrizado para o convênio, CBO e tipo desta agenda.'}
                           Configure em Clínica › Convênios › Códigos de cobrança › CBO. O agendamento será permitido, mas não gerará lançamento automático sem o vínculo.
                         </p>
                       )}
@@ -1269,7 +1309,7 @@ export default function AgendaClinica() {
                   )}
                   <p className="mt-2 text-xs text-slate-600">
                     {codigoCobrancaPrevisto
-                      ? 'Cobrança prevista: ' + codigoCobrancaPrevisto.codigo_tuss + ' · ' + codigoCobrancaPrevisto.descricao
+                      ? 'Cobrança prevista: ' + codigoCobrancaPrevisto.codigo_tabela + ' · ' + codigoCobrancaPrevisto.codigo_tuss + ' · ' + codigoCobrancaPrevisto.descricao
                       : 'Procedimento de cobrança não configurado para o convênio e CBO desta sessão.'}
                   </p>
                 </div>
