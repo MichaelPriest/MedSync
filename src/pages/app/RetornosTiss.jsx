@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, CheckCircle2, Clock3, Eye, Filter, Loader2, RefreshCw, Search } from 'lucide-react'
 import { BillingIcon as ServerCog } from '../../components/layout/MedSyncCoreIcons'
@@ -65,8 +65,10 @@ export default function RetornosTiss() {
   const [pagina, setPagina] = useState(0)
   const [temProxima, setTemProxima] = useState(false)
   const [erroConsulta, setErroConsulta] = useState('')
+  const requestRef = useRef(0)
 
   const carregar = async ({ silencioso = false, modoAtual = modo, paginaAtual = pagina } = {}) => {
+    const request = ++requestRef.current
     if (!tenantAtual?.id) {
       setMensagens([])
       setTemProxima(false)
@@ -76,27 +78,29 @@ export default function RetornosTiss() {
     }
 
     if (silencioso) setRefreshing(true)
-    else setLoading(true)
+    else { setLoading(true); setMensagens([]); setTemProxima(false); setErroConsulta('') }
 
     try {
-      const dados = await listarMensagensTiss({ tenantId: tenantAtual.id, modo: modoAtual, pagina: paginaAtual })
-      setMensagens(dados)
-      setTemProxima(dados.length === 100)
+      const dados = await listarMensagensTiss({ tenantId: tenantAtual.id, modo: modoAtual, pagina: paginaAtual, comPaginacao: true })
+      if (request !== requestRef.current) return
+      setMensagens(dados.registros)
+      setTemProxima(dados.temProxima)
       setErroConsulta('')
     } catch (error) {
+      if (request !== requestRef.current) return
       console.error('Erro ao carregar retornos TISS:', error)
       setMensagens([])
       setTemProxima(false)
       setErroConsulta(error?.message || 'Não foi possível carregar os retornos TISS.')
       if (silencioso) notify.error('Falha ao atualizar a caixa de retornos TISS.')
     } finally {
-      setLoading(false)
-      setRefreshing(false)
+      if (request === requestRef.current) { setLoading(false); setRefreshing(false) }
     }
   }
 
   useEffect(() => {
     carregar({ modoAtual: modo, paginaAtual: pagina })
+    return () => { requestRef.current += 1 }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tenantAtual?.id, modo, pagina])
 
@@ -311,15 +315,16 @@ export default function RetornosTiss() {
         searchable={false}
         pageSize={25}
         pageSizeOptions={[10, 25, 50, 100]}
-        emptyMessage={modo === 'acao' ? 'Não há pendências TISS que exijam ação com os filtros atuais.' : 'Nenhum retorno encontrado na auditoria com os filtros atuais.'}
+        loading={loading}
+        emptyMessage={temProxima ? 'Nenhum retorno visível nesta página. Consulte a próxima página.' : modo === 'acao' ? 'Não há pendências TISS nesta página com os filtros atuais.' : 'Nenhum retorno encontrado nesta página com os filtros atuais.'}
         getRowId={(row) => row.id}
       />
       </div>}
       {!erroConsulta && <nav aria-label="Navegar retornos TISS" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-white p-3">
         <span className="text-xs text-slate-600">Página {pagina + 1} · {mensagens.length} retorno(s) nesta página. Auditoria histórica disponível nas páginas seguintes.</span>
         <div className="flex items-center gap-2">
-          <button type="button" disabled={pagina === 0 || refreshing} onClick={() => setPagina((atual) => Math.max(0, atual - 1))} className="rounded-lg border px-3 py-2 text-sm disabled:opacity-40">Anterior</button>
-          <button type="button" disabled={!temProxima || refreshing} onClick={() => setPagina((atual) => atual + 1)} className="rounded-lg border px-3 py-2 text-sm disabled:opacity-40">Próxima</button>
+          <button type="button" disabled={pagina === 0 || refreshing || loading} onClick={() => setPagina((atual) => Math.max(0, atual - 1))} className="rounded-lg border px-3 py-2 text-sm disabled:opacity-40">Anterior</button>
+          <button type="button" disabled={!temProxima || refreshing || loading} onClick={() => setPagina((atual) => atual + 1)} className="rounded-lg border px-3 py-2 text-sm disabled:opacity-40">Próxima</button>
         </div>
       </nav>}
     </div>
