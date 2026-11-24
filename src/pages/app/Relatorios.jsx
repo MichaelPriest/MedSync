@@ -8,20 +8,9 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
-import {
-  BarChart3, FileText, Download, Calendar, Filter,
-  ChevronDown, Check, RefreshCw, TrendingUp, TrendingDown,
-  PieChart, Activity, DollarSign, AlertCircle, CheckCircle,
-  Clock, Building2, CreditCard, FileSpreadsheet, Printer,
-  Eye, ChevronRight, Users, Zap, Target, Award, Percent,
-  Gauge, ClipboardList, ShieldCheck, Stethoscope, Wallet, LayoutDashboard,
-  Receipt, History, Brain, AlertTriangle, Info, Coins, TrendingUp as TrendingUpIcon,
-  ArrowUp, ArrowDown, Circle, HelpCircle, Maximize2, Minimize2,
-  X, Loader, Search, Grid, List, Layers, Sparkles,
-  Gift, Star, Medal, Trophy, Crown, Rocket, Heart, Smile, ExternalLink, ArrowUpDown,
-  Hash, FileCheck,
-  XCircle, Scale
-} from 'lucide-react'
+import { Download, Filter, ChevronDown, Check, RefreshCw, TrendingUp, TrendingDown, PieChart, Activity, DollarSign, AlertCircle, CheckCircle, Clock, Printer, Eye, ChevronRight, Zap, Target, Award, Percent, Gauge, ClipboardList, Stethoscope, LayoutDashboard, Brain, AlertTriangle, Info, Coins, TrendingUp as TrendingUpIcon, ArrowUp, ArrowDown, Circle, Maximize2, Minimize2, X, Loader, Search, Grid, List, Layers, Sparkles, Gift, Star, Medal, Trophy, Crown, Rocket, Heart, Smile, ExternalLink, ArrowUpDown, Hash, FileCheck, XCircle, Scale } from 'lucide-react'
+import { RelatorioClinicoIcon as BarChart3, DocumentoClinicoIcon as FileText, AgendaClinicaIcon as Calendar, UnidadeClinicaIcon as Building2, PacienteIcon as Users, FinanceiroClinicoIcon as Wallet, NotaFiscalIcon as Receipt, HistoricoGuiasIcon as History, AjudaIcon as HelpCircle } from '../../components/layout/MedSyncCoreIcons'
+import { ConvenioCardIcon as CreditCard, TabelaTissIcon as FileSpreadsheet, GuiaAutorizadaIcon as ShieldCheck } from '../../components/layout/MedSyncTissIcons'
 import {
   LineChart, Line, BarChart, Bar, PieChart as RePieChart, Pie,
   XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, Legend, ResponsiveContainer,
