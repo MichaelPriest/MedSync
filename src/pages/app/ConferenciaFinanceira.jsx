@@ -1,17 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import {
-  AlertTriangle,
-  ArrowRight,
-  CheckCircle2,
-  FileSearch,
-  Filter,
-  Loader2,
-  RefreshCw,
-  RotateCcw,
-  Search,
-  ShieldCheck,
-} from 'lucide-react'
+import { AlertTriangle, ArrowRight, CheckCircle2, FileSearch, Filter, Loader2, RefreshCw, RotateCcw, Search } from 'lucide-react'
+import { AdministradoresIcon as ShieldCheck, ConferenciaIcon } from '../../components/layout/MedSyncCoreIcons'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
@@ -287,7 +277,7 @@ export default function ConferenciaFinanceira() {
               <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium">
                 <CheckCircle2 className="h-4 w-4" /> Fila de exceções do financeiro
               </div>
-              <h1 className="text-2xl font-bold lg:text-3xl">Conferência Financeira</h1>
+              <h1 className="text-2xl font-bold lg:text-3xl flex items-center gap-2"><ConferenciaIcon className="h-7 w-7 shrink-0 text-blue-600 dark:text-blue-300"/>Conferência Financeira</h1>
               <p className="mt-2 max-w-3xl text-sm leading-relaxed text-slate-200 lg:text-base">
                 Aqui aparecem somente situações que precisam de decisão humana. Recebimentos sem pendência seguem o fluxo automático do MedSync. Quando houver glosa, você visualiza o que está disponível para decisão e abre o próprio módulo de Recurso de Glosas para acatar ou recorrer.
               </p>
