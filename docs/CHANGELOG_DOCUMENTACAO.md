@@ -1,5 +1,13 @@
 # Histórico das documentações
 
+## 24/11/2026 — Clínica integrada
+
+- Criado [manual operacional da Clínica](clinica/MANUAL_OPERACIONAL_CLINICA.md) e [manual de autorizações e baixa sequencial](clinica/BAIXA_SEQUENCIAL_AUTORIZACOES.md).
+- Atualizados os capítulos existentes da Central de Ajuda; incluídos PIC e baixa sequencial, totalizando nove capítulos clínicos.
+- Documentados período de cobertura, autorizações antecipadas, saldo reservado/utilizado, grade por paciente, materialização de sessões, navegação contextual, mapa de horas e limites da baixa.
+- Atualizados índice, guia operacional, arquitetura e matriz de evidências; preservados snapshots históricos e documentação de outros produtos.
+- Testes SQL já executados são distinguidos de validação visual, build e homologação de operadoras. Nenhum dado de paciente foi incluído nos manuais.
+
 ## 30/10/2026 — revisão abrangente do repositório
 
 - Criado [índice central](README.md) com documentação de Conciliação, TISS, Clínica, SaaS, auditoria e especificações reutilizáveis.
