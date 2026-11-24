@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import * as XLSX from 'xlsx'
-import { ArrowLeft, CheckCircle2, FileSpreadsheet, FileText, Plus, Save, Trash2, Upload } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, Plus, Save, Trash2 } from 'lucide-react'
+import { DocumentoClinicoIcon as FileText, ImportarDemonstrativoIcon as Upload, SemXmlIcon } from '../../components/layout/MedSyncCoreIcons'
+import { TabelaTissIcon as FileSpreadsheet } from '../../components/layout/MedSyncTissIcons'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
@@ -238,7 +240,7 @@ export default function ContasSemXml() {
         <Link to="/conciliacao" className="inline-flex items-center gap-2 text-sm text-slate-500 hover:text-sky-700"><ArrowLeft size={16} /> Voltar às conciliações</Link>
         <header className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div><h1 className="text-2xl font-bold text-slate-900">Faturamento sem XML</h1><p className="mt-1 max-w-2xl text-sm text-slate-600">Cadastre guias manuais ou importe Excel/CSV. As contas entram na conciliação, glosas, recursos e financeiro existentes, sem registrar pagamentos automaticamente.</p></div>
+            <div><h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2"><SemXmlIcon className="h-7 w-7 shrink-0 text-blue-700 dark:text-blue-300"/>Faturamento sem XML</h1><p className="mt-1 max-w-2xl text-sm text-slate-600">Cadastre guias manuais ou importe Excel/CSV. As contas entram na conciliação, glosas, recursos e financeiro existentes, sem registrar pagamentos automaticamente.</p></div>
             <span className="rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-700">Cadastro de contas</span>
           </div>
         </header>
