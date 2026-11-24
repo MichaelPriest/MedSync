@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import ClinicPatientLinks, { clinicPatientLink } from '../../../components/clinica/ClinicPatientLinks'
-import {
-  BookOpen, CalendarDays, CreditCard, FileText, Filter, Loader2, Mail, MoreHorizontal, Pencil, Phone, Stethoscope,
-  Plus, ShieldCheck, Upload, UserRound, UsersRound
-} from 'lucide-react'
+import { Filter, Loader2, Mail, MoreHorizontal, Pencil, Phone, Plus, Upload } from 'lucide-react'
+import { ProntuarioClinicoIcon as BookOpen, AgendaClinicaIcon as CalendarDays, DocumentoClinicoIcon as FileText, AtendimentoClinicoIcon as Stethoscope, PacienteIcon as UserRound, PacienteIcon as UsersRound } from '../../../components/layout/MedSyncCoreIcons'
+import { ConvenioCardIcon as CreditCard, GuiaAutorizadaIcon as ShieldCheck } from '../../../components/layout/MedSyncTissIcons'
 import {
   ClinicCombobox,
   ClinicEmptyState,
