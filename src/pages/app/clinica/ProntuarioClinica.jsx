@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
+import ClinicPatientLinks from '../../../components/clinica/ClinicPatientLinks'
+import ClinicPatientPIC from '../../../components/clinica/ClinicPatientPIC'
 import {
   Activity,
   AlertTriangle,
@@ -203,14 +205,14 @@ export default function ProntuarioClinica() {
   const [encerramentoForm, setEncerramentoForm] = useState(emptyEncerramento)
 
   const atendimentoSelecionado = useMemo(
-    () => atendimentos.find((item) => item.id === atendimentoId) || null,
-    [atendimentos, atendimentoId]
+    () => atendimentos.find((item) => item.id === atendimentoId && (!pacienteQuery||item.paciente_id===pacienteQuery)) || null,
+    [atendimentos, atendimentoId,pacienteQuery]
   )
 
   const prontuarios = useMemo(() => {
     const map = new Map()
     for (const item of atendimentos) {
-      if (!item.paciente_id) continue
+      if (!item.paciente_id || (pacienteQuery&&item.paciente_id!==pacienteQuery)) continue
       if (!map.has(item.paciente_id)) {
         map.set(item.paciente_id, {
           pacienteId: item.paciente_id,
@@ -221,7 +223,7 @@ export default function ProntuarioClinica() {
       map.get(item.paciente_id).episodios.push(item)
     }
     return Array.from(map.values())
-  }, [atendimentos])
+  }, [atendimentos,pacienteQuery])
 
   const prontuarioSelecionado = useMemo(
     () => prontuarios.find((item) => item.pacienteId === atendimentoSelecionado?.paciente_id) || null,
@@ -296,8 +298,8 @@ export default function ProntuarioClinica() {
       setAtendimentos(rows)
       setAtendimentoId((current) => {
         if (pacienteQuery) {
-          const match = rows.find((item) => item.paciente_id === pacienteQuery)
-          if (match) return match.id
+          if(current&&rows.some(item=>item.id===current&&item.paciente_id===pacienteQuery))return current
+          return rows.find(item=>item.paciente_id===pacienteQuery)?.id||''
         }
         return rows.some((item) => item.id === current)
           ? current
@@ -968,6 +970,7 @@ export default function ProntuarioClinica() {
         }
       />
 
+      {pacienteQuery&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs font-semibold text-blue-800">Prontuário do paciente selecionado <Link to="/clinica/prontuario" className={clinicSecondaryButtonClass}>Ver todos</Link></div>}
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <ClinicMetricCard label="Prontuários" value={prontuarios.length} hint="um por paciente nesta visão" icon={BookOpen} tone="sky" />
         <ClinicMetricCard label="Episódios do paciente" value={longitudinal.atendimentos.length} hint="histórico longitudinal no tenant" icon={Stethoscope} tone="emerald" />
@@ -1057,11 +1060,7 @@ export default function ProntuarioClinica() {
                       </p>
                     </div>
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    <a href={'/clinica/atendimentos?paciente=' + atendimentoSelecionado.paciente_id} className={clinicPrimaryButtonClass}>
-                      <Stethoscope className="h-4 w-4" />Registrar no Atendimento
-                    </a>
-                  </div>
+                  <div className="max-w-xl"><ClinicPatientLinks pacienteId={atendimentoSelecionado.paciente_id} exclude={['prontuario']} compact/></div>
                 </div>
 
                 {longitudinal.alertasAtivos.length > 0 && (
@@ -1103,6 +1102,8 @@ export default function ProntuarioClinica() {
                   { value: 'alertas', label: 'Alertas', count: workspace.alertas.length },
 
                   { value: 'evolucoes', label: 'Evoluções', count: workspace.evolucoes.length },
+                  {value:'pic',label:'PIC e metas'},
+                  {value:'pic_performance',label:'Performance PIC'},
                   { value: 'vitais', label: 'Sinais vitais', count: workspace.sinaisVitais.length },
                   { value: 'prescricoes', label: 'Prescrições', count: workspace.prescricoes.length },
                   { value: 'exames', label: 'Exames', count: workspace.exames.length },
@@ -1115,6 +1116,7 @@ export default function ProntuarioClinica() {
 
               {loadingWorkspace ? <ClinicLoading label="Montando workspace clínico..." /> : (
                 <>
+                  {['pic','pic_performance'].includes(tab)&&<ClinicPatientPIC key={tenantAtual.id+':'+atendimentoSelecionado.id+':'+tab} tab={tab==='pic'?'pic':'performance'} tenantId={tenantAtual.id} pacienteId={atendimentoSelecionado.paciente_id} unidadeId={atendimentoSelecionado.unidade_id}/>}
                   {tab === 'resumo' && (
                     <div className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_360px]">
                       <ClinicPanel title="Linha do tempo assistencial" description="Eventos mais recentes de todo o prontuário longitudinal." icon={Activity}>
