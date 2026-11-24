@@ -24,6 +24,16 @@ assert.equal(parcial.etapa, 'parcialmente_deferido')
 assert.equal(parcial.valor_deferido, 600)
 assert.equal(parcial.saldo_glosa_administrativo, 400)
 
+const excesso = resumirGlosa({
+  glosa,
+  recursos: [
+    { id: 'r1', glosa_id: 'g1', status: 'deferido', valor_solicitado: 800, valor_deferido: 800 },
+    { id: 'r2', glosa_id: 'g1', status: 'deferido', valor_solicitado: 700, valor_deferido: 700 },
+  ],
+})
+assert.equal(excesso.valor_deferido, 1000)
+assert.equal(excesso.saldo_glosa_administrativo, 0)
+
 const total = totaisCentralGlosas([semRecurso, parcial])
 assert.equal(total.total_glosado, 2000)
 assert.equal(total.total_deferido, 600)
