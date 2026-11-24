@@ -1,14 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import {
-  CheckCircle2,
-  Clock3,
-  Loader2,
-  LogIn,
-  LogOut,
-  PenLine,
-  Tablet,
-  UserRound,
-} from 'lucide-react'
+import { CheckCircle2, Clock3, Loader2, LogIn, LogOut, PenLine } from 'lucide-react'
+import { RecepcaoIcon as Tablet, PacienteIcon as UserRound } from '../../../components/layout/MedSyncCoreIcons'
 import {
   ClinicEmptyState,
   ClinicFormField,
