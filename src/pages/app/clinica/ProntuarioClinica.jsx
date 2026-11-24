@@ -150,8 +150,9 @@ const formatDate = (value, withTime = true) => {
 
 export default function ProntuarioClinica() {
   const { tenantAtual, unidadeAtual } = useTenant()
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const pacienteQuery = searchParams.get('paciente')
+  const atendimentoQuery = searchParams.get('atendimento')
   const [atendimentos, setAtendimentos] = useState([])
   const [atendimentoId, setAtendimentoId] = useState('')
   const [workspaceResult, setWorkspace] = useState({ chave: '', dados: emptyWorkspace })
@@ -185,8 +186,8 @@ export default function ProntuarioClinica() {
   const [encerramentoForm, setEncerramentoForm] = useState(emptyEncerramento)
 
   const atendimentoSelecionado = useMemo(
-    () => atendimentos.find((item) => item.id === atendimentoId && (!pacienteQuery||item.paciente_id===pacienteQuery)) || null,
-    [atendimentos, atendimentoId,pacienteQuery]
+    () => atendimentos.find((item) => item.id === atendimentoId && (!pacienteQuery||item.paciente_id===pacienteQuery) && (!atendimentoQuery || item.id === atendimentoQuery)) || null,
+    [atendimentos, atendimentoId,pacienteQuery,atendimentoQuery]
   )
 
   const chaveWorkspace = tenantAtual?.id && atendimentoSelecionado?.id ? tenantAtual.id + ':' + atendimentoSelecionado.id : ''
@@ -289,6 +290,7 @@ export default function ProntuarioClinica() {
       })
       setAtendimentos(rows)
       setAtendimentoId((current) => {
+        if (atendimentoQuery) return rows.find(item => item.id === atendimentoQuery && (!pacienteQuery || item.paciente_id === pacienteQuery))?.id || ''
         if (pacienteQuery) {
           if(current&&rows.some(item=>item.id===current&&item.paciente_id===pacienteQuery))return current
           return rows.find(item=>item.paciente_id===pacienteQuery)?.id||''
@@ -307,7 +309,7 @@ export default function ProntuarioClinica() {
     } finally {
       setLoading(false)
     }
-  }, [tenantAtual?.id, pacienteQuery])
+  }, [tenantAtual?.id, pacienteQuery, atendimentoQuery])
 
   useEffect(() => {
     void carregarAtendimentos()
@@ -333,6 +335,8 @@ export default function ProntuarioClinica() {
   }, [atendimentoSelecionado?.paciente_id, carregarLongitudinal])
 
   const abrirProntuario = (id) => {
+    if (atendimentoQuery && id !== atendimentoQuery) { const params = new URLSearchParams(searchParams); params.set('atendimento', id); setSearchParams(params) }
+    setModal(null)
     setAtendimentoId(id)
     setTab('resumo')
   }
@@ -1091,7 +1095,7 @@ export default function ProntuarioClinica() {
                 </div>
               </section>
 
-              {somenteLeitura && <ClinicFormHint>Prontuário em modo de consulta. Para registrar informações assistenciais, acesse os <Link to={'/clinica/atendimentos?paciente=' + encodeURIComponent(pacienteId)} className="font-bold underline">atendimentos do paciente</Link>.</ClinicFormHint>}
+              {somenteLeitura && <ClinicFormHint>Prontuário em modo de consulta. Para registrar informações assistenciais, acesse os <Link to={'/clinica/atendimentos?paciente=' + encodeURIComponent(pacienteId) + '&atendimento=' + encodeURIComponent(atendimentoSelecionado.id)} className="font-bold underline">atendimento deste episódio</Link>.</ClinicFormHint>}
               <ClinicTabs
                 value={tab}
                 onChange={setTab}
@@ -1476,6 +1480,7 @@ export default function ProntuarioClinica() {
 
                   {['alertas', 'triagem', 'anamnese', 'procedimentos', 'avaliacoes', 'laudos', 'documentos', 'historico', 'encerramento'].includes(tab) && (
                     <ProntuarioComplementarClinica
+                      key={tenantAtual.id + ':' + atendimentoSelecionado.id}
                       tab={tab}
                       tenantId={tenantAtual.id}
                       atendimento={atendimentoSelecionado}
@@ -1497,6 +1502,7 @@ export default function ProntuarioClinica() {
       </div>
 
       <ClinicModal
+        presentation="drawer"
         open={modal === 'evolucao'}
         onOpenChange={(open) => !open && setModal(null)}
         title={evolucaoOrigemId ? 'Novo adendo' : evolucaoEditandoId ? 'Editar registro clínico' : 'Novo registro clínico'}
@@ -1548,10 +1554,10 @@ export default function ProntuarioClinica() {
           <ClinicFormSection title={evolucaoForm.formato === 'soap' ? 'Evolução SOAP' : 'Registro clínico'} description={evolucaoForm.formato === 'soap' ? 'Organize subjetivo, objetivo, avaliação e plano.' : 'Redija o registro clínico em texto livre.'} icon={FileText}>
             {evolucaoForm.formato === 'soap' ? (
               <ClinicFormGrid>
-                <ClinicFormField label="S · Subjetivo"><textarea rows={7} className={clinicFieldClass + ' min-h-36'} placeholder="Queixa, sintomas e percepção do paciente..." value={evolucaoForm.subjetivo} onChange={(e) => setEvolucaoForm({ ...evolucaoForm, subjetivo: e.target.value })} /></ClinicFormField>
-                <ClinicFormField label="O · Objetivo"><textarea rows={7} className={clinicFieldClass + ' min-h-36'} placeholder="Exame, sinais e achados..." value={evolucaoForm.objetivo} onChange={(e) => setEvolucaoForm({ ...evolucaoForm, objetivo: e.target.value })} /></ClinicFormField>
-                <ClinicFormField label="A · Avaliação"><textarea rows={7} className={clinicFieldClass + ' min-h-36'} placeholder="Hipótese, diagnóstico e interpretação..." value={evolucaoForm.avaliacao} onChange={(e) => setEvolucaoForm({ ...evolucaoForm, avaliacao: e.target.value })} /></ClinicFormField>
-                <ClinicFormField label="P · Plano"><textarea rows={7} className={clinicFieldClass + ' min-h-36'} placeholder="Conduta, orientação, retorno e solicitações..." value={evolucaoForm.plano} onChange={(e) => setEvolucaoForm({ ...evolucaoForm, plano: e.target.value })} /></ClinicFormField>
+                <ClinicFormField label="S · Subjetivo" hint="Relato do paciente e sintomas."><textarea rows={7} className={clinicFieldClass + ' min-h-44 resize-y'} placeholder="Queixa, sintomas e percepção do paciente..." value={evolucaoForm.subjetivo} onChange={(e) => setEvolucaoForm({ ...evolucaoForm, subjetivo: e.target.value })} /></ClinicFormField>
+                <ClinicFormField label="O · Objetivo" hint="Achados observados e aferições."><textarea rows={7} className={clinicFieldClass + ' min-h-44 resize-y'} placeholder="Exame, sinais e achados..." value={evolucaoForm.objetivo} onChange={(e) => setEvolucaoForm({ ...evolucaoForm, objetivo: e.target.value })} /></ClinicFormField>
+                <ClinicFormField label="A · Avaliação" hint="Interpretação clínica e hipóteses."><textarea rows={7} className={clinicFieldClass + ' min-h-44 resize-y'} placeholder="Hipótese, diagnóstico e interpretação..." value={evolucaoForm.avaliacao} onChange={(e) => setEvolucaoForm({ ...evolucaoForm, avaliacao: e.target.value })} /></ClinicFormField>
+                <ClinicFormField label="P · Plano" hint="Condutas, orientações e acompanhamento."><textarea rows={7} className={clinicFieldClass + ' min-h-44 resize-y'} placeholder="Conduta, orientação, retorno e solicitações..." value={evolucaoForm.plano} onChange={(e) => setEvolucaoForm({ ...evolucaoForm, plano: e.target.value })} /></ClinicFormField>
               </ClinicFormGrid>
             ) : (
               <ClinicFormField label="Conteúdo" required>
@@ -1702,6 +1708,7 @@ export default function ProntuarioClinica() {
       </ClinicModal>
 
       <ClinicModal
+        presentation="drawer"
         open={modal === 'prescricao'}
         onOpenChange={(open) => { if (!open) { setModal(null); setPrescricaoForm(criarPrescricaoVazia()) } }}
         title="Nova prescrição"
