@@ -1,3 +1,4 @@
+import { supabase } from '../lib/supabase/client'
 import { listarAgendaClinica } from './clinicaTissRuntimeService'
 
 // Retorna apenas agendamentos da competência e da organização do usuário.
