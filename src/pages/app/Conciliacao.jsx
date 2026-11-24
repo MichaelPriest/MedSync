@@ -5,14 +5,9 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
-import {
-  AlertCircle, Building2, Calendar, Check, CheckCircle, ChevronDown,
-  ChevronLeft, ChevronRight, ChevronUp, Clock, Columns, DollarSign,
-  Download, Edit, Eye, FileCode, FileText, FileWarning, Filter, FilterX,
-  GitBranch, Hash, History, Info, Layout, LayoutGrid, List, Loader,
-  PieChart, Plus, Receipt, RefreshCw, Save, Search, Sliders, Thermometer,
-  Trash2, Users, X,
-} from 'lucide-react'
+import { AlertCircle, Check, CheckCircle, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, Columns, DollarSign, Download, Edit, Eye, FileCode, Filter, FilterX, GitBranch, Hash, Info, Layout, LayoutGrid, List, Loader, PieChart, Plus, RefreshCw, Save, Search, Sliders, Thermometer, Trash2, Users, X } from 'lucide-react'
+import { UnidadeClinicaIcon as Building2, AgendaClinicaIcon as Calendar, DocumentoClinicoIcon as FileText, HistoricoGuiasIcon as History, NotaFiscalIcon as Receipt, ConciliacaoIcon } from '../../components/layout/MedSyncCoreIcons'
+import { GlosaGuiaIcon as FileWarning } from '../../components/layout/MedSyncTissIcons'
 import {
   atendeFiltroDiasAberto,
   criarDataLocal,
@@ -712,7 +707,7 @@ export default function Conciliacao() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <header className="sticky top-0 z-30 border-b border-gray-100 bg-white px-4 py-4 shadow-sm sm:px-6"><div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold text-gray-900">Conciliações</h1><p className="text-sm text-gray-500">Pagamento real somente com evidência da operadora/banco; previsão permanece separada.</p></div><div className="flex gap-2"><button onClick={carregarConciliacoes} className="rounded-xl border bg-white p-2"><RefreshCw className="h-4 w-4" /></button><button data-manual-id="conciliacao-sem-xml" onClick={() => navigate('/conciliacao/sem-xml')} className="flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-2 text-sm font-medium text-sky-700 hover:bg-sky-100"><FileText className="h-4 w-4" />Sem XML</button><button data-manual-id="conciliacao-nova" onClick={() => navigate('/conciliacao/nova')} className="flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-medium text-white"><Plus className="h-4 w-4" />Nova</button></div></div></header>
+      <header className="sticky top-0 z-30 border-b border-gray-100 bg-white px-4 py-4 shadow-sm sm:px-6"><div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2"><ConciliacaoIcon className="h-7 w-7 shrink-0 text-blue-700 dark:text-blue-300"/>Conciliações</h1><p className="text-sm text-gray-500">Pagamento real somente com evidência da operadora/banco; previsão permanece separada.</p></div><div className="flex gap-2"><button onClick={carregarConciliacoes} className="rounded-xl border bg-white p-2"><RefreshCw className="h-4 w-4" /></button><button data-manual-id="conciliacao-sem-xml" onClick={() => navigate('/conciliacao/sem-xml')} className="flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-2 text-sm font-medium text-sky-700 hover:bg-sky-100"><FileText className="h-4 w-4" />Sem XML</button><button data-manual-id="conciliacao-nova" onClick={() => navigate('/conciliacao/nova')} className="flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-medium text-white"><Plus className="h-4 w-4" />Nova</button></div></div></header>
       <main className="p-3 sm:p-6">
         <div className="mb-5 flex gap-3 overflow-x-auto pb-1 xl:grid xl:grid-cols-9 xl:overflow-visible">
           <StatCard title="Total" value={stats.total} icon={FileText} active={activeFilter === 'total'} onClick={() => statFilter('total', 'todas')} />
