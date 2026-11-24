@@ -1819,9 +1819,9 @@ export default function Dashboard() {
   const buscarStats = async (tenantId, unidadeId) => {
     const conciliacoesPeriodo = await buscarConciliacoesPorPeriodo(tenantId, unidadeId)
     
-    const total_cobrado = conciliacoesPeriodo.reduce((sum, c) => sum + (c.valor_cobrado || 0), 0)
-    const total_conciliado = conciliacoesPeriodo.reduce((sum, c) => sum + (c.valor_pago || 0), 0)
-    const total_glosas = conciliacoesPeriodo.reduce((sum, c) => sum + (c.valor_glosa || 0), 0)
+    const total_cobrado = conciliacoesPeriodo.reduce((sum, c) => sum + normalizarNumeroDashboard(c.valor_cobrado), 0)
+    const total_conciliado = conciliacoesPeriodo.reduce((sum, c) => sum + normalizarNumeroDashboard(c.valor_pago), 0)
+    const total_glosas = conciliacoesPeriodo.reduce((sum, c) => sum + normalizarNumeroDashboard(c.valor_glosa), 0)
     const qtd_conciliacoes = conciliacoesPeriodo.length
     const qtd_conciliacoes_pendentes = conciliacoesPeriodo.filter(c => c.status === 'pendente').length
     const qtd_conciliacoes_concluidas = conciliacoesPeriodo.filter(c => c.status === 'conciliada').length
@@ -1831,7 +1831,7 @@ export default function Dashboard() {
       total_conciliado,
       total_cobrado,
       total_glosas,
-      total_recursos: 0,
+      total_recursos: conciliacoesPeriodo.reduce((sum,c) => sum + normalizarNumeroDashboard(c.valor_recurso),0),
       qtd_conciliacoes,
       qtd_conciliacoes_pendentes,
       qtd_conciliacoes_concluidas,
@@ -2201,7 +2201,7 @@ export default function Dashboard() {
 
   const buscarMetricasAvancadas = async (tenantId, unidadeId) => {
     try {
-      const { inicio, fim } = getPeriodo()
+      const { inicio } = getPeriodo()
       
       const conciliacoes = await buscarConciliacoesPorPeriodo(tenantId, unidadeId)
       const anteriores = await buscarConciliacoesPorPeriodo(tenantId, unidadeId, getPeriodo(anoSelecionado, mesSelecionado - 1))
@@ -2231,7 +2231,7 @@ export default function Dashboard() {
         if ((data || []).length < 500) break
       }
       
-      const totalCobrado = conciliacoes?.reduce((sum, c) => sum + (c.valor_cobrado || 0), 0) || 0
+      const totalCobrado = conciliacoes?.reduce((sum, c) => sum + normalizarNumeroDashboard(c.valor_cobrado), 0) || 0
       const totalConciliações = conciliacoes?.length || 0
       const ticketMedioGeral = totalConciliações > 0 ? totalCobrado / totalConciliações : 0
       
@@ -2241,7 +2241,7 @@ export default function Dashboard() {
         if (!conveniosMap.has(nome)) {
           conveniosMap.set(nome, { total: 0, qtd: 0 })
         }
-        conveniosMap.get(nome).total += (c.valor_cobrado || 0)
+        conveniosMap.get(nome).total += normalizarNumeroDashboard(c.valor_cobrado)
         conveniosMap.get(nome).qtd += 1
       })
       
@@ -2261,7 +2261,7 @@ export default function Dashboard() {
         if (!unidadesMap.has(nome)) {
           unidadesMap.set(nome, { total: 0, qtd: 0 })
         }
-        unidadesMap.get(nome).total += (c.valor_cobrado || 0)
+        unidadesMap.get(nome).total += normalizarNumeroDashboard(c.valor_cobrado)
         unidadesMap.get(nome).qtd += 1
       })
       
@@ -2279,7 +2279,7 @@ export default function Dashboard() {
       const recursosDeferidos = recursos?.filter(r => r.status === 'deferido' || r.status === 'parcialmente_deferido') || []
       const taxaAprovacaoRecursos = totalRecursos > 0 ? (recursosDeferidos.length / totalRecursos) * 100 : 0
       
-      const totalPago = conciliacoes?.reduce((sum, c) => sum + (c.valor_pago || 0), 0) || 0
+      const totalPago = conciliacoes?.reduce((sum, c) => sum + normalizarNumeroDashboard(c.valor_pago), 0) || 0
       const eficienciaConciliacao = totalCobrado > 0 ? (totalPago / totalCobrado) * 100 : 0
       
       const tempoMedioPagamento = calcularTempoMedioPagamentoRealizado(conciliacoes || [])
@@ -2290,7 +2290,7 @@ export default function Dashboard() {
         if (!glosasPorConvenioMap.has(nome)) {
           glosasPorConvenioMap.set(nome, { valor: 0, qtd: 0 })
         }
-        glosasPorConvenioMap.get(nome).valor += (c.valor_glosa || 0)
+        glosasPorConvenioMap.get(nome).valor += normalizarNumeroDashboard(c.valor_glosa)
         glosasPorConvenioMap.get(nome).qtd += 1
       })
       
