@@ -1,6 +1,6 @@
 # Guia operacional — Conciliação e Clínica
 
-Revisão: 30/10/2026. Os fluxos abaixo são orientações; a disponibilidade efetiva depende de tenant, papéis, entitlements, configurações, banco e liberação em produção.
+Revisão: 24/11/2026. Os fluxos abaixo são orientações; a disponibilidade efetiva depende de tenant, papéis, entitlements, configurações, banco e liberação em produção.
 
 ## 1. Conciliação pós-faturamento
 
@@ -34,6 +34,16 @@ As telas `/integracoes/tiss/retornos` e `/integracoes/tiss/atualizacao` permitem
 6. Usar `/clinica/lotes-tiss` para organizar o envio somente após prontidão e validação da operadora/versão TISS.
 7. Acompanhar retornos, glosas e recursos por vínculo com a Conciliação, evitando duplicar lançamentos financeiros.
 8. Para compras/estoque, seguir solicitação → aprovação → pedido → recebimento conferido → movimentação, conforme o [fluxo específico](clinica/FLUXO_COMPRAS_ESTOQUE.md).
+
+### Fluxo integrado atualizado
+
+- Central do Paciente: cadastros, disponibilidade e mapa semanal, PIC versionado, execuções/performance, autorizações e atalhos contextuais.
+- Agenda: visões dia/semana/mês, consulta de sessões simultâneas e modal de todos os agendamentos da data.
+- Autorizações: retorno real, tabela 00/22, quantidade concedida, validade e período de cobertura adicional; vínculo TISS e consumo somente conforme saldo.
+- Baixa sequencial: seleção por paciente, grade completa da competência, escolha de autorização por grupo; vínculo sem baixa reserva saldo. A baixa de terapia em série exige realização efetiva e processa cada grupo atomicamente, sem transmitir lote.
+- Faturamento: conferir materialização, valores contratuais e pendências; não repetir lançamento sem verificar.
+
+Consulte o [manual operacional completo da Clínica](clinica/MANUAL_OPERACIONAL_CLINICA.md) e o [manual de autorizações e baixa sequencial](clinica/BAIXA_SEQUENCIAL_AUTORIZACOES.md).
 
 A Clínica é **ambulatorial**; não documentar internação hospitalar como funcionalidade entregue deste produto.
 
