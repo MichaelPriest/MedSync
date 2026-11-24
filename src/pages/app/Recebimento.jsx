@@ -3,11 +3,9 @@ import { useState, useEffect } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { abrirAnexoPrivado } from '../../services/anexosService'
-import {
-  Save, DollarSign, Calendar, FileText, Paperclip, Eye, Trash2, Plus,
-  ChevronDown, ChevronRight, Image, File, FileCode, ArrowLeft, CheckCircle,
-  Building2, CreditCard, Upload, X, Hash
-} from 'lucide-react'
+import { Save, Paperclip, Eye, Trash2, Plus, ChevronDown, ChevronRight, Image, File, ArrowLeft, CheckCircle, X, Hash } from 'lucide-react'
+import { FinanceiroClinicoIcon as DollarSign, AgendaClinicaIcon as Calendar, DocumentoClinicoIcon as FileText, UnidadeClinicaIcon as Building2, ImportarDemonstrativoIcon as Upload } from '../../components/layout/MedSyncCoreIcons'
+import { GuiaFaturamentoIcon as FileCode, ConvenioCardIcon as CreditCard } from '../../components/layout/MedSyncTissIcons'
 
 const parseValorMonetario = (valor) => {
   if (valor === null || valor === undefined || valor === '') return 0
