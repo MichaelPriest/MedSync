@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import {
-  BarChart3, CalendarDays, CircleDollarSign, Download, FileWarning,
-  Layers3, RefreshCw, ShieldCheck, Stethoscope
-} from 'lucide-react'
+import { Download, RefreshCw } from 'lucide-react'
+import { RelatorioClinicoIcon as BarChart3, AgendaClinicaIcon as CalendarDays, FinanceiroClinicoIcon as CircleDollarSign, AtendimentoClinicoIcon as Stethoscope } from '../../../components/layout/MedSyncCoreIcons'
+import { GlosaGuiaIcon as FileWarning, LoteGuiasIcon as Layers3, GuiaAutorizadaIcon as ShieldCheck } from '../../../components/layout/MedSyncTissIcons'
 import {
   ClinicCombobox, ClinicLoading, ClinicMetricCard, ClinicPage, ClinicPageHeader,
   ClinicStatusBadge, clinicSecondaryButtonClass
