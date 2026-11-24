@@ -113,7 +113,7 @@ begin
 
   return jsonb_build_object('materializados',v_materializados,'pendencias',v_pendencias);
 end
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION public.clinica_lancar_item_guia_com_autorizacao(p_tenant_id uuid, p_guia_id uuid, p_codigo_tabela text, p_codigo_procedimento text, p_descricao text, p_data_execucao timestamp with time zone, p_quantidade numeric, p_profissional_id uuid, p_cbo text)
  RETURNS jsonb
@@ -530,5 +530,4 @@ $function$
     )
   );
 end
-$function$
-
+$function$;
