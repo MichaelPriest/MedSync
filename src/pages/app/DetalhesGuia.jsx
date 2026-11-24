@@ -4,14 +4,9 @@ import { useParams, Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { abrirAnexoPrivado } from '../../services/anexosService'
 import { recalcularFinanceiroConciliacao } from '../../services/conciliacaoFinanceiroService'
-import {
-  ArrowLeft, FileCode, Save, CheckCircle, AlertCircle,
-  DollarSign, Calendar, Hash, User, Building2, CreditCard,
-  FileText, Clock, ChevronDown, ChevronRight, Edit, X,
-  Plus, Trash2, Eye, Paperclip, Upload, Image, File,
-  Database, Search, Info, Loader, ExternalLink, HelpCircle,
-  Receipt, Check, Printer, XCircle, FileSpreadsheet, UploadCloud
-} from 'lucide-react'
+import { ArrowLeft, Save, CheckCircle, AlertCircle, Hash, User, Clock, ChevronDown, ChevronRight, Edit, X, Plus, Trash2, Eye, Paperclip, Image, File, Database, Search, Info, Loader, ExternalLink, HelpCircle, Check, Printer, XCircle, FileSpreadsheet, UploadCloud } from 'lucide-react'
+import { FinanceiroClinicoIcon as DollarSign, AgendaClinicaIcon as Calendar, UnidadeClinicaIcon as Building2, DocumentoClinicoIcon as FileText, ImportarDemonstrativoIcon as Upload, NotaFiscalIcon as Receipt } from '../../components/layout/MedSyncCoreIcons'
+import { GuiaFaturamentoIcon as FileCode, ConvenioCardIcon as CreditCard } from '../../components/layout/MedSyncTissIcons'
 
 // =============================================
 // COMPONENTE: StatusBadge
