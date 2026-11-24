@@ -1,3 +1,5 @@
+import { PacienteIcon, ResponsavelIcon, EscolaIcon, RelatorioClinicoIcon, ProfissionalClinicoIcon, UnidadeClinicaIcon, DocumentoClinicoIcon, ConsentimentoIcon, AnamneseIcon, PlanoPicIcon, AgendaClinicaIcon, AtendimentoClinicoIcon, EvolucaoIcon, FinanceiroClinicoIcon, NotaFiscalIcon, ConteudoIcon, FeedIcon, FaltasIcon, NpsIcon, VinculoAutorizacaoIcon, ProntuarioClinicoIcon } from '../layout/MedSyncCoreIcons'
+import { ConvenioCardIcon, ContratoConvenioIcon, GuiaAutorizadaIcon, GuiaFaturamentoIcon } from '../layout/MedSyncTissIcons'
 import { useEffect, useMemo, useState } from 'react'
 import * as Popover from '@radix-ui/react-popover'
 import { ChevronDown, RefreshCw, Plus, Pencil, CalendarDays, FileText } from 'lucide-react'
@@ -23,6 +25,8 @@ export const patientGroups = [
   {label:'Faltas',items:[['faltas','Faltas','clinica_agenda']]},
   {label:'NPS',items:[['nps','NPS']]},
 ]
+const sectionIcons = { geral: PacienteIcon, responsaveis: ResponsavelIcon, escola: EscolaIcon, convenios: ConvenioCardIcon, relatorios: RelatorioClinicoIcon, equipe: ProfissionalClinicoIcon, unidades: UnidadeClinicaIcon, documentos: DocumentoClinicoIcon, resumo: ProntuarioClinicoIcon, contratos: ContratoConvenioIcon, laudos: DocumentoClinicoIcon, privacidade: ConsentimentoIcon, prontuario: ProntuarioClinicoIcon, pre_anamnese: AnamneseIcon, anamnese: AnamneseIcon, anamnese_clinica: AnamneseIcon, externo: DocumentoClinicoIcon, pic: PlanoPicIcon, protocolos: PlanoPicIcon, mapa: AgendaClinicaIcon, disponibilidade: AgendaClinicaIcon, atendimentos: AtendimentoClinicoIcon, execucoes: PlanoPicIcon, performance: EvolucaoIcon, evolucao: EvolucaoIcon, autorizacoes: GuiaAutorizadaIcon, autorizacoes_previas: GuiaAutorizadaIcon, padrao_autorizacao: VinculoAutorizacaoIcon, guias: GuiaFaturamentoIcon, notas: NotaFiscalIcon, titulos: FinanceiroClinicoIcon, conteudos: ConteudoIcon, feed: FeedIcon, faltas: FaltasIcon, nps: NpsIcon }
+export function PatientSectionIcon({section,className='h-4 w-4 shrink-0'}) { const Icon=sectionIcons[section]||DocumentoClinicoIcon;return <Icon className={className}/> }
 export function PatientSectionNav({value,onChange,hasFeature}){
  const [open,setOpen]=useState('')
  const groups=patientGroups.map(g=>({...g,items:g.items.filter(([, ,feature])=>!feature||hasFeature(feature))})).filter(g=>g.items.length)
@@ -30,10 +34,10 @@ export function PatientSectionNav({value,onChange,hasFeature}){
    {groups.map(g=>{
      const active=g.items.some(([id])=>id===value)
      const cls='flex min-h-10 items-center gap-1 rounded-lg px-3 text-xs font-bold '+(active?'bg-blue-50 text-blue-700':'text-slate-600 hover:bg-slate-50')
-     return g.items.length===1?<button key={g.label} type="button" className={cls} onClick={()=>{setOpen('');onChange(g.items[0][0])}}>{g.label}</button>:<Popover.Root key={g.label} open={open===g.label} onOpenChange={v=>setOpen(v?g.label:'')}>
-        <Popover.Trigger asChild><button type="button" className={cls}>{g.label}<ChevronDown className="h-3.5 w-3.5"/></button></Popover.Trigger>
+     return g.items.length===1?<button key={g.label} type="button" className={cls} onClick={()=>{setOpen('');onChange(g.items[0][0])}}><PatientSectionIcon section={g.items[0][0]}/>{g.label}</button>:<Popover.Root key={g.label} open={open===g.label} onOpenChange={v=>setOpen(v?g.label:'')}>
+        <Popover.Trigger asChild><button type="button" className={cls}><PatientSectionIcon section={g.items[0][0]}/>{g.label}<ChevronDown className="h-3.5 w-3.5"/></button></Popover.Trigger>
         <Popover.Portal><Popover.Content align="start" sideOffset={5} collisionPadding={10} className="z-[120] w-64 max-h-[var(--radix-popover-content-available-height)] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
-          {g.items.map(([id,label])=><button key={id} type="button" className={'block w-full rounded-lg px-3 py-2.5 text-left text-xs font-semibold '+(id===value?'bg-blue-50 text-blue-700':'text-slate-600 hover:bg-slate-50')} onClick={()=>{onChange(id);setOpen('')}}>{label}</button>)}
+          {g.items.map(([id,label])=><button key={id} type="button" className={'flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs font-semibold '+(id===value?'bg-blue-50 text-blue-700':'text-slate-600 hover:bg-slate-50')} onClick={()=>{onChange(id);setOpen('')}}><PatientSectionIcon section={id}/>{label}</button>)}
         </Popover.Content></Popover.Portal>
      </Popover.Root>
    })}
