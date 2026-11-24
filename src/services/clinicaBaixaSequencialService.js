@@ -151,3 +151,12 @@ export async function processarBaixaPacienteClinica({tenantId,grupos,confirmouRe
  }
  return resultado
 }
+
+export async function vincularAutorizacoesBaixaClinica({tenantId,grupos}){
+ if(!tenantId||!grupos?.length||grupos.some(g=>!g.autorizacao?.guia_id||!g.autorizacao?.item_id||!g.sessoes?.length))throw new Error('Selecione autorizações TISS existentes para todos os grupos.')
+ const p_grupos=grupos.map(g=>({guia_id:g.autorizacao.guia_id,item_id:g.autorizacao.item_id,agenda_ids:g.sessoes.map(s=>s.id)}))
+ const {data,error}=await supabase.rpc('clinica_vincular_autorizacoes_baixa',{p_tenant_id:tenantId,p_grupos})
+ if(error)throw new Error(error.message+' — atualize a grade antes de repetir.')
+ if(data?.quantidade!==grupos.reduce((n,g)=>n+g.sessoes.length,0))throw new Error('Vínculo não confirmado. Atualize a grade.')
+ return data
+}
