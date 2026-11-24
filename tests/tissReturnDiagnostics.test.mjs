@@ -67,7 +67,7 @@ test('laboratório seguro fica em Configurações > Integração e fora da Caixa
 test('serviço da caixa abre em modo operacional por padrão', () => {
   const source = read('src/services/tissMensagensService.js')
   assert.match(source, /modo = 'acao'/)
-  assert.match(source, /if \(modo === 'auditoria'\) return rows/)
+  assert.match(source, /modo === 'auditoria' \? rows : rows\.filter\(exigeAcaoHumana\)/)
   assert.match(source, /return rows\.filter\(exigeAcaoHumana\)/)
 })
 
@@ -131,4 +131,13 @@ test('retorno órfão sem protocolo demonstrativo ou vínculo fica fora da açã
   assert.match(source, /!texto\(item\.conciliacao_id\)/)
   assert.match(source, /if \(ehRetornoOrfaoSemReferencia\(item\)\) return false/)
   assert.match(source, /if \(modo === 'auditoria'\) return rows/)
+})
+
+test('pagina seguinte depende do lote bruto, não da quantidade após o filtro local', () => {
+  const service = read('src/services/tissMensagensService.js')
+  const page = read('src/pages/app/RetornosTiss.jsx')
+  assert.match(service, /temProxima: \(data \|\| \[\]\)\.length === tamanho/)
+  assert.match(page, /comPaginacao: true/)
+  assert.match(page, /setTemProxima\(dados\.temProxima\)/)
+  assert.doesNotMatch(page, /setTemProxima\(dados\.length === 100\)/)
 })
