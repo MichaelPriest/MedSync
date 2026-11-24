@@ -60,3 +60,14 @@ Mudanças só documentais **não executam testes, migrations ou deploy**. Consul
 ### Pendências
 
 A revisão de 79 apontamentos de segurança e 548 de desempenho permanece em andamento; as contagens incluem objetos privados, backups, funções privilegiadas intencionais e novos índices ainda sem uso registrado. Não aplicar revogações, mudanças de RLS, exclusões de backups ou remoções de índices em massa. Priorizar validação de RPCs e permissões por unidade, planos de execução, fluxo TISS e regressão financeira/assistencial. A publicação da versão corretiva, a suíte automatizada e o teste de navegação ainda precisam ser confirmados. Não há evidência de homologação integral.
+
+
+### Continuação — pacotes 06 e 07
+
+- `14aa33b`: paginação determinística de pacientes, beneficiários, profissionais, agenda, atendimentos, guias e lotes; consulta dos vínculos ativos em lotes de IDs; busca de autorização pelo identificador explícito inclusive quando compartilhada com outro episódio.
+- `bd866b7` / `089c1e2`: paginação de retornos TISS baseada na quantidade de registros brutos, não na quantidade após filtro local; proteção contra resposta de página/organização antiga.
+- `0f195e8`: paginação na importação de demonstrativo para conciliações, índices de guias e agregação de lote; não consolidar após erro na consulta das guias; alerta de possível processamento parcial. O importador ainda não é uma transação única; não repetir automaticamente após falha.
+- `fb3c957`: validação de sessões únicas, elegibilidade e limite de grupos antes da baixa sequencial; rejeição de vínculos duplicados.
+- `3149d60`: regressão estática da paginação TISS. A suíte completa ainda não foi executada. O teste legado de baixa sequencial contém expectativas anteriores à migração para RPC atômica e precisa de revisão junto aos testes de integração das RPCs.
+
+Nesta rodada não houve alterações de banco, execução de baixas reais, reimportação financeira ou transmissão às operadoras. Pendente: build, teste funcional com volume superior a 1.000 registros, autorização compartilhada, processamento parcial e idempotência, testes de RPC, padronização visual e compras/estoque/SaaS.
