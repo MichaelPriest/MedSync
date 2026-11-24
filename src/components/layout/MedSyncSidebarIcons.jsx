@@ -49,18 +49,19 @@ import {
 } from './MedSyncCoreIcons'
 import { ConvenioCardIcon, GuiaAutorizadaIcon, GuiaFaturamentoIcon, LoteGuiasIcon, RetornoTissIcon, ContratoConvenioIcon, TabelaTissIcon, AutomacaoTissIcon, GlosaGuiaIcon } from './MedSyncTissIcons'
 
-// Paleta MedSync: azul/ciano institucional, verde financeiro, violeta TISS,
-// âmbar suprimentos e rosa alertas. Classes literais para o scanner Tailwind.
+// Paleta exclusiva dos pictogramas. O tema escuro segue data-theme-mode
+// do MedSync, não prefers-color-scheme do sistema operacional.
+// Cada par conserva o contraste entre o desenho e sua superfície.
 const palette = {
-  blue: 'bg-blue-100/80 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300',
-  cyan: 'bg-cyan-100/80 text-cyan-800 dark:bg-cyan-500/20 dark:text-cyan-300',
-  emerald: 'bg-emerald-100/80 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300',
-  violet: 'bg-violet-100/80 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300',
-  teal: 'bg-teal-100/80 text-teal-800 dark:bg-teal-500/20 dark:text-teal-300',
-  indigo: 'bg-indigo-100/80 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300',
-  amber: 'bg-amber-100/80 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300',
-  rose: 'bg-rose-100/80 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300',
-  slate: 'bg-slate-100 text-slate-700 dark:bg-slate-500/20 dark:text-slate-300',
+  blue:    ['#1d4ed8', '#e8f0ff', '#bfdbfe', '#172c4e'],
+  cyan:    ['#0e7490', '#e0f4f8', '#a5f3fc', '#123640'],
+  emerald: ['#047857', '#e1f5ec', '#a7f3d0', '#14392f'],
+  violet:  ['#6d28d9', '#f0eaff', '#ddd6fe', '#30214d'],
+  teal:    ['#0f766e', '#def4ef', '#99f6e4', '#143934'],
+  indigo:  ['#4338ca', '#e9eaff', '#c7d2fe', '#24294e'],
+  amber:   ['#92400e', '#fff1d8', '#fde68a', '#49311c'],
+  rose:    ['#be123c', '#ffe9ef', '#fecdd3', '#492136'],
+  slate:   ['#475569', '#edf1f6', '#e2e8f0', '#293649'],
 }
 
 const routes = {
@@ -146,18 +147,19 @@ const sections = {
 // O rótulo/aria-label fica no link; SVG decorativo, sem texto redundante.
 export default function MedSyncSidebarIcon({ href, section, fallback: Fallback = CadastrosIcon, active = false, compact = false, onDark = false, large = false }) {
   const [Icon, tone] = (section ? sections[section] : routes[href]) || [Fallback, 'slate']
-  const colors = onDark
-    ? active ? 'bg-white/20 text-white' : 'bg-slate-700 text-slate-200'
-    : active ? 'bg-blue-600 text-white dark:bg-blue-500' : palette[tone]
-  // A versão escura da plataforma não depende da preferência global de tema.
-  const platformColors = onDark && !active ? {
-    blue:'bg-blue-500/20 text-blue-300', cyan:'bg-cyan-500/20 text-cyan-300',
-    emerald:'bg-emerald-500/20 text-emerald-300', violet:'bg-violet-500/20 text-violet-300',
-    teal:'bg-teal-500/20 text-teal-300', indigo:'bg-indigo-500/20 text-indigo-300',
-    amber:'bg-amber-500/20 text-amber-300', rose:'bg-rose-500/20 text-rose-300',
-    slate:'bg-slate-500/20 text-slate-300',
-  }[tone] : colors
-  return <span aria-hidden="true" className={`inline-flex shrink-0 items-center justify-center rounded-lg ${large ? 'h-11 w-11' : compact ? 'h-6 w-6' : 'h-8 w-8'} ${platformColors} ${section ? '' : 'transition-colors'}`}>
-    <Icon className={large ? 'h-6 w-6' : compact ? 'h-3.5 w-3.5' : 'h-[18px] w-[18px]'} strokeWidth={1.9} focusable="false" />
+  const [fg, bg, darkFg, darkBg] = palette[tone] || palette.slate
+  const colors = active
+    ? ['#ffffff', '#1d4ed8', '#ffffff', '#1d4ed8']
+    : [fg, bg, darkFg, darkBg]
+  const style = {
+    '--ms-icon-fg': colors[0],
+    '--ms-icon-bg': colors[1],
+    '--ms-icon-dark-fg': colors[2],
+    '--ms-icon-dark-bg': colors[3],
+    color: onDark ? 'var(--ms-icon-dark-fg)' : 'var(--ms-icon-fg)',
+    backgroundColor: onDark ? 'var(--ms-icon-dark-bg)' : 'var(--ms-icon-bg)',
+  }
+  return <span aria-hidden="true" data-medsync-sidebar-icon="" data-on-dark={onDark ? 'true' : 'false'} data-active={active ? 'true' : 'false'} style={style} className={`inline-flex shrink-0 items-center justify-center rounded-lg ${large ? 'h-11 w-11' : compact ? 'h-6 w-6' : 'h-9 w-9'} ${active ? 'shadow-sm' : ''}`}>
+    <Icon size={large ? 26 : compact ? 16 : 24} className={large ? 'h-[26px] w-[26px]' : compact ? 'h-4 w-4' : 'h-6 w-6'} strokeWidth={2.15} focusable="false" />
   </span>
 }
