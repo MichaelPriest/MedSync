@@ -37,7 +37,8 @@ const normalizarNumeroDashboard = (valor) => {
   if (valor === null || valor === undefined || valor === '') return 0
   if (typeof valor === 'number') return Number.isFinite(valor) ? valor : 0
   if (typeof valor === 'string') {
-    const limpo = valor.trim().replace(/R\$\s?/g, '').replace(/\./g, '').replace(',', '.')
+    const bruto = valor.trim().replace(/R\$\s?/g, '')
+    const limpo = bruto.includes(',') ? bruto.replace(/\./g, '').replace(',', '.') : bruto
     const numero = Number(limpo)
     return Number.isFinite(numero) ? numero : 0
   }
@@ -380,7 +381,7 @@ const DonutChart = ({ data, title, colors = ['#3b82f6', '#8b5cf6', '#10b981', '#
               </div>
               <div className="flex items-center gap-3">
                 <span className="text-gray-500 text-xs">{seg.percentage.toFixed(1)}%</span>
-                <span className="font-medium text-gray-900">R$ {seg.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                <span className="font-medium text-gray-900">R$ {seg.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
               </div>
             </div>
           ))}
@@ -540,7 +541,7 @@ const MetricCard = ({ title, value, icon: Icon, color, change, prefix = '', suff
       </div>
       <h3 className="text-sm font-medium text-gray-500">{title}</h3>
       <p className="mt-1 break-words text-lg font-bold text-gray-900 sm:text-2xl">
-        {prefix}{typeof value === 'number' ? value.toLocaleString('pt-BR') : value}{suffix}
+        {prefix}{typeof value === 'number' ? value.toLocaleString('pt-BR', prefix === 'R$ ' ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : {}) : value}{suffix}
       </p>
     </div>
   )
@@ -567,7 +568,7 @@ const SimpleBarChart = ({ data, color = 'from-sky-500 to-indigo-500' }) => {
           <div className="flex justify-between text-sm mb-1">
             <span className="text-gray-600 truncate max-w-[150px]">{item.nome || item.label}</span>
             <span className="font-semibold text-gray-900">
-              R$ {(item.valor || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+              R$ {(item.valor || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </span>
           </div>
           <div className="w-full bg-gray-100 rounded-full h-2.5">
@@ -603,7 +604,7 @@ const HorizontalBarChart = ({ data, color = 'from-sky-500 to-indigo-500' }) => {
           <div className="flex justify-between text-sm mb-1">
             <span className="text-gray-700 truncate max-w-[150px]">{item.nome}</span>
             <span className="font-semibold text-gray-900">
-              R$ {item.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+              R$ {item.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </span>
           </div>
           <div className="w-full bg-gray-100 rounded-full h-2.5">
@@ -674,7 +675,7 @@ const UltimasConciliacoes = ({ data, onView }) => {
               <td className="py-3 px-3 text-sm font-medium text-gray-900">{item.unidades?.nome || 'N/A'}</td>
               <td className="py-3 px-3 text-sm text-gray-600">{item.convenios?.nome || 'N/A'}</td>
               <td className="py-3 px-3 text-sm text-right font-semibold text-gray-900">
-                R$ {(item.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                R$ {(item.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </td>
               <td className="py-3 px-3 text-center">
                 {getStatusBadge(item.status)}
@@ -747,7 +748,7 @@ const GlosasRecentes = ({ data, onViewGlosa }) => {
           </div>
           <div className="text-right ml-3 flex-shrink-0">
             <p className="font-semibold text-rose-600 text-sm">
-              R$ {(grupo.valor || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+              R$ {(grupo.valor || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </p>
             {getStatusBadge(grupo.status)}
           </div>
@@ -971,25 +972,25 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao, onNavigate, te
                   <div>
                     <p className="text-xs text-gray-500 mb-1">Valor Cobrado</p>
                     <p className="text-2xl font-bold text-gray-900">
-                      R$ {(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      R$ {(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </p>
                   </div>
                   <div>
                     <p className="text-xs text-gray-500 mb-1">Valor Pago</p>
                     <p className="text-2xl font-bold text-emerald-600">
-                      R$ {(conciliacao.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      R$ {(conciliacao.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </p>
                   </div>
                   <div>
                     <p className="text-xs text-gray-500 mb-1">Valor Líquido</p>
                     <p className="text-lg font-bold text-sky-600">
-                      R$ {valorLiquido.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      R$ {valorLiquido.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </p>
                   </div>
                   <div>
                     <p className="text-xs text-gray-500 mb-1">Saldo Pendente</p>
                     <p className="text-lg font-bold text-amber-600">
-                      R$ {saldoPendente.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      R$ {saldoPendente.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </p>
                   </div>
                 </div>
@@ -999,7 +1000,7 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao, onNavigate, te
                 <div className="bg-amber-50 p-4 rounded-xl border border-amber-200">
                   <p className="text-xs text-amber-700 mb-1">Valor em Glosa</p>
                   <p className="text-xl font-bold text-amber-800">
-                    R$ {(conciliacao.valor_glosa || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    R$ {(conciliacao.valor_glosa || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </p>
                   {detalhesCompletos?.qtd_glosas_pendentes > 0 && (
                     <button 
@@ -1013,7 +1014,7 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao, onNavigate, te
                 <div className="bg-purple-50 p-4 rounded-xl border border-purple-200">
                   <p className="text-xs text-purple-700 mb-1">Valor em Recurso</p>
                   <p className="text-xl font-bold text-purple-800">
-                    R$ {(conciliacao.valor_recurso || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    R$ {(conciliacao.valor_recurso || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </p>
                   {detalhesCompletos?.qtd_recursos_abertos > 0 && (
                     <button 
@@ -1037,13 +1038,13 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao, onNavigate, te
                     <div>
                       <p className="text-xs text-gray-500">Valor Pago nas Guias</p>
                       <p className="text-lg font-bold text-emerald-600">
-                        R$ {detalhesCompletos.total_pago_guias.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                        R$ {detalhesCompletos.total_pago_guias.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </p>
                     </div>
                     <div>
                       <p className="text-xs text-gray-500">Valor Total Glosas</p>
                       <p className="text-lg font-bold text-rose-600">
-                        R$ {detalhesCompletos.total_glosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                        R$ {detalhesCompletos.total_glosas.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </p>
                     </div>
                   </div>
@@ -1199,7 +1200,7 @@ const ModalDetalhesGlosa = ({ isOpen, onClose, glosa, navigate, tenantAtual, uni
               <div className="text-center">
                 <p className="text-xs text-gray-500">Valor da Glosa</p>
                 <p className="text-2xl font-bold text-rose-600">
-                  R$ {(glosa.valor || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                  R$ {(glosa.valor || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </p>
               </div>
               <div className="text-center">
@@ -1281,13 +1282,13 @@ const ModalDetalhesGlosa = ({ isOpen, onClose, glosa, navigate, tenantAtual, uni
                         <div>
                           <p className="text-xs text-gray-500">Valor Informado</p>
                           <p className="font-medium">
-                            R$ {(item.valor_informado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                            R$ {(item.valor_informado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </p>
                         </div>
                         <div>
                           <p className="text-xs text-gray-500">Valor Glosado</p>
                           <p className="font-medium text-rose-600">
-                            R$ {(item.valor_glosa || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                            R$ {(item.valor_glosa || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </p>
                         </div>
                       </div>
@@ -1633,13 +1634,10 @@ export default function Dashboard() {
   // FUNÇÕES DE BUSCA
   // =============================================
   
-  const getPeriodo = () => {
-    const inicio = new Date(anoSelecionado, mesSelecionado, 1)
-    const fim = new Date(anoSelecionado, mesSelecionado + 1, 0)
-    return {
-      inicio: inicio.toISOString().split('T')[0],
-      fim: fim.toISOString().split('T')[0]
-    }
+  const getPeriodo = (ano = anoSelecionado, mes = mesSelecionado) => {
+    const inicio = new Date(Date.UTC(ano, mes, 1))
+    const fim = new Date(Date.UTC(ano, mes + 1, 0))
+    return { inicio: inicio.toISOString().slice(0,10), fim: fim.toISOString().slice(0,10) }
   }
 
   const buscarConveniosDisponiveis = async () => {
@@ -1737,8 +1735,8 @@ export default function Dashboard() {
   // FUNÇÕES DE BUSCA COM PERÍODO
   // =============================================
   
-  const buscarConciliacoesPorPeriodo = async (tenantId, unidadeId) => {
-    const { inicio, fim } = getPeriodo()
+  const buscarConciliacoesPorPeriodo = async (tenantId, unidadeId, periodo = getPeriodo()) => {
+    const { inicio, fim } = periodo
     
     let query = supabase
       .from('conciliacoes')
@@ -1772,9 +1770,13 @@ export default function Dashboard() {
       query = query.eq('convenio_id', convenioSelecionado)
     }
     
-    const { data, error } = await query
-    if (error) throw error
-    return data || []
+    const rows = []
+    for (let offset = 0; ; offset += 500) {
+      const { data, error } = await query.order('id').range(offset, offset + 499)
+      if (error) throw error
+      rows.push(...(data || []))
+      if ((data || []).length < 500) return rows
+    }
   }
 
   const buscarNotasFiscaisPendentes = async (tenantId, unidadeId) => {
@@ -1837,7 +1839,7 @@ export default function Dashboard() {
 
   const buscarConciliacoesRecentes = async (tenantId, unidadeId, limit = 5) => {
     const conciliacoesPeriodo = await buscarConciliacoesPorPeriodo(tenantId, unidadeId)
-    return conciliacoesPeriodo.slice(0, limit)
+    return [...conciliacoesPeriodo].sort((a,b) => String(b.created_at || '').localeCompare(String(a.created_at || ''))).slice(0, limit)
   }
 
   const buscarGlosasRecentes = async (tenantId, unidadeId, limit = 10) => {
@@ -2200,43 +2202,18 @@ export default function Dashboard() {
     try {
       const { inicio, fim } = getPeriodo()
       
-      let queryConciliacoes = supabase
-        .from('conciliacoes')
-        .select(`
-          id,
-          numero_lote,
-          valor_cobrado,
-          valor_pago,
-          valor_glosa,
-          valor_recurso,
-          data_competencia,
-          data_processamento,
-          data_pagamento,
-          data_pagamento_realizada,
-          status,
-          unidades (id, nome),
-          convenios (id, nome)
-        `)
-        .eq('tenant_id', tenantId)
-        .gte('data_competencia', inicio)
-        .lte('data_competencia', fim)
-      
-      if (unidadeId) {
-        queryConciliacoes = queryConciliacoes.eq('unidade_id', unidadeId)
-      }
-      if (convenioSelecionado) {
-        queryConciliacoes = queryConciliacoes.eq('convenio_id', convenioSelecionado)
-      }
-      
-      const { data: conciliacoes, error: conciliacoesError } = await queryConciliacoes
-      if (conciliacoesError) throw conciliacoesError
-      
+      const conciliacoes = await buscarConciliacoesPorPeriodo(tenantId, unidadeId)
+      const anteriores = await buscarConciliacoesPorPeriodo(tenantId, unidadeId, getPeriodo(anoSelecionado, mesSelecionado - 1))
+      const anteriorCobrado = anteriores.reduce((sum,c) => sum + normalizarNumeroDashboard(c.valor_cobrado), 0)
+      const anteriorPago = anteriores.reduce((sum,c) => sum + normalizarNumeroDashboard(c.valor_pago), 0)
+      const eficienciaAnterior = anteriorCobrado > 0 ? anteriorPago / anteriorCobrado * 100 : null
+
       let queryRecursos = supabase
         .from('recursos')
         .select('id, valor_solicitado, valor_deferido, status, conciliacao_id, conciliacoes!inner(convenio_id)')
         .eq('tenant_id', tenantId)
         .gte('created_at', inicio)
-        .lte('created_at', fim)
+        .lt('created_at', new Date(Date.UTC(anoSelecionado, mesSelecionado + 1, 1)).toISOString().slice(0,10))
       
       if (unidadeId) {
         queryRecursos = queryRecursos.eq('unidade_id', unidadeId)
@@ -2245,8 +2222,13 @@ export default function Dashboard() {
         queryRecursos = queryRecursos.eq('conciliacoes.convenio_id', convenioSelecionado)
       }
       
-      const { data: recursos, error: recursosError } = await queryRecursos
-      if (recursosError) throw recursosError
+      const recursos = []
+      for (let offset = 0; ; offset += 500) {
+        const { data, error } = await queryRecursos.order('id').range(offset, offset + 499)
+        if (error) throw error
+        recursos.push(...(data || []))
+        if ((data || []).length < 500) break
+      }
       
       const totalCobrado = conciliacoes?.reduce((sum, c) => sum + (c.valor_cobrado || 0), 0) || 0
       const totalConciliações = conciliacoes?.length || 0
@@ -2340,6 +2322,7 @@ export default function Dashboard() {
         ticketMedioPorUnidade,
         taxaAprovacaoRecursos,
         eficienciaConciliacao,
+        variacaoEficiencia: eficienciaAnterior === null || totalCobrado <= 0 ? null : Math.round((eficienciaConciliacao - eficienciaAnterior)*10)/10,
         tempoMedioPagamento,
         glosasPorConvenio,
         performanceConvenios
@@ -2594,7 +2577,7 @@ export default function Dashboard() {
                   </div>
                   <div className="text-right">
                     <p className="font-semibold text-amber-600">
-                      R$ {conc.valor_cobrado?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      R$ {conc.valor_cobrado?.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </p>
                     <span className={`text-xs px-2 py-0.5 rounded-full ${
                       conc.status === 'pendente' ? 'bg-amber-100 text-amber-700' : 'bg-sky-100 text-sky-700'
@@ -2712,7 +2695,7 @@ export default function Dashboard() {
                   </div>
                   <div className="text-right">
                     <p className="font-semibold text-gray-700 mb-2">
-                      R$ {(conc.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      R$ {(conc.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </p>
                     <button 
                       onClick={() => {
@@ -2763,7 +2746,7 @@ export default function Dashboard() {
                   </div>
                   <div className="text-right">
                     <p className="font-semibold text-gray-700 mb-2">
-                      R$ {(conc.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      R$ {(conc.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </p>
                     <button 
                       onClick={() => {
@@ -2885,11 +2868,12 @@ export default function Dashboard() {
       </div>
 
       {/* Quick Stats Cards - SEM PERÍODO */}
+      <p className="mb-2 text-xs font-semibold text-slate-500">Pendências gerais · todas as competências (unidade e convênio selecionados)</p>
       <div data-manual-id="dashboard-indicadores" className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-5 lg:gap-4">
         <QuickStatCard
-          title="Glosas em Aberto"
+          title="Lotes com Glosas em Aberto"
           value={totaisGerais.total_glosas}
-          subtitle={`R$ ${(totaisGerais.valor_total_glosas || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} em glosas`}
+          subtitle={`R$ ${(totaisGerais.valor_total_glosas || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} em glosas`}
           icon={AlertCircle}
           color="yellow"
           onClick={() => handleQuickStatClick('glosas')}
@@ -2934,12 +2918,13 @@ export default function Dashboard() {
       </div>
 
       {/* Resumo Financeiro */}
+      <p className="mb-2 text-xs font-semibold text-slate-500">Indicadores da competência · {mesAtual}/{anoSelecionado}</p>
       <div className="mb-6 rounded-2xl bg-gradient-to-r from-sky-600 to-indigo-700 p-4 text-white shadow-lg sm:p-6">
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3 md:gap-6">
           <div>
             <p className="text-sky-100 text-sm mb-1">Saldo a Receber</p>
             <p className="text-3xl font-bold">
-              R$ {saldoReceber.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+              R$ {saldoReceber.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </p>
             <p className="text-sky-200 text-xs mt-1">
               {stats.total_cobrado > 0 ? ((saldoReceber / stats.total_cobrado) * 100).toFixed(1) : 0}% do total faturado
@@ -2948,7 +2933,7 @@ export default function Dashboard() {
           <div>
             <p className="text-sky-100 text-sm mb-1">Total Faturado</p>
             <p className="text-2xl font-semibold">
-              R$ {(stats.total_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+              R$ {(stats.total_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </p>
             <p className="text-sky-200 text-xs mt-1">
               {mesAtual}/{anoSelecionado}
@@ -2958,7 +2943,7 @@ export default function Dashboard() {
             <div className="text-left md:text-right">
               <p className="text-sky-100 text-sm mb-1">Taxa de Glosa</p>
               <p className="text-2xl font-bold">{stats.taxa_glosa}%</p>
-              <p className="text-sky-200 text-xs mt-1">R$ {(stats.total_glosas || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} em glosas</p>
+              <p className="text-sky-200 text-xs mt-1">R$ {(stats.total_glosas || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} em glosas</p>
             </div>
           </div>
         </div>
@@ -2999,7 +2984,7 @@ export default function Dashboard() {
       <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <MetricCardAvancado
           title="Ticket Médio"
-          value={`R$ ${metricasAvancadas.ticketMedioGeral.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
+          value={`R$ ${metricasAvancadas.ticketMedioGeral.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
           icon={Calculator}
           color="blue"
           subtitle="por conciliação"
@@ -3010,8 +2995,8 @@ export default function Dashboard() {
           icon={Target}
           color="green"
           subtitle="percentual pago"
-          change={metricasAvancadas.eficienciaConciliacao > 50 ? 5 : -3}
-          changeLabel="vs mês anterior"
+          change={metricasAvancadas.variacaoEficiencia ?? undefined}
+          changeLabel="p.p. vs mês anterior"
         />
         <MetricCardAvancado
           title="Taxa Aprovação Recursos"
@@ -3089,9 +3074,9 @@ export default function Dashboard() {
                     </span>
                   </div>
                   <div className="flex flex-wrap justify-between gap-1 text-xs text-gray-500">
-                    <span>Ticket: R$ {conv.ticketMedio.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                    <span>Ticket: R$ {conv.ticketMedio.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                     <span>{conv.qtd} lote(s)</span>
-                    <span>Total: R$ {conv.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                    <span>Total: R$ {conv.total.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                   </div>
                   <div className="w-full bg-gray-100 rounded-full h-1.5 mt-1">
                     <div 
