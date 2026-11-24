@@ -6,26 +6,9 @@ import { buscarTodasPaginas } from '../../lib/supabase/queryAllPages'
 import DataTable from '../../components/ui/DataTable'
 import { notify } from '../../lib/notify'
 import { recalcularFinanceiroConciliacao, recalcularRecursosConciliacao } from '../../services/conciliacaoFinanceiroService'
-import { 
-  ArrowLeft, FileCode, Search, Eye, CheckCircle, AlertCircle, 
-  Clock, DollarSign, Hash, Calendar, Building2, CreditCard,
-  Filter, ChevronDown, Download, RefreshCw, XCircle, Receipt,
-  CheckSquare, Square, Check, X, Loader, Trash2, Edit, Info,
-  Save, Edit3, Scale, FileText, BarChart3, TrendingUp, TrendingDown,
-  PieChart, CalendarDays, MessageSquare, Flag, Shield, AlertTriangle,
-  Printer, Mail, Share2, Copy, FileSpreadsheet, FileJson, Upload,
-  History, Bell, Star, Users, Target, Award, Zap, Brain,
-  Wallet, PiggyBank, Banknote, PercentCircle, Settings,
-  ListChecks, Layers, Grid3x3, List, Table, 
-  ArrowUpWideNarrow, ArrowDownWideNarrow, CalendarClock,
-  PackageOpen, PackageCheck, PackageX, PackageSearch,
-  ClipboardList, CheckCheck, Ban, Undo2, Redo2,
-  Sparkles, Gauge, Activity, BarChart, LineChart,
-  Sun, Moon, Monitor, Cloud, CloudOff, Database, HardDrive,
-  Share, Bookmark, BookmarkCheck, FolderOpen, FolderSync,
-  DownloadCloud, UploadCloud, ArrowRightLeft, Merge, Split,
-  Hand
-} from 'lucide-react'
+import { ArrowLeft, Search, Eye, CheckCircle, AlertCircle, Clock, Hash, Filter, ChevronDown, Download, RefreshCw, XCircle, CheckSquare, Square, Check, X, Loader, Trash2, Edit, Info, Save, Edit3, Scale, TrendingUp, TrendingDown, PieChart, MessageSquare, Flag, Shield, AlertTriangle, Printer, Mail, Share2, Copy, FileSpreadsheet, FileJson, Star, Users, Target, Award, Zap, Brain, Wallet, PiggyBank, Banknote, PercentCircle, Settings, ListChecks, Layers, Grid3x3, List, Table, ArrowUpWideNarrow, ArrowDownWideNarrow, CalendarClock, PackageOpen, PackageCheck, PackageX, PackageSearch, ClipboardList, CheckCheck, Ban, Undo2, Redo2, Sparkles, Gauge, Activity, BarChart, LineChart, Sun, Moon, Monitor, Cloud, CloudOff, Database, HardDrive, Share, Bookmark, BookmarkCheck, FolderOpen, FolderSync, DownloadCloud, UploadCloud, ArrowRightLeft, Merge, Split, Hand } from 'lucide-react'
+import { FinanceiroClinicoIcon as DollarSign, AgendaClinicaIcon as Calendar, UnidadeClinicaIcon as Building2, NotaFiscalIcon as Receipt, DocumentoClinicoIcon as FileText, RelatorioClinicoIcon as BarChart3, AgendaClinicaIcon as CalendarDays, ImportarDemonstrativoIcon as Upload, HistoricoGuiasIcon as History, NotificacaoIcon as Bell } from '../../components/layout/MedSyncCoreIcons'
+import { GuiaFaturamentoIcon as FileCode, ConvenioCardIcon as CreditCard } from '../../components/layout/MedSyncTissIcons'
 
 // =============================================
 // COMPONENTE: StatusBadge - SEM ÍCONES PROBLEMÁTICOS
