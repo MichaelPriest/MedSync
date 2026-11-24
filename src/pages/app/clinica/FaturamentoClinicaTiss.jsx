@@ -477,16 +477,16 @@ export default function FaturamentoClinicaTiss() {
     (lancamentosTab!=='outra_despesa'||filtroDespesa==='todos'||i.tipo_despesa===filtroDespesa||i.codigo_despesa===TISS_OUTRAS_DESPESAS_CATEGORIAS.find(c=>c.value===filtroDespesa)?.codigoDespesa)
     && [i.codigo_procedimento,i.descricao,i.cbo,profissionais.find(p=>p.id===i.profissional_id)?.nome].filter(Boolean).join(' ').toLowerCase().includes(buscaLancamento.trim().toLowerCase())
   )
-  const iniciarEdicao = (i) => setEdicaoItem({id:i.id,guiaId:selecionada.id,codigo:i.codigo_procedimento,descricao:i.descricao,horaFinal:String(i.metadata?.hora_final||'').slice(0,5),via:i.via_acesso||'',tecnica:i.tecnica_utilizada||'',grau:i.metadata?.grau_participacao||'',unidade:i.unidade_medida||'',despesa:i.tipo_lancamento==='outra_despesa'})
+  const iniciarEdicao = (i) => setEdicaoItem({id:i.id,guiaId:selecionada.id,codigo:i.codigo_procedimento,descricao:i.descricao,quantidadeAnterior:String(i.quantidade),quantidade:String(i.quantidade),valorUnitario:Number(i.valor_unitario||0),consolidado:Boolean(i.metadata?.origem_item_guia_id||i.metadata?.consolidacao_tiss),horaFinal:String(i.metadata?.hora_final||'').slice(0,5),via:i.via_acesso||'',tecnica:i.tecnica_utilizada||'',grau:i.metadata?.grau_participacao||'',unidade:i.unidade_medida||'',despesa:i.tipo_lancamento==='outra_despesa'})
   const salvarEdicao = async (event) => {
     event.preventDefault()
     if(!edicaoItem||!guiaEditavel||edicaoItem.guiaId!==selecionada.id||salvandoItem)return
     setSalvandoItem(true)
     try {
-      const {data,error}=await supabase.rpc('clinica_editar_detalhes_item_faturamento',{p_tenant_id:tenantAtual.id,p_guia_id:selecionada.id,p_item_id:edicaoItem.id,p_hora_final:edicaoItem.horaFinal||null,p_via_acesso:edicaoItem.via||null,p_tecnica_utilizada:edicaoItem.tecnica||null,p_grau_participacao:edicaoItem.grau||null,p_unidade_medida:edicaoItem.unidade||null})
+      const {data,error}=await supabase.rpc('clinica_editar_quantidade_item_faturamento',{p_tenant_id:tenantAtual.id,p_guia_id:selecionada.id,p_item_id:edicaoItem.id,p_quantidade_anterior:Number(edicaoItem.quantidadeAnterior),p_quantidade:Number(edicaoItem.quantidade),p_hora_final:edicaoItem.horaFinal||null,p_via_acesso:edicaoItem.via||null,p_tecnica_utilizada:edicaoItem.tecnica||null,p_grau_participacao:edicaoItem.grau||null,p_unidade_medida:edicaoItem.unidade||null})
       if(error)throw error
       if(!data?.id)throw new Error('A alteração não foi confirmada.')
-      setItens(old=>old.map(i=>i.id===data.id?data:i));setEdicaoItem(null);notify.success('Detalhes do lançamento atualizados.')
+      setItens(old=>old.map(i=>i.id===data.id?data:i));setEdicaoItem(null);await carregar();notify.success('Lançamento atualizado. Quantidade, preço contratual e saldo conferidos pelo banco.')
     }catch(error){notify.error(error.message||'Não foi possível editar o lançamento.')}finally{setSalvandoItem(false)}
   }
   const abrirLancamento = (tipo, origem=null) => {
@@ -1198,7 +1198,12 @@ export default function FaturamentoClinicaTiss() {
 
       <ClinicDrawer open={Boolean(edicaoItem)} onOpenChange={v=>{if(!v&&!salvandoItem)setEdicaoItem(null)}} title="Editar lançamento" description={edicaoItem?edicaoItem.codigo+' · '+edicaoItem.descricao:''} width="max-w-2xl">
         {edicaoItem&&<form onSubmit={salvarEdicao} className="space-y-4">
-          <ClinicFormHint>Esta edição preserva código, quantidade, data de execução, profissional, autorização e preço contratado.</ClinicFormHint>
+          <ClinicFormHint>É possível corrigir a quantidade de lançamento manual. Itens de origem assistencial ou consolidados não admitem alteração de quantidade aqui. O banco confere a autorização e recalcula o preço contratado na data da execução; nenhuma alteração é aplicada a guias fechadas.</ClinicFormHint>
+          <ClinicFormGrid>
+            <ClinicFormField label="Quantidade"><input className={clinicFieldClass} type="number" min="0.0001" max="99999" step="any" required disabled={edicaoItem.consolidado} value={edicaoItem.quantidade} onChange={e=>setEdicaoItem({...edicaoItem,quantidade:e.target.value})}/></ClinicFormField>
+            <ClinicFormField label="Valor unitário atual"><input className={clinicFieldClass} readOnly value={money(edicaoItem.valorUnitario)}/></ClinicFormField>
+          </ClinicFormGrid>
+          {Number(edicaoItem.quantidade)!==Number(edicaoItem.quantidadeAnterior)&&<p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">O valor definitivo e o saldo serão recalculados ao salvar. Se o item tiver vínculo assistencial, autorização incompatível ou saldo insuficiente, a alteração será recusada integralmente.</p>}
           <ClinicFormField label="Hora final"><input className={clinicFieldClass} type="time" value={edicaoItem.horaFinal} onChange={e=>setEdicaoItem({...edicaoItem,horaFinal:e.target.value})}/></ClinicFormField>
           {!edicaoItem.despesa&&<ClinicFormGrid>{[['via','Via de acesso'],['tecnica','Técnica utilizada'],['grau','Grau de participação']].map(([k,label])=><ClinicFormField key={k} label={label}><input className={clinicFieldClass} value={edicaoItem[k]} onChange={e=>setEdicaoItem({...edicaoItem,[k]:e.target.value})}/></ClinicFormField>)}</ClinicFormGrid>}
           <div className="flex justify-end gap-2"><button type="button" className={clinicSecondaryButtonClass} disabled={salvandoItem} onClick={()=>setEdicaoItem(null)}>Cancelar</button><button type="submit" className={clinicPrimaryButtonClass} disabled={salvandoItem||!guiaEditavel}><Save className="h-4 w-4"/>{salvandoItem?'Salvando...':'Salvar edição'}</button></div>
