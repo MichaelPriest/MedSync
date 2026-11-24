@@ -743,6 +743,7 @@ export async function criarProfissionalClinica({
       uf_conselho: clean(profissional.ufConselho)?.toUpperCase(),
       cbo: clean(profissional.cbo),
       especialidade: clean(profissional.especialidade),
+      ...(Array.isArray(profissional.especialidadesAdicionais) ? { especialidades_adicionais: profissional.especialidadesAdicionais } : {}),
       codigo_prestador: clean(profissional.codigoPrestador),
       habilitado_tiss: profissional.habilitadoTiss === true,
       auth_user_id: clean(profissional.usuarioId) || null,
@@ -848,6 +849,7 @@ export async function atualizarProfissionalClinica({
       uf_conselho: clean(profissional.ufConselho)?.toUpperCase(),
       cbo: clean(profissional.cbo),
       especialidade: clean(profissional.especialidade),
+      ...(Array.isArray(profissional.especialidadesAdicionais) ? { especialidades_adicionais: profissional.especialidadesAdicionais } : {}),
       codigo_prestador: clean(profissional.codigoPrestador),
       habilitado_tiss: profissional.habilitadoTiss === true,
       auth_user_id: clean(profissional.usuarioId) || null,
@@ -1135,7 +1137,8 @@ function validarCabecalhoTissAntesDeAgendar(payload) {
 }
 
 async function salvarCabecalhoTissAgendamentosCriados({ tenantId, payload, resultado }) {
-  if (!payload.convenioId) return resultado
+  const temEspecialidade = Boolean(payload.cboAtendimento || payload.sessoesPersonalizadas?.some((sessao) => sessao.cboAtendimento))
+  if (!payload.convenioId && !temEspecialidade) return resultado
 
   const agendamentos = Array.isArray(resultado?.agendamentos)
     ? resultado.agendamentos
@@ -1151,6 +1154,7 @@ async function salvarCabecalhoTissAgendamentosCriados({ tenantId, payload, resul
     const tipo = agenda.tipo || dadosSessao?.tipo || payload.tipo || 'consulta'
     return {
       id: agenda.id,
+      ...(dadosSessao ? { cbo_atendimento: dadosSessao.cboAtendimento || null, regra_cbo_id: dadosSessao.regraCboId || null } : { cbo_atendimento: payload.cboAtendimento || null, regra_cbo_id: payload.regraCboId || null }),
       indicador_acidente: String(payload.tissIndicadorAcidente || '9'),
       regime_atendimento: String(payload.tissRegimeAtendimento || '01'),
       tipo_atendimento: ['consulta','retorno'].includes(tipo)
@@ -1171,28 +1175,6 @@ async function salvarCabecalhoTissAgendamentosCriados({ tenantId, payload, resul
       + 'Confira os agendamentos antes de tentar novamente. '
       + (error ? clinicRuntimeError(error).message : 'Quantidade de cabeçalhos divergente.')
     )
-  }
-  // Cada agenda recebe sua própria escolha, validada pelo gatilho do banco.
-  // Para CBO com várias opções, nunca escolher automaticamente um procedimento.
-  const escolhas = agendamentos.map((agenda, index) => ({
-    id: agenda.id,
-    regraId: payload.modoAgendamento === 'personalizado'
-      ? payload.sessoesPersonalizadas?.[index]?.regraCboId
-      : payload.regraCboId,
-  })).filter((item) => Boolean(item.regraId))
-
-  for (const escolha of escolhas) {
-    const { error: regraError } = await supabase.from('clinica_agenda')
-      .update({ codigo_convenio_cbo_id: escolha.regraId })
-      .eq('tenant_id', tenantId)
-      .eq('id', escolha.id)
-    if (regraError) {
-      throw new Error(
-        'O agendamento foi criado, mas o procedimento contratado não pôde ser associado. '
-        + 'Confira a sessão na Agenda antes de tentar novamente: '
-        + clinicRuntimeError(regraError).message
-      )
-    }
   }
   return resultado
 }
