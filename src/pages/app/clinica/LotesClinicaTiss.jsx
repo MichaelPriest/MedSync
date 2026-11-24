@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import {
-  CalendarDays, CheckCircle2, CircleDollarSign, Download, ExternalLink, FileCheck2, Layers3, Loader2,
-  PackagePlus, Plus, Printer, RefreshCw, Send, Upload
-} from 'lucide-react'
+import { CheckCircle2, Download, ExternalLink, Loader2, PackagePlus, Plus, Printer, RefreshCw, Upload } from 'lucide-react'
+import { AgendaClinicaIcon as CalendarDays, FinanceiroClinicoIcon as CircleDollarSign, ConferenciaIcon as FileCheck2, EnvioTissIcon as Send } from '../../../components/layout/MedSyncCoreIcons'
+import { LoteGuiasIcon as Layers3 } from '../../../components/layout/MedSyncTissIcons'
 import {
   ClinicCombobox,
   ClinicEmptyState,
