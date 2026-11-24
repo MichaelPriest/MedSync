@@ -24,3 +24,16 @@ test('pacote é usado na clínica, conciliação, SaaS e seletor de produto',()=
   assert.match(pack, /dark:text-blue-300/)
   assert.match(pack, /active \? 'bg-blue-600 text-white/)
 })
+
+test('todos os atalhos e cabeçalhos usam pictogramas próprios exportados',()=>{
+  const core = read('src/components/layout/MedSyncCoreIcons.jsx')
+  const tiss = read('src/components/layout/MedSyncTissIcons.jsx')
+  const names = new Set([...core.matchAll(/export const (\w+) = createGlyph\(/g),...tiss.matchAll(/export function (\w+)\(/g)].map(m=>m[1]))
+  const mappings = [...pack.matchAll(/^\s*'([^']+)': \[(\w+), '([a-z]+)'\],$/gm)]
+  assert.equal(mappings.length, keys.size)
+  for(const [,key,icon] of mappings) assert.ok(names.has(icon), 'Pictograma não exportado: '+key+' → '+icon)
+  assert.match(core,/viewBox="0 0 24 24"/)
+  assert.match(core,/stroke="currentColor"/)
+  assert.match(tiss,/viewBox="0 0 24 24"/)
+  assert.doesNotMatch(pack,/from 'lucide-react'/)
+})
