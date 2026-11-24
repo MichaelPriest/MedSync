@@ -108,6 +108,8 @@ Esses documentos descrevem **as regras do domínio**, não a interface ou a tecn
 
 ## Documentação
 
+Para a Clínica, consulte também o [manual operacional](docs/clinica/MANUAL_OPERACIONAL_CLINICA.md) e o [manual de autorizações e baixa sequencial](docs/clinica/BAIXA_SEQUENCIAL_AUTORIZACOES.md).
+
 O [índice completo](docs/README.md) reúne **todos os guias do repositório**, organizados por Conciliação, TISS, Clínica, SaaS, auditoria e especificações reutilizáveis. Comece por [Guia Operacional](docs/GUIA_OPERACIONAL.md), [Arquitetura Atual](docs/ARQUITETURA_ATUAL.md) e [Status e Validação](docs/STATUS_E_VALIDACAO.md).
 
 A arquitetura e o processo TISS ficam em [docs/tiss/README.md](docs/tiss/README.md). A aplicação dos retornos na conciliação está detalhada em [docs/tiss/CONCILIATION_APPLICATION.md](docs/tiss/CONCILIATION_APPLICATION.md). As notificações automáticas por e-mail estão em [docs/tiss/EMAIL_NOTIFICATIONS.md](docs/tiss/EMAIL_NOTIFICATIONS.md). O teste seguro Orizon está documentado em [docs/tiss/ORIZON_SMOKE_TEST.md](docs/tiss/ORIZON_SMOKE_TEST.md). A identificação CNPJ/código do prestador e a matriz Orizon ficam em [docs/tiss/PROVIDER_IDENTITY.md](docs/tiss/PROVIDER_IDENTITY.md). A auditoria completa das páginas e o inventário de findings ficam em [docs/AUDITORIA_PAGINAS.md](docs/AUDITORIA_PAGINAS.md). O processo operacional também é mantido na Central de Ajuda do próprio sistema.
