@@ -62,8 +62,8 @@ const exigeAcaoHumana = (item = {}) => {
   return ['pendente', 'erro'].includes(item.status_processamento)
 }
 
-export async function listarMensagensTiss({ tenantId, limit = 100, modo = 'acao', pagina = 0 } = {}) {
-  if (!tenantId) return []
+export async function listarMensagensTiss({ tenantId, limit = 100, modo = 'acao', pagina = 0, comPaginacao = false } = {}) {
+  if (!tenantId) return comPaginacao ? { registros: [], temProxima: false } : []
   // A tabela possui dezenas de milhares de retornos. Filtrar no PostgreSQL
   // ANTES da paginação: buscar apenas os últimos retornos de qualquer status
   // escondia as pendências antigas e podia exceder o statement_timeout.
@@ -83,8 +83,9 @@ export async function listarMensagensTiss({ tenantId, limit = 100, modo = 'acao'
     .range(indice * tamanho, (indice + 1) * tamanho - 1)
   if (error) throw error
   const rows = (data || []).filter((item) => !ehRegistroTesteIgnorado(item))
-  if (modo === 'auditoria') return rows
-  return rows.filter(exigeAcaoHumana)
+  const registros = modo === 'auditoria' ? rows : rows.filter(exigeAcaoHumana)
+  // A página bruta pode estar cheia mesmo que nenhuma linha passe no filtro local.
+  return comPaginacao ? { registros, temProxima: (data || []).length === tamanho } : registros
 }
 
 export async function obterMensagemTiss(id, tenantId) {
