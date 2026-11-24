@@ -561,7 +561,33 @@ export const buildClinicalLotTissXml = (input: ClinicalLotBuildInput) => {
   const header = buildTissHeader(headerConfig, operatorAns, 'ENVIO_LOTE_GUIAS')
   const values: unknown[] = [required(lot?.numero_lote, 'número do lote')]
 
-  const guideXml = guides.map((row) => {
+  // Agenda com especialidade selecionada: use apenas os campos profissionais
+  // congelados para a guia e para cada item; preserve a identidade do executante.
+  const aplicarEspecialidade = (professional: any, specialty: any) => {
+    if (!professional || !specialty?.cbo) return professional
+    return {
+      ...professional,
+      cbo: specialty.cbo,
+      especialidade: specialty.especialidade ?? professional.especialidade,
+      conselho: specialty.conselho ?? professional.conselho,
+      codigo_conselho_ans: specialty.codigo_conselho_ans ?? professional.codigo_conselho_ans,
+      numero_conselho: specialty.numero_conselho ?? professional.numero_conselho,
+      uf_conselho: specialty.uf_conselho ?? professional.uf_conselho,
+    }
+  }
+  const guideXml = guides.map((original) => {
+    const specialty = original.attendance?.metadata?.especialidade_atendimento
+    const sameProfessional = original.attendance?.profissional_id && String(original.attendance.profissional_id) === String(original.guide?.profissional_id)
+    const row = {
+      ...original,
+      professional: sameProfessional && specialty?.cbo
+        ? aplicarEspecialidade(original.professional, original.guide?.snapshot_regulatorio?.profissional || specialty)
+        : original.professional,
+      items: original.items.map((item: any) => ({
+        ...item,
+        profissional_execucao: aplicarEspecialidade(item.profissional_execucao, item.metadata?.especialidade_execucao),
+      })),
+    }
     if (row.guide?.versao_tiss !== version) throw new HttpError(409, `Guia ${row.guide?.numero_guia_prestador || row.guide?.id} está em versão TISS diferente do lote.`)
     if (types[0] === 'CONSULTA') return consultationXml({ ...row, config: headerConfig, operatorAns }, values)
     if (types[0] === 'SP_SADT') return sadtXml({ ...row, config: headerConfig, operatorAns }, values)
