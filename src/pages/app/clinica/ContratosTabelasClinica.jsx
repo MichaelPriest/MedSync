@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Calculator, FileSpreadsheet, Link2, Loader2, Plus, FileText, Settings2,
-  ShieldCheck, Stethoscope, Table2
+  ShieldCheck, Stethoscope, Table2, CalendarDays, FolderOpen, LayoutDashboard, History, Pencil, RefreshCw
 } from 'lucide-react'
 import {
   ClinicCombobox, ClinicEmptyState, ClinicFormField, ClinicFormGrid, ClinicFormHint,
@@ -12,6 +12,7 @@ import {
 import { ClinicModal, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
 import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
 import { useTenant } from '../../../contexts/TenantContext'
+import { supabase } from '../../../lib/supabase/client'
 import { notify } from '../../../lib/notify'
 import { clinicSuccess } from '../../../lib/clinicFeedback'
 import { listarConveniosClinica, listarUnidadesClinica } from '../../../services/clinicaCadastrosService'
@@ -98,9 +99,82 @@ const money = (value) => Number(value || 0).toLocaleString('pt-BR', {
   style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 4
 })
 
+const regraTipos = { operacional: 'Operacional', excecao: 'Exceção', diretriz: 'Diretriz terapêutica' }
+const normalizarBusca = (value) => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+const regrasContrato = (contrato) => Array.isArray(contrato?.metadata?.regras_contratuais) ? contrato.metadata.regras_contratuais : []
+const dataBR = (value) => value ? String(value).slice(0,10).split('-').reverse().join('/') : '—'
+const regraDocumentalVazia = { titulo: '', tipo: 'operacional', regra: '', clausula: '', pagina: '', ativo: true }
+
+function CobrancaContrato({ tenantId, contrato, unidades }) {
+  const [estado, setEstado] = useState({ loading: true, rows: [], error: '' })
+  const [busca, setBusca] = useState('')
+  const [filtro, setFiltro] = useState('ativas')
+  const [refresh, setRefresh] = useState(0)
+  useEffect(() => {
+    let current = true
+    setEstado({ loading: true, rows: [], error: '' })
+    const carregar = async () => {
+      let query = supabase.from('clinica_convenio_cbo_codigos').select('id,cbo,codigo_tabela,codigo_tuss,descricao,tipo_agendamento,unidade_id,ativo').eq('tenant_id', tenantId).eq('convenio_id', contrato.convenio_id).order('cbo').order('codigo_tuss')
+      if (contrato.unidade_id) query = query.or('unidade_id.is.null,unidade_id.eq.' + contrato.unidade_id)
+      const { data, error } = await query
+      if (error) throw error
+      return data || []
+    }
+    carregar().then((rows) => { if (current) setEstado({ loading: false, rows, error: '' }) }).catch((error) => { if (current) setEstado({ loading: false, rows: [], error: error.message || 'Falha na consulta.' }) })
+    return () => { current = false }
+  }, [tenantId, contrato.convenio_id, contrato.unidade_id, refresh])
+  const rows = estado.rows.filter((r) => (filtro === 'todos' || Boolean(r.ativo) === (filtro === 'ativas')) && normalizarBusca([r.cbo,r.codigo_tuss,r.descricao,r.tipo_agendamento].join(' ')).includes(normalizarBusca(busca)))
+  return <ClinicPanel title="Cobrança por CBO" description="Consulta dos vínculos da operadora e da unidade contratada. As regras gerais da operadora também são exibidas; nenhuma configuração de cobrança é alterada aqui." icon={Stethoscope} action={<button type="button" className={clinicSecondaryButtonClass} onClick={() => setRefresh((v) => v+1)}><RefreshCw className="h-4 w-4"/>Atualizar</button>}>
+    <div className="mb-4 grid gap-3 sm:grid-cols-2">
+      <ClinicMetricCard label="Vínculos ativos" value={estado.rows.filter((r)=>r.ativo).length} icon={ShieldCheck} tone="emerald"/>
+      <ClinicMetricCard label="Vínculos inativos" value={estado.rows.filter((r)=>!r.ativo).length} icon={Table2} tone="sky"/>
+    </div>
+    <div className="mb-3 grid gap-2 sm:grid-cols-[1fr_180px]"><ClinicSearch value={busca} onChange={(e)=>setBusca(e.target.value)} placeholder="Buscar CBO ou procedimento..."/><select className={clinicFieldClass} value={filtro} onChange={(e)=>setFiltro(e.target.value)}><option value="ativas">Ativas</option><option value="inativas">Inativas</option><option value="todos">Todas</option></select></div>
+    {estado.error ? <p role="alert" className="text-sm text-rose-700">{estado.error}</p> : <ClinicDataTable data={rows} loading={estado.loading} minWidth="680px" pageSize={15} emptyTitle="Nenhum vínculo encontrado" columns={[
+      {key:'cbo',header:'CBO'}, {key:'codigo_tuss',header:'TUSS',cell:(r)=>String(r.codigo_tabela).padStart(2,'0')+' · '+r.codigo_tuss}, {key:'descricao',header:'Procedimento'}, {key:'tipo_agendamento',header:'Tipo'}, {key:'unidade_id',header:'Unidade',cell:(r)=>r.unidade_id ? unidades.find((u)=>u.id===r.unidade_id)?.nome || 'Unidade vinculada' : 'Geral'}, {key:'ativo',header:'Status',cell:(r)=><ClinicStatusBadge tone={r.ativo?'emerald':'slate'}>{r.ativo?'Ativo':'Inativo'}</ClinicStatusBadge>}
+    ]}/>}
+  </ClinicPanel>
+}
+
+function PrazosContrato({ contrato }) {
+  const m = contrato.metadata || {}
+  const [mes, setMes] = useState(hoje().slice(0,7))
+  const [feriados, setFeriados] = useState('')
+  const feriadosSet = new Set(feriados.split(/[\s,;]+/).filter((v)=>/^\d{4}-\d{2}-\d{2}$/.test(v)))
+  const datas = (() => {
+    const [ano, mesNum] = mes.split('-').map(Number)
+    if (!ano || mesNum<1 || mesNum>12 || ![m.envio_inicio_dia,m.envio_final_dia,m.pagamento_dia].every((v)=>Number.isInteger(Number(v)) && Number(v)>=1 && Number(v)<=31)) return null
+    const iso = (d)=>d.toISOString().slice(0,10)
+    const construir = (offset,dia)=>{const ultimo=new Date(Date.UTC(ano,mesNum-1+offset+1,0)).getUTCDate();return new Date(Date.UTC(ano,mesNum-1+offset,Math.min(Number(dia),ultimo)))}
+    const ajustar = (d, passo)=>{for(let i=0;i<370 && (d.getUTCDay()===0 || d.getUTCDay()===6 || feriadosSet.has(iso(d)));i++)d.setUTCDate(d.getUTCDate()+passo);return d}
+    const fim = construir(0,m.envio_final_dia), pagamento = construir(m.pagamento_mes_seguinte===true ? 1 : 0,m.pagamento_dia)
+    return [iso(construir(0,m.envio_inicio_dia)),iso(m.ajuste_recebimento_final==='dia_util_anterior'?ajustar(fim,-1):fim),iso(m.ajuste_pagamento==='dia_util_posterior'?ajustar(pagamento,1):pagamento)]
+  })()
+  return <ClinicPanel title="Prazos e calendário" description="Consulta e simulação local dos prazos documentados. Não altera vencimentos de cobranças ou conciliações." icon={CalendarDays}>
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{[['Validade de pedido/autorização',m.validade_pedido_autorizacao_dias,' dias'],['Apresentação',m.prazo_apresentacao_meses,' meses'],['Recurso de glosa',m.recurso_dias,' dias'],['Segundo recurso',m.segundo_recurso_dias,' dias']].map(([label,v,unit])=><div key={label} className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-500">{label}</p><p className="mt-1 text-lg font-bold text-slate-900">{v==null?'Não informado':v+unit}</p></div>)}</div>
+    <div className="mt-4 grid gap-3 sm:grid-cols-[180px_1fr]"><ClinicFormField label="Mês de entrega"><input type="month" className={clinicFieldClass} value={mes} onChange={(e)=>setMes(e.target.value)}/></ClinicFormField><ClinicFormField label="Feriados aplicáveis (opcional)"><input className={clinicFieldClass} value={feriados} onChange={(e)=>setFeriados(e.target.value)} placeholder="AAAA-MM-DD, AAAA-MM-DD"/></ClinicFormField></div>
+    {datas ? <div className="mt-4 grid gap-3 sm:grid-cols-3">{['Início do envio','Limite de recebimento','Previsão de pagamento'].map((label,i)=><div key={label} className="rounded-xl border border-slate-200 p-4"><p className="text-xs text-slate-500">{label}</p><p className="mt-1 text-xl font-bold text-blue-700">{dataBR(datas[i])}</p></div>)}</div> : <p className="mt-4 text-sm text-slate-500">Calendário não parametrizado para este contrato.</p>}
+    <p className="mt-3 text-xs text-slate-500">Feriados não são consultados automaticamente. Informe os feriados aplicáveis para a simulação; ajustes de fim de semana seguem somente as condições cadastradas.</p>
+  </ClinicPanel>
+}
+
 export default function ContratosTabelasClinica() {
   const { tenantAtual, unidadeAtual } = useTenant()
-  const [tab, setTab] = useState('tabelas')
+  const [tab, setTab] = useState('contratos')
+  const [abaTabela, setAbaTabela] = useState('itens')
+  const [abaContrato, setAbaContrato] = useState('resumo')
+  const [buscaContrato, setBuscaContrato] = useState('')
+  const [filtroUnidade, setFiltroUnidade] = useState('todas')
+  const [buscaItens, setBuscaItens] = useState('')
+  const [buscaInstrucao, setBuscaInstrucao] = useState('')
+  const [buscaRegra, setBuscaRegra] = useState('')
+  const [tipoRegraDoc, setTipoRegraDoc] = useState('todos')
+  const [statusRegraDoc, setStatusRegraDoc] = useState('todas')
+  const [modalDocumental, setModalDocumental] = useState(false)
+  const [formDocumental, setFormDocumental] = useState(regraDocumentalVazia)
+  const [documentalContexto, setDocumentalContexto] = useState(null)
+  const [detalheLoading, setDetalheLoading] = useState(false)
+  const detalheRequest = useRef(0)
   const [loading, setLoading] = useState(true)
   const [tabelas, setTabelas] = useState([])
   const [contratos, setContratos] = useState([])
@@ -148,35 +222,36 @@ export default function ContratosTabelasClinica() {
         : null)
       setContratoSelecionado((current) => current
         ? contratosRows.find((row) => row.id === current.id) || null
-        : null)
+        : contratosRows.find((row) => row.status === 'ativo' && row.unidade_id === unidadeAtual?.id) || contratosRows.find((row) => row.status === 'ativo') || contratosRows[0] || null)
     } catch (error) {
       notify.error(error.message || 'Falha ao carregar contratos e tabelas.')
     } finally {
       setLoading(false)
     }
-  }, [tenantAtual?.id])
+  }, [tenantAtual?.id, unidadeAtual?.id])
 
   useEffect(() => { void carregar() }, [carregar])
 
   const carregarTabelaDetalhe = useCallback(async (tabela) => {
-    if (!tenantAtual?.id || !tabela?.id) {
-      setItens([])
-      setRegrasTabela([])
-      setInstrucoesTabela([])
-      return
-    }
+    const request = ++detalheRequest.current
+    setItens([])
+    setRegrasTabela([])
+    setInstrucoesTabela([])
+    if (!tenantAtual?.id || !tabela?.id) { setDetalheLoading(false); return }
+    setDetalheLoading(true)
     try {
       const [itensRows, regrasRows, instrucoesRows] = await Promise.all([
         listarItensTabelaPrecificacaoClinica({ tenantId: tenantAtual.id, tabelaId: tabela.id }),
         listarRegrasPrecificacaoClinica({ tenantId: tenantAtual.id, tabelaId: tabela.id }),
         listarInstrucoesTabelaClinica({ tenantId: tenantAtual.id, tabelaId: tabela.id }),
       ])
+      if (request !== detalheRequest.current) return
       setItens(itensRows)
       setRegrasTabela(regrasRows)
       setInstrucoesTabela(instrucoesRows)
     } catch (error) {
-      notify.error(error.message || 'Falha ao carregar itens e regras da tabela.')
-    }
+      if (request === detalheRequest.current) notify.error(error.message || 'Falha ao carregar itens e regras da tabela.')
+    } finally { if (request === detalheRequest.current) setDetalheLoading(false) }
   }, [tenantAtual?.id])
 
   useEffect(() => { void carregarTabelaDetalhe(tabelaSelecionada) }, [carregarTabelaDetalhe, tabelaSelecionada?.id])
@@ -188,6 +263,49 @@ export default function ContratosTabelasClinica() {
       .filter(Boolean).join(' ').toLowerCase().includes(termo))
   }, [tabelas, buscaTabela])
 
+  const contratosFiltrados = contratos.filter((r) => (filtroUnidade === 'todas' || (filtroUnidade === 'geral' ? !r.unidade_id : r.unidade_id === filtroUnidade)) && normalizarBusca([r.nome,r.convenios?.nome,r.unidades?.nome,r.numero_contrato].join(' ')).includes(normalizarBusca(buscaContrato)))
+  const itensFiltrados = itens.filter((r)=>normalizarBusca([r.codigo_origem,r.descricao,r.categoria,...(r.deparas_tuss||[]).map((d)=>d.codigo_tuss)].join(' ')).includes(normalizarBusca(buscaItens)))
+  const instrucoesVisiveis = useMemo(() => {
+    const associados = contratos.filter((c)=>(c.clinica_contrato_tabelas_precificacao||[]).some((v)=>v.tabela_id===tabelaSelecionada?.id))
+    const rows = instrucoesTabela.filter((r)=>!r.metadata?.contrato_id || !associados.some((c)=>c.id===r.metadata.contrato_id && Array.isArray(c.metadata?.regras_contratuais)))
+    for (const c of associados) for (const r of regrasContrato(c)) {
+      if (r.ativo === false) continue
+      const original = instrucoesTabela.find((i)=>i.metadata?.contrato_id===c.id && i.metadata?.codigo===r.codigo)
+      rows.push({...original,id:original?.id || c.id+':'+r.codigo,secao:(regraTipos[r.tipo]||r.tipo)+' · '+c.nome,titulo:r.titulo||original?.titulo||String(r.codigo).replaceAll('_',' '),resumo:r.regra,pagina_referencia:r.pagina,documento_referencia:r.documento_referencia||c.metadata?.documento_referencia||'Referência contratual',aplicabilidade:original?.aplicabilidade||'informativa',metadata:{...original?.metadata,clausula:r.clausula,nota_automacao:'Referência contratual; não modifica o cálculo.'}})
+    }
+    return rows
+  }, [contratos,instrucoesTabela,tabelaSelecionada?.id])
+  const instrucoesFiltradas = instrucoesVisiveis.filter((r)=>normalizarBusca([r.secao,r.titulo,r.resumo,r.pagina_referencia,r.metadata?.clausula].join(' ')).includes(normalizarBusca(buscaInstrucao)))
+  const documentais = regrasContrato(contratoSelecionado)
+  const documentaisFiltradas = documentais.filter((r)=>(tipoRegraDoc==='todos'||r.tipo===tipoRegraDoc)&&(statusRegraDoc==='todas'||(r.ativo!==false)===(statusRegraDoc==='ativas'))&&normalizarBusca([r.titulo,r.codigo,r.regra,r.clausula,r.pagina].join(' ')).includes(normalizarBusca(buscaRegra)))
+  const selecionarContrato = (id) => {
+    setContratoSelecionado(contratos.find((r)=>r.id===id)||null)
+    setAbaContrato('resumo');setBuscaRegra('');setTipoRegraDoc('todos');setStatusRegraDoc('todas')
+  }
+  const selecionarTabela = (id) => { setTabelaSelecionada(tabelas.find((r)=>r.id===id)||null);setAbaTabela('itens');setBuscaItens('');setBuscaInstrucao('') }
+  const abrirDocumental = (r=null) => {
+    if (!contratoSelecionado) return
+    setDocumentalContexto({ id:contratoSelecionado.id, tenantId:tenantAtual.id, updatedAt:contratoSelecionado.updated_at, codigo:r?.codigo||null })
+    setFormDocumental(r ? {...regraDocumentalVazia,...r,titulo:r.titulo||String(r.codigo).replaceAll('_',' '),ativo:r.ativo!==false} : {...regraDocumentalVazia})
+    setModalDocumental(true)
+  }
+  const salvarDocumental = async (event) => {
+    event.preventDefault()
+    if (!documentalContexto || documentalContexto.tenantId!==tenantAtual.id || documentalContexto.id!==contratoSelecionado?.id || !formDocumental.titulo.trim() || !formDocumental.regra.trim()) return
+    setSalvando(true)
+    try {
+      const c = contratoSelecionado
+      const codigo = documentalContexto.codigo || 'DOC_'+crypto.randomUUID()
+      const novo = {...formDocumental,codigo,titulo:formDocumental.titulo.trim(),regra:formDocumental.regra.trim(),ativo:formDocumental.ativo!==false}
+      const regras = documentalContexto.codigo ? regrasContrato(c).map((r)=>r.codigo===codigo?{...r,...novo}:r) : [...regrasContrato(c),novo]
+      if (!documentalContexto.updatedAt || c.updated_at!==documentalContexto.updatedAt) throw new Error('Contrato alterado. Atualize a página e revise antes de salvar.')
+      const {data,error} = await supabase.from('clinica_contratos_precificacao').update({metadata:{...(c.metadata||{}),regras_contratuais:regras},updated_at:new Date().toISOString()}).eq('tenant_id',tenantAtual.id).eq('id',c.id).eq('updated_at',documentalContexto.updatedAt).select('id').maybeSingle()
+      if(error) throw error
+      if(!data) throw new Error('Contrato alterado por outro usuário ou sem permissão. Atualize a página.')
+      setModalDocumental(false);await carregar();notify.success('Condição documental salva. Nenhum parâmetro de cobrança foi alterado.')
+    } catch(error) {notify.error(error.message||'Falha ao salvar condição documental.')} finally {setSalvando(false)}
+  }
+
   const salvarTabela = async (event) => {
     event.preventDefault()
     setSalvando(true)
@@ -197,6 +315,7 @@ export default function ContratosTabelasClinica() {
       setTabelaForm(tabelaVazia)
       await carregar()
       setTabelaSelecionada(row)
+      setTab('tabelas');setAbaTabela('itens')
       await clinicSuccess('Tabela salva!', 'A edição e a vigência já podem receber itens, de-para TUSS e regras de cobrança.')
     } catch (error) {
       notify.error(error.message || 'Falha ao salvar tabela.')
@@ -232,13 +351,13 @@ export default function ContratosTabelasClinica() {
     try {
       await salvarRegraPrecificacaoClinica({
         tenantId: tenantAtual.id,
-        tabelaId: tabelaSelecionada?.id || null,
-        contratoId: tabelaSelecionada ? null : contratoSelecionado?.id || null,
+        tabelaId: tab === 'tabelas' ? tabelaSelecionada?.id || null : null,
+        contratoId: tab === 'contratos' ? contratoSelecionado?.id || null : null,
         regra: regraForm,
       })
       setModalRegra(false)
       setRegraForm(regraVazia)
-      if (tabelaSelecionada) await carregarTabelaDetalhe(tabelaSelecionada)
+      if (tab === 'tabelas' && tabelaSelecionada) await carregarTabelaDetalhe(tabelaSelecionada)
       await carregar()
       await clinicSuccess('Regra salva!', 'A regra ficará disponível ao motor durante sua vigência.')
     } catch (error) {
@@ -257,6 +376,7 @@ export default function ContratosTabelasClinica() {
       setContratoForm(contratoVazio)
       await carregar()
       setContratoSelecionado(row)
+      setTab('contratos');setAbaContrato('resumo')
       await clinicSuccess('Contrato salvo!', 'Agora vincule as tabelas e os valores de referência negociados.')
     } catch (error) {
       notify.error(error.message || 'Falha ao salvar contrato.')
@@ -348,91 +468,39 @@ export default function ContratosTabelasClinica() {
       />
 
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <ClinicMetricCard label="Tabelas" value={tabelas.length} hint="edições e vigências cadastradas" icon={Table2} tone="sky" />
-        <ClinicMetricCard label="Contratos" value={contratos.length} hint="convênios e condições comerciais" icon={FileText} tone="violet" />
-        <ClinicMetricCard label="AMB / CBHPM" value={tabelas.filter((t) => ['AMB90','AMB92','AMB96','AMB99','CBHPM'].includes(t.tipo)).length} hint="tabelas médicas estruturadas" icon={Stethoscope} tone="emerald" />
-        <ClinicMetricCard label="Referenciais" value={tabelas.filter((t) => ['SIMPRO','BRASINDICE','PROPRIA'].includes(t.tipo)).length} hint="materiais, medicamentos e próprias" icon={FileSpreadsheet} tone="amber" />
+        <ClinicMetricCard label="Contratos ativos" value={contratos.filter((r)=>r.status==='ativo'&&r.vigencia_inicio<=hoje()&&(!r.vigencia_fim||r.vigencia_fim>=hoje())).length} hint="vigentes hoje · todas as unidades" icon={FileText} tone="emerald"/>
+        <ClinicMetricCard label="Tabelas comerciais" value={tabelas.length} hint="edições cadastradas" icon={Table2} tone="sky"/>
+        <ClinicMetricCard label="Itens de tabela" value={tabelas.reduce((sum,r)=>sum+Number(r.total_itens||0),0)} hint="todos os referenciais" icon={FileSpreadsheet} tone="violet"/>
+        <ClinicMetricCard label="Condições documentais" value={contratos.reduce((sum,r)=>sum+regrasContrato(r).filter((v)=>v.ativo!==false).length,0)} hint="regras e diretrizes ativas" icon={ShieldCheck} tone="amber"/>
       </section>
-
-      <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-[0_3px_16px_rgba(15,23,42,0.035)]">
+      <section className="rounded-xl border border-slate-200 bg-white p-2">
         <ClinicTabs value={tab} onChange={setTab} items={[
-          { value: 'tabelas', label: 'Tabelas e regras' },
-          { value: 'contratos', label: 'Contratos' },
-          { value: 'simulador', label: 'Simulador' },
-        ]} />
+          {value:'contratos',label:'Contratos',icon:FileText,count:contratos.length},
+          {value:'tabelas',label:'Tabelas comerciais',icon:Table2,count:tabelas.length},
+          {value:'simulador',label:'Simulador',icon:Calculator}
+        ]}/>
       </section>
 
       {tab === 'tabelas' && (
-        <div className="grid gap-4 xl:grid-cols-[400px_minmax(0,1fr)]">
-          <ClinicPanel
-            className="xl:sticky xl:top-[88px] xl:self-start"
-            title="Tabelas comerciais"
-            description="Cada edição mantém sua própria vigência e regras documentais."
-            icon={Table2}
-            action={<button type="button" className={clinicPrimaryButtonClass} onClick={() => { setTabelaForm(tabelaVazia); setModalTabela(true) }}><Plus className="h-4 w-4" />Nova tabela</button>}
-          >
-            <div className="mb-3">
-              <ClinicSearch value={buscaTabela} onChange={(e) => setBuscaTabela(e.target.value)} placeholder="Buscar tabela ou edição..." />
-            </div>
-            <div className="space-y-2">
-              {tabelasFiltradas.map((row) => (
-                <button
-                  key={row.id}
-                  type="button"
-                  onClick={() => setTabelaSelecionada(row)}
-                  className={`w-full rounded-xl border p-3 text-left transition ${tabelaSelecionada?.id === row.id ? 'border-blue-300 bg-blue-50/70' : 'border-slate-200 hover:border-blue-200'}`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-bold text-slate-900">{row.nome}</p>
-                      <p className="mt-1 text-[10px] text-slate-500">{row.tipo}{row.edicao ? ` · ${row.edicao}` : ''} · {row.metodo_calculo}</p>
-                    </div>
-                    <ClinicStatusBadge tone={row.status === 'ativo' ? 'emerald' : 'slate'}>{row.status}</ClinicStatusBadge>
-                  </div>
-                  <div className="mt-3 flex gap-3 text-[10px] text-slate-500">
-                    <span>{row.total_itens} item(ns)</span><span>{row.total_regras} regra(s)</span>
-                  </div>
-                </button>
-              ))}
-              {!tabelasFiltradas.length && <ClinicEmptyState title="Nenhuma tabela cadastrada" description="Cadastre a edição da tabela para começar." icon={Table2} />}
+        <div className="space-y-3">
+          <ClinicPanel title="Tabelas comerciais" description="Escolha a edição para consultar e gerenciar seus itens e regras." icon={Table2} action={<button type="button" className={clinicPrimaryButtonClass} onClick={()=>{setTabelaForm(tabelaVazia);setModalTabela(true)}}><Plus className="h-4 w-4"/>Nova tabela</button>}>
+            <div className="grid gap-2 sm:grid-cols-[1fr_2fr]">
+              <ClinicSearch value={buscaTabela} onChange={(e)=>setBuscaTabela(e.target.value)} placeholder="Buscar edição ou tabela..."/>
+              <ClinicCombobox value={tabelaSelecionada?.id||''} onChange={selecionarTabela} options={tabelasFiltradas.map((r)=>({value:r.id,label:r.nome,description:r.tipo+' · '+(r.edicao||'Sem edição')+' · '+r.total_itens+' itens'}))} placeholder="Selecione uma tabela"/>
             </div>
           </ClinicPanel>
-
-          {tabelaSelecionada ? (
-            <div className="space-y-4">
-              <ClinicPanel
-                title={tabelaSelecionada.nome}
-                description={`${tabelaSelecionada.tipo}${tabelaSelecionada.edicao ? ` · ${tabelaSelecionada.edicao}` : ''} · vigência ${tabelaSelecionada.vigencia_inicio} a ${tabelaSelecionada.vigencia_fim || 'aberta'}`}
-                icon={FileSpreadsheet}
-                action={
-                  <div className="flex flex-wrap gap-2">
-                    <button type="button" className={clinicSecondaryButtonClass} onClick={() => {
-                      setItemForm({ ...itemVazio, vigenciaInicio: tabelaSelecionada.vigencia_inicio || hoje() })
-                      setModalItem(true)
-                    }}><Plus className="h-4 w-4" />Item / de-para</button>
-                    <button type="button" className={clinicSecondaryButtonClass} onClick={() => {
-                      setRegraForm({ ...regraVazia, origem: 'documento_tabela', vigenciaInicio: tabelaSelecionada.vigencia_inicio || hoje() })
-                      setModalRegra(true)
-                    }}><Settings2 className="h-4 w-4" />Regra</button>
-                  </div>
-                }
-              >
-                <div className="grid gap-3 md:grid-cols-4">
-                  <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] uppercase text-slate-400">Método</p><p className="mt-1 text-xs font-bold text-slate-900">{tabelaSelecionada.metodo_calculo}</p></div>
-                  <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] uppercase text-slate-400">Fonte</p><p className="mt-1 text-xs font-bold text-slate-900">{tabelaSelecionada.fonte}</p></div>
-                  <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] uppercase text-slate-400">Itens</p><p className="mt-1 text-xs font-bold text-slate-900">{itens.length}</p></div>
-                  <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] uppercase text-slate-400">Instruções / regras</p><p className="mt-1 text-xs font-bold text-slate-900">{instrucoesTabela.length} / {regrasTabela.length}</p></div>
-                </div>
-                {tabelaSelecionada.documento_referencia && <p className="mt-3 text-xs text-slate-500">Documento: {tabelaSelecionada.documento_referencia}</p>}
-              </ClinicPanel>
-
-              <ClinicPanel title="Itens e de-para TUSS" description="Inclui procedimentos, cirurgias, SADT, terapias, taxas, materiais, medicamentos e demais itens faturáveis." icon={Link2}>
+          {tabelaSelecionada ? <>
+            <ClinicPanel title={tabelaSelecionada.nome} description={tabelaSelecionada.tipo+' · '+tabelaSelecionada.metodo_calculo+' · Vigência '+dataBR(tabelaSelecionada.vigencia_inicio)+' a '+(tabelaSelecionada.vigencia_fim?dataBR(tabelaSelecionada.vigencia_fim):'aberta')} icon={FileSpreadsheet} action={<ClinicStatusBadge tone={tabelaSelecionada.status==='ativo'?'emerald':'slate'}>{tabelaSelecionada.status}</ClinicStatusBadge>}>
+              <ClinicTabs value={abaTabela} onChange={setAbaTabela} items={[{value:'itens',label:'Procedimentos',icon:Table2,count:itens.length},{value:'instrucoes',label:'Instruções documentais',icon:FileText,count:instrucoesVisiveis.length},{value:'financeiras',label:'Regras financeiras',icon:Settings2,count:regrasTabela.length},{value:'documentos',label:'Referências',icon:FolderOpen}]}/>
+            </ClinicPanel>
+            {abaTabela==='itens' && (<ClinicPanel title="Itens e de-para TUSS" description="Inclui procedimentos, cirurgias, SADT, terapias, taxas, materiais, medicamentos e demais itens faturáveis." icon={Link2}>
+                <div className="mb-3 flex flex-wrap items-center gap-2"><div className="min-w-[200px] flex-1"><ClinicSearch value={buscaItens} onChange={(e)=>setBuscaItens(e.target.value)} placeholder="Buscar código, descrição ou categoria..."/></div><button type="button" className={clinicSecondaryButtonClass} onClick={()=>{setItemForm({...itemVazio,vigenciaInicio:tabelaSelecionada.vigencia_inicio||hoje()});setModalItem(true)}}><Plus className="h-4 w-4"/>Novo item</button></div>
                 <ClinicDataTable
-                  data={itens}
+                  data={itensFiltrados} loading={detalheLoading}
                   emptyTitle="Sem itens"
                   emptyDescription="Cadastre os itens desta edição e seus códigos TUSS correspondentes."
                   emptyIcon={Link2}
-                  minWidth="980px"
+                  minWidth={tabelaSelecionada.metodo_calculo === 'valor_direto' ? "680px" : "980px"}
                   pageSize={15}
                   initialSort={{ key:'codigo_origem', direction:'asc' }}
                   columns={[
@@ -440,21 +508,22 @@ export default function ContratosTabelasClinica() {
                     { key:'descricao', header:'Descrição', className:'text-xs text-slate-600' },
                     { key:'categoria', header:'Categoria', cell:(item)=><ClinicStatusBadge tone="sky">{item.categoria}</ClinicStatusBadge> },
                     { key:'tuss', header:'TUSS', sortValue:(item)=>item.deparas_tuss?.[0]?.codigo_tuss || '', className:'text-xs text-slate-600', cell:(item)=>{const depara=item.deparas_tuss?.[0];return depara?`${String(depara.tabela_tuss).padStart(2, '0')} · ${depara.codigo_tuss}`:'—'} },
-                    { key:'componentes_amb', header:'CH/SADT/Filme', sortValue:(item)=>Number(item.quantidade_hm||item.quantidade_ch||0)+Number(item.quantidade_sadt||0)+Number(item.quantidade_filme_m2||item.quantidade_filme||0), className:'text-xs text-slate-600', cell:(item)=>`${Number(item.quantidade_hm || item.quantidade_ch || 0)} HM / ${Number(item.quantidade_sadt || 0)} SADT / ${Number(item.quantidade_filme_m2 || item.quantidade_filme || 0)} m²` },
+                    ...(tabelaSelecionada.metodo_calculo === 'valor_direto' ? [] : [{ key:'componentes_amb', header:'CH/SADT/Filme', sortValue:(item)=>Number(item.quantidade_hm||item.quantidade_ch||0)+Number(item.quantidade_sadt||0)+Number(item.quantidade_filme_m2||item.quantidade_filme||0), className:'text-xs text-slate-600', cell:(item)=>`${Number(item.quantidade_hm || item.quantidade_ch || 0)} HM / ${Number(item.quantidade_sadt || 0)} SADT / ${Number(item.quantidade_filme_m2 || item.quantidade_filme || 0)} m²` },
                     { key:'porte_uco', header:'Porte/UCO', sortValue:(item)=>item.porte || Number(item.quantidade_uco || 0), className:'text-xs text-slate-600', cell:(item)=>`${item.porte || '—'} / ${Number(item.quantidade_uco || 0)}` },
+                    ]),
                     { key:'valor_base', header:'Valor', className:'text-xs font-semibold text-slate-800', cell:(item)=>item.valor_base==null?'—':money(item.valor_base) },
                   ]}
                 />
-              </ClinicPanel>
-
-              <ClinicPanel title="Instruções documentais da tabela" description="Regras e orientações extraídas do documento oficial da edição, com vigência, página e nível de automação." icon={FileText}>
-                {instrucoesTabela.length ? (
+              </ClinicPanel>)}
+            {abaTabela==='instrucoes' && (<ClinicPanel title="Instruções documentais da tabela" description="Regras e orientações extraídas do documento oficial da edição, com vigência, página e nível de automação." icon={FileText}>
+                {detalheLoading ? <ClinicLoading label="Carregando instruções..."/> : instrucoesVisiveis.length ? (
+                  <div className="space-y-3"><ClinicSearch value={buscaInstrucao} onChange={(e)=>setBuscaInstrucao(e.target.value)} placeholder="Buscar instrução, cláusula ou página..."/>
                   <ClinicDataTable
-                    data={instrucoesTabela}
+                    data={instrucoesFiltradas}
                     emptyTitle="Sem instruções documentais"
                     emptyDescription="Nenhum documento de instruções foi associado a esta edição."
                     emptyIcon={FileText}
-                    minWidth="1040px"
+                    minWidth="760px"
                     pageSize={10}
                     initialSort={{ key:'ordem', direction:'asc' }}
                     columns={[
@@ -466,10 +535,10 @@ export default function ContratosTabelasClinica() {
                       { key:'documento_referencia', header:'Documento', className:'text-xs text-slate-500' },
                     ]}
                   />
+                  </div>
                 ) : <ClinicEmptyState title="Sem instruções documentais" description="Associe as instruções da edição para manter as regras auditáveis." icon={FileText} />}
-              </ClinicPanel>
-
-              <ClinicPanel title="Regras da própria tabela" description="Regras extraídas do documento da edição e regras manuais complementares. São aplicadas antes das exceções do contrato." icon={Settings2}>
+              </ClinicPanel>)}
+            {abaTabela==='financeiras' && (<ClinicPanel title="Regras da própria tabela" description="Regras extraídas do documento da edição e regras manuais complementares. São aplicadas antes das exceções do contrato." icon={Settings2} action={<button type="button" className={clinicSecondaryButtonClass} onClick={()=>{setRegraForm({...regraVazia,origem:'documento_tabela',vigenciaInicio:tabelaSelecionada.vigencia_inicio||hoje()});setModalRegra(true)}}><Plus className="h-4 w-4"/>Regra financeira</button>}>
                 {regrasTabela.length ? (
                   <div className="space-y-2">
                     {regrasTabela.map((regra) => (
@@ -484,118 +553,51 @@ export default function ContratosTabelasClinica() {
                     ))}
                   </div>
                 ) : <ClinicEmptyState title="Sem regras cadastradas" description="Cadastre as regras constantes no documento da tabela e, quando necessário, regras manuais." icon={Settings2} />}
-              </ClinicPanel>
-            </div>
-          ) : <ClinicPanel><ClinicEmptyState title="Selecione uma tabela" description="Escolha uma tabela à esquerda para gerenciar itens, TUSS e regras." icon={Table2} /></ClinicPanel>}
+              </ClinicPanel>)}
+            {abaTabela==='documentos' && <ClinicPanel title="Referências da tabela" description="Documentos informados no cadastro; não representa anexos físicos." icon={FolderOpen}><p className="text-sm break-words">{tabelaSelecionada.documento_referencia||'Nenhum documento referenciado.'}</p>{tabelaSelecionada.licenca_referencia&&<p className="mt-2 text-xs text-slate-500">Licença: {tabelaSelecionada.licenca_referencia}</p>}</ClinicPanel>}
+          </> : <ClinicPanel><ClinicEmptyState title="Selecione uma tabela" description="Escolha a edição no seletor acima." icon={Table2}/></ClinicPanel>}
         </div>
       )}
 
       {tab === 'contratos' && (
-        <div className="grid gap-4 xl:grid-cols-[400px_minmax(0,1fr)]">
-          <ClinicPanel
-            title="Contratos por convênio"
-            description="Vigência, unidade e tabelas utilizadas para cada operadora."
-            icon={FileText}
-            action={<button type="button" className={clinicPrimaryButtonClass} onClick={() => { setContratoForm(contratoVazio); setModalContrato(true) }}><Plus className="h-4 w-4" />Novo contrato</button>}
-          >
-            <div className="space-y-2">
-              {contratos.map((row) => (
-                <button key={row.id} type="button" onClick={() => setContratoSelecionado(row)} className={`w-full rounded-xl border p-3 text-left transition ${contratoSelecionado?.id === row.id ? 'border-blue-300 bg-blue-50/70' : 'border-slate-200 hover:border-blue-200'}`}>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0"><p className="truncate text-sm font-bold text-slate-900">{row.nome}</p><p className="mt-1 text-[10px] text-slate-500">{row.convenios?.nome || 'Convênio'} · {row.unidades?.nome || 'Todas as unidades'}</p></div>
-                    <ClinicStatusBadge tone={row.status === 'ativo' ? 'emerald' : 'slate'}>{row.status}</ClinicStatusBadge>
-                  </div>
-                  <p className="mt-2 text-[10px] text-slate-500">{row.vigencia_inicio} a {row.vigencia_fim || 'vigência aberta'}</p>
-                </button>
-              ))}
-              {!contratos.length && <ClinicEmptyState title="Nenhum contrato" description="Cadastre o contrato comercial do convênio." icon={FileText} />}
+        <div className="space-y-3">
+          <ClinicPanel title="Contratos por convênio" description="Selecione a operadora e o contrato da unidade para consultar suas condições." icon={FileText} action={<button type="button" className={clinicPrimaryButtonClass} onClick={()=>{setContratoForm(contratoVazio);setModalContrato(true)}}><Plus className="h-4 w-4"/>Novo contrato</button>}>
+            <div className="grid gap-2 lg:grid-cols-[1fr_200px_2fr]">
+              <ClinicSearch value={buscaContrato} onChange={(e)=>setBuscaContrato(e.target.value)} placeholder="Buscar contrato ou convênio..."/>
+              <select aria-label="Filtrar unidade" className={clinicFieldClass} value={filtroUnidade} onChange={(e)=>setFiltroUnidade(e.target.value)}><option value="todas">Todas as unidades</option><option value="geral">Contratos gerais</option>{unidades.map((u)=><option key={u.id} value={u.id}>{u.nome}</option>)}</select>
+              <ClinicCombobox value={contratoSelecionado?.id||''} onChange={selecionarContrato} options={contratosFiltrados.map((r)=>({value:r.id,label:r.nome,description:(r.unidades?.nome||'Todas as unidades')+' · '+r.status}))} placeholder="Selecione um contrato"/>
             </div>
           </ClinicPanel>
-
-          {contratoSelecionado ? (
-            <div className="space-y-4">
-              <ClinicPanel
-                title={contratoSelecionado.nome}
-                description={`${contratoSelecionado.convenios?.nome || 'Convênio'} · ${contratoSelecionado.vigencia_inicio} a ${contratoSelecionado.vigencia_fim || 'aberta'}`}
-                icon={FileText}
-                action={<div className="flex flex-wrap gap-2">
-                  <button type="button" className={clinicSecondaryButtonClass} onClick={() => {
-                    setVinculoForm({ ...vinculoVazio, vigenciaInicio: contratoSelecionado.vigencia_inicio || hoje() })
-                    setModalVinculo(true)
-                  }}><Link2 className="h-4 w-4" />Vincular tabela</button>
-                  <button type="button" className={clinicSecondaryButtonClass} onClick={() => {
-                    setReferenciaForm({ ...referenciaVazia, vigenciaInicio: contratoSelecionado.vigencia_inicio || hoje() })
-                    setModalReferencia(true)
-                  }}><Plus className="h-4 w-4" />CH/UCO/Porte</button>
-                  <button type="button" className={clinicSecondaryButtonClass} onClick={() => {
-                    setTabelaSelecionada(null)
-                    setRegraForm({ ...regraVazia, origem: 'contratual', vigenciaInicio: contratoSelecionado.vigencia_inicio || hoje() })
-                    setModalRegra(true)
-                  }}><Settings2 className="h-4 w-4" />Exceção financeira</button>
-                </div>}
-              >
-                <div className="grid gap-3 md:grid-cols-3">
-                  <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] uppercase text-slate-400">Tabelas vinculadas</p><p className="mt-1 text-xl font-extrabold text-slate-900">{contratoSelecionado.clinica_contrato_tabelas_precificacao?.length || 0}</p></div>
-                  <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] uppercase text-slate-400">Referências</p><p className="mt-1 text-xl font-extrabold text-slate-900">{contratoSelecionado.clinica_contrato_referencias_precificacao?.length || 0}</p></div>
-                  <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] uppercase text-slate-400">Exceções financeiras</p><p className="mt-1 text-xl font-extrabold text-slate-900">{contratoSelecionado.clinica_regras_precificacao?.length || 0}</p></div>
-                </div>
-              </ClinicPanel>
-
-              <ClinicPanel title="Regras e exceções contratuais" description="Condições operacionais e diretrizes do contrato selecionado. Não são multiplicadores de preço nem bloqueios automáticos." icon={ShieldCheck}>
-                {Array.isArray(contratoSelecionado.metadata?.regras_contratuais) && contratoSelecionado.metadata.regras_contratuais.length > 0 ? (
-                  <div className="space-y-3">
-                    {[
-                      ['operacional', 'Regras operacionais'],
-                      ['excecao', 'Exceções contratuais'],
-                      ['diretriz', 'Diretrizes terapêuticas'],
-                    ].map(([tipo, titulo]) => {
-                      const regras = contratoSelecionado.metadata.regras_contratuais.filter((r) => r.tipo === tipo)
-                      return regras.length > 0 && (
-                        <details key={tipo} className="rounded-xl border border-slate-200 bg-white" open={tipo === 'operacional'}>
-                          <summary className="flex cursor-pointer items-center justify-between gap-2 p-4 font-semibold text-sm text-slate-800">
-                            {titulo}<ClinicStatusBadge tone="sky">{regras.length} registros</ClinicStatusBadge>
-                          </summary>
-                          <div className="space-y-2 border-t border-slate-100 p-3">
-                            {regras.map((r, index) => (
-                              <div key={r.codigo || index} className="rounded-lg border border-slate-200 p-3">
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                  <p className="text-xs font-bold text-slate-900">{String(r.codigo || 'Regra').replaceAll('_', ' ')}</p>
-                                  <ClinicStatusBadge tone={r.codigo === 'GLOSA' && contratoSelecionado.metadata.segundo_recurso_canal ? 'amber' : 'slate'}>{r.codigo === 'GLOSA' && contratoSelecionado.metadata.segundo_recurso_canal ? 'Segundo recurso parametrizado' : 'Referência documental'}</ClinicStatusBadge>
-                                </div>
-                                <p className="mt-2 text-sm leading-relaxed text-slate-700 whitespace-pre-wrap">{r.regra}</p>
-                                <p className="mt-2 text-xs text-slate-500">{[r.clausula && 'Cláusula: ' + r.clausula, r.pagina && 'Pág. ' + r.pagina].filter(Boolean).join(' · ')}</p>
-                              </div>
-                            ))}
-                          </div>
-                        </details>
-                      )
-                    })}
-                    {contratoSelecionado.metadata.documento_referencia && <p className="break-words text-xs text-slate-500">Fonte: {contratoSelecionado.metadata.documento_referencia}</p>}
-                  </div>
-                ) : <p className="text-sm text-slate-500">Nenhuma condição estruturada cadastrada neste contrato.</p>}
-                {contratoSelecionado.observacoes && <details className="mt-3 rounded-xl border border-slate-200 p-3"><summary className="cursor-pointer text-sm font-semibold text-slate-800">Observações e condições comerciais</summary><p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-600">{contratoSelecionado.observacoes}</p></details>}
-              </ClinicPanel>
-              <ClinicPanel title="Exceções de precificação" description="Regras financeiras aplicadas pelo motor de cálculo. Não confundir com condições documentais." icon={Settings2}>
-                {(contratoSelecionado.clinica_regras_precificacao || []).length ? (
-                  <div className="space-y-2">{contratoSelecionado.clinica_regras_precificacao.map((r) => <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3"><div><p className="text-sm font-semibold text-slate-800">{r.nome}</p><p className="text-xs text-slate-500">{String(r.tipo_regra || '').replaceAll('_',' ')} · {r.origem}</p></div><ClinicStatusBadge tone={r.ativo ? 'emerald' : 'slate'}>{r.ativo ? 'Ativa' : 'Inativa'}</ClinicStatusBadge></div>)}</div>
-                ) : <p className="text-sm text-slate-500">Nenhuma exceção financeira cadastrada.</p>}
-              </ClinicPanel>
-
-              <ClinicPanel title="Tabelas do contrato" description="Defina prioridade, categoria e ajuste negociado." icon={Table2}>
+          {contratoSelecionado ? <>
+            <ClinicPanel title={contratoSelecionado.nome} description={(contratoSelecionado.convenios?.nome||'Convênio')+' · '+(contratoSelecionado.unidades?.nome||'Todas as unidades')+' · '+dataBR(contratoSelecionado.vigencia_inicio)+' a '+(contratoSelecionado.vigencia_fim?dataBR(contratoSelecionado.vigencia_fim):'aberta')} icon={FileText} action={<ClinicStatusBadge tone={contratoSelecionado.status==='ativo'?'emerald':'slate'}>{contratoSelecionado.status}</ClinicStatusBadge>}>
+              <ClinicTabs value={abaContrato} onChange={setAbaContrato} items={[{value:'resumo',label:'Resumo',icon:LayoutDashboard},{value:'procedimentos',label:'Procedimentos',icon:Table2},{value:'cbo',label:'Cobrança CBO',icon:Stethoscope},{value:'regras',label:'Regras e exceções',icon:ShieldCheck,count:documentais.length},{value:'prazos',label:'Prazos',icon:CalendarDays},{value:'documentos',label:'Documentos',icon:FolderOpen},{value:'historico',label:'Histórico',icon:History}]}/>
+            </ClinicPanel>
+            {abaContrato==='resumo' && <ClinicPanel title="Resumo contratual" description="Indicadores do contrato selecionado." icon={LayoutDashboard}>
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <ClinicMetricCard label="Tabelas vinculadas" value={contratoSelecionado.clinica_contrato_tabelas_precificacao?.length||0} icon={Table2} tone="sky"/>
+                <ClinicMetricCard label="Regras operacionais" value={documentais.filter((r)=>r.tipo==='operacional'&&r.ativo!==false).length} icon={FileText} tone="emerald"/>
+                <ClinicMetricCard label="Exceções documentais" value={documentais.filter((r)=>r.tipo==='excecao'&&r.ativo!==false).length} icon={ShieldCheck} tone="amber"/>
+                <ClinicMetricCard label="Diretrizes" value={documentais.filter((r)=>r.tipo==='diretriz'&&r.ativo!==false).length} icon={Stethoscope} tone="violet"/>
+              </div>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button type="button" className={clinicSecondaryButtonClass} onClick={()=>setAbaContrato('procedimentos')}>Consultar tabelas e procedimentos</button>
+                <button type="button" className={clinicSecondaryButtonClass} onClick={()=>setAbaContrato('regras')}>Consultar regras</button>
+                <button type="button" className={clinicSecondaryButtonClass} onClick={()=>{setSimulador({...simulador,convenioId:contratoSelecionado.convenio_id});setCalculo(null);setTab('simulador')}}>Abrir simulador</button>
+              </div>
+            </ClinicPanel>}
+            {abaContrato==='procedimentos' && <div className="space-y-3"><ClinicPanel title="Tabelas do contrato" description="Defina prioridade, categoria e ajuste negociado." icon={Table2} action={<button type="button" className={clinicSecondaryButtonClass} onClick={()=>{setVinculoForm({...vinculoVazio,vigenciaInicio:contratoSelecionado.vigencia_inicio||hoje()});setModalVinculo(true)}}><Link2 className="h-4 w-4"/>Vincular tabela</button>}>
                 <div className="space-y-2">
                   {(contratoSelecionado.clinica_contrato_tabelas_precificacao || []).map((v) => (
                     <div key={v.id} className="rounded-xl border border-slate-200 p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div><p className="text-xs font-bold text-slate-900">{v.clinica_tabelas_precificacao?.nome || 'Tabela'}</p><p className="mt-1 text-[10px] text-slate-500">{v.clinica_tabelas_precificacao?.tipo} · {v.escopo_categoria} · prioridade {v.prioridade}</p></div>
-                        <ClinicStatusBadge tone={Number(v.ajuste_percentual || 0) === 0 ? 'slate' : 'amber'}>{Number(v.ajuste_percentual || 0)}%</ClinicStatusBadge>
+                        <div className="flex flex-wrap items-center gap-2"><button type="button" className={clinicSecondaryButtonClass} onClick={()=>{selecionarTabela(v.tabela_id);setTab('tabelas')}}>Abrir procedimentos</button><ClinicStatusBadge tone={Number(v.ajuste_percentual || 0) === 0 ? 'slate' : 'amber'}>{Number(v.ajuste_percentual || 0)}%</ClinicStatusBadge></div>
                       </div>
                     </div>
                   ))}
                   {!contratoSelecionado.clinica_contrato_tabelas_precificacao?.length && <p className="text-xs text-slate-500">Nenhuma tabela vinculada.</p>}
                 </div>
-              </ClinicPanel>
-
-              <ClinicPanel title="Valores de referência" description="CH, SADT, filme, UCO e portes negociados por vigência." icon={Calculator}>
+              </ClinicPanel><ClinicPanel title="Valores de referência" description="CH, SADT, filme, UCO e portes negociados por vigência." icon={Calculator} action={<button type="button" className={clinicSecondaryButtonClass} onClick={()=>{setReferenciaForm({...referenciaVazia,vigenciaInicio:contratoSelecionado.vigencia_inicio||hoje()});setModalReferencia(true)}}><Plus className="h-4 w-4"/>CH/UCO/Porte</button>}>
                 <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                   {(contratoSelecionado.clinica_contrato_referencias_precificacao || []).map((r) => (
                     <div key={r.id} className="rounded-xl border border-slate-200 p-3">
@@ -606,9 +608,30 @@ export default function ContratosTabelasClinica() {
                   ))}
                   {!contratoSelecionado.clinica_contrato_referencias_precificacao?.length && <p className="text-xs text-slate-500">Nenhum valor de referência cadastrado.</p>}
                 </div>
+              </ClinicPanel></div>}
+            {abaContrato==='cbo' && <CobrancaContrato key={tenantAtual.id+':'+contratoSelecionado.id} tenantId={tenantAtual.id} contrato={contratoSelecionado} unidades={unidades}/>}
+            {abaContrato==='regras' && <div className="space-y-3">
+              <ClinicPanel title="Regras e exceções contratuais" description="Condições documentais, separadas da precificação. Ativar ou inativar altera somente a consulta documental, não a autorização, agenda, cobrança ou parametrização de recursos." icon={ShieldCheck} action={<button type="button" className={clinicPrimaryButtonClass} onClick={()=>abrirDocumental()}><Plus className="h-4 w-4"/>Nova regra documental</button>}>
+                <div className="mb-3 grid gap-2 sm:grid-cols-[1fr_180px_150px]"><ClinicSearch value={buscaRegra} onChange={(e)=>setBuscaRegra(e.target.value)} placeholder="Buscar regra, cláusula ou página..."/><select className={clinicFieldClass} value={tipoRegraDoc} onChange={(e)=>setTipoRegraDoc(e.target.value)}><option value="todos">Todas as categorias</option>{Object.entries(regraTipos).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select><select className={clinicFieldClass} value={statusRegraDoc} onChange={(e)=>setStatusRegraDoc(e.target.value)}><option value="todas">Todos os status</option><option value="ativas">Ativas</option><option value="inativas">Inativas</option></select></div>
+                <ClinicDataTable data={documentaisFiltradas.map((r,i)=>({...r,id:r.codigo||String(i)}))} minWidth="760px" pageSize={10} emptyTitle="Nenhuma condição encontrada" columns={[
+                  {key:'regra',header:'Regra e condição',cell:(r)=><div className="max-w-2xl whitespace-normal break-words"><p className="font-semibold text-slate-900">{r.titulo||String(r.codigo).replaceAll('_',' ')}</p><p className="mt-1 text-xs leading-relaxed text-slate-600">{r.regra}</p></div>},
+                  {key:'tipo',header:'Categoria',cell:(r)=>regraTipos[r.tipo]||r.tipo},
+                  {key:'clausula',header:'Referência',cell:(r)=><div className="text-xs">{r.clausula||'—'}<p className="text-slate-500">{r.pagina?'Pág. '+r.pagina:''}</p></div>},
+                  {key:'ativo',header:'Status documental',cell:(r)=><ClinicStatusBadge tone={r.ativo===false?'slate':'emerald'}>{r.ativo===false?'Inativa':'Ativa'}</ClinicStatusBadge>},
+                  {key:'aplicacao',header:'Aplicação',cell:(r)=>r.codigo==='GLOSA'&&contratoSelecionado.metadata?.segundo_recurso_canal?'Segundo recurso parametrizado':'Informativa'},
+                  {key:'acoes',header:'Ações',sortable:false,cell:(r)=><button type="button" className={clinicSecondaryButtonClass} onClick={()=>abrirDocumental(r)}><Pencil className="h-3.5 w-3.5"/>Editar</button>}
+                ]}/>
               </ClinicPanel>
-            </div>
-          ) : <ClinicPanel><ClinicEmptyState title="Selecione um contrato" description="Escolha um contrato à esquerda para parametrizar as tabelas e valores." icon={FileText} /></ClinicPanel>}
+              <ClinicPanel title="Exceções de precificação" description="Regras financeiras aplicadas pelo motor de cálculo. Não confundir com condições documentais." icon={Settings2} action={<button type="button" className={clinicSecondaryButtonClass} onClick={()=>{setRegraForm({...regraVazia,origem:'contratual',vigenciaInicio:contratoSelecionado.vigencia_inicio||hoje()});setModalRegra(true)}}><Plus className="h-4 w-4"/>Exceção financeira</button>}>
+                {(contratoSelecionado.clinica_regras_precificacao || []).length ? (
+                  <div className="space-y-2">{contratoSelecionado.clinica_regras_precificacao.map((r) => <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3"><div><p className="text-sm font-semibold text-slate-800">{r.nome}</p><p className="text-xs text-slate-500">{String(r.tipo_regra || '').replaceAll('_',' ')} · {r.origem}</p></div><ClinicStatusBadge tone={r.ativo ? 'emerald' : 'slate'}>{r.ativo ? 'Ativa' : 'Inativa'}</ClinicStatusBadge></div>)}</div>
+                ) : <p className="text-sm text-slate-500">Nenhuma exceção financeira cadastrada.</p>}
+              </ClinicPanel>
+            </div>}
+            {abaContrato==='prazos' && <PrazosContrato key={contratoSelecionado.id} contrato={contratoSelecionado}/>}
+            {abaContrato==='documentos' && <ClinicPanel title="Documentos e condições comerciais" description="Referências cadastradas; os arquivos não estão necessariamente anexados." icon={FolderOpen}><p className="text-sm font-semibold break-words">{contratoSelecionado.metadata?.documento_referencia||'Nenhum arquivo referenciado.'}</p>{contratoSelecionado.observacoes&&<details className="mt-4 rounded-xl border border-slate-200 p-3"><summary className="cursor-pointer text-sm font-semibold">Observações originais do cadastro</summary><p className="mt-2 whitespace-pre-wrap break-words text-xs leading-relaxed">{contratoSelecionado.observacoes}</p></details>}</ClinicPanel>}
+            {abaContrato==='historico' && <ClinicPanel title="Datas do cadastro" description="Registro de criação e última atualização. Não é um histórico completo de auditoria." icon={History}><div className="grid gap-3 sm:grid-cols-3">{[['Criação',contratoSelecionado.created_at],['Última atualização',contratoSelecionado.updated_at],['Revisão documental',contratoSelecionado.metadata?.revisao_regras_em]].map(([label,value])=><div key={label} className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-500">{label}</p><p className="mt-1 font-semibold">{dataBR(value)}</p></div>)}</div></ClinicPanel>}
+          </> : <ClinicPanel><ClinicEmptyState title="Selecione um contrato" description="Escolha um contrato no seletor acima." icon={FileText}/></ClinicPanel>}
         </div>
       )}
 
@@ -715,6 +738,20 @@ export default function ContratosTabelasClinica() {
         </div>
       )}
 
+      <ClinicModal open={modalDocumental} onOpenChange={(open)=>{if(!salvando)setModalDocumental(open)}} title={documentalContexto?.codigo?'Editar condição documental':'Nova condição documental'} description="Alteração exclusiva da documentação contratual, sem aplicação automática no faturamento." size="lg">
+        <form onSubmit={salvarDocumental} className="space-y-3">
+          <ClinicFormGrid>
+            <ClinicFormField label="Título" required className="md:col-span-2"><input required className={clinicFieldClass} value={formDocumental.titulo} onChange={(e)=>setFormDocumental({...formDocumental,titulo:e.target.value})}/></ClinicFormField>
+            <ClinicFormField label="Categoria"><select className={clinicFieldClass} value={formDocumental.tipo} onChange={(e)=>setFormDocumental({...formDocumental,tipo:e.target.value})}>{Object.entries(regraTipos).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></ClinicFormField>
+            <ClinicFormField label="Status documental"><select className={clinicFieldClass} value={formDocumental.ativo!==false?'ativa':'inativa'} onChange={(e)=>setFormDocumental({...formDocumental,ativo:e.target.value==='ativa'})}><option value="ativa">Ativa</option><option value="inativa">Inativa</option></select></ClinicFormField>
+            <ClinicFormField label="Cláusula"><input className={clinicFieldClass} value={formDocumental.clausula||''} onChange={(e)=>setFormDocumental({...formDocumental,clausula:e.target.value})}/></ClinicFormField>
+            <ClinicFormField label="Página"><input className={clinicFieldClass} value={formDocumental.pagina||''} onChange={(e)=>setFormDocumental({...formDocumental,pagina:e.target.value})}/></ClinicFormField>
+            <ClinicFormField label="Condição" required className="md:col-span-2"><textarea required rows={6} className={clinicFieldClass} value={formDocumental.regra} onChange={(e)=>setFormDocumental({...formDocumental,regra:e.target.value})}/></ClinicFormField>
+          </ClinicFormGrid>
+          <button type="submit" disabled={salvando} className={clinicPrimaryButtonClass+' w-full'}>{salvando?'Salvando...':'Salvar condição documental'}</button>
+        </form>
+      </ClinicModal>
+
       <ClinicModal open={modalTabela} onOpenChange={setModalTabela} title="Nova tabela comercial" description="Cadastre a edição e a vigência da tabela." size="lg">
         <form onSubmit={salvarTabela} className="space-y-4">
           <ClinicFormHint>
@@ -813,7 +850,7 @@ export default function ContratosTabelasClinica() {
         </form>
       </ClinicModal>
 
-      <ClinicModal open={modalRegra} onOpenChange={setModalRegra} title={tabelaSelecionada ? 'Regra da tabela' : 'Exceção contratual'} description="Cadastre regras do documento ou regras manuais com vigência e condições." size="xl">
+      <ClinicModal open={modalRegra} onOpenChange={setModalRegra} title={tab === 'tabelas' ? 'Regra da tabela' : 'Exceção financeira do contrato'} description="Cadastre regras do documento ou regras manuais com vigência e condições." size="xl">
         <form onSubmit={salvarRegra} className="space-y-4">
           <ClinicFormSection title="Definição da regra" description="Identificação, origem e efeito financeiro da regra." icon={Settings2} tone="blue">
             <ClinicFormGrid columns={3}>
@@ -922,7 +959,7 @@ export default function ContratosTabelasClinica() {
         </form>
       </ClinicModal>
 
-      <ClinicModal open={modalContrato} onOpenChange={setModalContrato} title="Novo contrato" description="Cadastre vigência e convênio; depois vincule tabelas e referências." size="lg">
+      <ClinicModal open={modalContrato} onOpenChange={setModalContrato} title={contratoForm.id ? 'Editar contrato' : 'Novo contrato'} description="Cadastre vigência e convênio; depois vincule tabelas e referências." size="lg">
         <form onSubmit={salvarContrato} className="space-y-4">
           <ClinicFormSection title="Contrato com o convênio" description="Defina escopo, vigência e situação contratual." icon={FileText} tone="blue">
             <ClinicFormGrid>
