@@ -13,7 +13,7 @@ export const resumirGlosa = ({ glosa = {}, recursos = [] } = {}) => {
   const indeferido = ligados.reduce((sum, recurso) => sum + n(recurso.valor_indeferido), 0)
   const solicitado = ligados.reduce((sum, recurso) => sum + n(recurso.valor_solicitado), 0)
   // Deferimento é resultado administrativo do recurso e NÃO comprova recebimento financeiro.
-  const deferidoAdministrativo = Math.min(Math.max(deferido, 0), Math.max(valorGlosa, solicitado, deferido))
+  const deferidoAdministrativo = Math.min(Math.max(deferido, 0), Math.max(valorGlosa, 0))
   const saldoAdministrativo = Math.max(0, valorGlosa - deferidoAdministrativo)
 
   let etapa = 'glosa_sem_recurso'
@@ -38,8 +38,14 @@ export const resumirGlosa = ({ glosa = {}, recursos = [] } = {}) => {
 
 export const montarCentralGlosas = ({ glosas = [], recursos = [], conciliacoes = [] } = {}) => {
   const conciliacaoPorId = new Map(conciliacoes.map((item) => [item.id, item]))
+  const recursosPorGlosa = new Map()
+  recursos.forEach(recurso => {
+    if (!recurso.glosa_id) return
+    if (!recursosPorGlosa.has(recurso.glosa_id)) recursosPorGlosa.set(recurso.glosa_id, [])
+    recursosPorGlosa.get(recurso.glosa_id).push(recurso)
+  })
   return glosas.map((glosa) => ({
-    ...resumirGlosa({ glosa, recursos }),
+    ...resumirGlosa({ glosa, recursos: recursosPorGlosa.get(glosa.id) || [] }),
     conciliacao: conciliacaoPorId.get(glosa.conciliacao_id) || null,
   }))
 }
