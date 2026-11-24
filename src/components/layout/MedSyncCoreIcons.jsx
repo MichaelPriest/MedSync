@@ -1,8 +1,8 @@
 // Pictogramas vetoriais próprios MedSync — grade 24 × 24, traço 1,9.
 // A fábrica usa somente elementos SVG nativos, sem fontes ou imagens externas.
 function createGlyph(paths) {
-  return function MedSyncGlyph({className, strokeWidth=1.9, ...props}) {
-    return <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true" {...props}>{paths.map((d,index)=><path key={index} d={d}/>)}</svg>
+  return function MedSyncGlyph({className, size=24, color='currentColor', strokeWidth=1.9, ...props}) {
+    return <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width={size} height={size} fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true" {...props}>{paths.map((d,index)=><path key={index} d={d}/>)}</svg>
   }
 }
 
