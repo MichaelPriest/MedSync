@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { BookOpen, FileCode2, ShieldCheck, Table2 } from 'lucide-react'
+import { FileCode2, Table2 } from 'lucide-react'
+import { ProntuarioClinicoIcon as BookOpen } from '../../../components/layout/MedSyncCoreIcons'
+import { GuiaAutorizadaIcon as ShieldCheck } from '../../../components/layout/MedSyncTissIcons'
 import {
   ClinicMetricCard, ClinicPage, ClinicPageHeader, ClinicSearch, ClinicStatusBadge
 } from '../../../components/clinica/ClinicUI'
