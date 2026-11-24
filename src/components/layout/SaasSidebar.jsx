@@ -21,6 +21,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
+import MedSyncSidebarIcon from './MedSyncSidebarIcons'
 
 const platformItems = [
   { href: '/dashboard-saas', label: 'Dashboard', icon: LayoutDashboard },
@@ -84,14 +85,13 @@ export default function SaasSidebar() {
       </div>
 
       <nav className="flex-1 px-3 py-6 overflow-y-auto">
-        {isPlatformAdmin && !collapsed && <p className="px-3 pb-2 text-[11px] font-semibold tracking-[0.18em] text-gray-500 uppercase">Plataforma</p>}
+        {isPlatformAdmin && !collapsed && <p className="flex items-center gap-2 px-3 pb-2 text-[11px] font-semibold tracking-[0.12em] text-gray-400 uppercase"><MedSyncSidebarIcon section="Plataforma" compact onDark/>Plataforma</p>}
         <div className="space-y-1">
           {menuItems.map((item) => {
             const Icon = item.icon
             return (
-              <NavLink key={item.href} to={item.href} title={collapsed ? item.label : ''} className={({ isActive }) => `group flex items-center ${collapsed ? 'justify-center' : 'space-x-3'} px-3 py-2.5 rounded-xl transition-all duration-200 ${isActive ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-500/25' : 'text-gray-300 hover:bg-gray-700/50 hover:text-white'}`}>
-                <Icon className="w-5 h-5 flex-shrink-0 transition-transform group-hover:scale-110" />
-                {!collapsed && <span className="font-medium">{item.label}</span>}
+              <NavLink key={item.href} to={item.href} aria-label={item.label} title={collapsed ? item.label : ''} className={({ isActive }) => `group flex items-center ${collapsed ? 'justify-center' : 'space-x-3'} px-3 py-2.5 rounded-xl transition-all duration-200 ${isActive ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-500/25' : 'text-gray-300 hover:bg-gray-700/50 hover:text-white'}`}>
+                {({ isActive }) => <><MedSyncSidebarIcon href={item.href==='/dashboard'?'voltar':item.href} fallback={Icon} active={isActive} onDark/>{!collapsed && <span className="font-medium">{item.label}</span>}</>}
               </NavLink>
             )
           })}
@@ -99,7 +99,7 @@ export default function SaasSidebar() {
 
         <div className="my-5 border-t border-gray-700/50" />
         <NavLink to="/ajuda" title={collapsed ? 'Ajuda' : ''} className={({ isActive }) => `flex items-center ${collapsed ? 'justify-center' : 'space-x-3'} px-3 py-2.5 rounded-xl transition-all ${isActive ? 'bg-gray-700/50 text-white' : 'text-gray-400 hover:bg-gray-700/50 hover:text-white'}`}>
-          <HelpCircle className="w-5 h-5" />
+          <MedSyncSidebarIcon href="/ajuda" fallback={HelpCircle} onDark/>
           {!collapsed && <span className="text-sm">Ajuda</span>}
         </NavLink>
       </nav>
@@ -131,7 +131,7 @@ export default function SaasSidebar() {
           </NavLink>
         )}
         <button type="button" onClick={signOut} className={`w-full flex items-center ${collapsed ? 'justify-center' : 'space-x-3'} px-3 py-2 text-gray-400 hover:text-red-400 hover:bg-red-500/10 rounded-xl transition-all`} title="Sair">
-          <LogOut className="w-5 h-5" />
+          <MedSyncSidebarIcon href="sair" fallback={LogOut} onDark/>
           {!collapsed && <span className="text-sm">Sair</span>}
         </button>
         <button type="button" onClick={toggleSidebar} className={`w-full flex items-center ${collapsed ? 'justify-center' : 'justify-between'} px-3 py-2 text-gray-400 hover:text-white hover:bg-gray-700/50 rounded-xl transition-all`} title={collapsed ? 'Expandir' : 'Recolher'}>
