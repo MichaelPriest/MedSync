@@ -1488,6 +1488,7 @@ export default function AtendimentosClinica() {
       </ClinicModal>
 
       <ClinicModal
+        presentation="drawer"
         open={vitalOpen}
         onOpenChange={setVitalOpen}
         title="Registrar sinais vitais"
@@ -1516,6 +1517,7 @@ export default function AtendimentosClinica() {
       </ClinicModal>
 
       <ClinicModal
+        presentation="drawer"
         open={prescricaoOpen}
         onOpenChange={setPrescricaoOpen}
         title="Nova prescrição"
@@ -1524,7 +1526,7 @@ export default function AtendimentosClinica() {
         footer={<div className="flex justify-end gap-2"><button type="button" onClick={() => setPrescricaoOpen(false)} className={clinicSecondaryButtonClass}>Cancelar</button><button type="submit" form="clinic-prescription" disabled={salvandoAssistencial} className={clinicPrimaryButtonClass}>{salvandoAssistencial && <Loader2 className="h-4 w-4 animate-spin" />}Salvar prescrição</button></div>}
       >
         <form id="clinic-prescription" onSubmit={salvarPrescricao} className="space-y-4">
-          <ClinicFormSection title="Prescrição / orientação" description="Registre o item de forma legível, com dose, via, frequência e duração quando aplicável." icon={ClipboardCheck} tone="blue">
+          <ClinicFormSection title="Identificação da prescrição" description="Tipo, título e item prescrito." icon={ClipboardCheck} tone="blue">
             <ClinicFormGrid>
               <ClinicFormField label="Tipo">
                 <select className={clinicFieldClass} value={prescricaoForm.tipo} onChange={(e)=>setPrescricaoForm({...prescricaoForm,tipo:e.target.value})}><option value="medicamento">Medicamento</option><option value="orientacao">Orientação</option><option value="terapia">Terapia</option><option value="dieta">Dieta</option><option value="outro">Outro</option></select>
@@ -1535,12 +1537,16 @@ export default function AtendimentosClinica() {
               <ClinicFormField label="Item prescrito" required className="md:col-span-2">
                 <input required autoFocus className={clinicFieldClass} placeholder="Medicamento, terapia ou orientação" value={prescricaoForm.descricao} onChange={(e)=>setPrescricaoForm({...prescricaoForm,descricao:e.target.value})} />
               </ClinicFormField>
+            </ClinicFormGrid>
+          </ClinicFormSection>
+          <ClinicFormSection title="Posologia e orientações" description="Registre dose, unidade, via, frequência e duração quando aplicável." icon={FileText}>
+            <ClinicFormGrid>
               <ClinicFormField label="Dose"><input className={clinicFieldClass} placeholder="Ex.: 500" value={prescricaoForm.dose} onChange={(e)=>setPrescricaoForm({...prescricaoForm,dose:e.target.value})} /></ClinicFormField>
               <ClinicFormField label="Unidade"><input className={clinicFieldClass} placeholder="mg, mL, comprimido..." value={prescricaoForm.unidade} onChange={(e)=>setPrescricaoForm({...prescricaoForm,unidade:e.target.value})} /></ClinicFormField>
               <ClinicFormField label="Via"><input className={clinicFieldClass} placeholder="Oral, tópica..." value={prescricaoForm.via} onChange={(e)=>setPrescricaoForm({...prescricaoForm,via:e.target.value})} /></ClinicFormField>
               <ClinicFormField label="Frequência"><input className={clinicFieldClass} placeholder="Ex.: 8/8 h" value={prescricaoForm.frequencia} onChange={(e)=>setPrescricaoForm({...prescricaoForm,frequencia:e.target.value})} /></ClinicFormField>
               <ClinicFormField label="Duração"><input className={clinicFieldClass} placeholder="Ex.: 7 dias" value={prescricaoForm.duracao} onChange={(e)=>setPrescricaoForm({...prescricaoForm,duracao:e.target.value})} /></ClinicFormField>
-              <ClinicFormField label="Instruções"><textarea className={clinicFieldClass + ' min-h-24'} rows={3} placeholder="Como usar, cuidados e observações do item" value={prescricaoForm.instrucoes} onChange={(e)=>setPrescricaoForm({...prescricaoForm,instrucoes:e.target.value})} /></ClinicFormField>
+              <ClinicFormField label="Instruções" className="md:col-span-2"><textarea className={clinicFieldClass + ' min-h-24'} rows={3} placeholder="Como usar, cuidados e observações do item" value={prescricaoForm.instrucoes} onChange={(e)=>setPrescricaoForm({...prescricaoForm,instrucoes:e.target.value})} /></ClinicFormField>
               <ClinicFormField label="Observações gerais" className="md:col-span-2"><textarea className={clinicFieldClass + ' min-h-24'} rows={3} placeholder="Orientações complementares" value={prescricaoForm.observacoes} onChange={(e)=>setPrescricaoForm({...prescricaoForm,observacoes:e.target.value})} /></ClinicFormField>
             </ClinicFormGrid>
           </ClinicFormSection>
@@ -1548,6 +1554,7 @@ export default function AtendimentosClinica() {
       </ClinicModal>
 
       <ClinicModal
+        presentation="drawer"
         open={exameOpen}
         onOpenChange={setExameOpen}
         title="Solicitar exame"
