@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { clinicPatientLink } from '../../../components/clinica/ClinicPatientLinks'
 import { CalendarDays, CheckCircle2, Clock3, Plus, UserRound } from 'lucide-react'
 import { especialidadesProfissional, cboSelecionado } from '../../../lib/clinica/profissionalEspecialidades'
 import ClinicCustomSessionsEditor from '../../../components/clinica/ClinicCustomSessionsEditor'
@@ -136,8 +138,14 @@ export default function AgendaClinica() {
   const [baixaResultado, setBaixaResultado] = useState(null)
   const [novoOpen, setNovoOpen] = useState(false)
   const [step, setStep] = useState(0)
-  const [viewMode, setViewMode] = useState('week')
-  const [anchorDate, setAnchorDate] = useState(() => formatDateKey(new Date()))
+  const [searchParams,setSearchParams]=useSearchParams()
+  const pacienteQuery=searchParams.get('paciente')||''
+  const dataQuery=searchParams.get('data')||''
+  const novoQuery=searchParams.get('novo')==='1'
+  const routeOpen=useRef('')
+  const [viewMode, setViewMode] = useState(dataQuery?'day':'week')
+  const [anchorDate, setAnchorDate] = useState(() => /^\d{4}-\d{2}-\d{2}$/.test(dataQuery)&&formatDateKey(parseDateKey(dataQuery))===dataQuery?dataQuery:formatDateKey(new Date()))
+  useEffect(()=>{if(/^\d{4}-\d{2}-\d{2}$/.test(dataQuery)&&formatDateKey(parseDateKey(dataQuery))===dataQuery){setAnchorDate(dataQuery);setViewMode('day')}},[dataQuery])
   const agendaConfig = useMemo(
     () => resolveAgendaConfigRows(configRows, unidadeAtual?.id || null),
     [configRows, unidadeAtual?.id],
@@ -338,6 +346,7 @@ export default function AgendaClinica() {
     const inicio = prefill.inicio || ''
     setForm({
       ...emptyForm,
+      pacienteId: prefill.pacienteId||'',
       unidadeId,
       modoAgendamento: prefill.modoAgendamento || 'padrao',
       sessoesPersonalizadas: [{
@@ -360,6 +369,14 @@ export default function AgendaClinica() {
   }, [unidadeAtual?.id, unidades, aplicarDuracao])
 
 
+  useEffect(()=>{
+    if(loading||!novoQuery||!pacienteQuery||!tenantAtual?.id||!pacientes.some(p=>p.id===pacienteQuery&&p.tenant_id===tenantAtual.id))return
+    const key=tenantAtual.id+':'+pacienteQuery
+    if(routeOpen.current===key)return
+    routeOpen.current=key
+    abrirNovo({pacienteId:pacienteQuery})
+    setSearchParams(current=>{const next=new URLSearchParams(current);next.delete('novo');return next},{replace:true})
+  },[loading,novoQuery,pacienteQuery,tenantAtual?.id,pacientes,abrirNovo,setSearchParams])
   const dataInicialMes = String(form.inicio || '').slice(0, 10)
   const mesSelecionado = dataInicialMes.slice(0, 7)
   const ultimoDiaMes = mesSelecionado
@@ -718,6 +735,8 @@ export default function AgendaClinica() {
 
       <ClinicAgendaBoard
         tenantId={tenantAtual?.id}
+        patientContext={pacienteQuery}
+        onClearPatientContext={()=>setSearchParams(current=>{const next=new URLSearchParams(current);next.delete('paciente');next.delete('novo');return next})}
         onAutorizacaoAlterada={carregar}
         agenda={agenda}
         pacientes={pacientes}
@@ -729,10 +748,11 @@ export default function AgendaClinica() {
         setAnchorDate={setAnchorDate}
         viewMode={viewMode}
         setViewMode={setViewMode}
-        onCreate={() => abrirNovo()}
-        onCreateAt={(dayKey, slot, profissionalId) => abrirNovo({
+        onCreate={(pacienteId)=>abrirNovo({pacienteId:pacientes.some(p=>p.id===pacienteId&&p.tenant_id===tenantAtual?.id)?pacienteId:''})}
+        onCreateAt={(dayKey, slot, profissionalId,pacienteId) => abrirNovo({
           inicio: dayKey + 'T' + slot,
           profissionalId,
+          pacienteId:pacientes.some(p=>p.id===pacienteId&&p.tenant_id===tenantAtual?.id)?pacienteId:'',
         })}
         onStatus={mudarStatus}
         onCheckin={fazerCheckin}
