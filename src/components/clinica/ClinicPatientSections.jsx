@@ -7,6 +7,7 @@ import { useEntitlements } from '../../contexts/EntitlementsContext'
 import { ClinicLoading, ClinicEmptyState, ClinicStatusBadge, clinicFieldClass, clinicPrimaryButtonClass, clinicSecondaryButtonClass } from './ClinicUI'
 import ClinicDataTable from './ClinicDataTable'
 import ClinicPatientPIC from './ClinicPatientPIC'
+import ClinicPatientPriorAuth from './ClinicPatientPriorAuth'
 
 export const patientGroups = [
   {label:'Dados pessoais',items:[['geral','Dados pessoais'],['responsaveis','Dados dos responsáveis'],['escola','Dados da escola'],['convenios','Plano de saúde'],['relatorios','Relatórios','clinica_prontuario'],['equipe','Responsáveis clínicos','clinica_agenda'],['unidades','Unidades','clinica_agenda'],['documentos','Documentos'],['resumo','Resumo'],['contratos','Contratos'],['laudos','Laudo médico','clinica_prontuario'],['privacidade','Consentimentos']]},
@@ -15,7 +16,7 @@ export const patientGroups = [
   {label:'Mapa de horas',items:[['mapa','Padrão de agenda','clinica_agenda'],['disponibilidade','Disponibilidade do paciente','clinica_agenda']]},
   {label:'Atendimentos',items:[['atendimentos','Geral','clinica_atendimentos'],['execucoes','Execuções de programa','clinica_atendimentos'],['performance','Performance de protocolos','clinica_atendimentos']]},
   {label:'Evolução',items:[['evolucao','Evolução','clinica_prontuario']]},
-  {label:'Financeiro',items:[['contratos','Contratos'],['autorizacoes','Autorizações','clinica_faturamento_tiss'],['padrao_autorizacao','Padrão de autorizações','clinica_faturamento_tiss'],['guias','Faturamento','clinica_faturamento_tiss'],['notas','Notas fiscais','clinica_faturamento_tiss'],['titulos','Títulos financeiros','clinica_faturamento_tiss']]},
+  {label:'Financeiro',items:[['contratos','Contratos'],['autorizacoes','Autorizações','clinica_faturamento_tiss'],['autorizacoes_previas','Solicitações e renovações','clinica_faturamento_tiss'],['padrao_autorizacao','Padrão de autorizações','clinica_faturamento_tiss'],['guias','Faturamento','clinica_faturamento_tiss'],['notas','Notas fiscais','clinica_faturamento_tiss'],['titulos','Títulos financeiros','clinica_faturamento_tiss']]},
   {label:'Conteúdos',items:[['conteudos','Conteúdos'],['feed','Feed']]},
   {label:'Faltas',items:[['faltas','Faltas','clinica_agenda']]},
   {label:'NPS',items:[['nps','NPS']]},
@@ -210,6 +211,7 @@ export default function ClinicPatientSections({tab,tenantId,paciente,unidadeId})
    if(!hasFeature('clinica_prontuario'))return <ClinicEmptyState title="Prontuário necessário" description="A gestão dos planos e indicadores requer acesso ao prontuário." icon={FileText}/>
    return <div className="space-y-3"><ClinicPatientPIC key={key} tab={tab} tenantId={tenantId} pacienteId={paciente.id} unidadeId={unidadeId}/>{['pic','protocolos'].includes(tab)&&admin&&config&&<details className="rounded-xl border border-slate-200 p-3"><summary className="cursor-pointer text-sm font-semibold">Rascunhos administrativos anteriores</summary><div className="mt-3"><PatientRecords key={key+':rascunhos'} config={config} tenantId={tenantId} pacienteId={paciente.id} unidadeId={unidadeId}/></div></details>}{tab==='execucoes'&&admin&&<PatientQuery key={key+':procedimentos'} tab="execucoes" tenantId={tenantId} pacienteId={paciente.id} unidadeId={unidadeId}/>}</div>
  }
+ if(tab==='autorizacoes_previas')return admin?<ClinicPatientPriorAuth key={key} tenantId={tenantId} pacienteId={paciente.id} unidadeId={unidadeId}/>:<ClinicEmptyState title="Acesso restrito" description="Solicitações antecipadas disponíveis inicialmente para administradores da organização." icon={FileText}/>
  if(tab==='notas')return <ClinicEmptyState title="Notas fiscais" description="Emissão e histórico de notas fiscais por paciente ainda precisam de integração fiscal. Consulte os títulos e guias existentes." icon={FileText}/>
  if(tab==='resumo')return <div className="grid gap-3 sm:grid-cols-2">{[['Prontuário',paciente.numero_prontuario],['Responsável',paciente.responsavel_nome],['Telefone',paciente.telefone],['Status',paciente.status],['Planos cadastrados',paciente.clinica_beneficiarios?.length||0],['Observações cadastrais',paciente.observacoes_cadastrais]].map(([l,v])=><div key={l} className="rounded-xl border border-slate-200 p-3"><p className="text-xs text-slate-500">{l}</p><p className="mt-1 whitespace-pre-wrap break-words font-semibold text-sm">{textValue(v)}</p></div>)}</div>
  return <div className="space-y-3">
