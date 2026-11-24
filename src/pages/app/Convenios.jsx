@@ -4,17 +4,9 @@ import { useAuth as _useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
-import { 
-  Building2, Plus, Search, Edit, Trash2, X, Save, 
-  Phone, Mail, Globe, Hash, RefreshCw, CreditCard, Loader, MapPin,
-  Link2, Unlink, Check, Filter, CheckCircle, Circle,
-  Calendar, ChevronDown, Download, FileText, TrendingUp, TrendingDown,
-  AlertCircle, Clock, LayoutGrid, List, Columns, HelpCircle,
-  Bell, Info, Archive, Share2, Copy, Printer, Upload,
-  ImageIcon, Star, Award, Users, Settings, Shield,
-  Zap, Sparkles, Palette, Eye, ChevronLeft, ChevronRight,
-  ExternalLink, QrCode, ShieldCheck, Heart, Briefcase
-} from 'lucide-react'
+import { Plus, Search, Edit, Trash2, X, Save, Phone, Mail, Globe, Hash, RefreshCw, Loader, MapPin, Link2, Unlink, Check, Filter, CheckCircle, Circle, ChevronDown, Download, TrendingUp, TrendingDown, AlertCircle, Clock, LayoutGrid, List, Columns, Info, Archive, Share2, Copy, Printer, Upload, ImageIcon, Star, Award, Shield, Zap, Sparkles, Palette, Eye, ChevronLeft, ChevronRight, ExternalLink, QrCode, Heart, Briefcase } from 'lucide-react'
+import { UnidadeClinicaIcon as Building2, AgendaClinicaIcon as Calendar, DocumentoClinicoIcon as FileText, AjudaIcon as HelpCircle, NotificacaoIcon as Bell, PacienteIcon as Users, ConfiguracaoSistemaIcon as Settings } from '../../components/layout/MedSyncCoreIcons'
+import { ConvenioCardIcon as CreditCard, GuiaAutorizadaIcon as ShieldCheck } from '../../components/layout/MedSyncTissIcons'
 
 // =============================================
 // COMPONENTE: LogoImage - Para exibir logos corretamente
