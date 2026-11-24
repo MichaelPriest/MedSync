@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
-import { Check, Gauge, Layers3, RefreshCw, Save, ShieldCheck, X } from 'lucide-react'
+import { Check, RefreshCw, Save, X } from 'lucide-react'
+import { LimitesIcon as Gauge, FuncionalidadesIcon as Layers3, AdministradoresIcon as ShieldCheck, FuncionalidadesIcon } from '../../components/layout/MedSyncCoreIcons'
 import { saasAdminService } from '../../services/saasAdminService'
 
 const keyOf = (planId, featureKey) => `${planId}:${featureKey}`
@@ -90,7 +91,7 @@ export default function FuncionalidadesSaaS() {
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
             <div className="mb-2 flex items-center gap-2 text-sm text-indigo-100"><Layers3 className="h-5 w-5" /> Catálogo e entitlements</div>
-            <h1 className="text-2xl font-bold md:text-3xl">Funcionalidades por produto e plano</h1>
+            <h1 className="text-2xl font-bold md:text-3xl flex items-center gap-2"><FuncionalidadesIcon className="h-7 w-7 shrink-0"/>Funcionalidades por produto e plano</h1>
             <p className="mt-1 text-sm text-indigo-100">Clínica e Conciliação compartilham o SaaS, mas cada produto mantém sua própria matriz de recursos e limites.</p>
           </div>
           <div className="flex flex-col gap-2 sm:flex-row">
