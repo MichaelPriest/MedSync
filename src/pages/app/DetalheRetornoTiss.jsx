@@ -1,24 +1,9 @@
 import { swalConfirmText } from '../../lib/swal'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import {
-  AlertTriangle,
-  ArrowLeft,
-  Ban,
-  Clipboard,
-  Clock3,
-  Download,
-  ExternalLink,
-  FileCode2,
-  Hash,
-  History,
-  Link2,
-  Loader2,
-  PlayCircle,
-  RefreshCw,
-  Server,
-  ShieldCheck,
-} from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Ban, Clipboard, Clock3, Download, ExternalLink, Hash, Link2, Loader2, PlayCircle, RefreshCw, Server } from 'lucide-react'
+import { HistoricoGuiasIcon as History } from '../../components/layout/MedSyncCoreIcons'
+import { RetornoTissIcon as FileCode2, GuiaAutorizadaIcon as ShieldCheck, RetornoTissIcon } from '../../components/layout/MedSyncTissIcons'
 import { useTenant } from '../../contexts/TenantContext'
 import { notify } from '../../lib/notify'
 import {
@@ -201,7 +186,7 @@ export default function DetalheRetornoTiss() {
         <div>
           <Link to="/integracoes/tiss/retornos" className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-gray-500 hover:text-gray-900"><ArrowLeft className="h-4 w-4" />Caixa de Retornos TISS</Link>
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl font-bold text-gray-900">{leitura.title}</h1>
+            <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2"><RetornoTissIcon className="h-7 w-7 shrink-0 text-blue-700"/>{leitura.title}</h1>
             <span className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${statusStyle}`}>{TISS_STATUS_HUMAN_LABELS[mensagem.status_processamento] || TISS_STATUS_LABELS[mensagem.status_processamento] || mensagem.status_processamento}</span>
           </div>
           <p className="mt-2 text-sm text-gray-500">{TISS_TIPO_LABELS[mensagem.tipo_mensagem] || mensagem.tipo_mensagem} · Recebido em {formatDateTime(mensagem.recebido_em)} · TISS {mensagem.versao_tiss || 'não identificada'}</p>
