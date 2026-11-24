@@ -6,18 +6,9 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth as _useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
-import { 
-  DollarSign, FileText, AlertCircle, PieChart,
-  Clock, TrendingUp, Calendar, Download, Eye,
-  ChevronRight, Building2, CheckCircle, BarChart3,
-  Upload, Filter, RefreshCw, TrendingDown, Wallet,
-  CreditCard, FileWarning, Receipt, Hash, X, Edit,
-  ExternalLink, List, Printer, Sparkles, Shield, Zap,
-  Layers, FileSpreadsheet, ClipboardList, Loader,
-  ArrowUp, ArrowDown, Minus, Users, Activity,
-  Target, Award, Gift, Star, Trophy, Medal,
-  Percent, Calculator, Briefcase, PieChart as PieChartIcon
-} from 'lucide-react'
+import { DollarSign, AlertCircle, PieChart, Clock, TrendingUp, Download, Eye, ChevronRight, CheckCircle, Filter, RefreshCw, TrendingDown, Hash, X, Edit, ExternalLink, List, Printer, Sparkles, Shield, Zap, Layers, ClipboardList, Loader, ArrowUp, ArrowDown, Minus, Users, Activity, Target, Award, Gift, Star, Trophy, Medal, Percent, Calculator, Briefcase, PieChart as PieChartIcon } from 'lucide-react'
+import { DocumentoClinicoIcon as FileText, AgendaClinicaIcon as Calendar, UnidadeClinicaIcon as Building2, RelatorioClinicoIcon as BarChart3, ImportarDemonstrativoIcon as Upload, FinanceiroClinicoIcon as Wallet, NotaFiscalIcon as Receipt, DashboardGeralIcon } from '../../components/layout/MedSyncCoreIcons'
+import { ConvenioCardIcon as CreditCard, GlosaGuiaIcon as FileWarning, TabelaTissIcon as FileSpreadsheet } from '../../components/layout/MedSyncTissIcons'
 import { PrintPDFButton } from '../../components/PrintPDFButton'
 import { notify } from '../../lib/notify'
 import { calcularTempoMedioPagamentoRealizado, gerarCsvDashboard, nomeArquivoDashboard } from '../../utils/dashboardFinance'
@@ -2845,7 +2836,7 @@ export default function Dashboard() {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="flex items-center gap-2 bg-gradient-to-r from-sky-700 to-indigo-700 bg-clip-text text-2xl font-bold text-transparent sm:text-3xl lg:text-4xl">
-              Dashboard Financeiro
+              <DashboardGeralIcon className="h-8 w-8 shrink-0 text-blue-700"/>Dashboard Financeiro
               <Sparkles className="w-6 h-6 text-amber-500" />
             </h1>
             <p className="text-gray-600 mt-1 flex items-center gap-2 flex-wrap">
