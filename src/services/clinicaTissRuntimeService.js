@@ -1172,6 +1172,28 @@ async function salvarCabecalhoTissAgendamentosCriados({ tenantId, payload, resul
       + (error ? clinicRuntimeError(error).message : 'Quantidade de cabeçalhos divergente.')
     )
   }
+  // Cada agenda recebe sua própria escolha, validada pelo gatilho do banco.
+  // Para CBO com várias opções, nunca escolher automaticamente um procedimento.
+  const escolhas = agendamentos.map((agenda, index) => ({
+    id: agenda.id,
+    regraId: payload.modoAgendamento === 'personalizado'
+      ? payload.sessoesPersonalizadas?.[index]?.regraCboId
+      : payload.regraCboId,
+  })).filter((item) => Boolean(item.regraId))
+
+  for (const escolha of escolhas) {
+    const { error: regraError } = await supabase.from('clinica_agenda')
+      .update({ codigo_convenio_cbo_id: escolha.regraId })
+      .eq('tenant_id', tenantId)
+      .eq('id', escolha.id)
+    if (regraError) {
+      throw new Error(
+        'O agendamento foi criado, mas o procedimento contratado não pôde ser associado. '
+        + 'Confira a sessão na Agenda antes de tentar novamente: '
+        + clinicRuntimeError(regraError).message
+      )
+    }
+  }
   return resultado
 }
 
