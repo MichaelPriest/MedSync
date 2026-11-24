@@ -4,13 +4,9 @@ import { useParams, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { buscarTodasPaginas } from '../../lib/supabase/queryAllPages'
 import { consolidarRecursos } from '../../utils/recursoConsolidacao'
-import { 
-  ChevronLeft, FileText, DollarSign, AlertCircle, 
-  TrendingUp, CheckCircle, PieChart, Download, Calendar,
-  Building2, CreditCard, Hash, Clock, FileCode, Receipt,
-  BarChart3, TrendingDown, Wallet, Package, HelpCircle, Printer,
-  Scale, XCircle, Copy, RefreshCw, LayoutGrid, Eye
-} from 'lucide-react'
+import { ChevronLeft, AlertCircle, TrendingUp, CheckCircle, PieChart, Download, Hash, Clock, TrendingDown, Package, HelpCircle, Printer, Scale, XCircle, Copy, RefreshCw, LayoutGrid, Eye } from 'lucide-react'
+import { DocumentoClinicoIcon as FileText, FinanceiroClinicoIcon as DollarSign, AgendaClinicaIcon as Calendar, UnidadeClinicaIcon as Building2, NotaFiscalIcon as Receipt, RelatorioClinicoIcon as BarChart3, FinanceiroClinicoIcon as Wallet } from '../../components/layout/MedSyncCoreIcons'
+import { ConvenioCardIcon as CreditCard, GuiaFaturamentoIcon as FileCode } from '../../components/layout/MedSyncTissIcons'
 import { PieChart as RePieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, Legend, ResponsiveContainer } from 'recharts'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
