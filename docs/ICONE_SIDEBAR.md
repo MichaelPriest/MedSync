@@ -1,6 +1,6 @@
 # Pacote de ícones da sidebar MedSync
 
-Revisão: 24/11/2026. O catálogo vetorial é implementado em [MedSyncSidebarIcons.jsx](../src/components/layout/MedSyncSidebarIcons.jsx), usando Lucide React já instalado no projeto. Não requer downloads, fontes de ícones ou bibliotecas adicionais.
+Revisão: 24/11/2026. O catálogo vetorial é implementado em [MedSyncSidebarIcons.jsx](../src/components/layout/MedSyncSidebarIcons.jsx), com pictogramas SVG próprios para todas as rotas e cabeçalhos cadastrados. Não requer downloads, fontes de ícones ou bibliotecas adicionais.
 
 ## Paleta e organização
 
@@ -34,6 +34,21 @@ Os pictogramas próprios estão em [MedSyncTissIcons.jsx](../src/components/layo
 | Tabelas TISS | Grade tabular | Índigo |
 
 As rotas, permissões e rótulos permanecem inalterados. Os ícones são decorativos; a situação real de uma autorização não é indicada pelo símbolo de navegação.
+
+## Versão 3 — extensão para todos os atalhos
+
+O módulo [MedSyncCoreIcons.jsx](../src/components/layout/MedSyncCoreIcons.jsx) adiciona 47 pictogramas vetoriais próprios aos 9 símbolos de Convênios e TISS da versão 2. O catálogo contém 56 desenhos distintos, 54 rotas e 74 associações (incluindo seções e ações auxiliares). Atalhos equivalentes podem compartilhar o mesmo símbolo.
+
+| Área | Exemplos de metáforas visuais |
+|---|---|
+| Recepção e agenda | Balcão de recepção, calendário de sessão, fila de pessoas, monitor de chamada |
+| Assistência | Ficha de paciente, profissional com estetoscópio, coração com sinal clínico, pasta de prontuário |
+| Administração da clínica | Planta de salas, unidade de saúde, ajustes operacionais |
+| Financeiro e estoque | Extrato de cobrança, prateleira de estoque, catálogo de itens |
+| Conciliação | Comparação de registros, demonstrativo importado, conferência, banco, calendário de fechamento |
+| SaaS | Painel de módulos, empresas, assinatura, infraestrutura de billing, planos, medidor de limites |
+
+Todos os desenhos usam a grade de 24 × 24, traço uniforme e herdam a cor da categoria. As rotas, entitlements e permissões permanecem os mesmos. A verificação estática confirmou 54 rotas cobertas, 74 associações válidas e 56 símbolos exportados. O teste automatizado verifica regressões de cobertura e exportação. A inspeção visual e o build devem ser confirmados separadamente.
 
 ## Uso e manutenção
 
