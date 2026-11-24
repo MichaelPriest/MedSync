@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import ClinicPatientLinks, { clinicPatientLink } from '../../../components/clinica/ClinicPatientLinks'
 import {
   BookOpen, CalendarDays, CreditCard, FileText, Filter, Loader2, Mail, MoreHorizontal, Pencil, Phone, Stethoscope,
   Plus, ShieldCheck, Upload, UserRound, UsersRound
@@ -166,6 +168,12 @@ const elegibilidadeLabel = {
 export default function PacientesClinica() {
   const { tenantAtual, unidadeAtual } = useTenant()
   const { hasFeature } = useEntitlements()
+  const [searchParams,setSearchParams]=useSearchParams()
+  const pacienteQuery=searchParams.get('paciente')
+  const secaoQuery=searchParams.get('secao')
+  const openedRoute=useRef('')
+  const pacientesRequest=useRef(0)
+  const [loadedScope,setLoadedScope]=useState('')
   const [pacientes, setPacientes] = useState([])
   const [agenda, setAgenda] = useState([])
   const [convenios, setConvenios] = useState([])
@@ -182,10 +190,10 @@ export default function PacientesClinica() {
   const [drawerPaciente, setDrawerPaciente] = useState(null)
   const patientRequests = useRef({documentos:0,consentimentos:0,elegibilidade:0})
   const [drawerTab, setDrawerTab] = useState('geral')
-  const abrirDetalhesPaciente = (paciente) => {
+  const abrirDetalhesPaciente = (paciente,secao='geral') => {
     patientRequests.current.documentos++;patientRequests.current.consentimentos++;patientRequests.current.elegibilidade++
     setDocumentosPaciente([]);setConsentimentosPaciente([]);setEventosConsentimento([]);setHistoricoElegibilidade([])
-    setDrawerTab('geral')
+    setDrawerTab(typeof secao==='string'?secao:'geral')
     setDrawerPaciente(paciente)
   }
   const [tab, setTab] = useState('todos')
@@ -214,6 +222,7 @@ export default function PacientesClinica() {
 
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
+    const request=++pacientesRequest.current
     setLoading(true)
     try {
       const [lista, agendaRows, conv] = await Promise.all([
@@ -221,19 +230,31 @@ export default function PacientesClinica() {
         listarAgendaClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null }),
         supabase.from('convenios').select('id,nome,registro_ans,codigo_ans').eq('tenant_id', tenantAtual.id).eq('status', 'ativo').order('nome'),
       ])
+      if(request!==pacientesRequest.current)return
+      if (conv.error) throw conv.error
       setPacientes(lista)
       setAgenda(agendaRows)
-      if (conv.error) throw conv.error
+      setLoadedScope(tenantAtual.id+':'+(unidadeAtual?.id||''))
       setConvenios(conv.data || [])
       return lista
     } catch (error) {
-      notify.error(error.message || 'Não foi possível carregar os pacientes.')
+      if(request===pacientesRequest.current){setLoadedScope('');notify.error(error.message || 'Não foi possível carregar os pacientes.')}
     } finally {
-      setLoading(false)
+      if(request===pacientesRequest.current)setLoading(false)
     }
   }, [tenantAtual?.id, unidadeAtual?.id])
 
-  useEffect(() => { void carregar() }, [carregar])
+  useEffect(() => { openedRoute.current='';setDrawerPaciente(null);setLoadedScope('');void carregar();return ()=>{pacientesRequest.current++} }, [carregar])
+  useEffect(()=>{
+    const scope=tenantAtual?.id+':'+(unidadeAtual?.id||'')
+    if(loading||loadedScope!==scope||!pacienteQuery)return
+    const key=scope+':'+pacienteQuery+':'+(secaoQuery||'')
+    if(openedRoute.current===key)return
+    openedRoute.current=key
+    const paciente=pacientes.find(p=>p.id===pacienteQuery)
+    if(!paciente){notify.error('Paciente não localizado nesta organização ou sem permissão de acesso.');return}
+    abrirDetalhesPaciente(paciente,secaoQuery||'geral')
+  },[pacienteQuery,secaoQuery,pacientes,loadedScope,loading,tenantAtual?.id,unidadeAtual?.id])
 
   const carregarDocumentosPaciente = useCallback(async (pacienteId) => {
     const request=++patientRequests.current.documentos
@@ -1178,7 +1199,7 @@ export default function PacientesClinica() {
             <div className="sticky top-0 z-10 bg-white pb-2">
               <PatientSectionNav value={activeDrawerTab} onChange={setDrawerTab} hasFeature={hasFeature}/>
             </div>
-            <h2 className="text-lg font-extrabold text-slate-900">{activeDrawerLabel}</h2>
+            <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-extrabold text-slate-900">{activeDrawerLabel}</h2><ClinicPatientLinks pacienteId={drawerPaciente.id} exclude={['pacientes']} compact/>{hasFeature('clinica_agenda')&&<Link className={clinicPrimaryButtonClass} to={clinicPatientLink('/clinica/agenda',drawerPaciente.id,{novo:'1'})}><Plus className="h-4 w-4"/>Agendar paciente</Link>}</div>
 
             {activeDrawerTab === 'geral' && (
               <div className="grid items-start gap-4 lg:grid-cols-2">
