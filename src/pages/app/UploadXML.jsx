@@ -2,14 +2,9 @@ import { swalInfo } from '../../lib/swal'
 import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
-import { 
-  Upload, FileCode, X, CheckCircle, ArrowLeft,
-  Loader, FileUp, AlertCircle, Building2, CreditCard,
-  Eye, FileText, Hash, Calendar, Clock,
-  Database, Save, List, Receipt, DollarSign,
-  BarChart3, Activity, Check, RefreshCw, Info,
-  Sparkles, Shield, Zap, Layers
-} from 'lucide-react'
+import { X, CheckCircle, ArrowLeft, Loader, AlertCircle, Eye, Hash, Clock, Database, Save, List, Activity, Check, RefreshCw, Info, Sparkles, Shield, Zap, Layers } from 'lucide-react'
+import { ImportarDemonstrativoIcon as Upload, ImportarDemonstrativoIcon as FileUp, UnidadeClinicaIcon as Building2, DocumentoClinicoIcon as FileText, AgendaClinicaIcon as Calendar, NotaFiscalIcon as Receipt, FinanceiroClinicoIcon as DollarSign, RelatorioClinicoIcon as BarChart3 } from '../../components/layout/MedSyncCoreIcons'
+import { GuiaFaturamentoIcon as FileCode, ConvenioCardIcon as CreditCard } from '../../components/layout/MedSyncTissIcons'
 
 // =============================================
 // FUNÇÃO PARA EXTRAIR TEXTO DE ELEMENTOS XML
