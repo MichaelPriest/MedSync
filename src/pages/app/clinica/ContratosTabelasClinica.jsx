@@ -460,7 +460,7 @@ export default function ContratosTabelasClinica() {
                     columns={[
                       { key:'secao', header:'Seção', className:'text-xs font-semibold text-slate-800' },
                       { key:'titulo', header:'Instrução', className:'text-xs font-bold text-slate-900' },
-                      { key:'resumo', header:'Aplicação', className:'text-xs text-slate-600' },
+                      { key:'resumo', header:'Aplicação', className:'text-xs text-slate-600', cell:(item)=><div className="max-w-xl whitespace-normal break-words leading-relaxed">{item.resumo}{item.metadata?.clausula && <p className="mt-1 text-[10px] text-slate-500">Cláusula: {item.metadata.clausula}</p>}{item.metadata?.nota_automacao && <p className="mt-1 text-[10px] text-slate-500">{item.metadata.nota_automacao}</p>}</div> },
                       { key:'aplicabilidade', header:'Automação', cell:(item)=><ClinicStatusBadge tone={item.aplicabilidade === 'automatica' ? 'emerald' : item.aplicabilidade === 'assistida' ? 'amber' : item.aplicabilidade === 'fora_escopo_clinica' ? 'slate' : 'sky'}>{item.aplicabilidade.replaceAll('_',' ')}</ClinicStatusBadge> },
                       { key:'pagina_referencia', header:'Página', className:'text-xs text-slate-500', cell:(item)=>item.pagina_referencia || '—' },
                       { key:'documento_referencia', header:'Documento', className:'text-xs text-slate-500' },
@@ -531,14 +531,54 @@ export default function ContratosTabelasClinica() {
                     setTabelaSelecionada(null)
                     setRegraForm({ ...regraVazia, origem: 'contratual', vigenciaInicio: contratoSelecionado.vigencia_inicio || hoje() })
                     setModalRegra(true)
-                  }}><Settings2 className="h-4 w-4" />Exceção</button>
+                  }}><Settings2 className="h-4 w-4" />Exceção financeira</button>
                 </div>}
               >
                 <div className="grid gap-3 md:grid-cols-3">
                   <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] uppercase text-slate-400">Tabelas vinculadas</p><p className="mt-1 text-xl font-extrabold text-slate-900">{contratoSelecionado.clinica_contrato_tabelas_precificacao?.length || 0}</p></div>
                   <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] uppercase text-slate-400">Referências</p><p className="mt-1 text-xl font-extrabold text-slate-900">{contratoSelecionado.clinica_contrato_referencias_precificacao?.length || 0}</p></div>
-                  <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] uppercase text-slate-400">Exceções</p><p className="mt-1 text-xl font-extrabold text-slate-900">{contratoSelecionado.clinica_regras_precificacao?.length || 0}</p></div>
+                  <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] uppercase text-slate-400">Exceções financeiras</p><p className="mt-1 text-xl font-extrabold text-slate-900">{contratoSelecionado.clinica_regras_precificacao?.length || 0}</p></div>
                 </div>
+              </ClinicPanel>
+
+              <ClinicPanel title="Regras e exceções contratuais" description="Condições operacionais e diretrizes do contrato selecionado. Não são multiplicadores de preço nem bloqueios automáticos." icon={ShieldCheck}>
+                {Array.isArray(contratoSelecionado.metadata?.regras_contratuais) && contratoSelecionado.metadata.regras_contratuais.length > 0 ? (
+                  <div className="space-y-3">
+                    {[
+                      ['operacional', 'Regras operacionais'],
+                      ['excecao', 'Exceções contratuais'],
+                      ['diretriz', 'Diretrizes terapêuticas'],
+                    ].map(([tipo, titulo]) => {
+                      const regras = contratoSelecionado.metadata.regras_contratuais.filter((r) => r.tipo === tipo)
+                      return regras.length > 0 && (
+                        <details key={tipo} className="rounded-xl border border-slate-200 bg-white" open={tipo === 'operacional'}>
+                          <summary className="flex cursor-pointer items-center justify-between gap-2 p-4 font-semibold text-sm text-slate-800">
+                            {titulo}<ClinicStatusBadge tone="sky">{regras.length} registros</ClinicStatusBadge>
+                          </summary>
+                          <div className="space-y-2 border-t border-slate-100 p-3">
+                            {regras.map((r, index) => (
+                              <div key={r.codigo || index} className="rounded-lg border border-slate-200 p-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <p className="text-xs font-bold text-slate-900">{String(r.codigo || 'Regra').replaceAll('_', ' ')}</p>
+                                  <ClinicStatusBadge tone={r.codigo === 'GLOSA' && contratoSelecionado.metadata.segundo_recurso_canal ? 'amber' : 'slate'}>{r.codigo === 'GLOSA' && contratoSelecionado.metadata.segundo_recurso_canal ? 'Segundo recurso parametrizado' : 'Referência documental'}</ClinicStatusBadge>
+                                </div>
+                                <p className="mt-2 text-sm leading-relaxed text-slate-700 whitespace-pre-wrap">{r.regra}</p>
+                                <p className="mt-2 text-xs text-slate-500">{[r.clausula && 'Cláusula: ' + r.clausula, r.pagina && 'Pág. ' + r.pagina].filter(Boolean).join(' · ')}</p>
+                              </div>
+                            ))}
+                          </div>
+                        </details>
+                      )
+                    })}
+                    {contratoSelecionado.metadata.documento_referencia && <p className="break-words text-xs text-slate-500">Fonte: {contratoSelecionado.metadata.documento_referencia}</p>}
+                  </div>
+                ) : <p className="text-sm text-slate-500">Nenhuma condição estruturada cadastrada neste contrato.</p>}
+                {contratoSelecionado.observacoes && <details className="mt-3 rounded-xl border border-slate-200 p-3"><summary className="cursor-pointer text-sm font-semibold text-slate-800">Observações e condições comerciais</summary><p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-600">{contratoSelecionado.observacoes}</p></details>}
+              </ClinicPanel>
+              <ClinicPanel title="Exceções de precificação" description="Regras financeiras aplicadas pelo motor de cálculo. Não confundir com condições documentais." icon={Settings2}>
+                {(contratoSelecionado.clinica_regras_precificacao || []).length ? (
+                  <div className="space-y-2">{contratoSelecionado.clinica_regras_precificacao.map((r) => <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3"><div><p className="text-sm font-semibold text-slate-800">{r.nome}</p><p className="text-xs text-slate-500">{String(r.tipo_regra || '').replaceAll('_',' ')} · {r.origem}</p></div><ClinicStatusBadge tone={r.ativo ? 'emerald' : 'slate'}>{r.ativo ? 'Ativa' : 'Inativa'}</ClinicStatusBadge></div>)}</div>
+                ) : <p className="text-sm text-slate-500">Nenhuma exceção financeira cadastrada.</p>}
               </ClinicPanel>
 
               <ClinicPanel title="Tabelas do contrato" description="Defina prioridade, categoria e ajuste negociado." icon={Table2}>
