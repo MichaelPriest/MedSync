@@ -1,4 +1,5 @@
 import { useLocation, useNavigate } from 'react-router-dom'
+import MedSyncSidebarIcon from './MedSyncSidebarIcons'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { useEntitlements } from '../../contexts/EntitlementsContext'
@@ -223,7 +224,7 @@ export default function AppHeader() {
                       className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-sky-50"
                     >
                       <span className={`flex h-8 w-8 items-center justify-center rounded-xl ${clinicShortcutToneClass[item.tone] || clinicShortcutToneClass.sky}`}>
-                        <Icon className="h-4 w-4" strokeWidth={1.9} />
+                        <MedSyncSidebarIcon href={item.to} fallback={Icon} compact/>
                       </span>
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-semibold text-slate-900">{item.label}</span>
