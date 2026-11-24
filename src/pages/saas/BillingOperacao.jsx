@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
-import { AlertTriangle, CheckCircle2, CreditCard, RefreshCw, ServerCog, ShieldCheck, Webhook } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, RefreshCw, Webhook } from 'lucide-react'
+import { AssinaturasIcon as CreditCard, BillingIcon as ServerCog, AdministradoresIcon as ShieldCheck, BillingIcon } from '../../components/layout/MedSyncCoreIcons'
 import { saasAdminService } from '../../services/saasAdminService'
 
 const currency = (value) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(value || 0))
@@ -38,7 +39,7 @@ export default function BillingOperacaoSaaS() {
     <div className="p-4 md:p-8 space-y-6">
       <div className="rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 p-6 text-white shadow-sm">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div><div className="mb-2 flex items-center gap-2 text-sm text-emerald-100"><ServerCog className="h-5 w-5" /> Operação financeira</div><h1 className="text-2xl font-bold md:text-3xl">Billing & Cobrança</h1><p className="mt-1 text-sm text-emerald-100">Monitoramento do gateway, assinaturas, faturas, pagamentos e webhooks reais.</p></div>
+          <div><div className="mb-2 flex items-center gap-2 text-sm text-emerald-100"><ServerCog className="h-5 w-5" /> Operação financeira</div><h1 className="text-2xl font-bold md:text-3xl flex items-center gap-2"><BillingIcon className="h-7 w-7 shrink-0"/>Billing & Cobrança</h1><p className="mt-1 text-sm text-emerald-100">Monitoramento do gateway, assinaturas, faturas, pagamentos e webhooks reais.</p></div>
           <button type="button" onClick={load} className="inline-flex items-center justify-center gap-2 rounded-xl bg-white/15 px-4 py-2 text-sm font-medium hover:bg-white/20"><RefreshCw className="h-4 w-4" /> Atualizar</button>
         </div>
       </div>
