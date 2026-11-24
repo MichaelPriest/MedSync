@@ -26,6 +26,7 @@ const novaSessao = (base = {}) => ({
   horario: '',
   profissionalId: base.profissionalId || '',
   tipo: base.tipo || 'terapia',
+  regraCboId: base.regraCboId || '',
   tissTipoAtendimento: base.tissTipoAtendimento || '',
   tissTipoConsulta: base.tissTipoConsulta || '',
   salaId: base.salaId || '',
@@ -39,6 +40,7 @@ export default function ClinicCustomSessionsEditor({
   salas = [],
   codigosCobranca = [],
   convenioId = null,
+  unidadeId = null,
   config,
 }) {
   const mesReferencia = sessoes.find((s) => s.data)?.data.slice(0, 7) || ''
@@ -75,11 +77,14 @@ export default function ClinicCustomSessionsEditor({
       <div className="space-y-3">
         {sessoes.map((sessao, index) => {
           const profissional = nomeProfissional.get(sessao.profissionalId)
-          const regra = codigosCobranca.find((item) => (
+          const regras = codigosCobranca.filter((item) => (
             item.convenio_id === convenioId
             && item.cbo === profissional?.cbo
             && item.tipo_agendamento === sessao.tipo
+            && (!item.unidade_id || item.unidade_id === unidadeId)
           ))
+          const regra = regras.find((item) => item.id === sessao.regraCboId)
+            || (regras.length === 1 ? regras[0] : null)
           return (
             <div key={sessao.id} className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
               <div className="mb-3 flex items-center justify-between gap-2">
@@ -112,14 +117,14 @@ export default function ClinicCustomSessionsEditor({
                   <ClinicCombobox
                     required
                     value={sessao.profissionalId || ''}
-                    onChange={(value) => atualizar(sessao.id, { profissionalId: value })}
+                    onChange={(value) => atualizar(sessao.id, { profissionalId: value, regraCboId: '' })}
                     placeholder="Escolher especialista desta sessão"
                     searchPlaceholder="Pesquisar por nome, especialidade ou CBO"
                     options={especialistas}
                   />
                 </ClinicFormField>
                 <ClinicFormField label="Tipo da sessão">
-                  <select className={clinicFieldClass} value={sessao.tipo} onChange={(event) => atualizar(sessao.id, { tipo: event.target.value, tissTipoAtendimento: '', tissTipoConsulta: '' })}>
+                  <select className={clinicFieldClass} value={sessao.tipo} onChange={(event) => atualizar(sessao.id, { tipo: event.target.value, regraCboId: '', tissTipoAtendimento: '', tissTipoConsulta: '' })}>
                     {tipos.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                   </select>
                 </ClinicFormField>
@@ -144,6 +149,19 @@ export default function ClinicCustomSessionsEditor({
                     </ClinicFormField>
                   )
                 )}
+                {regras.length > 1 && (
+                  <ClinicFormField label="Procedimento contratado para este CBO" required className="md:col-span-2">
+                    <select required className={clinicFieldClass} value={sessao.regraCboId || ''}
+                      onChange={(event) => atualizar(sessao.id, { regraCboId: event.target.value })}>
+                      <option value="">Selecione o procedimento desta sessão</option>
+                      {regras.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.codigo_tabela} · {item.codigo_tuss} — {item.descricao}
+                        </option>
+                      ))}
+                    </select>
+                  </ClinicFormField>
+                )}
                 <ClinicFormField label="Sala / consultório (opcional)">
                   <ClinicCombobox
                     value={sessao.salaId || ''}
@@ -165,11 +183,11 @@ export default function ClinicCustomSessionsEditor({
                 </span>
                 {regra ? (
                   <span className="rounded-lg bg-emerald-50 px-2.5 py-1.5 text-emerald-800">
-                    Cobrança: TUSS {regra.codigo_tuss} · {regra.descricao}
+                    Cobrança: Tabela {regra.codigo_tabela} · {regra.codigo_tuss} · {regra.descricao}
                   </span>
                 ) : (
                   <span className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-amber-900">
-                    Cobrança pendente: configurar convênio + CBO
+                    {regras.length > 1 ? 'Selecione o procedimento contratado' : 'Cobrança pendente: configurar convênio + CBO'}
                   </span>
                 )}
               </div>
