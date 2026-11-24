@@ -12,32 +12,9 @@ import { calcularFaturamentoMinimoSolus } from '../../lib/conciliacao/pdfSolus'
 import ConciliacaoWebserviceAssist from '../../components/tiss/ConciliacaoWebserviceAssist'
 import ModalImportarPdfSolus from '../../components/conciliacao/ModalImportarPdfSolus'
 import { uploadAnexoPrivado } from '../../services/anexosService'
-import { 
-  Save, 
-  X, 
-  FileText, 
-  Building2, 
-  CreditCard, 
-  Calendar,
-  DollarSign,
-  Hash,
-  Clock,
-  AlertCircle,
-  CheckCircle,
-  Info,
-  ChevronDown,
-  Upload,
-  HelpCircle,
-  ExternalLink,
-  Database,
-  RefreshCw,
-  Printer,
-  FileSpreadsheet,
-  FileSearch,
-  Sparkles,
-  Shield,
-  Zap
-} from 'lucide-react'
+import { Save, X, Hash, Clock, AlertCircle, CheckCircle, Info, ChevronDown, HelpCircle, ExternalLink, Database, RefreshCw, Printer, FileSearch, Sparkles, Shield, Zap } from 'lucide-react'
+import { DocumentoClinicoIcon as FileText, UnidadeClinicaIcon as Building2, AgendaClinicaIcon as Calendar, FinanceiroClinicoIcon as DollarSign, ImportarDemonstrativoIcon as Upload, ConciliacaoIcon } from '../../components/layout/MedSyncCoreIcons'
+import { ConvenioCardIcon as CreditCard, TabelaTissIcon as FileSpreadsheet } from '../../components/layout/MedSyncTissIcons'
 
 // =============================================
 // FUNÇÃO AUXILIAR PARA NORMALIZAR CNPJ
@@ -1937,7 +1914,7 @@ export default function NovaConciliacao() {
         <div className="mb-8">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
-              <h1 className="text-3xl lg:text-4xl font-bold bg-gradient-to-r from-sky-700 to-indigo-700 bg-clip-text text-transparent">
+              <h1 className="text-3xl lg:text-4xl font-bold bg-gradient-to-r from-sky-700 to-indigo-700 bg-clip-text text-transparent flex items-center gap-2"><ConciliacaoIcon className="h-7 w-7 shrink-0 text-blue-700 dark:text-blue-300"/>
                 Criar Conciliação
               </h1>
               <p className="text-gray-500 mt-2 flex items-center gap-2">
