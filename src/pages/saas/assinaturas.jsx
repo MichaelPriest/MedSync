@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { AlertCircle, Building2, CreditCard, RefreshCw, Search, ServerCog } from 'lucide-react'
+import { AlertCircle, RefreshCw, Search } from 'lucide-react'
+import { EmpresasIcon as Building2, AssinaturasIcon as CreditCard, BillingIcon as ServerCog, AssinaturasIcon } from '../../components/layout/MedSyncCoreIcons'
 import { supabase } from '../../lib/supabase/client'
 import { loadPlansCompat, loadProductsCompat } from '../../services/saasProductCompatibilityService'
 
@@ -66,7 +67,7 @@ export default function AdminAssinaturas() {
     <div className="p-4 md:p-8 space-y-6">
       <div className="rounded-2xl bg-gradient-to-r from-violet-600 to-indigo-700 p-6 text-white shadow-sm">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div><div className="mb-2 flex items-center gap-2 text-sm text-violet-100"><CreditCard className="h-5 w-5" /> Contratos e recorrência multi-produto</div><h1 className="text-2xl font-bold md:text-3xl">Assinaturas</h1><p className="mt-1 text-sm text-violet-100">Um mesmo cliente pode manter assinaturas independentes de Clínica e Conciliação dentro do mesmo SaaS.</p></div>
+          <div><div className="mb-2 flex items-center gap-2 text-sm text-violet-100"><CreditCard className="h-5 w-5" /> Contratos e recorrência multi-produto</div><h1 className="text-2xl font-bold md:text-3xl flex items-center gap-2"><AssinaturasIcon className="h-7 w-7 shrink-0"/>Assinaturas</h1><p className="mt-1 text-sm text-violet-100">Um mesmo cliente pode manter assinaturas independentes de Clínica e Conciliação dentro do mesmo SaaS.</p></div>
           <div className="flex gap-2"><button onClick={load} className="inline-flex items-center gap-2 rounded-xl bg-white/15 px-4 py-2 text-sm font-medium"><RefreshCw className="h-4 w-4" /> Atualizar</button><Link to="/saas/billing" className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-semibold text-violet-700"><ServerCog className="h-4 w-4" /> Operação de billing</Link></div>
         </div>
       </div>
