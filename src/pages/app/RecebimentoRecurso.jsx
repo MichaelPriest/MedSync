@@ -4,17 +4,9 @@ import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
 import { recalcularFinanceiroConciliacao } from '../../services/conciliacaoFinanceiroService'
-import {
-  Save, DollarSign, Calendar, CheckCircle, ArrowLeft,
-  FileText, Package, Receipt, FileCode, AlertCircle,
-  Building2, CreditCard, Hash, Eye, ChevronDown, ChevronRight,
-  Check, X, RefreshCw, Search, Filter, CheckSquare, Square,
-  Loader, List, User, Clock, Phone, Mail, MapPin, Activity,
-  ClipboardList, Stethoscope, Pill, Thermometer, Scissors,
-  Calendar as CalendarIcon, CreditCard as CreditCardIcon,
-  Download, XCircle, Edit3, Scale, Info, Trash2, Plus,
-  FileCheck, Clipboard, MessageSquare, Layers, Grid3x3, LayoutGrid, ListChecks, Upload, Printer
-} from 'lucide-react'
+import { Save, CheckCircle, ArrowLeft, Package, AlertCircle, Hash, Eye, ChevronDown, ChevronRight, Check, X, RefreshCw, Search, Filter, CheckSquare, Square, Loader, List, User, Clock, Phone, Mail, MapPin, Activity, ClipboardList, Stethoscope, Pill, Thermometer, Scissors, Calendar as CalendarIcon, CreditCard as CreditCardIcon, Download, XCircle, Edit3, Scale, Info, Trash2, Plus, FileCheck, Clipboard, MessageSquare, Layers, Grid3x3, LayoutGrid, ListChecks, Printer } from 'lucide-react'
+import { FinanceiroClinicoIcon as DollarSign, AgendaClinicaIcon as Calendar, DocumentoClinicoIcon as FileText, NotaFiscalIcon as Receipt, UnidadeClinicaIcon as Building2, ImportarDemonstrativoIcon as Upload } from '../../components/layout/MedSyncCoreIcons'
+import { GuiaFaturamentoIcon as FileCode, ConvenioCardIcon as CreditCard } from '../../components/layout/MedSyncTissIcons'
 
 const elementosXmlPorNome = (elemento, nome) => Array.from(elemento?.getElementsByTagNameNS?.('*', nome) || [])
 const textoXml = (elemento, nome) => elementosXmlPorNome(elemento, nome)[0]?.textContent?.trim() || ''
