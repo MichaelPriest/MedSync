@@ -100,8 +100,16 @@ export function motivoBloqueioBaixa(s){
  return ''
 }
 export const sessaoElegivelBaixa=s=>!motivoBloqueioBaixa(s)
+
+// Rejeita seleções inconsistentes antes de qualquer operação que altere saldo ou execução.
+export function validarSessoesUnicasBaixa(sessoes = []) {
+ const ids = sessoes.map(s => s?.id)
+ if (ids.some(id => !id) || new Set(ids).size !== ids.length) throw new Error('A seleção contém sessões duplicadas ou inválidas. Atualize a Agenda.')
+}
 export async function listarAutorizacoesBaixaClinica({tenantId,sessoes}){
- if(!tenantId||!sessoes?.length||sessoes.length>100)return []
+ if(!tenantId||!sessoes?.length)return []
+ if(sessoes.length>100)throw new Error('Selecione até 100 sessões por grupo para consultar autorizações.')
+ validarSessoesUnicasBaixa(sessoes)
  const args={p_tenant_id:tenantId,p_agenda_ids:sessoes.map(s=>s.id)}
  const [operacional,previa]=await Promise.all([supabase.rpc('clinica_opcoes_autorizacao_baixa',args),supabase.rpc('clinica_opcoes_previas_baixa',args)])
  if(operacional.error||previa.error)throw operacional.error||previa.error
@@ -109,6 +117,7 @@ export async function listarAutorizacoesBaixaClinica({tenantId,sessoes}){
 }
 export async function processarBaixaSequencialClinica({tenantId,sessoes,autorizacao,confirmouRealizacao,onProgress}){
  if(!tenantId||!sessoes?.length||sessoes.length>100||!confirmouRealizacao||sessoes.some(s=>!sessaoElegivelBaixa(s)))throw new Error('Selecione de 1 a 100 sessões encerradas no horário e confirme a realização efetiva.')
+ validarSessoesUnicasBaixa(sessoes)
  onProgress?.({atual:0,total:sessoes.length,etapa:'Validando autorização, saldo e execução em transação única'})
  const args={p_tenant_id:tenantId,p_agenda_ids:sessoes.map(s=>s.id),p_confirmou_realizacao:true}
  const {data,error}=autorizacao?.previa_id
@@ -122,7 +131,9 @@ export async function processarBaixaSequencialClinica({tenantId,sessoes,autoriza
  // Mantém cada grupo atômico no banco, sem simular uma transação global no navegador.
  // Quando uma prévia for ativada por outro grupo, reutiliza exclusivamente a guia criada por ela.
 export async function processarBaixaPacienteClinica({tenantId,grupos,confirmouRealizacao,onProgress}){
- if(!confirmouRealizacao||!grupos?.length)throw new Error('Confirme as sessões e suas autorizações.')
+ if(!tenantId||!confirmouRealizacao||!grupos?.length)throw new Error('Confirme as sessões e suas autorizações.')
+ if(grupos.some(g=>!g.sessoes?.length||g.sessoes.length>100||g.sessoes.some(s=>!sessaoElegivelBaixa(s))))throw new Error('Revise todos os grupos: selecione de 1 a 100 sessões elegíveis por grupo.')
+ validarSessoesUnicasBaixa(grupos.flatMap(g=>g.sessoes))
  const total=grupos.reduce((n,g)=>n+g.sessoes.length,0),resultado={total,processadas:0,pendentesCobertura:0,guias:[],falhas:[],gruposConcluidos:0}
  const ativadas=new Map()
  for(const grupo of grupos){
@@ -154,6 +165,7 @@ export async function processarBaixaPacienteClinica({tenantId,grupos,confirmouRe
 
 export async function vincularAutorizacoesBaixaClinica({tenantId,grupos}){
  if(!tenantId||!grupos?.length||grupos.some(g=>!g.autorizacao?.guia_id||!g.autorizacao?.item_id||!g.sessoes?.length))throw new Error('Selecione autorizações TISS existentes para todos os grupos.')
+ validarSessoesUnicasBaixa(grupos.flatMap(g=>g.sessoes))
  const p_grupos=grupos.map(g=>({guia_id:g.autorizacao.guia_id,item_id:g.autorizacao.item_id,agenda_ids:g.sessoes.map(s=>s.id)}))
  const {data,error}=await supabase.rpc('clinica_vincular_autorizacoes_baixa',{p_tenant_id:tenantId,p_grupos})
  if(error)throw new Error(error.message+' — atualize a grade antes de repetir.')
