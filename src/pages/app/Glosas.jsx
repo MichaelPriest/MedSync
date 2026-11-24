@@ -8,15 +8,9 @@ import {
   ClinicLoading, ClinicMetricCard, ClinicPage, ClinicPageHeader, ClinicStatusBadge,
   clinicPrimaryButtonClass, clinicSecondaryButtonClass,
 } from '../../components/clinica/ClinicUI'
-import {
-  Plus, DollarSign, AlertCircle, Paperclip, Eye, Trash2,
-  ChevronDown, ChevronRight, Image, File, FileCode, ArrowLeft,
-  X, CheckCircle, Upload, Hash, FileText, Loader, FileUp, Check,
-  AlertTriangle, List, ExternalLink, Database, Search, Info,
-  Calendar, Building2, CreditCard, User, Phone, Mail, MapPin,
-  Clock, FileWarning, Receipt, ClipboardList, Stethoscope, Pill,
-  Activity, Heart, Shield, Truck, Package, Settings, HelpCircle
-} from 'lucide-react'
+import { Plus, AlertCircle, Paperclip, Eye, Trash2, ChevronDown, ChevronRight, Image, File, ArrowLeft, X, CheckCircle, Hash, Loader, Check, AlertTriangle, List, ExternalLink, Database, Search, Info, User, Phone, Mail, MapPin, Clock, ClipboardList, Stethoscope, Pill, Activity, Heart, Shield, Truck, Package, Settings, HelpCircle } from 'lucide-react'
+import { FinanceiroClinicoIcon as DollarSign, ImportarDemonstrativoIcon as Upload, DocumentoClinicoIcon as FileText, ImportarDemonstrativoIcon as FileUp, AgendaClinicaIcon as Calendar, UnidadeClinicaIcon as Building2, NotaFiscalIcon as Receipt } from '../../components/layout/MedSyncCoreIcons'
+import { GuiaFaturamentoIcon as FileCode, ConvenioCardIcon as CreditCard, GlosaGuiaIcon as FileWarning, GlosaGuiaIcon } from '../../components/layout/MedSyncTissIcons'
 
 // =============================================
 // MAPEAMENTO DE CÓDIGOS DE GLOSA ANS (TABELA 38)
@@ -2014,7 +2008,7 @@ export default function Glosas() {
           </Link>
           <div className="min-w-0">
             <h1 className="flex items-center gap-2 text-lg font-bold text-gray-900">
-              <AlertCircle className="w-5 h-5 text-red-600" />
+              <GlosaGuiaIcon className="h-5 w-5 text-rose-600"/>
               Adicionar Glosas
             </h1>
             <p className="break-all text-sm text-gray-600">Conciliação: {conciliacao?.numero_lote}</p>
