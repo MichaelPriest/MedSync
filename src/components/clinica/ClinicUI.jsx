@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
+import MedSyncSidebarIcon from '../layout/MedSyncSidebarIcons'
 import * as Popover from '@radix-ui/react-popover'
 import {
   ArrowRight,
@@ -152,14 +153,13 @@ export function ClinicPageHeader({
   actions,
   meta,
 }) {
+  const { pathname } = useLocation()
   return (
     <section className="relative overflow-hidden rounded-2xl border border-white/80 bg-white/85 px-4 py-4 shadow-[0_10px_35px_rgba(15,23,42,0.05)] backdrop-blur-xl sm:px-5 lg:flex lg:items-center lg:justify-between lg:gap-6">
       <div className="pointer-events-none absolute -right-20 -top-24 h-52 w-52 rounded-full bg-blue-100/50 blur-3xl" />
       <div className="relative flex min-w-0 items-start gap-3.5">
         {Icon && (
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-200/60">
-            <Icon className="h-5 w-5" strokeWidth={1.9} />
-          </div>
+          <MedSyncSidebarIcon href={pathname} fallback={Icon} large />
         )}
         <div className="min-w-0">
           <div className="mb-1 flex flex-wrap items-center gap-2">
