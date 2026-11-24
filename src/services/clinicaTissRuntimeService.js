@@ -1179,6 +1179,17 @@ async function salvarCabecalhoTissAgendamentosCriados({ tenantId, payload, resul
   return resultado
 }
 
+export async function definirEspecialidadeAgendaClinica({ tenantId, agendaId, cbo, regraCboId = null }) {
+  if (!tenantId || !agendaId || !/^\d{6}$/.test(String(cbo || ''))) throw new Error('Selecione a especialidade do atendimento.')
+  const { data, error } = await supabase.from('clinica_agenda')
+    .update({ cbo_atendimento: cbo, codigo_convenio_cbo_id: regraCboId || null, updated_at: new Date().toISOString() })
+    .eq('tenant_id', tenantId).eq('id', agendaId)
+    .in('status', ['agendado', 'confirmado']).is('checkin_em', null).is('atendido_em', null)
+    .select('*').single()
+  if (error) throw clinicRuntimeError(error)
+  return data
+}
+
 export async function criarAgendamentoClinica({ tenantId, unidadeId = null, payload }) {
   if (!tenantId || !payload?.pacienteId) {
     throw new Error('Paciente e organização são obrigatórios.')
