@@ -16,23 +16,12 @@ import {
 import { ClinicTabs } from '../../components/clinica/ClinicOverlay'
 
 // ÍCONES DO LUCIDE-REACT - COMPLETO
-import {
-  Save, FileText, DollarSign, Calendar, Upload, FileUp,
-  ArrowLeft, Check, Loader, AlertCircle, X, Eye, ChevronDown,
-  ChevronRight, Building2, CreditCard, Hash, FileCode, User,
-  Clock, Package, Receipt, Plus, RefreshCw, Trash2, Link as LinkIcon,
-  Smartphone, Shield, Target, TrendingUp, HelpCircle, List, Database,
-  CheckSquare, Square, Unlock, Lock, Copy, FileCheck, FileWarning,
-  Search, Info, AlertTriangle, Edit3, ClipboardList, ChevronUp, Menu,
-  ArrowRight, Filter, Download, FileArchive, FileX, FileCheck2,
-  Clipboard, Scale, BarChart3, PieChart as LucidePieChart, Activity, Award, Percent,
-  Wallet, Layers, TrendingDown, XCircle, CheckCircle as CheckCircleIcon,
-  Users,
-  // ========== ADICIONAR ESTES ==========
-  FileSpreadsheet,   // Para exportação CSV/Excel
-  ArrowUpDown,       // Para ordenação na tabela
-  // ======================================
-} from 'lucide-react'
+import { Save, ArrowLeft, Check, Loader, AlertCircle, X, Eye, ChevronDown, ChevronRight, Hash, User, Clock, Package, Plus, RefreshCw, Trash2, Link as LinkIcon, Smartphone, Shield, Target, TrendingUp, HelpCircle, List, Database, CheckSquare, Square, Unlock, Lock, Copy, FileCheck, Search, Info, AlertTriangle, Edit3, ClipboardList, ChevronUp, Menu, ArrowRight, Filter, Download, FileArchive, FileX, FileCheck2, Clipboard, Scale, PieChart as LucidePieChart, Activity, Award, Percent, Wallet, Layers, TrendingDown, XCircle, CheckCircle as CheckCircleIcon, Users, // ========== ADICIONAR ESTES ==========
+  FileSpreadsheet, // Para exportação CSV/Excel
+  ArrowUpDown, // Para ordenação na tabela
+  // ====================================== } from 'lucide-react'
+import { DocumentoClinicoIcon as FileText, FinanceiroClinicoIcon as DollarSign, AgendaClinicaIcon as Calendar, ImportarDemonstrativoIcon as Upload, ImportarDemonstrativoIcon as FileUp, UnidadeClinicaIcon as Building2, NotaFiscalIcon as Receipt, RelatorioClinicoIcon as BarChart3 } from '../../components/layout/MedSyncCoreIcons'
+import { ConvenioCardIcon as CreditCard, GuiaFaturamentoIcon as FileCode, GlosaGuiaIcon as FileWarning, GlosaGuiaIcon } from '../../components/layout/MedSyncTissIcons'
 
 // GRÁFICOS
 import {
@@ -2502,7 +2491,7 @@ export default function Recursos() {
             </Link>
             <div className="min-w-0 flex-1">
               <h1 className="flex items-center gap-2 text-lg font-bold">
-                <Scale className="w-5 h-5 text-purple-600" />
+                <GlosaGuiaIcon className="h-5 w-5 text-rose-600"/>
                 Recursos de Glosa
               </h1>
               <p className="break-all text-sm text-gray-600">Lote: {conciliacao?.numero_lote}</p>
