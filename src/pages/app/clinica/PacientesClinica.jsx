@@ -180,8 +180,11 @@ export default function PacientesClinica() {
   const [editandoId, setEditandoId] = useState(null)
   const [step, setStep] = useState(0)
   const [drawerPaciente, setDrawerPaciente] = useState(null)
+  const patientRequests = useRef({documentos:0,consentimentos:0,elegibilidade:0})
   const [drawerTab, setDrawerTab] = useState('geral')
   const abrirDetalhesPaciente = (paciente) => {
+    patientRequests.current.documentos++;patientRequests.current.consentimentos++;patientRequests.current.elegibilidade++
+    setDocumentosPaciente([]);setConsentimentosPaciente([]);setEventosConsentimento([]);setHistoricoElegibilidade([])
     setDrawerTab('geral')
     setDrawerPaciente(paciente)
   }
@@ -233,21 +236,24 @@ export default function PacientesClinica() {
   useEffect(() => { void carregar() }, [carregar])
 
   const carregarDocumentosPaciente = useCallback(async (pacienteId) => {
+    const request=++patientRequests.current.documentos
     if (!tenantAtual?.id || !pacienteId) {
       setDocumentosPaciente([])
       return
     }
     setLoadingDocumentosPaciente(true)
     try {
-      setDocumentosPaciente(await listarDocumentosPacienteClinica({ tenantId: tenantAtual.id, pacienteId }))
+      const rows=await listarDocumentosPacienteClinica({ tenantId: tenantAtual.id, pacienteId })
+      if(request===patientRequests.current.documentos)setDocumentosPaciente(rows)
     } catch (error) {
       notify.error(error.message || 'Falha ao carregar documentos do paciente.')
     } finally {
-      setLoadingDocumentosPaciente(false)
+      if(request===patientRequests.current.documentos)setLoadingDocumentosPaciente(false)
     }
   }, [tenantAtual?.id])
 
   const carregarConsentimentosPaciente = useCallback(async (pacienteId) => {
+    const request=++patientRequests.current.consentimentos
     if (!tenantAtual?.id || !pacienteId) {
       setConsentimentosPaciente([])
       setEventosConsentimento([])
@@ -259,16 +265,16 @@ export default function PacientesClinica() {
         tenantId: tenantAtual.id,
         pacienteId,
       })
-      setConsentimentosPaciente(resultado.consentimentos || [])
-      setEventosConsentimento(resultado.eventos || [])
+      if(request===patientRequests.current.consentimentos){setConsentimentosPaciente(resultado.consentimentos || []);setEventosConsentimento(resultado.eventos || [])}
     } catch (error) {
       notify.error(error.message || 'Falha ao carregar consentimentos do paciente.')
     } finally {
-      setLoadingConsentimentosPaciente(false)
+      if(request===patientRequests.current.consentimentos)setLoadingConsentimentosPaciente(false)
     }
   }, [tenantAtual?.id])
 
   const carregarHistoricoElegibilidade = useCallback(async (pacienteId) => {
+    const request=++patientRequests.current.elegibilidade
     if (!tenantAtual?.id || !pacienteId) {
       setHistoricoElegibilidade([])
       return
@@ -281,11 +287,11 @@ export default function PacientesClinica() {
         pacienteId,
         limit: 80,
       })
-      setHistoricoElegibilidade(rows)
+      if(request===patientRequests.current.elegibilidade)setHistoricoElegibilidade(rows)
     } catch (error) {
       notify.error(error.message || 'Falha ao carregar o histórico de elegibilidade.')
     } finally {
-      setLoadingHistoricoElegibilidade(false)
+      if(request===patientRequests.current.elegibilidade)setLoadingHistoricoElegibilidade(false)
     }
   }, [tenantAtual?.id])
 
@@ -300,6 +306,7 @@ export default function PacientesClinica() {
       setConsentimentosPaciente([])
       setEventosConsentimento([])
     }
+    return ()=>{patientRequests.current.documentos++;patientRequests.current.consentimentos++;patientRequests.current.elegibilidade++}
   }, [drawerPaciente?.id, carregarHistoricoElegibilidade, carregarDocumentosPaciente, carregarConsentimentosPaciente])
 
   const abrirConsentimentoPaciente = () => {
