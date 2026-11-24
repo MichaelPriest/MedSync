@@ -50,6 +50,7 @@ import {
   atualizarStatusAgendaClinica,
   checkinAgendaClinica,
   criarAgendamentoClinica,
+  definirEspecialidadeAgendaClinica,
   listarAgendaClinica,
   listarBeneficiariosClinica,
   listarPacientesClinica,
@@ -651,6 +652,7 @@ export default function AgendaClinica() {
       profissionalId: '',
       cboAtendimento: '',
       regraCboId: '',
+      sessoesPersonalizadas: current.sessoesPersonalizadas.map((sessao) => ({ ...sessao, profissionalId: '', cboAtendimento: '', regraCboId: '', salaId: '' })),
       fim: current.inicio ? aplicarDuracao(current.inicio, current.tipo, unidadeId) : '',
     }))
   }
@@ -725,6 +727,18 @@ export default function AgendaClinica() {
         })}
         onStatus={mudarStatus}
         onCheckin={fazerCheckin}
+        codigosCobranca={codigosCobranca}
+        onEspecialidade={async (agendaId, cbo, regraCboId) => {
+          try {
+            const atualizado = await definirEspecialidadeAgendaClinica({ tenantId: tenantAtual.id, agendaId, cbo, regraCboId })
+            await carregar()
+            notify.success('Especialidade do atendimento atualizada.')
+            return atualizado
+          } catch (error) {
+            notify.error(error.message || 'Não foi possível atualizar a especialidade.')
+            return null
+          }
+        }}
       />
 
       <ClinicModal
@@ -913,7 +927,7 @@ export default function AgendaClinica() {
                       <ClinicCombobox
                         required
                         value={form.pacienteId}
-                        onChange={(value) => setForm({ ...form, pacienteId: value, beneficiarioId: '' })}
+                        onChange={(value) => setForm({ ...form, pacienteId: value, beneficiarioId: '', regraCboId: '', sessoesPersonalizadas: form.sessoesPersonalizadas.map((sessao) => ({ ...sessao, regraCboId: '' })) })}
                         placeholder="Selecione o paciente"
                         searchPlaceholder="Digite nome, CPF ou prontuário..."
                         emptyText="Nenhum paciente encontrado."
