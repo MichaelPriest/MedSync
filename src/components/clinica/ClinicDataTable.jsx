@@ -69,7 +69,7 @@ export default function ClinicDataTable({
       .map((row, index) => ({ row, index }))
       .sort((a, b) => {
         const result = compareValues(resolveSortValue(column, a.row), resolveSortValue(column, b.row))
-        return (result || a.index - b.index) * (sort.direction === 'desc' ? -1 : 1)
+        return result ? result * (sort.direction === 'desc' ? -1 : 1) : a.index - b.index
       })
       .map((entry) => entry.row)
   }, [columns, data, sort])
@@ -103,9 +103,9 @@ export default function ClinicDataTable({
         <span className="inline-flex items-center gap-1.5 font-semibold"><List className="h-3.5 w-3.5" />{total} registro(s)</span>
         <span>Deslize para ver mais →</span>
       </div>
-      <div className="overflow-auto scrollbar-thin scrollbar-thumb-slate-200 scrollbar-track-transparent" style={maxHeight ? { maxHeight } : undefined}>
+      <div tabIndex={0} role="region" aria-label={caption + " — rolagem"} className="overflow-auto scrollbar-thin scrollbar-thumb-slate-200 scrollbar-track-transparent" style={maxHeight ? { maxHeight } : undefined}>
         <table aria-label={caption} className={`w-full border-collapse text-left ${compact ? 'text-[11px]' : ''}`} style={{ minWidth }}>
-          <thead className={`${stickyHeader ? 'sticky top-0 z-20 shadow-[0_1px_0_rgba(148,163,184,0.18)]' : ''} bg-slate-50/95 text-[10px] font-bold uppercase tracking-wider text-slate-500 backdrop-blur`}>
+          <thead className={`${stickyHeader ? 'sticky top-0 z-20 shadow-[0_1px_0_rgba(148,163,184,0.18)]' : ''} bg-slate-50/95 text-xs font-bold uppercase tracking-wide text-slate-600 backdrop-blur`}>
             <tr>
               {columns.map((column) => {
                 const active = sort?.key === column.key
@@ -113,6 +113,8 @@ export default function ClinicDataTable({
                 return (
                   <th
                     key={column.key || column.header}
+                    scope="col"
+                    aria-sort={active ? (sort.direction === 'asc' ? 'ascending' : 'descending') : column.sortable !== false && column.key ? 'none' : undefined}
                     className={`${column.headerClassName || column.className || ''} whitespace-nowrap px-3 ${compact ? 'py-2.5' : 'py-3.5'} first:pl-4 last:pr-4`}
                   >
                     {column.sortable === false || !column.key ? (
@@ -124,7 +126,7 @@ export default function ClinicDataTable({
                         className={`inline-flex items-center gap-1 font-bold uppercase tracking-wider transition hover:text-slate-700 ${active ? 'text-[#0757f2]' : ''}`}
                       >
                         {column.header}
-                        <SortIcon className="h-3 w-3" />
+                        <SortIcon className="h-3 w-3" aria-hidden="true" />
                       </button>
                     )}
                   </th>
@@ -138,10 +140,10 @@ export default function ClinicDataTable({
               return (
                 <tr
                   key={getRowId(row, rowIndex)}
-                  onClick={onRowClick ? () => onRowClick(row) : undefined}
+                  onClick={onRowClick ? event => { if (!event.target.closest?.('button,a,input,select,textarea,label,[role="button"],[role="link"],[contenteditable="true"]')) onRowClick(row) } : undefined}
                   tabIndex={onRowClick ? 0 : undefined}
                   onKeyDown={onRowClick ? (event) => {
-                    if (event.key === 'Enter' || event.key === ' ') {
+                    if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
                       event.preventDefault()
                       onRowClick(row)
                     }
