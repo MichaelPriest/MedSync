@@ -81,3 +81,12 @@ Nesta rodada não houve alterações de banco, execução de baixas reais, reimp
 - SaaS: confirmação explícita da promoção a administrador global, seleção de candidato elegível, trava de operações simultâneas e erro de consulta visível. Não foram alteradas as permissões de backend nem promovidos usuários.
 
 Pendências: revisão visual em tema claro/escuro e dispositivos reais, testes transacionais e de carga de suprimentos, revisão das demais telas administrativas e das permissões no servidor, build e suíte completa (incluindo teste legado da baixa sequencial). Não houve alteração no banco nesta rodada.
+
+
+### Continuação — pacote 10 (homologação parcial)
+
+- Baixa sequencial: suíte atualizada para o fluxo RPC atômico, com dados fictícios e cliente simulado; oito cenários executados isoladamente sobre o código da main, todos aprovados. Os contratos SQL de autenticação, confirmação, bloqueio, saldo e materialização foram inspecionados, não executados com sessões reais.
+- Fechamento mensal: coluna `historico_pagamentos` confirmada no catálogo PostgreSQL, incluída na consulta e considerada na leitura do histórico. Previsão não é recebimento. Teste de regressão acrescentado.
+- Sete verificações isoladas de glosas, fechamento mensal e retornos TISS passaram, usando código atual e dados sintéticos. Total desta rodada: 15 verificações isoladas aprovadas, sem executar a suíte completa.
+- GitHub Actions: jobs independentes de lint, teste e build, sem cancelamento entre eles por falha; lockfile e manifesto sem divergências nas dependências declaradas. Workflow acionável manualmente.
+- Pendente: confirmação dos jobs da main, compilação completa, homologação visual, teste de integração SQL com fixtures controladas, revisão das permissões remanescentes. O conector de consulta de workflows retorna somente execuções de pull request, não confirma os jobs de push na main. Nenhuma alteração de banco ou transmissão TISS nesta rodada.
