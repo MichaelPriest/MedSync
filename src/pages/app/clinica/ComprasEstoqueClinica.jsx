@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ClipboardList, PackagePlus, RefreshCw, Users, ShoppingCart, CheckCircle2, Truck, Plus, SlidersHorizontal, AlertTriangle, Download } from 'lucide-react'
 import { EstoqueClinicoIcon as Boxes } from '../../../components/layout/MedSyncCoreIcons'
 import { useTenant } from '../../../contexts/TenantContext'
@@ -10,7 +10,7 @@ import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
 import { carregarComprasEstoqueClinica, criarFornecedorClinica, criarProdutoEstoqueClinica, criarSolicitacaoCompraClinica, transicionarCompraClinica, registrarCotacaoCompraClinica, receberCompraClinica, criarTransferenciaEstoqueClinica, enviarTransferenciaEstoqueClinica, receberTransferenciaEstoqueClinica, ajustarEstoqueClinica, definirAlcadaCompraClinica, definirMinimoEstoqueUnidadeClinica } from '../../../services/clinicaComprasEstoqueService'
 
 const money = value => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
-const date = value => value ? new Date(value).toLocaleDateString('pt-BR') : '—'
+const date = value => !value ? '—' : /^\d{4}-\d{2}-\d{2}$/.test(value) ? value.split('-').reverse().join('/') : new Date(value).toLocaleDateString('pt-BR')
 const diasParaVencer = value => {
   if (!value) return null
   const hoje = new Date()
@@ -18,7 +18,7 @@ const diasParaVencer = value => {
   const validade = new Date(String(value).slice(0, 10) + 'T00:00:00')
   return Math.ceil((validade.getTime() - hoje.getTime()) / 86400000)
 }
-const csvCell = value => '"' + String(value ?? '').replaceAll('"', '""') + '"'
+const csvCell = value => { const raw = String(value ?? '').replace(/\r?\n/g, ' '); const safe = typeof value !== 'number' && /^[\s]*[=+\-@]/.test(raw) ? "'" + raw : raw; return '"' + safe.replaceAll('"', '""') + '"' }
 const baixarCsv = (nome, linhas) => {
   const conteudo = '\ufeff' + linhas.map(linha => linha.map(csvCell).join(';')).join('\r\n')
   const url = URL.createObjectURL(new Blob([conteudo], { type: 'text/csv;charset=utf-8;' }))
@@ -34,7 +34,13 @@ const baixarCsv = (nome, linhas) => {
 export default function ComprasEstoqueClinica() {
   const { tenantAtual, unidadeAtual } = useTenant()
   const { profile } = useAuth()
-  const [dados, setDados] = useState(null)
+  const [resultado, setResultado] = useState(null)
+  const [erro, setErro] = useState('')
+  const requestRef = useRef(0)
+  const escopoRef = useRef('')
+  const escopo = (tenantAtual?.id || '') + ':' + (unidadeAtual?.id || '')
+  escopoRef.current = escopo
+  const dados = resultado?.escopo === escopo ? resultado.dados : null
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [tab, setTab] = useState('resumo')
@@ -58,25 +64,47 @@ export default function ComprasEstoqueClinica() {
   const [minimo, setMinimo] = useState({ unidadeId: '', produtoId: '', estoqueMinimo: '0', ativo: true })
 
   const carregar = useCallback(async () => {
-    if (!tenantAtual?.id) { setDados(null); setLoading(false); return }
+    if (escopoRef.current !== escopo) return
+    const request = ++requestRef.current
+    setErro('')
+    if (!tenantAtual?.id) { setResultado(null); setLoading(false); return }
     setLoading(true)
     try {
-      setDados(await carregarComprasEstoqueClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id }))
+      const novos = await carregarComprasEstoqueClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id })
+      if (request === requestRef.current && escopoRef.current === escopo) setResultado({ escopo, dados: novos })
     } catch (error) {
-      notify.error(error.message || 'Não foi possível carregar compras e estoque.')
-    } finally { setLoading(false) }
-  }, [tenantAtual?.id, unidadeAtual?.id])
+      if (request === requestRef.current && escopoRef.current === escopo) { setResultado(null); setErro(error.message || 'Não foi possível carregar compras e estoque.'); }
+    } finally { if (request === requestRef.current && escopoRef.current === escopo) setLoading(false) }
+  }, [tenantAtual?.id, unidadeAtual?.id, escopo])
 
-  useEffect(() => { void carregar() }, [carregar])
+  useEffect(() => { void carregar(); return () => { requestRef.current += 1 } }, [carregar])
+  useEffect(() => { setShowFornecedor(false); setShowProduto(false); setShowSolicitacao(false); setAcaoCompraId(null); setShowTransferencia(false); setShowAjuste(false); setShowAlcada(false); setShowMinimo(false); setTab('resumo'); setItensSolicitacao([{ produtoId: '', quantidade: '1', custoUnitario: '0' }]); setTransferencia({ origemUnidadeId: '', destinoUnidadeId: '', observacao: '', itens: [{ produtoId: '', quantidade: '1', lote: '', validade: '' }] }); setAjuste({ unidadeId: '', produtoId: '', tipo: 'ajuste_entrada', quantidade: '1', lote: '', validade: '', custoUnitario: '', motivo: '' }); setAlcada({ alvoTipo: 'perfil', perfilRole: 'usuario', usuarioId: '', unidadeId: '', limiteValor: '5000', podeAprovar: true, ativo: true }); setMinimo({ unidadeId: '', produtoId: '', estoqueMinimo: '0', ativo: true }); setRecebimento({ notaFiscal: '', chaveNfe: '', itens: [] }); setFornecedor({ razaoSocial: '', nomeFantasia: '', documento: '', email: '', telefone: '', contato: '' }); setProduto({ sku: '', nome: '', categoria: 'material clínico', unidadeMedida: 'un', estoqueMinimo: '0', controlaLote: true, controlaValidade: false }); setSolicitacao({ justificativa: '', centroCusto: '', previstaPara: '' }); setCotacao({ fornecedorId: '', subtotal: '0', frete: '0', tributos: '0', prazoDias: '7', condicaoPagamento: '', validadeProposta: '', observacoes: '' }) }, [escopo])
 
   const minimoEstoque = (saldo) => {
     const configurado = (dados?.minimos || []).find(item => item.unidade_id === saldo.unidade_id && item.produto_id === saldo.produto_id && item.ativo)
     return Number(configurado?.estoque_minimo ?? saldo.clinica_estoque_produtos?.estoque_minimo ?? 0)
   }
-  const baixoEstoque = useMemo(() => (dados?.saldos || []).filter(s => {
-    const configurado = (dados?.minimos || []).find(item => item.unidade_id === s.unidade_id && item.produto_id === s.produto_id && item.ativo)
-    return Number(s.quantidade || 0) <= Number(configurado?.estoque_minimo ?? s.clinica_estoque_produtos?.estoque_minimo ?? 0)
-  }), [dados?.saldos, dados?.minimos])
+  const baixoEstoque = useMemo(() => {
+    const grupos = new Map()
+    const minimos = new Map((dados?.minimos || []).filter(m => m.ativo).map(m => [m.unidade_id + ':' + m.produto_id, m]))
+    for (const saldo of dados?.saldos || []) {
+      const key = saldo.unidade_id + ':' + saldo.produto_id
+      const grupo = grupos.get(key) || { ...saldo, id: key, lote: null, validade: null, quantidade: 0 }
+      grupo.quantidade += Number(saldo.quantidade || 0)
+      grupos.set(key, grupo)
+    }
+    // Inclui estoque zero quando existe um mínimo explicitamente cadastrado na unidade.
+    const produtos = new Map((dados?.produtos || []).map(p => [p.id,p]))
+    for (const [key,m] of minimos) {
+      if (unidadeAtual?.id && m.unidade_id !== unidadeAtual.id) continue
+      if (!grupos.has(key) && produtos.get(m.produto_id)?.ativo) grupos.set(key, { id: key, unidade_id: m.unidade_id, produto_id: m.produto_id, quantidade: 0, clinica_estoque_produtos: produtos.get(m.produto_id), unidades: m.unidades, lote: null, validade: null })
+    }
+    return [...grupos.values()].filter(s => {
+      if (produtos.get(s.produto_id)?.ativo === false) return false
+      const minimo = Number(minimos.get(s.id)?.estoque_minimo ?? s.clinica_estoque_produtos?.estoque_minimo ?? 0)
+      return minimo > 0 && Number(s.quantidade) <= minimo
+    })
+  }, [dados, unidadeAtual?.id])
   const lotesVencidos = useMemo(() => (dados?.saldos || []).filter(s => Number(s.quantidade || 0) > 0 && diasParaVencer(s.validade) !== null && diasParaVencer(s.validade) < 0), [dados?.saldos])
   const lotesAVencer = useMemo(() => (dados?.saldos || []).filter(s => Number(s.quantidade || 0) > 0 && diasParaVencer(s.validade) !== null && diasParaVencer(s.validade) >= 0 && diasParaVencer(s.validade) <= 30), [dados?.saldos])
 
@@ -249,7 +277,8 @@ export default function ComprasEstoqueClinica() {
   const labelClass = 'mb-1 block text-xs font-semibold text-slate-600'
   const statusTone = { rascunho: 'slate', solicitada: 'sky', em_cotacao: 'violet', aguardando_aprovacao: 'amber', aprovada: 'emerald', pedido_emitido: 'sky', recebimento_parcial: 'amber', recebida: 'emerald', cancelada: 'rose', solicitada_transferencia: 'sky', em_transito: 'amber' }
 
-  if (loading && !dados) return <ClinicPage><ClinicLoading label="Carregando compras e estoque..." /></ClinicPage>
+  if (erro && !dados) return <ClinicPage><div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">Não foi possível carregar compras e estoque: {erro}. <button type="button" onClick={() => void carregar()} className="font-bold underline">Tentar novamente</button></div></ClinicPage>
+  if (!dados || loading) return <ClinicPage><ClinicLoading label="Carregando compras e estoque..." /></ClinicPage>
 
   return <ClinicPage>
     <ClinicPageHeader
