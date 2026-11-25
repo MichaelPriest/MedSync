@@ -7,7 +7,8 @@ const service = fs.readFileSync(new URL('../src/services/clinicaComprasEstoqueSe
 
 test('alertas de estoque respeitam mínimos por unidade e fallback do catálogo', () => {
   assert.match(page, /const baixoEstoque = useMemo/)
-  assert.match(page, /configurado\?\.estoque_minimo \?\? s\.clinica_estoque_produtos\?\.estoque_minimo/)
+  assert.match(page, /minimos\.get\(s\.id\)\?\.estoque_minimo \?\? s\.clinica_estoque_produtos\?\.estoque_minimo/)
+  assert.match(page, /grupo\.quantidade \+= Number\(saldo\.quantidade \|\| 0\)/)
   assert.match(page, /const minimoEstoque = \(saldo\)/)
   assert.match(page, /value: 'alertas', label: 'Alertas'/)
 })
