@@ -32,9 +32,11 @@ export const applyTheme = (themePreference) => {
   const resolvedTheme = resolveTheme(themePreference)
   const root = document.documentElement
 
+  const changed = root.getAttribute('data-theme') !== themePreference || root.getAttribute('data-theme-mode') !== resolvedTheme
   root.classList.toggle('dark', resolvedTheme === 'dark')
   root.setAttribute('data-theme', themePreference)
   root.setAttribute('data-theme-mode', resolvedTheme)
+  if (changed && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('medsync:theme-change', { detail: { preference: themePreference, mode: resolvedTheme } }))
 }
 
 export const getSavedFontSize = () => {
