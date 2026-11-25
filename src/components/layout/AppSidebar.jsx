@@ -59,7 +59,7 @@ export default function AppSidebar() {
   const { naoLidas: notificacoesNaoLidas } = useNotifications()
   const { hasFeature, planSlug } = useEntitlements()
   const location = useLocation()
-  const isClinicRoute = location.pathname.startsWith('/clinica')
+  const isClinicRoute = location.pathname === '/clinica' || location.pathname.startsWith('/clinica/')
 
   const [collapsed, setCollapsed] = useState(false)
   const [logoError, setLogoError] = useState(false)
@@ -238,7 +238,7 @@ export default function AppSidebar() {
   ], [notificacoesNaoLidas])
 
   const displayMenuGroups = useMemo(() => {
-    if (!isClinicRoute) return menuGroups
+    if (!isClinicRoute) return menuGroups.filter(group => group.id !== 'clinica').map(group => ({ ...group, items: group.items.filter(item => !item.href.startsWith('/clinica')) }))
     const clinic = menuGroups.find((group) => group.id === 'clinica')
     const analysis = menuGroups.find((group) => group.id === 'analises-alertas')
     return [
@@ -336,6 +336,7 @@ export default function AppSidebar() {
         )}
       </div>
 
+      <ProductSwitcher collapsed={collapsed} onNavigate={() => isMobile && setMobileOpen(false)} />
       <nav className={`scrollbar-thin scrollbar-thumb-slate-200 scrollbar-track-transparent flex-1 overflow-y-auto overflow-x-hidden py-4 ${collapsed ? 'px-2' : 'px-3'}`}>
         <div className="space-y-1">
           {clinicMenuItems.filter((item) => !item.feature || hasFeature(item.feature)).map((item, index, visibleItems) => {
@@ -369,6 +370,19 @@ export default function AppSidebar() {
       </nav>
 
       <div className="shrink-0 px-3 pb-4">
+        <div className="mb-3 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={isDarkMode ? "Ativar modo claro" : "Ativar modo escuro"}
+            aria-pressed={isDarkMode}
+            className={`flex items-center justify-center rounded-xl border px-3 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 ${isDarkMode ? "border-slate-600 bg-slate-800 text-slate-100 hover:bg-slate-700" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"} ${collapsed ? "w-full" : "flex-1 gap-2"}`}
+            title={isDarkMode ? "Ativar modo claro" : "Ativar modo escuro"}
+          >
+            {isDarkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            {!collapsed && <span>{isDarkMode ? "Modo claro" : "Modo escuro"}</span>}
+          </button>
+        </div>
         {!collapsed && (
           <div className="rounded-2xl border border-blue-100 bg-gradient-to-br from-[#edf4ff] via-[#eef5ff] to-[#e4edff] p-4 shadow-sm">
             <div className="flex items-start gap-3">
