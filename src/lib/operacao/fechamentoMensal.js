@@ -12,7 +12,7 @@ const mesDaCompetencia = (row) => {
 }
 
 export const temPagamentoEfetivo = (row) => Boolean(
-  row?.data_pagamento_realizada || row?.metadata?.historico_pagamentos?.length
+  row?.data_pagamento_realizada || (Array.isArray(row?.historico_pagamentos) && row.historico_pagamentos.length) || (Array.isArray(row?.metadata?.historico_pagamentos) && row.metadata.historico_pagamentos.length)
 )
 
 export const montarFechamentoMensal = (conciliacoes = []) => {
