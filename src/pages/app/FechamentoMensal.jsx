@@ -35,7 +35,7 @@ export default function FechamentoMensal() {
       }
     }
     try {
-      const rows = await paginar(() => supabase.from('conciliacoes').select('id,data_competencia,created_at,valor_cobrado,valor_glosa,valor_pago,data_pagamento,data_pagamento_realizada,metadata').eq('tenant_id', tenantAtual.id))
+      const rows = await paginar(() => supabase.from('conciliacoes').select('id,data_competencia,created_at,valor_cobrado,valor_glosa,valor_pago,data_pagamento,data_pagamento_realizada,historico_pagamentos,metadata').eq('tenant_id', tenantAtual.id))
       if (request === requestRef.current) setConciliacoes(rows)
     } catch (error) {
       if (request === requestRef.current) { setConciliacoes([]); setErro(error.message || 'Falha ao carregar os dados.'); }
