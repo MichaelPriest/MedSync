@@ -1,4 +1,4 @@
-import { NavLink } from 'react-router-dom'
+import { NavLink, useLocation } from 'react-router-dom'
 import { CircleDollarSign, Stethoscope } from 'lucide-react'
 import { useEntitlements } from '../../contexts/EntitlementsContext'
 import MedSyncSidebarIcon from './MedSyncSidebarIcons'
@@ -22,6 +22,8 @@ const products = [
 
 export default function ProductSwitcher({ collapsed = false, onNavigate }) {
   const { hasProduct, activeProducts = [] } = useEntitlements()
+  const { pathname } = useLocation()
+  const currentProduct = pathname === '/clinica' || pathname.startsWith('/clinica/') ? 'clinica' : 'conciliacao'
   const available = products.filter((product) => hasProduct(product.key))
 
   if (!available.length) return null
@@ -35,9 +37,10 @@ export default function ProductSwitcher({ collapsed = false, onNavigate }) {
             to={to}
             onClick={onNavigate}
             title={`MedSync ${label}`}
-            className={({ isActive }) => `flex h-10 w-full items-center justify-center rounded-xl border text-xs font-bold transition ${isActive ? 'border-sky-200 bg-sky-50 text-sky-700' : 'border-transparent text-slate-500 hover:bg-slate-50'}`}
+            aria-current={key === currentProduct ? 'page' : undefined}
+            className={() => `flex h-10 w-full items-center justify-center rounded-xl border text-xs font-bold transition ${key === currentProduct ? 'border-sky-200 bg-sky-50 text-sky-700' : 'border-transparent text-slate-500 hover:bg-slate-50'}`}
           >
-            {({ isActive }) => <><MedSyncSidebarIcon href={key==='conciliacao'?'produto-conciliacao':'produto-clinica'} fallback={Icon} active={isActive} compact/><span className="sr-only">{short}</span></>}
+            {() => <><MedSyncSidebarIcon href={key==='conciliacao'?'produto-conciliacao':'produto-clinica'} fallback={Icon} active={key === currentProduct} compact/><span className="sr-only">{short}</span></>}
           </NavLink>
         ))}
       </div>
@@ -57,9 +60,10 @@ export default function ProductSwitcher({ collapsed = false, onNavigate }) {
               key={key}
               to={to}
               onClick={onNavigate}
-              className={({ isActive }) => `flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-semibold transition ${isActive ? 'bg-white text-sky-700 shadow-sm ring-1 ring-slate-200' : 'text-slate-500 hover:bg-white/70 hover:text-slate-700'}`}
+              aria-current={key === currentProduct ? 'page' : undefined}
+            className={() => `flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-semibold transition ${key === currentProduct ? 'bg-white text-sky-700 shadow-sm ring-1 ring-slate-200' : 'text-slate-500 hover:bg-white/70 hover:text-slate-700'}`}
             >
-              {({ isActive }) => <><MedSyncSidebarIcon href={key==='conciliacao'?'produto-conciliacao':'produto-clinica'} fallback={Icon} active={isActive} compact/>{label}</>}
+              {() => <><MedSyncSidebarIcon href={key==='conciliacao'?'produto-conciliacao':'produto-clinica'} fallback={Icon} active={key === currentProduct} compact/>{label}</>}
             </NavLink>
           ))}
         </div>
