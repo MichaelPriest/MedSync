@@ -140,7 +140,7 @@ const AppRoutes = () => {
   useEffect(() => {
     initializeTheme()
     const media = window.matchMedia('(prefers-color-scheme: dark)')
-    const syncAppearance = () => { if (getSavedTheme() === 'system') applyTheme('system'); applyFontSize(getSavedFontSize()); applyAnimations(getSavedAnimations()) }
+    const syncAppearance = () => { applyTheme(getSavedTheme()); applyFontSize(getSavedFontSize()); applyAnimations(getSavedAnimations()) }
     media.addEventListener('change', syncAppearance); window.addEventListener('storage', syncAppearance)
     return () => { media.removeEventListener('change', syncAppearance); window.removeEventListener('storage', syncAppearance) }
   }, [])
