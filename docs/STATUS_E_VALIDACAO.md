@@ -71,3 +71,13 @@ A revisão de 79 apontamentos de segurança e 548 de desempenho permanece em and
 - `3149d60`: regressão estática da paginação TISS. A suíte completa ainda não foi executada. O teste legado de baixa sequencial contém expectativas anteriores à migração para RPC atômica e precisa de revisão junto aos testes de integração das RPCs.
 
 Nesta rodada não houve alterações de banco, execução de baixas reais, reimportação financeira ou transmissão às operadoras. Pendente: build, teste funcional com volume superior a 1.000 registros, autorização compartilhada, processamento parcial e idempotência, testes de RPC, padronização visual e compras/estoque/SaaS.
+
+
+### Continuação — pacotes 08 e 09
+
+- Componentes compartilhados: validação de formulários sem disparar eventos `invalid` durante a contagem de campos, atalhos de submissão com identificação do formulário, tabelas com cabeçalhos acessíveis, ordenação estável e separação das ações de linha dos controles internos.
+- Suprimentos: paginação dos registros e dos relacionamentos de compra, agrupamento em memória, filtro de transferências por unidade, validação de todos os itens antes das RPCs, rejeição de recebimentos duplicados.
+- Estoque: alertas de mínimo por soma das quantidades do produto na unidade, incluindo saldo zero para mínimos ativos explicitamente cadastrados; datas sem deslocamento de fuso e proteção de CSV. Consultas antigas descartadas na troca de unidade. Testes estáticos de mínimos e alertas atualizados.
+- SaaS: confirmação explícita da promoção a administrador global, seleção de candidato elegível, trava de operações simultâneas e erro de consulta visível. Não foram alteradas as permissões de backend nem promovidos usuários.
+
+Pendências: revisão visual em tema claro/escuro e dispositivos reais, testes transacionais e de carga de suprimentos, revisão das demais telas administrativas e das permissões no servidor, build e suíte completa (incluindo teste legado da baixa sequencial). Não houve alteração no banco nesta rodada.
