@@ -1,3 +1,5 @@
+import ClinicProfilePhotoEditor, { ClinicProfileAvatar } from '../../../components/clinica/ClinicProfilePhoto'
+import { compactarFotoClinica, salvarFotoClinica } from '../../../services/clinicaFotoPerfilService'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import ClinicPatientLinks, { clinicPatientLink } from '../../../components/clinica/ClinicPatientLinks'
@@ -178,6 +180,8 @@ export default function PacientesClinica() {
   const [convenios, setConvenios] = useState([])
   const [busca, setBusca] = useState('')
   const [form, setForm] = useState(vazio)
+  const [fotoChange, setFotoChange] = useState({file:null,remover:false})
+  const fotoSavingRef = useRef(false)
   const [loading, setLoading] = useState(true)
   const [salvando, setSalvando] = useState(false)
   const [checando, setChecando] = useState(null)
@@ -437,6 +441,7 @@ export default function PacientesClinica() {
 
   const retornoEdicaoRef = useRef(null)
   const abrirNovo = () => {
+    setFotoChange({file:null,remover:false})
     retornoEdicaoRef.current=null
     setEditandoId(null)
     setForm(vazio)
@@ -445,6 +450,7 @@ export default function PacientesClinica() {
   }
 
   const abrirEdicao = (paciente) => {
+    setFotoChange({file:null,remover:false})
     retornoEdicaoRef.current=drawerPaciente?.id===paciente.id?{id:paciente.id,tab:drawerTab}:null
     const principal = paciente.clinica_beneficiarios?.find((item) => item.ativo !== false)
       || paciente.clinica_beneficiarios?.[0]
@@ -500,13 +506,16 @@ export default function PacientesClinica() {
 
   const salvar = async (event) => {
     event?.preventDefault()
+    if (!tenantAtual?.id || salvando || fotoSavingRef.current) return
     if (step < 3) {
       setStep((current) => Math.min(3, current + 1))
       return
     }
 
+    fotoSavingRef.current = true
     setSalvando(true)
     try {
+      const fotoBlob = fotoChange.file ? await compactarFotoClinica(fotoChange.file) : null
       const convenio = convenios.find((item) => item.id === form.convenioId)
       const beneficiario = (form.beneficiarioId || (form.convenioId && form.numeroCarteira)) ? {
         id: form.beneficiarioId || null,
@@ -523,11 +532,15 @@ export default function PacientesClinica() {
         paciente: form,
         beneficiario,
       }
-      if (editandoId) {
-        await atualizarPacienteClinica({ ...payload, pacienteId: editandoId })
-      } else {
-        await criarPacienteClinica(payload)
+      const cadastro = editandoId
+        ? await atualizarPacienteClinica({ ...payload, pacienteId: editandoId })
+        : await criarPacienteClinica(payload)
+      let erroFoto = null
+      if (fotoBlob || fotoChange.remover) {
+        try { await salvarFotoClinica({tenantId:payload.tenantId,tipo:'pacientes',id:cadastro.id,blob:fotoBlob,remover:fotoChange.remover}) }
+        catch (error) { erroFoto = error }
       }
+      setFotoChange({file:null,remover:false})
       setNovoOpen(false)
       setEditandoId(null)
       setForm(vazio)
@@ -536,10 +549,12 @@ export default function PacientesClinica() {
       const retorno=retornoEdicaoRef.current
       retornoEdicaoRef.current=null
       if(retorno){const p=lista?.find(v=>v.id===retorno.id);if(p){setDrawerPaciente(p);setDrawerTab(retorno.tab)}}
+      if (erroFoto) { notify.error('Cadastro salvo, mas a foto não foi atualizada. Abra a edição e tente novamente: ' + erroFoto.message); return }
       notify.success(editandoId ? 'Paciente atualizado com sucesso.' : 'Paciente cadastrado com sucesso.')
     } catch (error) {
       notify.error(error.message || (editandoId ? 'Falha ao atualizar paciente.' : 'Falha ao cadastrar paciente.'))
     } finally {
+      fotoSavingRef.current = false
       setSalvando(false)
     }
   }
@@ -861,7 +876,7 @@ export default function PacientesClinica() {
             onRowClick={abrirDetalhesPaciente}
             columns={[
               { key:'numero_prontuario', header:'Prontuário', className:'font-mono text-xs font-bold text-[#0757f2]', cell:(p)=>`#${p.numero_prontuario || '—'}` },
-              { key:'nome', header:'Paciente', cell:(p)=><div className="flex min-w-0 items-center gap-3"><div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-[#0757f2]">{(p.nome||'?').slice(0,2).toUpperCase()}</div><div className="min-w-0"><p className="truncate text-sm font-semibold text-slate-900">{p.nome}</p><p className="truncate text-[11px] text-slate-400">Prontuário #{p.numero_prontuario || '—'} · CPF {p.cpf || 'não informado'}</p></div></div> },
+              { key:'nome', header:'Paciente', cell:(p)=><div className="flex min-w-0 items-center gap-3"><ClinicProfileAvatar tipo="pacientes" pessoa={p} className="h-9 w-9 text-xs"/><div className="min-w-0"><p className="truncate text-sm font-semibold text-slate-900">{p.nome}</p><p className="truncate text-[11px] text-slate-400">Prontuário #{p.numero_prontuario || '—'} · CPF {p.cpf || 'não informado'}</p></div></div> },
               { key:'idade', header:'Idade', sortValue:(p)=>ageFromDate(p.data_nascimento) ?? -1, className:'text-xs text-slate-600', cell:(p)=>ageFromDate(p.data_nascimento)!==null?`${ageFromDate(p.data_nascimento)} anos`:'—' },
               { key:'contato', header:'Contato', sortValue:(p)=>p.telefone || p.email || '', cell:(p)=><div><p className="text-xs text-slate-700">{p.telefone || '—'}</p><p className="mt-0.5 max-w-[160px] truncate text-[11px] text-slate-400">{p.email || ''}</p></div> },
               { key:'convenio', header:'Convênio', sortValue:(p)=>{const b=p.clinica_beneficiarios||[];const principal=b.find((item)=>item.ativo!==false)||b[0];return principal?.convenios?.nome||''}, cell:(p)=>{const b=p.clinica_beneficiarios||[];const principal=b.find((item)=>item.ativo!==false)||b[0];return <div><p className="text-xs font-medium text-slate-700">{principal?.convenios?.nome || 'Sem convênio'}</p><p className="mt-0.5 text-[11px] text-slate-400">{principal?.plano || ''}</p></div>} },
@@ -915,13 +930,13 @@ export default function PacientesClinica() {
 
       <ClinicModal
         open={novoOpen}
-        onOpenChange={(open) => { setNovoOpen(open); if (!open) { setEditandoId(null); setForm(vazio); setStep(0) } }}
+        onOpenChange={(open) => { if (salvando || fotoSavingRef.current) return; setNovoOpen(open); if (!open) { setFotoChange({file:null,remover:false}); setEditandoId(null); setForm(vazio); setStep(0) } }}
         title={editandoId ? "Editar paciente" : "Cadastrar novo paciente"}
         description={editandoId ? "Atualize os dados cadastrais, contato e vínculo principal do convênio." : "Cadastro assistencial em etapas."}
         size="xl"
         footer={
           <div className="flex items-center justify-end gap-2">
-            <button type="button" onClick={() => step > 0 ? setStep(step - 1) : setNovoOpen(false)} className={clinicSecondaryButtonClass}>
+            <button type="button" disabled={salvando} onClick={() => step > 0 ? setStep(step - 1) : setNovoOpen(false)} className={clinicSecondaryButtonClass}>
               {step > 0 ? 'Voltar' : 'Cancelar'}
             </button>
             <button type="submit" form="clinic-new-patient" disabled={salvando} className={clinicPrimaryButtonClass}>
@@ -950,6 +965,7 @@ export default function PacientesClinica() {
                 <ClinicFormHint>
                   Comece pelos dados de identificação. Os campos obrigatórios ficam acompanhados do progresso no topo do formulário.
                 </ClinicFormHint>
+                <ClinicProfilePhotoEditor tipo="pacientes" pessoa={{id:editandoId,nome:form.nome,foto_atualizada_em:pacientes.find(p=>p.id===editandoId)?.foto_atualizada_em}} change={fotoChange} onChange={setFotoChange} disabled={salvando}/>
                 <ClinicFormSection title="Dados pessoais" description="Identificação principal do paciente e informações usadas no prontuário." icon={UserRound} tone="blue">
                   <ClinicFormGrid>
                     <ClinicFormField label="Nome completo" required className="md:col-span-2">
@@ -1183,7 +1199,7 @@ export default function PacientesClinica() {
         {drawerPaciente && (
           <div className="space-y-4">
             <div className="flex items-start gap-3 border-b border-slate-100 pb-4">
-              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-blue-100 text-xl font-bold text-[#0757f2]">{drawerPaciente.nome?.slice(0, 2).toUpperCase()}</div>
+              <ClinicProfileAvatar tipo="pacientes" pessoa={drawerPaciente} className="h-16 w-16 text-xl"/>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-lg font-bold text-slate-950">{drawerPaciente.nome}</h3>
