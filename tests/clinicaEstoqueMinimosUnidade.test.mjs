@@ -30,6 +30,7 @@ test('serviço e interface aplicam o mínimo específico e mantêm fallback ao c
   assert.match(service, /clinica_estoque_minimos_unidade/)
   assert.match(page, /value: 'minimos', label: 'Mínimos por unidade'/)
   assert.match(page, /minimoEstoque\(r\)/)
-  assert.match(page, /configurado\?\.estoque_minimo \?\? s\.clinica_estoque_produtos\?\.estoque_minimo/)
+  assert.match(page, /minimos\.get\(s\.id\)\?\.estoque_minimo \?\? s\.clinica_estoque_produtos\?\.estoque_minimo/)
+  assert.match(page, /grupo\.quantidade \+= Number\(saldo\.quantidade \|\| 0\)/)
   assert.match(page, /Salvar mínimo por unidade/)
 })
