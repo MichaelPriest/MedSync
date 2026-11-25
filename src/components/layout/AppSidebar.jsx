@@ -69,16 +69,21 @@ export default function AppSidebar() {
   const [showUserMenu, setShowUserMenu] = useState(false)
   const [isMobile, setIsMobile] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
-  const [theme, setTheme] = useState(getSavedTheme)
-  const isDarkMode = resolveTheme(theme) === 'dark'
+  const [isDarkMode, setIsDarkMode] = useState(() => resolveTheme(getSavedTheme()) === 'dark')
 
   useEffect(() => {
-    localStorage.setItem('theme', theme)
-    applyTheme(theme)
-  }, [theme])
+    const sync = () => setIsDarkMode(resolveTheme(getSavedTheme()) === 'dark')
+    window.addEventListener('medsync:theme-change', sync)
+    window.addEventListener('storage', sync)
+    sync()
+    return () => { window.removeEventListener('medsync:theme-change', sync); window.removeEventListener('storage', sync) }
+  }, [])
 
   const toggleTheme = useCallback(() => {
-    setTheme((prev) => resolveTheme(prev) === 'dark' ? 'light' : 'dark')
+    const next = resolveTheme(getSavedTheme()) === 'dark' ? 'light' : 'dark'
+    localStorage.setItem('theme', next)
+    applyTheme(next)
+    setIsDarkMode(next === 'dark')
   }, [])
 
   useEffect(() => {
