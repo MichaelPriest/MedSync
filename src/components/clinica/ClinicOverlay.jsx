@@ -22,7 +22,7 @@ function useClinicFormCompletion(open) {
         if (element.getAttribute('aria-label') || element.getAttribute('aria-labelledby')) return
         const id = element.getAttribute('id')
         if (id && Array.from(root.querySelectorAll('label[for]')).some(label => label.htmlFor === id)) return
-        if (element.closest('label')) return
+        if (element.closest('label') || element.labels?.length) return
         const fallback = element.getAttribute('placeholder')
           || (element.tagName === 'SELECT' ? element.options?.[0]?.textContent : '')
           || element.getAttribute('name')
@@ -30,28 +30,29 @@ function useClinicFormCompletion(open) {
       })
 
       const requiredControls = controls.filter((element) => element.required)
-      const valid = requiredControls.filter((element) => element.checkValidity()).length
-      const invalid = controls.filter((element) => !element.checkValidity()).length
+      const valid = requiredControls.filter((element) => element.validity.valid).length
+      const invalid = controls.filter((element) => !element.validity.valid).length
       setState(current => current.required === requiredControls.length && current.valid === valid && current.invalid === invalid ? current : { required: requiredControls.length, valid, invalid })
     }
 
     const onInvalid = (event) => {
       const target = event.target
       if (target?.setAttribute) target.setAttribute('data-clinic-invalid', 'true')
-      window.requestAnimationFrame(() => target?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }))
+      window.requestAnimationFrame(() => target?.scrollIntoView?.({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }))
       update()
     }
 
     const onChange = (event) => {
       const target = event.target
-      if (target?.checkValidity?.()) target.removeAttribute?.('data-clinic-invalid')
+      if (target?.validity?.valid) target.removeAttribute?.('data-clinic-invalid')
       update()
     }
 
     update()
     const onKeyDown = (event) => {
       if (!(event.ctrlKey || event.metaKey) || event.key !== 'Enter') return
-      const form = event.target?.closest?.('form') || root.querySelector('form')
+      const forms = root.querySelectorAll('form')
+      const form = event.target?.closest?.('form') || (forms.length === 1 ? forms[0] : null)
       if (!form || typeof form.requestSubmit !== 'function') return
       event.preventDefault()
       const dialog = root.closest('[role="dialog"]') || root
