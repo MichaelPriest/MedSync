@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import ClinicProfilePhotoEditor, { ClinicProfileAvatar } from '../../../components/clinica/ClinicProfilePhoto'
+import { compactarFotoClinica, salvarFotoClinica } from '../../../services/clinicaFotoPerfilService'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, BadgeCheck, Briefcase, Clock3, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
 import { AgendaClinicaIcon as CalendarDays, DocumentoClinicoIcon as FileText, AtendimentoClinicoIcon as Stethoscope, ProfissionalClinicoIcon as UserCog } from '../../../components/layout/MedSyncCoreIcons'
@@ -97,6 +99,8 @@ export default function ProfissionaisClinica() {
   const [conselhos, setConselhos] = useState([])
   const [usuarios, setUsuarios] = useState([])
   const [form, setForm] = useState(vazio)
+  const [fotoChange, setFotoChange] = useState({file:null,remover:false})
+  const fotoSavingRef = useRef(false)
   const [contratoForm, setContratoForm] = useState(contratoVazio)
   const [documentoForm, setDocumentoForm] = useState(documentoVazio)
   const [busca, setBusca] = useState('')
@@ -155,6 +159,7 @@ export default function ProfissionaisClinica() {
   }
 
   const abrirNovo = () => {
+    setFotoChange({file:null,remover:false})
     setEditandoId(null)
     setForm(vazio)
     setContratoForm(contratoVazio)
@@ -163,6 +168,7 @@ export default function ProfissionaisClinica() {
   }
 
   const abrirEdicao = (profissional) => {
+    setFotoChange({file:null,remover:false})
     const contrato = (profissional.clinica_profissional_contratos || []).find((item) => item.status === 'ativo')
       || profissional.clinica_profissional_contratos?.[0]
       || null
@@ -431,8 +437,11 @@ export default function ProfissionaisClinica() {
   }
   const salvar = async (event) => {
     event.preventDefault()
+    if (!tenantAtual?.id || salvando || fotoSavingRef.current) return
+    fotoSavingRef.current = true
     setSalvando(true)
     try {
+      const fotoBlob = fotoChange.file ? await compactarFotoClinica(fotoChange.file) : null
       const payload = {
         tenantId: tenantAtual.id,
         unidadeId: unidadeAtual?.id || null,
@@ -440,17 +449,22 @@ export default function ProfissionaisClinica() {
         contrato: contratoForm.vigenciaInicio ? contratoForm : null,
         documento: documentoForm.tipo || documentoForm.numero ? documentoForm : null,
       }
-      if (editandoId) {
-        await atualizarProfissionalClinica({ ...payload, profissionalId: editandoId })
-      } else {
-        await criarProfissionalClinica(payload)
+      const cadastro = editandoId
+        ? await atualizarProfissionalClinica({ ...payload, profissionalId: editandoId })
+        : await criarProfissionalClinica(payload)
+      let erroFoto = null
+      if (fotoBlob || fotoChange.remover) {
+        try { await salvarFotoClinica({tenantId:payload.tenantId,tipo:'profissionais',id:cadastro.id,blob:fotoBlob,remover:fotoChange.remover}) }
+        catch (error) { erroFoto = error }
       }
+      setFotoChange({file:null,remover:false})
       setModalOpen(false)
       setEditandoId(null)
       setForm(vazio)
       setContratoForm(contratoVazio)
       setDocumentoForm(documentoVazio)
       await carregar()
+      if (erroFoto) { notify.error('Cadastro salvo, mas a foto não foi atualizada. Abra a edição e tente novamente: ' + erroFoto.message); return }
       await clinicSuccess(
         editandoId ? 'Profissional atualizado!' : 'Profissional cadastrado!',
         form.habilitadoTiss
@@ -460,6 +474,7 @@ export default function ProfissionaisClinica() {
     } catch (error) {
       notify.error(error.message || (editandoId ? 'Falha ao atualizar profissional.' : 'Falha ao cadastrar profissional.'))
     } finally {
+      fotoSavingRef.current = false
       setSalvando(false)
     }
   }
@@ -519,7 +534,7 @@ export default function ProfissionaisClinica() {
           pageSize={12}
           initialSort={{ key:'nome', direction:'asc' }}
           columns={[
-            { key:'nome', header:'Profissional', cell:(p)=><div className="flex items-center gap-3"><div className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-50 text-[#0757f2]"><Stethoscope className="h-4 w-4"/></div><div><p className="text-sm font-semibold text-slate-900">{p.nome}</p><p className="text-[10px] text-slate-400">{p.cpf || 'CPF não informado'} · {p.ativo===false?'Inativo':'Ativo'}</p></div></div> },
+            { key:'nome', header:'Profissional', cell:(p)=><div className="flex items-center gap-3"><ClinicProfileAvatar tipo="profissionais" pessoa={p} className="h-9 w-9 text-xs"/><div><p className="text-sm font-semibold text-slate-900">{p.nome}</p><p className="text-[10px] text-slate-400">{p.cpf || 'CPF não informado'} · {p.ativo===false?'Inativo':'Ativo'}</p></div></div> },
             { key:'especialidade', header:'Especialidade / ocupação', className:'text-xs text-slate-600', cell:(p)=>[p.especialidade, ...(p.especialidades_adicionais || []).map((item) => item.especialidade)].filter(Boolean).join(' · ') || '—' },
             { key:'cbo', header:'CBO TUSS 24', className:'text-xs font-semibold text-slate-800', cell:(p)=>p.cbo||'—' },
             { key:'conselho', header:'Conselho TUSS 26', sortValue:(p)=>p.codigo_conselho_ans || p.conselho || '', cell:(p)=><div className="text-xs text-slate-600">{p.codigo_conselho_ans?`${p.codigo_conselho_ans} · ${p.conselho || 'Conselho'}`:(p.conselho||'—')}{p.numero_conselho?<span className="block text-[10px] text-slate-400">{p.numero_conselho}{p.uf_conselho?`/${p.uf_conselho}`:''}</span>:null}</div> },
@@ -534,13 +549,13 @@ export default function ProfissionaisClinica() {
 
       <ClinicModal
         open={modalOpen}
-        onOpenChange={(open) => { setModalOpen(open); if (!open) { setEditandoId(null); setForm(vazio); setContratoForm(contratoVazio); setDocumentoForm(documentoVazio) } }}
+        onOpenChange={(open) => { if (salvando || fotoSavingRef.current) return; setModalOpen(open); if (!open) { setFotoChange({file:null,remover:false}); setEditandoId(null); setForm(vazio); setContratoForm(contratoVazio); setDocumentoForm(documentoVazio) } }}
         title={editandoId ? "Editar profissional" : "Cadastrar profissional"}
         description="Dados administrativos e habilitação TISS ficam separados para não inventar informação regulatória."
         size="xl"
         footer={
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setModalOpen(false)} className={clinicSecondaryButtonClass}>Cancelar</button>
+            <button type="button" disabled={salvando} onClick={() => setModalOpen(false)} className={clinicSecondaryButtonClass}>Cancelar</button>
             <button type="submit" form="clinic-new-professional" disabled={salvando} className={clinicPrimaryButtonClass}>
               {salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}{editandoId ? 'Salvar alterações' : 'Cadastrar profissional'}
             </button>
@@ -552,6 +567,7 @@ export default function ProfissionaisClinica() {
             Cadastre primeiro a identidade profissional e o acesso. Informe o CBO da especialidade. Os códigos de cobrança são configurados uma vez por convênio, CBO e tipo de sessão em Clínica › Convênios.
           </ClinicFormHint>
 
+          <ClinicProfilePhotoEditor tipo="profissionais" pessoa={{id:editandoId,nome:form.nome,foto_atualizada_em:lista.find(p=>p.id===editandoId)?.foto_atualizada_em}} change={fotoChange} onChange={setFotoChange} disabled={salvando}/>
           <ClinicFormSection title="Identificação profissional" description="Dados básicos usados na agenda, no atendimento e na identificação do prestador." icon={Stethoscope} tone="blue">
             <ClinicFormGrid>
               <ClinicFormField label="Nome completo" required className="md:col-span-2">
@@ -824,7 +840,7 @@ export default function ProfissionaisClinica() {
           <div className="space-y-5">
             <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
               <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 items-center justify-center rounded-full bg-blue-100 text-[#0757f2]"><Stethoscope className="h-5 w-5" /></div>
+                <ClinicProfileAvatar tipo="profissionais" pessoa={gestaoProfissional} className="h-11 w-11 text-sm"/>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-bold text-slate-900">{gestaoProfissional.nome}</p>
                   <p className="mt-0.5 text-xs text-slate-500">{gestaoProfissional.especialidade || 'Especialidade não informada'}{gestaoProfissional.numero_conselho ? ' · ' + (gestaoProfissional.conselho || '') + ' ' + gestaoProfissional.numero_conselho : ''}</p>
