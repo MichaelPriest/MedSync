@@ -2636,7 +2636,24 @@ export async function listarAnexosGuiaClinica({ tenantId, guia }) {
   const resultados = await Promise.all(consultas)
   const erro = resultados.find((result) => result.error)?.error
   if (erro) throw clinicRuntimeError(erro)
-  return [...new Map(resultados.flatMap((result) => result.data || []).map((anexo) => [anexo.id, anexo])).values()]
+  const anexos = [...new Map(resultados.flatMap((result) => result.data || []).map((anexo) => [anexo.id, anexo])).values()]
+  const idsAtendimentoAnexos = [...new Set(anexos.map((anexo) => anexo.atendimento_id).filter(Boolean))]
+  let atendimentosPorId = new Map()
+  if (idsAtendimentoAnexos.length) {
+    const { data, error } = await supabase
+      .from('clinica_atendimentos')
+      .select('id,codigo_atendimento,data_entrada')
+      .eq('tenant_id', tenantId)
+      .in('id', idsAtendimentoAnexos)
+    if (error) throw clinicRuntimeError(error)
+    atendimentosPorId = new Map((data || []).map((item) => [item.id, item]))
+  }
+  return anexos
+    .map((anexo) => ({
+      ...anexo,
+      atendimento_codigo: atendimentosPorId.get(anexo.atendimento_id)?.codigo_atendimento || null,
+      atendimento_data: atendimentosPorId.get(anexo.atendimento_id)?.data_entrada || null,
+    }))
     .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
 }
 
