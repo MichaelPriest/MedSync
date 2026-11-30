@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../../contexts/AuthContext'
 import ClinicPatientLinks from '../../../components/clinica/ClinicPatientLinks'
 import ClinicPatientPriorAuth from '../../../components/clinica/ClinicPatientPriorAuth'
+import ClinicAuthorizationAttachments from '../../../components/clinica/ClinicAuthorizationAttachments'
 import { AlertCircle, CheckCircle2, KeyRound, Loader2, XCircle } from 'lucide-react'
 import { GuiaAutorizadaIcon as ShieldCheck } from '../../../components/layout/MedSyncTissIcons'
 import {
@@ -467,6 +468,14 @@ export default function AutorizacoesClinica() {
                   Salvar autorização manual
                 </button>
               </div>
+
+              <ClinicAuthorizationAttachments
+                tenantId={tenantAtual.id}
+                pacienteId={selecionada.paciente_id}
+                atendimentoId={selecionada.atendimento_id}
+                metadata={{ tipo: 'autorizacao_clinica', guia_autorizacao_id: selecionada.id }}
+                title="Anexo da autorização"
+              />
 
               <div className="grid gap-3 sm:grid-cols-2">
                 {[
