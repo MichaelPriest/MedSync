@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import ClinicProcedurePicker from './ClinicProcedurePicker'
-import { Plus, RefreshCw, FileText, Pencil, Link2, CalendarDays, Paperclip, Upload, Loader2 } from 'lucide-react'
+import { Plus, RefreshCw, FileText, Pencil, Link2, CalendarDays, Paperclip } from 'lucide-react'
 import { GuiaAutorizadaIcon } from '../layout/MedSyncTissIcons'
 import { supabase } from '../../lib/supabase/client'
 import { uploadAnexoClinica } from '../../services/clinicaTissRuntimeService'
