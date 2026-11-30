@@ -136,6 +136,7 @@ export default function FaturamentoClinicaTiss() {
   const [salvandoItem, setSalvandoItem] = useState(false)
   const [filtroDespesa, setFiltroDespesa] = useState('todos')
   const [buscaLancamento, setBuscaLancamento] = useState('')
+  const [agruparLancamentosCodigo, setAgruparLancamentosCodigo] = useState(false)
   const [autorizacoesGuias, setAutorizacoesGuias] = useState({})
   const [agrupamentoErro, setAgrupamentoErro] = useState('')
   const [imprimindoGuia, setImprimindoGuia] = useState(false)
@@ -477,6 +478,30 @@ export default function FaturamentoClinicaTiss() {
     (lancamentosTab!=='outra_despesa'||filtroDespesa==='todos'||i.tipo_despesa===filtroDespesa||i.codigo_despesa===TISS_OUTRAS_DESPESAS_CATEGORIAS.find(c=>c.value===filtroDespesa)?.codigoDespesa)
     && [i.codigo_procedimento,i.descricao,i.cbo,profissionais.find(p=>p.id===i.profissional_id)?.nome].filter(Boolean).join(' ').toLowerCase().includes(buscaLancamento.trim().toLowerCase())
   )
+  const linhasLancamentoExibidas = useMemo(() => {
+    if (!agruparLancamentosCodigo) return linhasLancamento
+    const grupos = new Map()
+    for (const lancamento of linhasLancamento) {
+      const codigo = String(lancamento.codigo_procedimento || '').trim()
+      const tabela = String(lancamento.codigo_tabela || '')
+      const chave = codigo ? `${tabela}::${codigo}` : `sem-codigo::${lancamento.id}`
+      if (!grupos.has(chave)) {
+        grupos.set(chave, { ...lancamento, _agrupadoVisual: true, _itensOriginais: [lancamento], quantidade: Number(lancamento.quantidade || 0), valor_total: Number(lancamento.valor_total || 0), _valorPonderado: Number(lancamento.valor_unitario || 0) * Number(lancamento.quantidade || 0) })
+      } else {
+        const grupo = grupos.get(chave)
+        grupo._itensOriginais.push(lancamento)
+        grupo.quantidade += Number(lancamento.quantidade || 0)
+        grupo.valor_total += Number(lancamento.valor_total || 0)
+        grupo._valorPonderado += Number(lancamento.valor_unitario || 0) * Number(lancamento.quantidade || 0)
+      }
+    }
+    return [...grupos.values()].map(grupo => ({
+      ...grupo,
+      valor_unitario: grupo.quantidade ? grupo._valorPonderado / grupo.quantidade : 0,
+      _quantidadeLancamentos: grupo._itensOriginais.length,
+    }))
+  }, [linhasLancamento, agruparLancamentosCodigo])
+
   const iniciarEdicao = (i) => setEdicaoItem({id:i.id,guiaId:selecionada.id,codigo:i.codigo_procedimento,descricao:i.descricao,quantidadeAnterior:String(i.quantidade),quantidade:String(i.quantidade),valorUnitario:Number(i.valor_unitario||0),consolidado:Boolean(i.metadata?.origem_item_guia_id||i.metadata?.consolidacao_tiss),horaFinal:String(i.metadata?.hora_final||'').slice(0,5),via:i.via_acesso||'',tecnica:i.tecnica_utilizada||'',grau:i.metadata?.grau_participacao||'',unidade:i.unidade_medida||'',despesa:i.tipo_lancamento==='outra_despesa'})
   const salvarEdicao = async (event) => {
     event.preventDefault()
@@ -1142,8 +1167,14 @@ export default function FaturamentoClinicaTiss() {
                           {value:'outra_despesa',label:'Outras despesas',count:itens.filter(i=>i.tipo_lancamento==='outra_despesa').length,icon:FileText}
                         ]}/>
                         {lancamentosTab==='outra_despesa'&&<div className="flex flex-wrap gap-2">{[{value:'todos',label:'Todos'},...TISS_OUTRAS_DESPESAS_CATEGORIAS].map(c=><button key={c.value} type="button" onClick={()=>setFiltroDespesa(c.value)} className={'rounded-lg border px-3 py-2 text-xs font-semibold '+(filtroDespesa===c.value?'border-blue-200 bg-blue-50 text-blue-700':'border-slate-200 text-slate-600')}>{c.label}</button>)}</div>}
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                          <div><p className="text-xs font-bold text-slate-800">Visualização dos lançamentos</p><p className="text-[10px] text-slate-500">Agrupa somente para exibição; os lançamentos originais permanecem intactos.</p></div>
+                          <button type="button" aria-pressed={agruparLancamentosCodigo} onClick={()=>setAgruparLancamentosCodigo(v=>!v)} className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-bold transition ${agruparLancamentosCodigo?'border-blue-300 bg-blue-50 text-blue-700':'border-slate-200 bg-white text-slate-600'}`}>
+                            <Layers3 className="h-4 w-4"/>{agruparLancamentosCodigo?'Exibindo por código':'Unificar por código'}
+                          </button>
+                        </div>
                         <ClinicSearch value={buscaLancamento} onChange={e=>setBuscaLancamento(e.target.value)} placeholder="Buscar lançamento, código, descrição ou CBO..."/>
-                        <ClinicDataTable data={linhasLancamento} loading={detalheLoading} minWidth="1180px" pageSize={15} emptyTitle="Nenhum lançamento encontrado" columns={[
+                        <ClinicDataTable data={linhasLancamentoExibidas} loading={detalheLoading} minWidth="1180px" pageSize={15} emptyTitle="Nenhum lançamento encontrado" columns={[
                           {key:'sequencia',header:'Seq.'},
                           {key:'data_execucao',header:'Execução',cell:i=>i.data_execucao?new Date(i.data_execucao).toLocaleDateString('pt-BR'):'—'},
                           {key:'hora_inicio',header:'Início',cell:i=>i.data_execucao?new Date(i.data_execucao).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'—'},
@@ -1153,11 +1184,11 @@ export default function FaturamentoClinicaTiss() {
                           {key:'codigo_procedimento',header:'Código'},
                           {key:'descricao',header:'Descrição',cell:i=><span className="block min-w-[190px] whitespace-normal">{i.descricao||'—'}</span>},
                           ...(lancamentosTab==='procedimento'?[{key:'profissional_id',header:'Executante',cell:i=>profissionais.find(p=>p.id===i.profissional_id)?.nome||'—'},{key:'cbo',header:'CBO'}]:[]),
-                          {key:'quantidade',header:'Qtd.'},
+                          {key:'quantidade',header:'Qtd.',cell:i=><span className={i._agrupadoVisual&&i._quantidadeLancamentos>1?'font-extrabold text-blue-700':''}>{Number(i.quantidade||0).toLocaleString('pt-BR')} {i._agrupadoVisual&&i._quantidadeLancamentos>1?<span className="ml-1 text-[9px] font-semibold text-slate-400">({i._quantidadeLancamentos} lançamentos)</span>:null}</span>},
                           {key:'valor_unitario',header:'Unitário',cell:i=>money(i.valor_unitario)},
                           {key:'valor_total',header:'Total',cell:i=><strong>{money(i.valor_total)}</strong>},
                           {key:'validacao',header:'Autorização',cell:i=><ClinicStatusBadge tone={i.metadata?.autorizacao_status==='autorizado'?'emerald':i.metadata?.autorizacao_status==='pendente'?'amber':'slate'}>{i.metadata?.autorizacao_status||'Não informada'}</ClinicStatusBadge>},
-                          {key:'acoes',header:'Ações',sortable:false,cell:i=><div className="flex gap-1"><button type="button" title="Editar detalhes" aria-label="Editar detalhes" disabled={!guiaEditavel} className="rounded-lg border border-slate-200 p-2 text-blue-600 disabled:opacity-30" onClick={()=>iniciarEdicao(i)}><Pencil className="h-4 w-4"/></button><button type="button" title="Duplicar para novo lançamento" aria-label="Duplicar para novo lançamento" disabled={!guiaEditavel} className="rounded-lg border border-slate-200 p-2 text-slate-600 disabled:opacity-30" onClick={()=>abrirLancamento(i.tipo_lancamento==='outra_despesa'?'outra_despesa':'procedimento',i)}><Copy className="h-4 w-4"/></button></div>}
+                          {key:'acoes',header:'Ações',sortable:false,cell:i=>i._agrupadoVisual&&i._quantidadeLancamentos>1?<button type="button" title="Ver lançamentos individuais" onClick={()=>setAgruparLancamentosCodigo(false)} className="rounded-lg border border-blue-200 bg-blue-50 px-2 py-1.5 text-[10px] font-bold text-blue-700">Ver itens ({i._quantidadeLancamentos})</button>:<div className="flex gap-1"><button type="button" title="Editar detalhes" aria-label="Editar detalhes" disabled={!guiaEditavel} className="rounded-lg border border-slate-200 p-2 text-blue-600 disabled:opacity-30" onClick={()=>iniciarEdicao(i)}><Pencil className="h-4 w-4"/></button><button type="button" title="Duplicar para novo lançamento" aria-label="Duplicar para novo lançamento" disabled={!guiaEditavel} className="rounded-lg border border-slate-200 p-2 text-slate-600 disabled:opacity-30" onClick={()=>abrirLancamento(i.tipo_lancamento==='outra_despesa'?'outra_despesa':'procedimento',i)}><Copy className="h-4 w-4"/></button></div>}
                         ]}/>
                         <div className="grid gap-3 md:grid-cols-[1fr_1fr]">
                           <div className="rounded-xl border border-slate-200 p-4"><h4 className="font-bold text-slate-900">Resumo financeiro</h4><div className="mt-3 space-y-2 text-sm"><div className="flex justify-between"><span>Procedimentos</span><strong>{money(totaisLancamentos.procedimentos)}</strong></div><div className="flex justify-between"><span>Outras despesas</span><strong>{money(totaisLancamentos.outrasDespesas)}</strong></div><div className="flex justify-between border-t pt-3 font-bold"><span>Total dos itens</span><span>{money(totaisLancamentos.total)}</span></div></div></div>
