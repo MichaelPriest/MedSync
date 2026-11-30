@@ -2200,7 +2200,7 @@ export async function listarGuiasAutorizacaoClinica({ tenantId, unidadeId = null
   if (!tenantId) return []
   let query = supabase
     .from('clinica_guias_tiss')
-    .select('id,tenant_id,unidade_id,atendimento_id,paciente_id,beneficiario_id,convenio_id,numero_guia_prestador,numero_guia_operadora,protocolo,tipo_guia,status,autorizacao_id,clinica_pacientes(nome),clinica_beneficiarios(numero_carteira,atendimento_rn),convenios(nome)')
+    .select('id,tenant_id,unidade_id,atendimento_id,paciente_id,beneficiario_id,convenio_id,numero_guia_prestador,numero_guia_operadora,protocolo,tipo_guia,status,autorizacao_id,clinica_pacientes(nome),clinica_beneficiarios(numero_carteira,atendimento_rn,registro_ans,validade_carteira),convenios(nome,registro_ans)')
     .eq('tenant_id', tenantId)
     .neq('status', 'cancelada')
     .order('created_at', { ascending: false })
@@ -2294,6 +2294,7 @@ export async function registrarAutorizacaoManualClinica({
   coberturaFim = null,
   protocolo = null,
   observacao = null,
+  dadosGuia = {},
 }) {
   if (!tenantId || !guia?.id) throw new Error('Selecione uma guia para registrar a autorização manual.')
 
@@ -2312,6 +2313,7 @@ export async function registrarAutorizacaoManualClinica({
     p_cobertura_fim:coberturaFim||null,
     p_protocolo: clean(protocolo),
     p_observacao: clean(observacao),
+    p_dados_guia: Object.fromEntries(Object.entries(dadosGuia || {}).map(([key,value]) => [key,typeof value === 'string' ? value.trim() : value]).filter(([,value]) => value !== '' && value !== null && value !== undefined)),
   })
 
   if (error) throw clinicRuntimeError(error)
