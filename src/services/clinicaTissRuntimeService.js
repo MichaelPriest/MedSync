@@ -2664,6 +2664,7 @@ export async function uploadAnexoClinica({
   file,
   categoria = 'documento',
   descricao = null,
+  metadata = null,
 }) {
   if (!tenantId || !pacienteId || !file) throw new Error('Selecione um arquivo para anexar.')
   if (!file.name || !file.size) throw new Error('O arquivo selecionado está vazio ou inválido.')
@@ -2703,6 +2704,7 @@ export async function uploadAnexoClinica({
       storagePath,
       tamanhoBytes: file.size,
       descricao,
+      metadata,
     })
   } catch (error) {
     await supabase.storage.from('anexos').remove([storagePath])
@@ -2733,6 +2735,7 @@ export async function registrarAnexoClinicaMetadata({
   storagePath,
   tamanhoBytes = null,
   descricao = null,
+  metadata = null,
 }) {
   if (!tenantId || !pacienteId || !clean(nomeArquivo) || !clean(storagePath)) {
     throw new Error('Dados do anexo incompletos.')
@@ -2749,6 +2752,7 @@ export async function registrarAnexoClinicaMetadata({
       storage_path: clean(storagePath),
       tamanho_bytes: tamanhoBytes === null || tamanhoBytes === undefined ? null : Number(tamanhoBytes),
       descricao: clean(descricao),
+      metadata: metadata && typeof metadata === 'object' ? metadata : {},
     })
     .select('*')
     .single()
