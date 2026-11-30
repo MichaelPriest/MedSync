@@ -2,6 +2,17 @@ import Swal from 'sweetalert2'
 import 'sweetalert2/dist/sweetalert2.min.css'
 
 const brand = {
+  // SweetAlert2 também é usado sobre os diálogos Radix da Clínica. O Radix
+  // bloqueia ponteiros no body enquanto o diálogo pai está aberto; reabilitamos
+  // a interação no container do alerta para que os botões da confirmação
+  // continuem clicáveis e o usuário consiga cancelar/fechar normalmente.
+  didOpen: () => {
+    const container = Swal.getContainer()
+    if (container) {
+      container.style.pointerEvents = 'auto'
+      container.style.zIndex = '200'
+    }
+  },
   buttonsStyling: false,
   reverseButtons: true,
   focusCancel: true,
