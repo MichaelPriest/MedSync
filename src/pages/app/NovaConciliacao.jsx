@@ -1003,32 +1003,61 @@ export default function NovaConciliacao() {
   }
 
   const importarGuiasAposSalvar = async (conciliacaoId) => {
-    if (!guiasParaImportar || !conciliacaoId) return
-    
-    try {
-      const guiasResumoInternacao = guiasParaImportar.getElementsByTagName('ans:guiaResumoInternacao') ||
-                                     guiasParaImportar.getElementsByTagName('guiaResumoInternacao')
-      const guiasSPADT = guiasParaImportar.getElementsByTagName('ans:guiaSP-SADT') ||
-                          guiasParaImportar.getElementsByTagName('guiaSP-SADT')
-      
-      let guiasImportadas = 0
-      
-      for (let i = 0; i < guiasResumoInternacao.length; i++) {
-        const guiaData = extrairGuiaResumoInternacao(guiasResumoInternacao[i], tenantAtual.id, conciliacaoId, formData.convenio_id, formData.unidade_id)
-        const { error } = await supabase.from('guias_tiss').insert(guiaData)
-        if (!error) guiasImportadas++
-      }
-      
-      for (let i = 0; i < guiasSPADT.length; i++) {
-        const guiaData = extrairGuiaSPADT(guiasSPADT[i], tenantAtual.id, conciliacaoId, formData.convenio_id, formData.unidade_id)
-        const { error } = await supabase.from('guias_tiss').insert(guiaData)
-        if (!error) guiasImportadas++
-      }
-      
-      console.log(`✅ ${guiasImportadas} guias importadas com sucesso`)
-    } catch (error) {
-      console.error('Erro ao importar guias:', error)
+    if (!guiasParaImportar || !conciliacaoId) return 0
+
+    // Grava em blocos para reduzir round-trips sem exceder o limite da Data API.
+    // Qualquer falha é propagada ao handleSubmit, que reverte guias, glosas e conciliação.
+    const GUIAS_BATCH_SIZE = 50
+    const guiasResumoInternacao = guiasParaImportar.getElementsByTagName('ans:guiaResumoInternacao')
+    const guiasSPADT = guiasParaImportar.getElementsByTagName('ans:guiaSP-SADT')
+    const elementosInternacao = guiasResumoInternacao.length
+      ? guiasResumoInternacao
+      : guiasParaImportar.getElementsByTagName('guiaResumoInternacao')
+    const elementosSPADT = guiasSPADT.length
+      ? guiasSPADT
+      : guiasParaImportar.getElementsByTagName('guiaSP-SADT')
+
+    const rows = []
+    for (let i = 0; i < elementosInternacao.length; i++) {
+      rows.push(extrairGuiaResumoInternacao(
+        elementosInternacao[i], tenantAtual.id, conciliacaoId, formData.convenio_id, formData.unidade_id
+      ))
     }
+    for (let i = 0; i < elementosSPADT.length; i++) {
+      rows.push(extrairGuiaSPADT(
+        elementosSPADT[i], tenantAtual.id, conciliacaoId, formData.convenio_id, formData.unidade_id
+      ))
+    }
+
+    if (!rows.length) {
+      throw new Error('O XML não contém guias de internação ou SP/SADT compatíveis para salvar.')
+    }
+
+    let guiasImportadas = 0
+    for (let index = 0; index < rows.length; index += GUIAS_BATCH_SIZE) {
+      const batch = rows.slice(index, index + GUIAS_BATCH_SIZE)
+      const { data, error } = await supabase
+        .from('guias_tiss')
+        .insert(batch)
+        .select('id')
+
+      if (error) {
+        throw new Error(`Falha ao salvar as guias ${index + 1} a ${index + batch.length}: ${error.message}`)
+      }
+
+      const gravadas = data?.length || 0
+      if (gravadas !== batch.length) {
+        throw new Error(`Gravação incompleta: eram esperadas ${batch.length} guias, mas o banco confirmou ${gravadas}.`)
+      }
+      guiasImportadas += gravadas
+    }
+
+    if (guiasImportadas !== rows.length) {
+      throw new Error(`Importação incompleta: ${guiasImportadas} de ${rows.length} guias foram confirmadas.`)
+    }
+
+    console.log(`✅ ${guiasImportadas} guias TISS gravadas e vinculadas à conciliação ${conciliacaoId}`)
+    return guiasImportadas
   }
 
   const importarGuiasPdfSolusAposSalvar = async (conciliacaoId) => {
