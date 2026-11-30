@@ -2588,6 +2588,46 @@ export async function listarAnexosClinica({ tenantId, atendimentoId = null, paci
   return data || []
 }
 
+// Uma guia SP/SADT consolidada pode reunir vários atendimentos.
+// A consolidação preserva os IDs das guias de origem em campos_tiss.consolidacaoAutorizacao.guiasOrigem.
+export async function listarAnexosGuiaClinica({ tenantId, guia }) {
+  if (!tenantId || !guia?.id) return []
+  const consolidacao = guia.campos_tiss?.consolidacaoAutorizacao || {}
+  const guiasOrigem = Array.isArray(consolidacao.guiasOrigem) ? consolidacao.guiasOrigem : []
+  const guiaIds = [...new Set([guia.id, ...guiasOrigem].filter(Boolean))]
+  let guias = [guia]
+  if (guiasOrigem.length) {
+    const { data, error } = await supabase
+      .from('clinica_guias_tiss')
+      .select('id,atendimento_id,paciente_id')
+      .eq('tenant_id', tenantId)
+      .in('id', guiaIds)
+    if (error) throw clinicRuntimeError(error)
+    guias = data || [guia]
+  }
+  const atendimentoIds = [...new Set(guias.map((item) => item.atendimento_id).filter(Boolean))]
+  const pacienteId = guia.paciente_id || guias.find((item) => item.paciente_id)?.paciente_id || null
+  const consultas = []
+  if (atendimentoIds.length) {
+    consultas.push(
+      supabase.from('clinica_anexos').select('*').eq('tenant_id', tenantId)
+        .in('atendimento_id', atendimentoIds).order('created_at', { ascending: false })
+    )
+  }
+  if (pacienteId) {
+    consultas.push(
+      supabase.from('clinica_anexos').select('*').eq('tenant_id', tenantId)
+        .eq('paciente_id', pacienteId).is('atendimento_id', null)
+        .order('created_at', { ascending: false })
+    )
+  }
+  const resultados = await Promise.all(consultas)
+  const erro = resultados.find((result) => result.error)?.error
+  if (erro) throw clinicRuntimeError(erro)
+  return [...new Map(resultados.flatMap((result) => result.data || []).map((anexo) => [anexo.id, anexo])).values()]
+    .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
+}
+
 export async function uploadAnexoClinica({
   tenantId,
   atendimentoId = null,
