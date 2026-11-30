@@ -179,8 +179,9 @@ function PatientQuery({tab,tenantId,pacienteId,unidadeId}){
   const load=async()=>{
    const unit=q=>unidadeId?q.eq('unidade_id',unidadeId):q
    const atds=()=>read(unit(scoped('clinica_atendimentos','id,unidade_id,profissional_id,clinica_profissionais(nome,especialidade),unidades(nome)',tenantId,pacienteId)))
+   if(tab==='anexos')return listarAnexosClinica({tenantId,pacienteId})
    if(['mapa','faltas','cancelamentos','equipe','unidades'].includes(tab)) {
-    let q=unit(scoped('clinica_agenda','id,inicio,fim,status,unidade_id,profissional_id,especialidade_atendimento,clinica_profissionais(nome,especialidade),unidades(nome)',tenantId,pacienteId)).order('inicio',{ascending:false})
+    let q=unit(scoped('clinica_agenda','*,clinica_profissionais(nome,especialidade),unidades(nome)',tenantId,pacienteId)).order('inicio',{ascending:false})
     if(tab==='mapa'){
      const next=new Date(monday);next.setUTCDate(next.getUTCDate()+7);const r=range(weekDates[0],next.toISOString().slice(0,10));q=q.gte('inicio',r.from).lt('inicio',r.to)
     }
@@ -191,10 +192,9 @@ function PatientQuery({tab,tenantId,pacienteId,unidadeId}){
      const r=range(month+'-01',next)
      q=q.gte('inicio',r.from).lt('inicio',r.to)
      if(tab==='faltas')q=q.eq('status','faltou')
-     if(tab==='cancelamentos')q=q.eq('status','cancelado')
     }
+    if(tab==='cancelamentos')q=q.eq('status','cancelado')
     const rows=await read(q)
-    if(tab==='anexos')return listarAnexosClinica({tenantId,pacienteId})
     if(tab==='equipe')return [...new Map(rows.filter(r=>r.profissional_id).map(r=>[r.profissional_id,{id:r.profissional_id,nome:r.clinica_profissionais?.nome,especialidade:r.especialidade_atendimento||r.clinica_profissionais?.especialidade}])).values()]
     if(tab==='unidades'){
       const beneficios=await read(unit(scoped('clinica_beneficiarios','id,unidade_id,unidades(nome)',tenantId,pacienteId)))
