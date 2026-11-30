@@ -16,6 +16,19 @@ const clinicRuntimeError = (error) => {
   const rawMessage = String(error.message || '')
   const message = rawMessage.toLowerCase()
 
+  if (rawMessage.includes('ACESSO_RESTRITO_PERIODO')) {
+    return new Error('Seu perfil não possui permissão para registrar ou alterar autorizações manuais nesta unidade. Solicite a liberação ao administrador do tenant.')
+  }
+  if (rawMessage.includes('GUIA_NAO_EDITAVEL')) {
+    return new Error('Esta guia já avançou no fluxo TISS (lote, envio ou conciliação) e não pode ter os dados principais da autorização alterados. Registre uma retificação auditável ou utilize a edição permitida para o período.')
+  }
+  if (rawMessage.includes('INFORME_NUMERO_SENHA_E_DATA_REAL_DA_AUTORIZACAO')) {
+    return new Error('Para status Autorizada ou Parcial, informe número da guia da operadora, senha e data efetiva da autorização.')
+  }
+  if (rawMessage.includes('AUTORIZACAO_EXISTENTE_USE_EDICAO_DE_PERIODO')) {
+    return new Error('Esta guia já possui autorização de outra origem ou vinculada a uma autorização antecipada. Não será sobrescrita para preservar o histórico.')
+  }
+
   if (rawMessage.includes('GUIA_COM_DADOS_TISS_ATENDIMENTO_INCOMPLETOS')) {
     let mensagens = []
     try {
@@ -2200,7 +2213,7 @@ export async function listarGuiasAutorizacaoClinica({ tenantId, unidadeId = null
   if (!tenantId) return []
   let query = supabase
     .from('clinica_guias_tiss')
-    .select('id,tenant_id,unidade_id,atendimento_id,paciente_id,beneficiario_id,convenio_id,numero_guia_prestador,numero_guia_operadora,protocolo,tipo_guia,status,autorizacao_id,clinica_pacientes(nome),clinica_beneficiarios(numero_carteira,atendimento_rn),convenios(nome)')
+    .select('id,tenant_id,unidade_id,atendimento_id,paciente_id,beneficiario_id,convenio_id,numero_guia_prestador,numero_guia_operadora,protocolo,tipo_guia,status,autorizacao_id,clinica_pacientes(nome),clinica_beneficiarios(numero_carteira,atendimento_rn,registro_ans,validade_carteira),convenios(nome,registro_ans)')
     .eq('tenant_id', tenantId)
     .neq('status', 'cancelada')
     .order('created_at', { ascending: false })
@@ -2294,6 +2307,7 @@ export async function registrarAutorizacaoManualClinica({
   coberturaFim = null,
   protocolo = null,
   observacao = null,
+  dadosGuia = {},
 }) {
   if (!tenantId || !guia?.id) throw new Error('Selecione uma guia para registrar a autorização manual.')
 
@@ -2312,6 +2326,7 @@ export async function registrarAutorizacaoManualClinica({
     p_cobertura_fim:coberturaFim||null,
     p_protocolo: clean(protocolo),
     p_observacao: clean(observacao),
+    p_dados_guia: Object.fromEntries(Object.entries(dadosGuia || {}).map(([key,value]) => [key,typeof value === 'string' ? value.trim() : value]).filter(([,value]) => value !== '' && value !== null && value !== undefined)),
   })
 
   if (error) throw clinicRuntimeError(error)
