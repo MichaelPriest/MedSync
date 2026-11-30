@@ -1810,7 +1810,8 @@ export default function NovaConciliacao() {
         }
         const unidadeId = draft.unidadeId || unidadePorPrestador?.id || ((!draft.codigoPrestador && !draft.cnpjPrestador) ? formData.unidade_id : null)
         if (!unidadeId) throw new Error('Unidade não identificada pelo prestador. Selecione a unidade no formulário.')
-        if (!formData.tipo_atendimento) throw new Error('Tipo de atendimento é obrigatório.')
+        const tipoAtendimento = draft.tipoAtendimento || atendimentoFromPreNotaType(tipoPreNota) || formData.tipo_atendimento
+        if (!tipoAtendimento) throw new Error('Tipo de atendimento não pôde ser definido para este tipo de pré-nota.')
 
         const preNotaCompleta = buildConciliationLot(tipoPreNota, numeroLoteOriginal)
         const identity = [convenioId, unidadeId, canonicalConciliationLot(preNotaCompleta)].join('|')
@@ -1884,7 +1885,7 @@ export default function NovaConciliacao() {
           valor_cobrado: valorXml,
           observacoes,
           metadata: {
-            tipo_atendimento: draft.tipoAtendimento || formData.tipo_atendimento,
+            tipo_atendimento: tipoAtendimento,
             tipo_pre_nota: tipoPreNota,
             identidade_lote: canonicalConciliationLot(preNotaCompleta),
             qtd_contas: rows.length,
