@@ -2592,10 +2592,21 @@ export async function listarAnexosClinica({ tenantId, atendimentoId = null, paci
 // A consolidação preserva os IDs das guias de origem em campos_tiss.consolidacaoAutorizacao.guiasOrigem.
 export async function listarAnexosGuiaClinica({ tenantId, guia }) {
   if (!tenantId || !guia?.id) return []
-  const consolidacao = guia.campos_tiss?.consolidacaoAutorizacao || {}
+  // A fila de faturamento é uma view resumida e não expõe campos_tiss/paciente_id.
+  // Busca o cabeçalho real para recuperar as guias de origem da consolidação.
+  const { data: guiaBase, error: guiaError } = await supabase
+    .from('clinica_guias_tiss')
+    .select('id,atendimento_id,paciente_id,campos_tiss')
+    .eq('tenant_id', tenantId)
+    .eq('id', guia.id)
+    .maybeSingle()
+  if (guiaError) throw clinicRuntimeError(guiaError)
+  if (!guiaBase) return []
+
+  const consolidacao = guiaBase.campos_tiss?.consolidacaoAutorizacao || {}
   const guiasOrigem = Array.isArray(consolidacao.guiasOrigem) ? consolidacao.guiasOrigem : []
-  const guiaIds = [...new Set([guia.id, ...guiasOrigem].filter(Boolean))]
-  let guias = [guia]
+  const guiaIds = [...new Set([guiaBase.id, ...guiasOrigem].filter(Boolean))]
+  let guias = [guiaBase]
   if (guiasOrigem.length) {
     const { data, error } = await supabase
       .from('clinica_guias_tiss')
@@ -2603,10 +2614,11 @@ export async function listarAnexosGuiaClinica({ tenantId, guia }) {
       .eq('tenant_id', tenantId)
       .in('id', guiaIds)
     if (error) throw clinicRuntimeError(error)
-    guias = data || [guia]
+    guias = data || [guiaBase]
   }
+
   const atendimentoIds = [...new Set(guias.map((item) => item.atendimento_id).filter(Boolean))]
-  const pacienteId = guia.paciente_id || guias.find((item) => item.paciente_id)?.paciente_id || null
+  const pacienteId = guiaBase.paciente_id || guias.find((item) => item.paciente_id)?.paciente_id || null
   const consultas = []
   if (atendimentoIds.length) {
     consultas.push(
