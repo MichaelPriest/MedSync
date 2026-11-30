@@ -25,5 +25,8 @@ const submit = source.slice(submitStart, submitEnd)
 assert.match(submit, /await importarGuiasAposSalvar\(conciliacaoId\)/)
 assert.match(submit, /from\('guias_tiss'\)\s*\n\s*\.delete\(\)/)
 assert.match(submit, /from\('conciliacoes'\)\s*\n\s*\.delete\(\)/)
+assert.match(submit, /cleanupResults = await Promise\.all\(\[/)
+assert.match(submit, /cleanupErrors\.length/)
+assert.match(submit, /A reversão automática também apresentou falha/)
 
 console.log('xmlGuidePersistenceSafety tests passed')
