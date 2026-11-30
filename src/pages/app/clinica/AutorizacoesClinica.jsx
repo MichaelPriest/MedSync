@@ -4,7 +4,7 @@ import { useAuth } from '../../../contexts/AuthContext'
 import ClinicPatientLinks from '../../../components/clinica/ClinicPatientLinks'
 import ClinicPatientPriorAuth from '../../../components/clinica/ClinicPatientPriorAuth'
 import ClinicAuthorizationAttachments from '../../../components/clinica/ClinicAuthorizationAttachments'
-import { AlertCircle, CheckCircle2, KeyRound, Loader2, XCircle } from 'lucide-react'
+import { AlertCircle, CheckCircle2, FileText, KeyRound, Loader2, XCircle } from 'lucide-react'
 import { GuiaAutorizadaIcon as ShieldCheck } from '../../../components/layout/MedSyncTissIcons'
 import {
   ClinicCombobox,
