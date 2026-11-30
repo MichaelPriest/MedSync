@@ -16,6 +16,19 @@ const clinicRuntimeError = (error) => {
   const rawMessage = String(error.message || '')
   const message = rawMessage.toLowerCase()
 
+  if (rawMessage.includes('ACESSO_RESTRITO_PERIODO')) {
+    return new Error('Seu perfil não possui permissão para registrar ou alterar autorizações manuais nesta unidade. Solicite a liberação ao administrador do tenant.')
+  }
+  if (rawMessage.includes('GUIA_NAO_EDITAVEL')) {
+    return new Error('Esta guia já avançou no fluxo TISS (lote, envio ou conciliação) e não pode ter os dados principais da autorização alterados. Registre uma retificação auditável ou utilize a edição permitida para o período.')
+  }
+  if (rawMessage.includes('INFORME_NUMERO_SENHA_E_DATA_REAL_DA_AUTORIZACAO')) {
+    return new Error('Para status Autorizada ou Parcial, informe número da guia da operadora, senha e data efetiva da autorização.')
+  }
+  if (rawMessage.includes('AUTORIZACAO_EXISTENTE_USE_EDICAO_DE_PERIODO')) {
+    return new Error('Esta guia já possui autorização de outra origem ou vinculada a uma autorização antecipada. Não será sobrescrita para preservar o histórico.')
+  }
+
   if (rawMessage.includes('GUIA_COM_DADOS_TISS_ATENDIMENTO_INCOMPLETOS')) {
     let mensagens = []
     try {
