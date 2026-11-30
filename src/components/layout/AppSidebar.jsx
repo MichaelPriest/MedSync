@@ -275,6 +275,7 @@ export default function AppSidebar() {
     { group: 'Assistência ao paciente', href: '/clinica/profissionais', label: 'Profissionais', icon: UserCog, feature: 'clinica_profissionais' },
     { group: 'Assistência ao paciente', href: '/clinica/atendimentos', label: 'Atendimentos', icon: Stethoscope, feature: 'clinica_atendimentos' },
     { group: 'Assistência ao paciente', href: '/clinica/prontuario', label: 'Prontuário', icon: BookOpen, feature: 'clinica_prontuario' },
+    { group: 'Assistência ao paciente', href: '/clinica/anexos', label: 'Central de Anexos', icon: FileText, feature: 'clinica_prontuario' },
 
     { group: 'Convênios e TISS', href: '/clinica/autorizacoes', label: 'Autorizações', icon: ShieldCheck, feature: 'clinica_autorizacoes' },
     { group: 'Convênios e TISS', href: '/clinica/faturamento-tiss', label: 'Faturamento TISS', icon: FileText, feature: 'clinica_faturamento_tiss' },
