@@ -366,6 +366,7 @@ export default function AutorizacoesClinica() {
             { key:'senha', header:'Senha', sortValue:(g)=>g.ultima_autorizacao?.senha_autorizacao || '', className:'text-xs font-semibold text-violet-700', cell:(g)=>g.ultima_autorizacao?.senha_autorizacao || '—' },
             { key:'validade', header:'Validade', sortValue:(g)=>g.ultima_autorizacao?.validade_senha || '', className:'text-xs text-slate-600', cell:(g)=>g.ultima_autorizacao?.validade_senha ? new Date(g.ultima_autorizacao.validade_senha + 'T00:00:00').toLocaleDateString('pt-BR') : '—' },
             { key:'status', header:'Status', sortValue:(g)=>g.ultima_autorizacao?.status || 'nao_solicitada', cell:(g)=>{ const value=g.ultima_autorizacao?.status || 'nao_solicitada'; return <ClinicStatusBadge tone={statusTone[value] || 'slate'}>{statusLabel(value)}</ClinicStatusBadge> } },
+            { key:'anexo', header:'Documento', sortable:false, cell:(g)=><button type="button" onClick={(e)=>{e.stopPropagation();setSelecionada(g)}} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-[10px] font-semibold text-slate-700"><FileText className="h-3.5 w-3.5"/>Anexos</button> },
             { key:'acao', header:'Ação', sortable:false, headerClassName:'text-right', className:'text-right', cell:(g)=><button type="button" onClick={(e)=>{e.stopPropagation();void consultar(g)}} disabled={consultando===g.id || !g.numero_guia_prestador} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-2.5 text-[10px] font-semibold text-[#0757f2] disabled:opacity-40">{consultando===g.id?<Loader2 className="h-3.5 w-3.5 animate-spin"/>:<ShieldCheck className="h-3.5 w-3.5"/>}Consultar</button> },
           ]}
         />
@@ -473,7 +474,7 @@ export default function AutorizacoesClinica() {
                 tenantId={tenantAtual.id}
                 pacienteId={selecionada.paciente_id}
                 atendimentoId={selecionada.atendimento_id}
-                metadata={{ tipo: 'autorizacao_clinica', guia_autorizacao_id: selecionada.id }}
+                metadata={a?.id ? { tipo: 'autorizacao_clinica', autorizacao_tiss_id: a.id } : { tipo: 'autorizacao_clinica', guia_autorizacao_id: selecionada.id }}
                 title="Anexo da autorização"
               />
 
