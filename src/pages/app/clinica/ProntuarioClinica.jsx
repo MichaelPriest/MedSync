@@ -957,6 +957,9 @@ export default function ProntuarioClinica() {
         meta={<div className="flex flex-wrap gap-2"><ClinicStatusBadge tone="violet">Assistencial</ClinicStatusBadge><ClinicStatusBadge tone="sky">{unidadeAtual?.nome || 'Todas as unidades'}</ClinicStatusBadge></div>}
         actions={
           <div className="flex flex-wrap gap-2">
+            <Link to={pacienteId ? '/clinica/anexos?paciente=' + encodeURIComponent(pacienteId) : '/clinica/anexos'} className={clinicSecondaryButtonClass}>
+              <FileText className="h-4 w-4" />Central de anexos
+            </Link>
             <button type="button" disabled={!pacienteId} onClick={() => setModal('alerta')} className={clinicSecondaryButtonClass}>
               <ShieldAlert className="h-4 w-4" />Novo alerta
             </button>
