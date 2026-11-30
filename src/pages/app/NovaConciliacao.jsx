@@ -493,268 +493,300 @@ const ResumoImportacao = ({ qtdGuias, valorTotal, convenioNome, unidadeNome }) =
 // =============================================
 // COMPONENTE: Modal de Importação XML (MODERNIZADO)
 // =============================================
-const ModalImportarXML = ({ isOpen, onClose, onPreview }) => {
-  const [_file, setFile] = useState(null)
+const ModalImportarXML = ({ isOpen, onClose, onPreview, onPreviewBatch }) => {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
+  const [mode, setMode] = useState('select')
   const [preview, setPreview] = useState(null)
-  const [showPreview, setShowPreview] = useState(false)
+  const [previews, setPreviews] = useState([])
   const [guiasPreview, setGuiasPreview] = useState([])
   const fileInputRef = useRef(null)
 
   if (!isOpen) return null
 
-  const handleFileChange = async (e) => {
-    const selectedFile = e.target.files?.[0]
-    if (selectedFile) {
-      if (!selectedFile.name.endsWith('.xml')) {
-        setError('Por favor, selecione um arquivo XML válido')
-        setFile(null)
-        return
-      }
-      setFile(selectedFile)
-      setError(null)
-      await previewXML(selectedFile)
-    }
+  const reset = () => {
+    setLoading(false)
+    setError(null)
+    setMode('select')
+    setPreview(null)
+    setPreviews([])
+    setGuiasPreview([])
+    if (fileInputRef.current) fileInputRef.current.value = ''
+  }
+
+  const close = () => {
+    reset()
+    onClose()
+  }
+
+  const getByLocalName = (root, localName) => {
+    if (!root?.getElementsByTagName) return []
+    return Array.from(root.getElementsByTagName('*')).filter((element) => element.localName === localName)
   }
 
   const previewXML = async (file) => {
-    setLoading(true)
-    try {
-      const text = await file.text()
-      const parser = new DOMParser()
-      const xmlDoc = parser.parseFromString(text, 'text/xml')
+    const xmlText = await file.text()
+    const parser = new DOMParser()
+    const xmlDoc = parser.parseFromString(xmlText, 'text/xml')
+    const parserError = xmlDoc.querySelector('parsererror')
+    if (parserError) {
+      throw new Error('XML inválido: ' + (parserError.textContent || 'falha ao interpretar o documento'))
+    }
 
-      const parserError = xmlDoc.querySelector('parsererror')
-      if (parserError) {
-        throw new Error('Erro ao parsear o arquivo XML: ' + parserError.textContent)
-      }
+    const cabecalho = extrairCabecalho(xmlDoc)
+    const guiasResumoInternacao = getByLocalName(xmlDoc, 'guiaResumoInternacao')
+    const guiasSPADT = getByLocalName(xmlDoc, 'guiaSP-SADT')
+    const guiasList = []
+    let valorTotal = 0
 
-      const cabecalho = extrairCabecalho(xmlDoc)
-      
-      const guiasResumoInternacao = xmlDoc.getElementsByTagName('ans:guiaResumoInternacao') ||
-                                     xmlDoc.getElementsByTagName('guiaResumoInternacao')
-      const guiasSPADT = xmlDoc.getElementsByTagName('ans:guiaSP-SADT') ||
-                          xmlDoc.getElementsByTagName('guiaSP-SADT')
-      
-      const guiasList = []
-      let valorTotal = 0
-      
-      for (let i = 0; i < guiasResumoInternacao.length; i++) {
-        const guia = guiasResumoInternacao[i]
-        const cabecalhoGuia = guia.getElementsByTagName('ans:cabecalhoGuia')[0] ||
-                               guia.getElementsByTagName('cabecalhoGuia')[0]
-        const numeroGuiaPrestador = getElementValue(cabecalhoGuia, 'numeroGuiaPrestador')
-        const dadosAutorizacao = guia.getElementsByTagName('ans:dadosAutorizacao')[0] ||
-                                  guia.getElementsByTagName('dadosAutorizacao')[0]
-        const senha = getElementValue(dadosAutorizacao, 'senha')
-        const dadosBeneficiario = guia.getElementsByTagName('ans:dadosBeneficiario')[0] ||
-                                   guia.getElementsByTagName('dadosBeneficiario')[0]
-        const numeroCarteira = getElementValue(dadosBeneficiario, 'numeroCarteira')
-        
-        const valorTotalGuia = extrairValorTotalGuia(guia)
-        valorTotal += valorTotalGuia
-        guiasList.push({
-          numero_guia_prestador: numeroGuiaPrestador,
-          senha: senha,
-          numero_carteira: numeroCarteira,
-          valor: valorTotalGuia,
-          tipo: 'Internação'
-        })
-      }
-      
-      for (let i = 0; i < guiasSPADT.length; i++) {
-        const guia = guiasSPADT[i]
-        const cabecalhoGuia = guia.getElementsByTagName('ans:cabecalhoGuia')[0] ||
-                               guia.getElementsByTagName('cabecalhoGuia')[0]
-        const numeroGuiaPrestador = getElementValue(cabecalhoGuia, 'numeroGuiaPrestador')
-        const dadosAutorizacao = guia.getElementsByTagName('ans:dadosAutorizacao')[0] ||
-                                  guia.getElementsByTagName('dadosAutorizacao')[0]
-        const senha = getElementValue(dadosAutorizacao, 'senha')
-        const dadosBeneficiario = guia.getElementsByTagName('ans:dadosBeneficiario')[0] ||
-                                   guia.getElementsByTagName('dadosBeneficiario')[0]
-        const numeroCarteira = getElementValue(dadosBeneficiario, 'numeroCarteira')
-        
-        const valorTotalGuia = extrairValorTotalGuia(guia)
-        valorTotal += valorTotalGuia
-        guiasList.push({
-          numero_guia_prestador: numeroGuiaPrestador,
-          senha: senha,
-          numero_carteira: numeroCarteira,
-          valor: valorTotalGuia,
-          tipo: 'Ambulatorial'
-        })
-      }
-      
-      setGuiasPreview(guiasList)
-      setPreview({
-        registroANS: cabecalho.registroANS,
-        numeroLote: cabecalho.numeroLote,
-        qtdGuias: guiasList.length,
-        valorTotal: valorTotal,
-        dataTransacao: cabecalho.dataRegistroTransacao,
-        codigoPrestador: cabecalho.codigoPrestador,
-        cnpjPrestador: cabecalho.cnpjPrestador,
-        razaoSocialPrestador: cabecalho.razaoSocialPrestador,
-        xmlDoc: xmlDoc,
-        guiaTipos: guiasList.map((guia) => guia.tipo).filter(Boolean)
+    for (const guia of [...guiasResumoInternacao, ...guiasSPADT]) {
+      const cabecalhoGuia = getByLocalName(guia, 'cabecalhoGuia')[0]
+      const dadosAutorizacao = getByLocalName(guia, 'dadosAutorizacao')[0]
+      const dadosBeneficiario = getByLocalName(guia, 'dadosBeneficiario')[0]
+      const valor = Number(extrairValorTotalGuia(guia) || 0)
+      valorTotal += valor
+      guiasList.push({
+        numero_guia_prestador: getElementValue(cabecalhoGuia, 'numeroGuiaPrestador'),
+        numero_guia_operadora: getElementValue(dadosAutorizacao, 'numeroGuiaOperadora'),
+        senha: getElementValue(dadosAutorizacao, 'senha'),
+        numero_carteira: getElementValue(dadosBeneficiario, 'numeroCarteira'),
+        valor,
+        tipo: guia.localName === 'guiaResumoInternacao' ? 'Internação' : 'Ambulatorial'
       })
-      setShowPreview(true)
-      
-    } catch (err) {
-      console.error('Erro ao pré-visualizar XML:', err)
-      setError(err.message || 'Erro ao processar o arquivo XML')
+    }
+
+    if (!guiasList.length) {
+      throw new Error('Nenhuma guia guiaResumoInternacao ou guiaSP-SADT compatível foi encontrada.')
+    }
+
+    return {
+      fileName: file.name,
+      fileSize: file.size,
+      registroANS: cabecalho.registroANS || '',
+      numeroLote: cabecalho.numeroLote || '',
+      qtdGuias: guiasList.length,
+      valorTotal,
+      dataTransacao: cabecalho.dataRegistroTransacao || '',
+      codigoPrestador: cabecalho.codigoPrestador || '',
+      cnpjPrestador: cabecalho.cnpjPrestador || '',
+      razaoSocialPrestador: cabecalho.razaoSocialPrestador || '',
+      xmlDoc,
+      guiaTipos: guiasList.map((guia) => guia.tipo),
+      guias: guiasList
+    }
+  }
+
+  const handleFileChange = async (event) => {
+    const selectedFiles = Array.from(event.target.files || [])
+    if (!selectedFiles.length) return
+
+    setLoading(true)
+    setError(null)
+    setPreview(null)
+    setPreviews([])
+    setGuiasPreview([])
+
+    try {
+      const parsedFiles = await Promise.all(selectedFiles.map(async (file) => {
+        if (!file.name.toLowerCase().endsWith('.xml')) {
+          return { fileName: file.name, fileSize: file.size, error: 'O arquivo não possui extensão XML.' }
+        }
+        try {
+          return await previewXML(file)
+        } catch (parseError) {
+          return { fileName: file.name, fileSize: file.size, error: parseError.message || 'Falha ao processar o XML.' }
+        }
+      }))
+
+      if (selectedFiles.length === 1) {
+        const result = parsedFiles[0]
+        if (result.error) {
+          setError(result.error)
+          setMode('select')
+        } else {
+          setPreview(result)
+          setGuiasPreview(result.guias || [])
+          setMode('single')
+        }
+      } else {
+        setPreviews(parsedFiles)
+        setMode('batch')
+      }
+    } catch (parseError) {
+      setError(parseError.message || 'Erro ao processar os arquivos XML.')
+      setMode('select')
     } finally {
       setLoading(false)
     }
   }
 
-  const handleConfirmPreview = () => {
-    if (preview && onPreview) {
-      onPreview(preview)
-      onClose()
-    }
-    setShowPreview(false)
-    setPreview(null)
-    setGuiasPreview([])
-    if (fileInputRef.current) fileInputRef.current.value = ''
+  const handleConfirmSingle = () => {
+    if (!preview || !onPreview) return
+    onPreview(preview)
+    reset()
+    onClose()
   }
 
-  const handleCancelPreview = () => {
-    setShowPreview(false)
-    setPreview(null)
-    setGuiasPreview([])
-    setError(null)
-    if (fileInputRef.current) fileInputRef.current.value = ''
+  const handleConfirmBatch = () => {
+    const validFiles = previews.filter((item) => !item.error && item.xmlDoc)
+    if (!validFiles.length || !onPreviewBatch) return
+    onPreviewBatch(validFiles)
+    reset()
+    onClose()
   }
+
+  const totalGuias = previews.reduce((sum, item) => sum + (item.error ? 0 : Number(item.qtdGuias || 0)), 0)
+  const totalValor = previews.reduce((sum, item) => sum + (item.error ? 0 : Number(item.valorTotal || 0)), 0)
+  const validCount = previews.filter((item) => !item.error && item.xmlDoc).length
+  const errorCount = previews.length - validCount
+  const formatCurrency = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto">
-      <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
-      <div className="flex min-h-full items-center justify-center p-4 text-center">
-        <div className="relative w-full max-w-5xl transform overflow-hidden rounded-2xl bg-white p-6 text-left align-middle shadow-2xl transition-all animate-scaleIn">
-          <div className="absolute top-0 right-0 w-64 h-64 bg-gradient-to-br from-sky-100/30 to-indigo-100/30 rounded-full blur-3xl -z-10" />
-          
-          <h3 className="text-xl font-bold text-gray-900 flex items-center gap-3">
-            <div className="p-2 bg-gradient-to-r from-sky-500 to-indigo-500 rounded-xl shadow-lg">
-              <Upload className="w-5 h-5 text-white" />
-            </div>
-            Importar XML TISS
-          </h3>
-          
-          <div className="mt-6">
-            {!showPreview ? (
-              <>
-                <p className="text-gray-600 mb-6">
-                  Selecione um arquivo XML no formato TISS (versão 4.02.00) para importar os dados da conciliação e as guias.
-                </p>
-                <div className="mb-6">
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Arquivo XML</label>
-                  <div className="relative">
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept=".xml"
-                      onChange={handleFileChange}
-                      className="w-full px-4 py-3 border-2 border-dashed border-gray-300 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-sky-50 file:text-sky-700 hover:file:bg-sky-100 transition-all"
-                    />
-                  </div>
-                </div>
-                {error && (
-                  <div className="mb-4 p-4 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-sm">
-                    {error}
-                  </div>
-                )}
-                <div className="mt-6 flex justify-end gap-3">
-                  <button type="button" onClick={onClose} className="px-5 py-2.5 border border-gray-300 text-gray-700 rounded-xl hover:bg-gray-50 transition font-medium">
-                    Cancelar
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="bg-gradient-to-r from-sky-50 to-indigo-50 rounded-xl p-5 mb-5">
-                  <h4 className="font-semibold text-sky-900 mb-3">Resumo da Importação</h4>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                    <div className="bg-white/60 rounded-lg p-3">
-                      <span className="text-gray-500 text-xs block">Registro ANS</span>
-                      <p className="font-medium text-gray-900">{preview?.registroANS || 'N/A'}</p>
-                    </div>
-                    <div className="bg-white/60 rounded-lg p-3">
-                      <span className="text-gray-500 text-xs block">Número do Lote</span>
-                      <p className="font-medium text-gray-900">{preview?.numeroLote || 'N/A'}</p>
-                    </div>
-                    <div className="bg-white/60 rounded-lg p-3">
-                      <span className="text-gray-500 text-xs block">Quantidade de Guias</span>
-                      <p className="font-medium text-sky-600 text-xl">{preview?.qtdGuias || 0}</p>
-                    </div>
-                    <div className="bg-white/60 rounded-lg p-3">
-                      <span className="text-gray-500 text-xs block">Valor Total</span>
-                      <p className="font-medium text-emerald-600">R$ {(preview?.valorTotal || 0).toLocaleString('pt-BR')}</p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mb-5">
-                  <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
-                    <FileText className="w-4 h-4 text-sky-600" />
-                    Guias que serão importadas ({guiasPreview.length})
-                  </h4>
-                  
-                  <div className="border border-gray-200 rounded-xl overflow-hidden max-h-96 overflow-y-auto">
-                    <table className="w-full text-sm">
-                      <thead className="bg-gray-50 sticky top-0">
-                        <tr>
-                          <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase">Guia</th>
-                          <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase">Tipo</th>
-                          <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase">Senha</th>
-                          <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase">Carteira</th>
-                          <th className="text-right py-3 px-4 text-xs font-semibold text-gray-500 uppercase">Valor</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-gray-100">
-                        {guiasPreview.map((guia, idx) => (
-                          <tr key={idx} className="hover:bg-gray-50 transition">
-                            <td className="py-3 px-4 text-xs font-mono text-gray-600">{guia.numero_guia_prestador || '-'}</td>
-                            <td className="py-3 px-4">
-                              <span className={`px-2 py-1 rounded-full text-xs font-medium ${
-                                guia.tipo === 'Internação' ? 'bg-sky-100 text-sky-700' : 'bg-emerald-100 text-emerald-700'
-                              }`}>
-                                {guia.tipo || 'Ambulatorial'}
-                              </span>
-                            </td>
-                            <td className="py-3 px-4 text-xs text-gray-600">{guia.senha || '-'}</td>
-                            <td className="py-3 px-4 text-xs text-gray-600">{guia.numero_carteira || '-'}</td>
-                            <td className="py-3 px-4 text-xs text-right font-medium text-emerald-600">
-                              R$ {guia.valor.toLocaleString('pt-BR')}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                      <tfoot className="bg-gray-50 sticky bottom-0 border-t">
-                        <tr>
-                          <td colSpan="4" className="py-3 px-4 text-right font-semibold text-gray-900">Total:</td>
-                          <td className="py-3 px-4 text-right font-bold text-emerald-600">
-                            R$ {(preview?.valorTotal || 0).toLocaleString('pt-BR')}
-                          </td>
-                        </tr>
-                      </tfoot>
-                    </table>
-                  </div>
-                </div>
-
-                <div className="mt-6 flex justify-end gap-3">
-                  <button type="button" onClick={handleCancelPreview} className="px-5 py-2.5 border border-gray-300 text-gray-700 rounded-xl hover:bg-gray-50 transition font-medium">
-                    Voltar
-                  </button>
-                  <button type="button" onClick={handleConfirmPreview} disabled={loading} className="px-5 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-500 text-white rounded-xl hover:from-emerald-600 hover:to-teal-600 disabled:opacity-50 flex items-center gap-2 transition shadow-md font-medium">
-                    <CheckCircle className="w-4 h-4" />
-                    Aplicar Dados
-                  </button>
-                </div>
-              </>
-            )}
+      <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={close} />
+      <div className="flex min-h-full items-center justify-center p-4">
+        <div className="relative w-full max-w-6xl rounded-2xl bg-white p-6 text-left shadow-2xl">
+          <div className="flex items-center justify-between gap-4">
+            <h3 className="text-xl font-bold text-gray-900 flex items-center gap-3">
+              <span className="p-2 bg-gradient-to-r from-sky-500 to-indigo-500 rounded-xl shadow-lg">
+                <Upload className="w-5 h-5 text-white" />
+              </span>
+              Importar XML TISS
+            </h3>
+            <button type="button" onClick={close} className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-700" aria-label="Fechar importação">
+              <X className="w-5 h-5" />
+            </button>
           </div>
+
+          {mode === 'select' && (
+            <div className="mt-6">
+              <p className="text-sm text-gray-600 mb-4">
+                Selecione um XML para manter o cadastro individual ou vários arquivos para criar uma conciliação independente para cada lote.
+              </p>
+              <label className="block text-sm font-semibold text-gray-700 mb-2">Arquivos XML TISS</label>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".xml,text/xml,application/xml"
+                multiple
+                onChange={handleFileChange}
+                className="w-full rounded-xl border-2 border-dashed border-gray-300 px-4 py-4 focus:border-sky-500 focus:ring-2 focus:ring-sky-200"
+              />
+              {loading && (
+                <div className="mt-4 flex items-center gap-3 rounded-xl bg-sky-50 p-4 text-sm text-sky-700">
+                  <div className="h-5 w-5 animate-spin rounded-full border-2 border-sky-600 border-t-transparent" />
+                  Lendo e validando os arquivos selecionados...
+                </div>
+              )}
+              {error && <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">{error}</div>}
+              <div className="mt-6 flex justify-end">
+                <button type="button" onClick={close} className="rounded-xl border border-gray-300 px-5 py-2.5 font-medium text-gray-700 hover:bg-gray-50">Cancelar</button>
+              </div>
+            </div>
+          )}
+
+          {mode === 'single' && preview && (
+            <div className="mt-6">
+              <div className="rounded-xl bg-gradient-to-r from-sky-50 to-indigo-50 p-5">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="font-semibold text-sky-900">Prévia do XML</h4>
+                  <span className="text-xs text-gray-500">{preview.fileName}</span>
+                </div>
+                <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                  <div className="rounded-lg bg-white/70 p-3"><span className="block text-xs text-gray-500">Registro ANS</span><strong>{preview.registroANS || 'N/A'}</strong></div>
+                  <div className="rounded-lg bg-white/70 p-3"><span className="block text-xs text-gray-500">Lote</span><strong>{preview.numeroLote || 'N/A'}</strong></div>
+                  <div className="rounded-lg bg-white/70 p-3"><span className="block text-xs text-gray-500">Guias</span><strong className="text-xl text-sky-700">{preview.qtdGuias}</strong></div>
+                  <div className="rounded-lg bg-white/70 p-3"><span className="block text-xs text-gray-500">Valor total informado</span><strong className="text-emerald-700">{formatCurrency(preview.valorTotal)}</strong></div>
+                </div>
+              </div>
+              <div className="mt-5 max-h-80 overflow-auto rounded-xl border border-gray-200">
+                <table className="w-full text-sm">
+                  <thead className="sticky top-0 bg-gray-50">
+                    <tr>
+                      <th className="px-3 py-3 text-left">Guia prestador</th>
+                      <th className="px-3 py-3 text-left">Tipo</th>
+                      <th className="px-3 py-3 text-left">Senha</th>
+                      <th className="px-3 py-3 text-left">Carteira</th>
+                      <th className="px-3 py-3 text-right">Valor</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {guiasPreview.map((guia, index) => (
+                      <tr key={index}>
+                        <td className="px-3 py-2 font-mono text-xs">{guia.numero_guia_prestador || guia.numero_guia_operadora || '-'}</td>
+                        <td className="px-3 py-2">{guia.tipo}</td>
+                        <td className="px-3 py-2">{guia.senha || '-'}</td>
+                        <td className="px-3 py-2">{guia.numero_carteira || '-'}</td>
+                        <td className="px-3 py-2 text-right">{formatCurrency(guia.valor)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="mt-6 flex justify-end gap-3">
+                <button type="button" onClick={reset} className="rounded-xl border border-gray-300 px-5 py-2.5 font-medium text-gray-700 hover:bg-gray-50">Voltar</button>
+                <button type="button" onClick={handleConfirmSingle} className="rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-5 py-2.5 font-semibold text-white shadow-md hover:from-emerald-600 hover:to-teal-600">Aplicar dados</button>
+              </div>
+            </div>
+          )}
+
+          {mode === 'batch' && (
+            <div className="mt-6">
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                <div className="rounded-xl bg-sky-50 p-4"><span className="block text-xs text-sky-700">Arquivos selecionados</span><strong className="text-2xl">{previews.length}</strong></div>
+                <div className="rounded-xl bg-emerald-50 p-4"><span className="block text-xs text-emerald-700">Arquivos válidos</span><strong className="text-2xl">{validCount}</strong></div>
+                <div className="rounded-xl bg-rose-50 p-4"><span className="block text-xs text-rose-700">Com erro</span><strong className="text-2xl">{errorCount}</strong></div>
+                <div className="rounded-xl bg-indigo-50 p-4"><span className="block text-xs text-indigo-700">Guias / valor total</span><strong className="text-lg">{totalGuias} · {formatCurrency(totalValor)}</strong></div>
+              </div>
+
+              <div className="mt-5 max-h-[55vh] space-y-3 overflow-auto pr-1">
+                {previews.map((item, index) => (
+                  <div key={item.fileName + index} className={`rounded-xl border p-4 ${item.error ? 'border-rose-200 bg-rose-50' : 'border-gray-200 bg-white'}`}>
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-gray-900">{item.fileName}</p>
+                        {item.error ? (
+                          <p className="mt-1 text-sm text-rose-700">{item.error}</p>
+                        ) : (
+                          <p className="mt-1 text-xs text-gray-500">Lote {item.numeroLote || 'não identificado'} · ANS {item.registroANS || 'não identificado'} · {item.qtdGuias} guia(s)</p>
+                        )}
+                      </div>
+                      {item.error ? (
+                        <span className="rounded-full bg-rose-100 px-3 py-1 text-xs font-semibold text-rose-700">Falha de leitura</span>
+                      ) : (
+                        <span className="text-sm font-semibold text-emerald-700">{formatCurrency(item.valorTotal)}</span>
+                      )}
+                    </div>
+                    {!item.error && (
+                      <details className="mt-3">
+                        <summary className="cursor-pointer text-xs font-medium text-sky-700">Conferir identificação e guias deste XML</summary>
+                        <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-gray-600 md:grid-cols-4">
+                          <span>Data: {item.dataTransacao || 'não informada'}</span>
+                          <span>Prestador: {item.codigoPrestador || item.cnpjPrestador || 'não identificado'}</span>
+                          <span>Guias internação: {item.guias.filter((guia) => guia.tipo === 'Internação').length}</span>
+                          <span>Guias SP/SADT: {item.guias.filter((guia) => guia.tipo === 'Ambulatorial').length}</span>
+                        </div>
+                        <div className="mt-2 max-h-40 overflow-auto rounded-lg border border-gray-100">
+                          <table className="w-full text-xs">
+                            <thead className="bg-gray-50"><tr><th className="px-2 py-2 text-left">Guia</th><th className="px-2 py-2 text-left">Tipo</th><th className="px-2 py-2 text-right">Valor</th></tr></thead>
+                            <tbody>{item.guias.map((guia, guideIndex) => <tr key={guideIndex} className="border-t border-gray-100"><td className="px-2 py-1.5 font-mono">{guia.numero_guia_prestador || guia.numero_guia_operadora || '-'}</td><td className="px-2 py-1.5">{guia.tipo}</td><td className="px-2 py-1.5 text-right">{formatCurrency(guia.valor)}</td></tr>)}</tbody>
+                          </table>
+                        </div>
+                      </details>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-6 flex flex-wrap justify-end gap-3">
+                <button type="button" onClick={reset} className="rounded-xl border border-gray-300 px-5 py-2.5 font-medium text-gray-700 hover:bg-gray-50">Selecionar novamente</button>
+                <button type="button" onClick={close} className="rounded-xl border border-gray-300 px-5 py-2.5 font-medium text-gray-700 hover:bg-gray-50">Cancelar</button>
+                <button type="button" onClick={handleConfirmBatch} disabled={!validCount} className="rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-5 py-2.5 font-semibold text-white shadow-md disabled:cursor-not-allowed disabled:opacity-50">
+                  Preparar {validCount} conciliação(ões)
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>
