@@ -279,7 +279,14 @@ export default function AgendaClinica() {
     }catch(e){notify.error(e.message||'Falha ao vincular. Atualize a grade.')}finally{setBaixaProcessando(false)}
   }
   const executarBaixaSequencial=async()=>{
-    if(!podeBaixa||baixaProcessando||!baixaDeclaracao||baixaAuthLoading||baixaAuthError||!baixaPodeProcessar)return
+    if(!podeBaixa){notify.error('Seu perfil não possui permissão para concluir a baixa.');return}
+    if(baixaProcessando)return
+    if(baixaCarregando){notify.warning('Aguarde o carregamento das sessões.');return}
+    if(!baixaSelecionadasAtuais.length){notify.warning('Selecione ao menos uma sessão elegível para a baixa.');return}
+    if(!baixaDeclaracao){notify.warning('Marque a confirmação de que as sessões foram efetivamente realizadas.');return}
+    if(baixaAuthLoading){notify.warning('Aguarde a consulta das autorizações.');return}
+    if(baixaAuthError){notify.error(baixaAuthError);return}
+    if(!baixaPodeProcessar){notify.warning('Escolha uma autorização válida para cada grupo selecionado ou a opção de conferência de cobertura, quando disponível.');return}
     const total=baixaSelecionadasAtuais.length
     setBaixaProcessando(true);setBaixaResultado(null)
     try{
@@ -772,7 +779,7 @@ export default function AgendaClinica() {
             <button type="button" onClick={vincularBaixa} disabled={baixaProcessando||baixaAuthLoading||Boolean(baixaAuthError)||!baixaPodeVincular} className={clinicSecondaryButtonClass}><VinculoAutorizacaoIcon className="h-5 w-5"/>Vincular autorizações (sem baixa)</button>
             <button type="button"
               onClick={executarBaixaSequencial}
-              disabled={baixaProcessando || baixaCarregando || baixaAuthLoading || Boolean(baixaAuthError) || !baixaDeclaracao || !baixaPodeProcessar || baixaSelecionadasAtuais.length===0}
+              disabled={baixaProcessando || baixaCarregando}
               className={clinicPrimaryButtonClass}>
               {baixaProcessando
                 ? `Processando ${baixaProgresso?.atual || 0}/${baixaProgresso?.total || 0} — ${baixaProgresso?.etapa || ''}`
