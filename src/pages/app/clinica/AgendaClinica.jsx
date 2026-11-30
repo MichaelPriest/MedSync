@@ -269,14 +269,15 @@ export default function AgendaClinica() {
   }
   const vincularBaixa=async()=>{
     if(!podeBaixa||baixaProcessando||baixaAuthLoading||baixaAuthError||!baixaPodeVincular)return
-    setBaixaProcessando(true)
     try{
       const ok=await clinicConfirm({title:'Vincular autorizações aos atendimentos selecionados?',text:'Reserva o saldo das autorizações TISS existentes, sem concluir as sessões nem gerar cobranças.',confirmText:'Vincular autorizações'})
       if(!ok)return
+      setBaixaProcessando(true);setBaixaProgresso({atual:0,total:1,etapa:'Vinculando autorizações e reservando saldos'})
       await vincularAutorizacoesBaixaClinica({tenantId:tenantAtual.id,grupos:baixaPlano})
+      setBaixaProgresso({atual:1,total:1,etapa:'Vínculos concluídos · atualizando agenda'})
       setBaixaSelecionadas([]);setBaixaDeclaracao(false);await atualizarGridBaixa();await carregar()
       notify.success('Autorizações vinculadas. Saldo reservado.')
-    }catch(e){notify.error(e.message||'Falha ao vincular. Atualize a grade.')}finally{setBaixaProcessando(false)}
+    }catch(e){notify.error(e.message||'Falha ao vincular. Atualize a grade.')}finally{setBaixaProcessando(false);setBaixaProgresso(null)}
   }
   const executarBaixaSequencial=async()=>{
     if(!podeBaixa){notify.error('Seu perfil não possui permissão para concluir a baixa.');return}
@@ -288,11 +289,12 @@ export default function AgendaClinica() {
     if(baixaAuthError){notify.error(baixaAuthError);return}
     if(!baixaPodeProcessar){notify.warning('Escolha uma autorização válida para cada grupo selecionado ou a opção de conferência de cobertura, quando disponível.');return}
     const total=baixaSelecionadasAtuais.length
-    setBaixaProcessando(true);setBaixaResultado(null)
+    setBaixaResultado(null)
     try{
       const ok=await clinicConfirm({title:'Concluir '+total+' sessão(ões)?',text:'Os atendimentos serão processados por grupos compatíveis de série, plano e procedimento. Cada grupo é atômico; se um falhar, os grupos anteriores concluídos serão preservados e os seguintes não serão iniciados. Nenhuma transmissão à operadora.',confirmText:'Concluir baixa',icon:'warning'})
       if(!ok)return
-      setBaixaProgresso({atual:0,total,etapa:'Iniciando'})
+      setBaixaProcessando(true)
+      setBaixaProgresso({atual:0,total,etapa:'Preparando os grupos de processamento'})
       const resultado=await processarBaixaPacienteClinica({tenantId:tenantAtual.id,grupos:baixaPlano,confirmouRealizacao:true,onProgress:setBaixaProgresso})
       setBaixaResultado(resultado);setBaixaDeclaracao(false);setBaixaSelecionadas([])
       try{await atualizarGridBaixa();await carregar()}catch(e){notify.error('Operação finalizada. Atualize a lista para conferir o resultado.')}
@@ -822,8 +824,38 @@ export default function AgendaClinica() {
           <section className="space-y-3 rounded-xl border border-blue-200 bg-blue-50/40 p-3">
             <div className="flex flex-wrap justify-between gap-2"><h3 className="flex items-center gap-2 text-sm font-bold"><VinculoAutorizacaoIcon className="h-5 w-5 text-teal-700"/>Autorizações por grupo selecionado</h3>{grupoBaixaAtual&&<Link className={clinicSecondaryButtonClass} to={clinicPatientLink('/clinica/pacientes',grupoBaixaAtual.id,{secao:'autorizacoes'})}>Consultar autorizações do paciente</Link>}</div>
             {baixaAuthLoading?<p className="text-xs">Consultando datas, procedimentos e saldo...</p>:baixaAuthError?<p role="alert" className="text-xs text-rose-700">{baixaAuthError}</p>:!baixaPlano.length?<p className="text-xs text-slate-500">Selecione os atendimentos para escolher as autorizações.</p>:baixaPlano.map(g=><div key={g.id} className="space-y-2 rounded-xl border bg-white p-3"><div className="flex flex-wrap justify-between gap-2"><div><p className="font-bold text-sm">{g.tabela}/{g.codigo} · {g.descricao||'Procedimento'}</p><p className="text-xs text-slate-500">{g.convenio} · {g.unidade} · {g.sessoes.length} sessão(ões) · {g.sessoes.map(s=>new Date(s.inicio).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})).join(', ')}</p></div></div>
-              <ClinicCombobox value={g.escolha} disabled={baixaProcessando} placeholder="Selecione a autorização deste grupo" onChange={v=>{setBaixaAuthId(old=>({...old,[g.id]:v}));setBaixaDeclaracao(false)}} options={[...g.opcoes.map(a=>({value:a.opcao_id,label:(a.previa_id?'Antecipada · ':'TISS · ')+a.numero_guia_operadora,description:'Saldo '+a.saldo+' · cobertura '+(a.cobertura_inicio?a.cobertura_inicio+' a '+a.cobertura_fim:'sem período adicional')+' · validade '+(a.validade_ate||'não informada')})),...(g.podePendente?[{value:'pendente',label:'Sem vínculo — conferir cobertura no faturamento'}]:[])]}/>
-              {g.autorizacao&&<div className="grid grid-cols-2 gap-2 sm:grid-cols-5 text-xs">{[['Autorizadas',g.autorizacao.autorizadas],['Utilizadas',g.autorizacao.utilizadas],['Reservadas',g.autorizacao.reservadas],['Saldo livre',g.autorizacao.saldo],['Validade',g.autorizacao.validade_ate||'—'],['Cobertura de',g.autorizacao.cobertura_inicio||'—'],['Cobertura até',g.autorizacao.cobertura_fim||'—']].map(([l,v])=><div key={l} className="rounded-lg bg-slate-50 p-2"><p className="text-slate-500">{l}</p><p className="font-semibold">{v}</p></div>)}</div>}
+              <div className="overflow-hidden rounded-lg border border-slate-300 bg-white shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-300 bg-slate-100 px-3 py-2">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-slate-700">Planilha de autorizações · selecione uma linha</p>
+                  <span className="text-[11px] text-slate-500">{g.opcoes.length} opção(ões) compatível(is)</span>
+                </div>
+                <div className="max-w-full overflow-x-auto">
+                  <table className="w-full min-w-[980px] border-collapse text-left text-[11px] tabular-nums">
+                    <thead className="sticky top-0 bg-slate-200 text-slate-700">
+                      <tr>{['Selecionar','Origem / guia','Autorizadas','Utilizadas','Reservadas','Saldo livre','Validade','Início cobertura','Fim cobertura'].map((col,i)=><th key={col} className={`border border-slate-300 px-2.5 py-2 font-bold ${i===0?'w-20 text-center':''}`}>{col}</th>)}</tr>
+                    </thead>
+                    <tbody>
+                      {g.opcoes.map((a,index)=><tr key={a.opcao_id} className={`transition-colors ${g.escolha===a.opcao_id?'bg-blue-100 ring-1 ring-inset ring-blue-400':index%2?'bg-slate-50':'bg-white'} hover:bg-blue-50`}>
+                        <td className="border border-slate-200 px-2 py-2 text-center"><input type="radio" name={`autorizacao-${g.id}`} aria-label={`Selecionar autorização ${a.numero_guia_operadora}`} checked={g.escolha===a.opcao_id} disabled={baixaProcessando} onChange={()=>{setBaixaAuthId(old=>({...old,[g.id]:a.opcao_id}));setBaixaDeclaracao(false)}} className="h-4 w-4 accent-blue-700"/></td>
+                        <td className="border border-slate-200 px-2.5 py-2"><div className="font-bold text-slate-900">{a.numero_guia_operadora||'Guia sem número'}</div><div className="mt-0.5 text-[10px] text-slate-500">{a.previa_id?'Antecipada':'TISS'}</div></td>
+                        {[a.autorizadas,a.utilizadas,a.reservadas,a.saldo].map((v,i)=><td key={i} className={`border border-slate-200 px-2.5 py-2 text-right ${i===3?'font-extrabold text-emerald-700':'font-semibold text-slate-700'}`}>{v??'—'}</td>)}
+                        <td className="whitespace-nowrap border border-slate-200 px-2.5 py-2">{a.validade_ate||'—'}</td>
+                        <td className="whitespace-nowrap border border-slate-200 px-2.5 py-2">{a.cobertura_inicio||'—'}</td>
+                        <td className="whitespace-nowrap border border-slate-200 px-2.5 py-2">{a.cobertura_fim||'—'}</td>
+                      </tr>)}
+                      {g.podePendente&&<tr className={g.escolha==='pendente'?'bg-amber-100':'bg-amber-50/60'}>
+                        <td className="border border-slate-200 px-2 py-2 text-center"><input type="radio" name={`autorizacao-${g.id}`} aria-label="Encaminhar para conferência de cobertura" checked={g.escolha==='pendente'} disabled={baixaProcessando} onChange={()=>{setBaixaAuthId(old=>({...old,[g.id]:'pendente'}));setBaixaDeclaracao(false)}} className="h-4 w-4 accent-amber-600"/></td>
+                        <td colSpan={8} className="border border-slate-200 px-2.5 py-2 font-semibold text-amber-900">Sem vínculo — encaminhar para conferência da cobertura no faturamento</td>
+                      </tr>}
+                      {!g.opcoes.length&&!g.podePendente&&<tr><td colSpan={9} className="border border-slate-200 px-3 py-4 text-center text-slate-500">Nenhuma autorização compatível com toda a seleção deste grupo.</td></tr>}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-300 bg-slate-50 px-3 py-2 text-[10px] text-slate-600">
+                  <span>Seleção atual: <strong className="text-slate-900">{g.autorizacao?.numero_guia_operadora|| (g.escolha==='pendente'?'Conferência de cobertura':'Nenhuma')}</strong></span>
+                  <span>Saldo livre = autorizadas − utilizadas − reservadas</span>
+                </div>
+              </div>
               {g.autorizacao?.previa_id&&<p className="text-xs text-blue-800">Autorização antecipada: o vínculo operacional será ativado na baixa da primeira sessão real. Não cria atendimento fictício.</p>}{!g.opcoes.length&&<p className="text-xs text-amber-800">Nenhuma autorização compatível com toda a seleção deste grupo. Confira o período de cobertura, validade e saldo, ou reduza a seleção.</p>}
             </div>)}
             <p className="text-xs text-slate-500">Vincular sem baixa exige autorização TISS existente e sessões sem check-in. Autorizações antecipadas são ativadas durante a baixa. Cada grupo é validado novamente no servidor.</p>
@@ -834,8 +866,8 @@ export default function AgendaClinica() {
               className="mt-0.5 h-4 w-4" />
             Confirmo que todas as sessões selecionadas foram efetivamente realizadas e conferi a autorização ou a necessidade de regularização.
           </label>
-          {baixaProgresso && (
-            <p className="rounded-lg bg-blue-50 p-3 text-xs text-blue-800">
+          {baixaProgresso && baixaProcessando && (
+            <p className="rounded-lg bg-blue-50 p-3 text-xs text-blue-800" aria-live="polite">
               {baixaProgresso.atual}/{baixaProgresso.total} · {baixaProgresso.etapa}
             </p>
           )}
@@ -860,6 +892,28 @@ export default function AgendaClinica() {
         </div>
       </ClinicModal>
 
+      {baixaProcessando&&(()=>{
+        const total=Math.max(1,Number(baixaProgresso?.total)||1)
+        const atual=Math.max(0,Math.min(total,Number(baixaProgresso?.atual)||0))
+        const percentual=Math.round((atual/total)*100)
+        return <div role="dialog" aria-modal="true" aria-labelledby="baixa-progress-title" aria-describedby="baixa-progress-description" className="fixed inset-0 z-[140] flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md overflow-hidden rounded-3xl border border-white/70 bg-white shadow-[0_30px_100px_rgba(2,6,23,.38)] animate-in fade-in zoom-in-95 duration-200">
+            <div className="h-1.5 w-full overflow-hidden bg-slate-100"><div className="h-full bg-gradient-to-r from-sky-500 via-blue-600 to-indigo-600 transition-all duration-500" style={{width:percentual+'%'}}/></div>
+            <div className="px-7 py-8 text-center">
+              <div className="mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-full bg-blue-50 ring-8 ring-blue-50/60">
+                <div className="h-12 w-12 animate-spin rounded-full border-[5px] border-blue-100 border-t-blue-600"/>
+              </div>
+              <p className="text-[11px] font-extrabold uppercase tracking-[.18em] text-blue-700">MedSync · Faturamento TISS</p>
+              <h2 id="baixa-progress-title" className="mt-2 text-xl font-extrabold tracking-tight text-slate-950">Processamento em andamento</h2>
+              <p id="baixa-progress-description" className="mt-2 min-h-10 text-sm leading-5 text-slate-500">{baixaProgresso?.etapa||'Preparando processamento seguro...'}</p>
+              <div className="mt-6 flex items-end justify-between text-sm"><span className="font-semibold text-slate-600">Progresso</span><strong className="text-2xl tabular-nums text-blue-700">{percentual}%</strong></div>
+              <div className="mt-2 h-3 overflow-hidden rounded-full bg-slate-100 shadow-inner"><div className="h-full rounded-full bg-gradient-to-r from-sky-500 to-indigo-600 transition-all duration-500 ease-out" style={{width:percentual+'%'}}/></div>
+              <p className="mt-3 text-xs font-semibold tabular-nums text-slate-500">{atual} de {total} sessões/grupos processados</p>
+              <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-left text-xs leading-5 text-amber-900"><strong>Não feche esta janela.</strong> Aguarde a conclusão para evitar repetir operações já lançadas.</div>
+            </div>
+          </div>
+        </div>
+      })()}
       <ClinicModal
         open={novoOpen}
         onOpenChange={setNovoOpen}
