@@ -630,7 +630,7 @@ const ModalImportarXML = ({ isOpen, onClose, onPreview, onPreviewBatch }) => {
   const handleConfirmBatch = () => {
     const validFiles = previews.filter((item) => !item.error && item.xmlDoc)
     if (!validFiles.length || !onPreviewBatch) return
-    onPreviewBatch(validFiles)
+    onPreviewBatch(previews)
     reset()
     onClose()
   }
@@ -1455,7 +1455,9 @@ export default function NovaConciliacao() {
   }
 
   const handlePreviewXMLBatch = async (previews) => {
-    const validPreviews = (Array.isArray(previews) ? previews : []).filter((item) => item?.xmlDoc && !item.error)
+    const allPreviews = Array.isArray(previews) ? previews : []
+    const validPreviews = allPreviews.filter((item) => item?.xmlDoc && !item.error)
+    const invalidPreviews = allPreviews.filter((item) => item?.error || !item?.xmlDoc)
     if (!validPreviews.length) {
       setAlert({ type: 'error', message: 'Nenhum XML válido foi preparado para importação.' })
       return
@@ -1493,7 +1495,7 @@ export default function NovaConciliacao() {
         unidadeId: unidade?.id || ((!item.codigoPrestador && !item.cnpjPrestador) ? formData.unidade_id : '')
       })
     }
-    setXmlBatchDrafts(preparedPreviews)
+    setXmlBatchDrafts([...preparedPreviews, ...invalidPreviews.map((item) => ({ ...item, importError: item.error || 'Arquivo XML não pôde ser lido.' }))])
 
     const totalGuias = preparedPreviews.reduce((total, item) => total + Number(item.qtdGuias || 0), 0)
     const totalValor = preparedPreviews.reduce((total, item) => total + Number(item.valorTotal || 0), 0)
@@ -1501,8 +1503,8 @@ export default function NovaConciliacao() {
     setGuiasPreviewCount(totalGuias)
     setPreviewData(null)
     setAlert({
-      type: 'info',
-      message: `${validPreviews.length} XML(s) preparados para criar conciliações independentes, com ${totalGuias} guias e ${totalValor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} em valores apresentados. Revise os dados comuns no formulário antes de salvar.`
+      type: invalidPreviews.length ? 'warning' : 'info',
+      message: `${validPreviews.length} XML(s) válidos preparados para criar conciliações independentes${invalidPreviews.length ? `; ${invalidPreviews.length} arquivo(s) com erro foram mantidos na fila e não bloquearão os demais` : ''}. Total: ${totalGuias} guias e ${totalValor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}. Revise os dados de cada lote antes de salvar.`
     })
   }
 
@@ -1785,6 +1787,10 @@ export default function NovaConciliacao() {
     const seenIdentities = new Set()
 
     for (const draft of xmlBatchDrafts) {
+      if (draft.error || !draft.xmlDoc) {
+        failed.push({ ...draft, importError: draft.error || 'Arquivo XML inválido ou não disponível.' })
+        continue
+      }
       try {
         const fileName = draft.fileName || 'XML sem nome'
         const numeroLoteOriginal = String(draft.numeroLoteEditado ?? draft.numeroLote ?? formData.pre_nota_numero ?? '').trim()
@@ -2315,6 +2321,7 @@ export default function NovaConciliacao() {
               <div className="rounded-xl bg-white p-3"><span className="block text-xs text-gray-500">Arquivos</span><strong className="text-xl text-gray-900">{xmlBatchDrafts.length}</strong></div>
               <div className="rounded-xl bg-white p-3"><span className="block text-xs text-gray-500">Guias TISS</span><strong className="text-xl text-gray-900">{xmlBatchDrafts.reduce((sum, item) => sum + Number(item.qtdGuias || 0), 0)}</strong></div>
               <div className="col-span-2 rounded-xl bg-white p-3 md:col-span-1"><span className="block text-xs text-gray-500">Valor total apresentado</span><strong className="text-lg text-emerald-700">{xmlBatchDrafts.reduce((sum, item) => sum + Number(item.valorTotal || 0), 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</strong></div>
+              <div className="rounded-xl bg-white p-3"><span className="block text-xs text-gray-500">Arquivos com erro</span><strong className="text-xl text-rose-700">{xmlBatchDrafts.filter((item) => item.error || item.importError).length}</strong></div>
             </div>
             <div className="mt-3 space-y-2">
               {xmlBatchDrafts.map((item, index) => (
@@ -2323,6 +2330,7 @@ export default function NovaConciliacao() {
                     <div className="min-w-0"><span className="block truncate font-semibold text-gray-800">{item.fileName}</span><span className="text-xs text-gray-500">ANS {item.registroANS || 'não identificado'} · {item.qtdGuias} guias</span>{item.importError && <span className="block text-xs text-rose-600">{item.importError}</span>}</div>
                     <span className="font-semibold text-gray-700">{Number(item.valorTotal || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</span>
                   </div>
+                  {!item.error && (
                   <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
                     <label className="text-xs font-medium text-gray-600">Número do lote / pré-nota
                       <input value={item.numeroLoteEditado ?? item.numeroLote ?? formData.pre_nota_numero} onChange={(event) => atualizarXmlBatchDraft(index, 'numeroLoteEditado', event.target.value)} className="mt-1 w-full rounded-lg border border-gray-200 px-2 py-2 text-sm" placeholder="Número do lote" />
@@ -2361,6 +2369,8 @@ export default function NovaConciliacao() {
                       <textarea rows={2} value={item.observacoes ?? formData.observacoes} onChange={(event) => atualizarXmlBatchDraft(index, 'observacoes', event.target.value)} className="mt-1 w-full rounded-lg border border-gray-200 px-2 py-2 text-sm" placeholder="Observações exclusivas desta conciliação" />
                     </label>
                   </div>
+                  )}
+
                 </div>
               ))}
             </div>
