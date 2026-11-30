@@ -1456,12 +1456,40 @@ export default function NovaConciliacao() {
     }
 
     setPdfSolusImportacao(null)
-    setXmlBatchDrafts(validPreviews)
     setXmlBatchResults([])
     await handlePreviewXML(validPreviews[0])
 
-    const totalGuias = validPreviews.reduce((total, item) => total + Number(item.qtdGuias || 0), 0)
-    const totalValor = validPreviews.reduce((total, item) => total + Number(item.valorTotal || 0), 0)
+    // Resolve each file's own insurer/provider identity before saving.
+    // Cache by identifier to avoid creating the same insurer more than once.
+    const convenioCache = new Map()
+    const unidadeCache = new Map()
+    const preparedPreviews = []
+    for (const item of validPreviews) {
+      let convenio = null
+      if (item.registroANS) {
+        const ans = String(item.registroANS)
+        convenio = convenioCache.get(ans) || await buscarConvenioPorRegistroANS(ans)
+        if (!convenio) convenio = await criarConvenioDoXML(ans, item.razaoSocialPrestador)
+        if (convenio) convenioCache.set(ans, convenio)
+      }
+
+      const unitKey = String(item.cnpjPrestador || item.codigoPrestador || '').replace(/\\D/g, '')
+      let unidade = null
+      if (unitKey) {
+        unidade = unidadeCache.get(unitKey) || await buscarUnidadePorIdentificador(item.codigoPrestador, item.cnpjPrestador)
+        if (unidade) unidadeCache.set(unitKey, unidade)
+      }
+
+      preparedPreviews.push({
+        ...item,
+        convenioId: convenio?.id || '',
+        unidadeId: unidade?.id || ''
+      })
+    }
+    setXmlBatchDrafts(preparedPreviews)
+
+    const totalGuias = preparedPreviews.reduce((total, item) => total + Number(item.qtdGuias || 0), 0)
+    const totalValor = preparedPreviews.reduce((total, item) => total + Number(item.valorTotal || 0), 0)
     setAlert({
       type: 'info',
       message: `${validPreviews.length} XML(s) preparados para criar conciliações independentes, com ${totalGuias} guias e ${totalValor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} em valores apresentados. Revise os dados comuns no formulário antes de salvar.`
@@ -1749,7 +1777,7 @@ export default function NovaConciliacao() {
     for (const draft of xmlBatchDrafts) {
       try {
         const fileName = draft.fileName || 'XML sem nome'
-        const numeroLoteOriginal = String(draft.numeroLote || formData.pre_nota_numero || '').trim()
+        const numeroLoteOriginal = String(draft.numeroLoteEditado ?? draft.numeroLote ?? formData.pre_nota_numero ?? '').trim()
         const inferenciaTipo = inferPreNotaTypeFromXml({
           numeroLote: draft.numeroLote,
           guiaTipos: draft.guiaTipos || []
@@ -2281,22 +2309,25 @@ export default function NovaConciliacao() {
               {xmlBatchDrafts.map((item, index) => (
                 <div key={item.fileName + index} className="rounded-xl bg-white/90 px-3 py-3 text-sm">
                   <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0"><span className="block truncate font-semibold text-gray-800">{item.fileName}</span><span className="text-xs text-gray-500">Lote {item.numeroLote || 'não identificado'} · {item.qtdGuias} guias</span>{item.importError && <span className="block text-xs text-rose-600">{item.importError}</span>}</div>
+                    <div className="min-w-0"><span className="block truncate font-semibold text-gray-800">{item.fileName}</span><span className="text-xs text-gray-500">ANS {item.registroANS || 'não identificado'} · {item.qtdGuias} guias</span>{item.importError && <span className="block text-xs text-rose-600">{item.importError}</span>}</div>
                     <span className="font-semibold text-gray-700">{Number(item.valorTotal || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</span>
                   </div>
                   <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+                    <label className="text-xs font-medium text-gray-600">Número do lote / pré-nota
+                      <input value={item.numeroLoteEditado ?? item.numeroLote ?? formData.pre_nota_numero} onChange={(event) => atualizarXmlBatchDraft(index, 'numeroLoteEditado', event.target.value)} className="mt-1 w-full rounded-lg border border-gray-200 px-2 py-2 text-sm" placeholder="Número do lote" />
+                    </label>
                     <label className="text-xs font-medium text-gray-600">Tipo da pré-nota
                       <select value={item.tipoPreNota ?? (inferPreNotaTypeFromXml({ numeroLote: item.numeroLote, guiaTipos: item.guiaTipos || [] }).type || formData.pre_nota_tipo)} onChange={(event) => atualizarXmlBatchDraft(index, 'tipoPreNota', event.target.value)} className="mt-1 w-full rounded-lg border border-gray-200 px-2 py-2 text-sm">
                         <option value="">Selecionar tipo</option><option value="PS">PS</option><option value="INT">INT</option><option value="AMB">AMB</option><option value="EXA">EXA</option><option value="LIMINAR">LIMINAR</option>
                       </select>
                     </label>
                     <label className="text-xs font-medium text-gray-600">Convênio
-                      <select value={item.convenioId ?? convenios.find((convenio) => String(convenio.registro_ans || '') === String(item.registroANS || ''))?.id ?? formData.convenio_id} onChange={(event) => atualizarXmlBatchDraft(index, 'convenioId', event.target.value)} className="mt-1 w-full rounded-lg border border-gray-200 px-2 py-2 text-sm">
+                      <select value={item.convenioId ?? convenios.find((convenio) => String(convenio.registro_ans || '') === String(item.registroANS || ''))?.id ?? (!item.registroANS ? formData.convenio_id : '')} onChange={(event) => atualizarXmlBatchDraft(index, 'convenioId', event.target.value)} className="mt-1 w-full rounded-lg border border-gray-200 px-2 py-2 text-sm">
                         <option value="">Selecionar convênio</option>{convenios.map((convenio) => <option key={convenio.id} value={convenio.id}>{convenio.nome}</option>)}
                       </select>
                     </label>
                     <label className="text-xs font-medium text-gray-600">Unidade
-                      <select value={item.unidadeId ?? unidades.find((unidade) => unidade.cnpj && (unidade.cnpj.replace(/\\D/g, '') === String(item.cnpjPrestador || item.codigoPrestador || '').replace(/\\D/g, '')))?.id ?? formData.unidade_id} onChange={(event) => atualizarXmlBatchDraft(index, 'unidadeId', event.target.value)} className="mt-1 w-full rounded-lg border border-gray-200 px-2 py-2 text-sm">
+                      <select value={item.unidadeId ?? unidades.find((unidade) => unidade.cnpj && (unidade.cnpj.replace(/\\D/g, '') === String(item.cnpjPrestador || item.codigoPrestador || '').replace(/\\D/g, '')))?.id ?? ((!item.codigoPrestador && !item.cnpjPrestador) ? formData.unidade_id : '')} onChange={(event) => atualizarXmlBatchDraft(index, 'unidadeId', event.target.value)} className="mt-1 w-full rounded-lg border border-gray-200 px-2 py-2 text-sm">
                         <option value="">Selecionar unidade</option>{unidades.map((unidade) => <option key={unidade.id} value={unidade.id}>{unidade.nome}</option>)}
                       </select>
                     </label>
