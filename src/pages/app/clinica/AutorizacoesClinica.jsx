@@ -90,6 +90,13 @@ export default function AutorizacoesClinica() {
     dataAutorizacao:'',coberturaInicio:'',coberturaFim:'',periodoEspecifico:false,
     protocolo: '',
     observacao: '',
+    dadosGuia: {
+      registroAns: '', numeroGuiaPrincipal: '', numeroCarteira: '', validadeCarteira: '',
+      nomeSocial: '', cartaoNacionalSaude: '', atendimentoRn: '', codigoOperadora: '',
+      nomeContratado: '', profissionalSolicitante: '', conselhoProfissional: '',
+      numeroConselho: '', ufConselho: '', cbo: '', assinaturaProfissional: '',
+      caraterAtendimento: '', dataSolicitacao: '', indicacaoClinica: '',
+    },
   })
 
   const carregar = useCallback(async () => {
@@ -167,6 +174,26 @@ export default function AutorizacoesClinica() {
       dataAutorizacao:a?.resposta?.data_autorizacao_informada||'',coberturaInicio:a?.cobertura_inicio||'',coberturaFim:a?.cobertura_fim||'',periodoEspecifico:Boolean(a?.cobertura_inicio&&a?.cobertura_fim),
       protocolo: a?.resposta?.protocolo || selecionada?.protocolo || '',
       observacao: a?.resposta?.observacao || '',
+      dadosGuia: {
+        registroAns: a?.resposta?.dados_guia?.registroAns || a?.solicitacao?.dados_guia?.registroAns || selecionada?.convenios?.registro_ans || '',
+        numeroGuiaPrincipal: a?.resposta?.dados_guia?.numeroGuiaPrincipal || a?.solicitacao?.dados_guia?.numeroGuiaPrincipal || selecionada?.numero_guia_prestador || '',
+        numeroCarteira: a?.resposta?.dados_guia?.numeroCarteira || a?.solicitacao?.dados_guia?.numeroCarteira || selecionada?.clinica_beneficiarios?.numero_carteira || '',
+        validadeCarteira: a?.resposta?.dados_guia?.validadeCarteira || a?.solicitacao?.dados_guia?.validadeCarteira || selecionada?.clinica_beneficiarios?.validade_carteira || '',
+        nomeSocial: a?.resposta?.dados_guia?.nomeSocial || a?.solicitacao?.dados_guia?.nomeSocial || '',
+        cartaoNacionalSaude: a?.resposta?.dados_guia?.cartaoNacionalSaude || a?.solicitacao?.dados_guia?.cartaoNacionalSaude || '',
+        atendimentoRn: a?.resposta?.dados_guia?.atendimentoRn || a?.solicitacao?.dados_guia?.atendimentoRn || (selecionada?.clinica_beneficiarios?.atendimento_rn ? 'S' : 'N'),
+        codigoOperadora: a?.resposta?.dados_guia?.codigoOperadora || a?.solicitacao?.dados_guia?.codigoOperadora || '',
+        nomeContratado: a?.resposta?.dados_guia?.nomeContratado || a?.solicitacao?.dados_guia?.nomeContratado || '',
+        profissionalSolicitante: a?.resposta?.dados_guia?.profissionalSolicitante || a?.solicitacao?.dados_guia?.profissionalSolicitante || '',
+        conselhoProfissional: a?.resposta?.dados_guia?.conselhoProfissional || a?.solicitacao?.dados_guia?.conselhoProfissional || '',
+        numeroConselho: a?.resposta?.dados_guia?.numeroConselho || a?.solicitacao?.dados_guia?.numeroConselho || '',
+        ufConselho: a?.resposta?.dados_guia?.ufConselho || a?.solicitacao?.dados_guia?.ufConselho || '',
+        cbo: a?.resposta?.dados_guia?.cbo || a?.solicitacao?.dados_guia?.cbo || '',
+        assinaturaProfissional: a?.resposta?.dados_guia?.assinaturaProfissional || a?.solicitacao?.dados_guia?.assinaturaProfissional || '',
+        caraterAtendimento: a?.resposta?.dados_guia?.caraterAtendimento || a?.solicitacao?.dados_guia?.caraterAtendimento || '',
+        dataSolicitacao: a?.resposta?.dados_guia?.dataSolicitacao || a?.solicitacao?.dados_guia?.dataSolicitacao || '',
+        indicacaoClinica: a?.resposta?.dados_guia?.indicacaoClinica || a?.solicitacao?.dados_guia?.indicacaoClinica || '',
+      },
     })
   }, [selecionada?.id, selecionada?.ultima_autorizacao?.id,selecionada?.ultima_autorizacao?.cobertura_inicio,selecionada?.ultima_autorizacao?.cobertura_fim])
 
@@ -451,6 +478,23 @@ export default function AutorizacoesClinica() {
                     Protocolo
                     <input className={clinicFieldClass + ' mt-1'} value={manualForm.protocolo} onChange={(event) => setManualForm((current) => ({ ...current, protocolo: event.target.value }))} />
                   </label>
+                  <section className="sm:col-span-2 space-y-3 rounded-lg border border-slate-200 bg-white/80 p-3">
+                    <div><h4 className="text-xs font-bold text-slate-800">Dados completos da guia de autorização TISS</h4><p className="mt-1 text-[10px] leading-4 text-slate-500">Campos complementares da operadora, beneficiário, solicitante e atendimento. Os valores são salvos com a autorização e recuperados ao reabri-la.</p></div>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {[
+                        ['registroAns','1 · Registro ANS'],['numeroGuiaPrincipal','3 · Número da guia principal'],
+                        ['numeroCarteira','8 · Número da carteira'],['validadeCarteira','9 · Validade da carteira','date'],
+                        ['nomeSocial','69 · Nome social'],['cartaoNacionalSaude','11 · Cartão Nacional de Saúde'],
+                        ['atendimentoRn','12 · Atendimento a RN'],['codigoOperadora','13 · Código da operadora'],
+                        ['nomeContratado','14 · Nome do contratado'],['profissionalSolicitante','15 · Profissional solicitante'],
+                        ['conselhoProfissional','16 · Conselho profissional'],['numeroConselho','17 · Número no conselho'],
+                        ['ufConselho','18 · UF do conselho'],['cbo','19 · Código CBO'],
+                        ['assinaturaProfissional','20 · Assinatura / identificação do solicitante'],
+                        ['caraterAtendimento','21 · Caráter do atendimento'],['dataSolicitacao','22 · Data da solicitação','date'],
+                      ].map(([key,label,type])=><label key={key} className="text-[10px] font-semibold text-slate-500">{label}<input type={type||'text'} maxLength={180} className={clinicFieldClass+' mt-1'} value={manualForm.dadosGuia?.[key]||''} onChange={event=>setManualForm(current=>({...current,dadosGuia:{...current.dadosGuia,[key]:event.target.value}}))}/></label>)}
+                      <label className="text-[10px] font-semibold text-slate-500 sm:col-span-2">23 · Indicação clínica<textarea rows={2} maxLength={2000} className={clinicFieldClass+' mt-1'} value={manualForm.dadosGuia?.indicacaoClinica||''} onChange={event=>setManualForm(current=>({...current,dadosGuia:{...current.dadosGuia,indicacaoClinica:event.target.value}}))}/></label>
+                    </div>
+                  </section>
                   <label className="text-[10px] font-semibold text-slate-500 sm:col-span-2">
                     Observação / canal de recebimento
                     <textarea rows={2} className={clinicFieldClass + ' mt-1'} value={manualForm.observacao} onChange={(event) => setManualForm((current) => ({ ...current, observacao: event.target.value }))} placeholder="Ex.: autorização recebida no portal da operadora." />
