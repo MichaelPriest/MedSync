@@ -72,11 +72,15 @@ export default function AnexosClinica() {
   }), [anexos, pacienteId, categoria, busca, pacientesPorId, atendimentosPorId])
 
   const abrirAnexo = async (anexo) => {
+    // Abre a janela durante o clique para evitar bloqueio do popup após a assinatura assíncrona.
+    const janela = window.open('about:blank', '_blank')
     setAbrindoId(anexo.id)
     try {
       const url = await criarUrlAssinadaAnexoClinica({ storagePath: anexo.storage_path, expiresIn: 300 })
-      window.open(url, '_blank', 'noopener,noreferrer')
+      if (janela) janela.location.href = url
+      else window.location.href = url
     } catch (error) {
+      if (janela) janela.close()
       notify.error(error.message || 'Não foi possível abrir o arquivo.')
     } finally {
       setAbrindoId(null)
