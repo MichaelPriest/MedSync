@@ -1448,6 +1448,12 @@ export default function NovaConciliacao() {
     }
   }
 
+  const handlePreviewXMLSingle = async (previewData) => {
+    setXmlBatchDrafts([])
+    setXmlBatchResults([])
+    await handlePreviewXML(previewData)
+  }
+
   const handlePreviewXMLBatch = async (previews) => {
     const validPreviews = (Array.isArray(previews) ? previews : []).filter((item) => item?.xmlDoc && !item.error)
     if (!validPreviews.length) {
@@ -1458,6 +1464,7 @@ export default function NovaConciliacao() {
     setPdfSolusImportacao(null)
     setXmlBatchResults([])
     await handlePreviewXML(validPreviews[0])
+    setGuiasParaImportar(null)
 
     // Resolve each file's own insurer/provider identity before saving.
     // Cache by identifier to avoid creating the same insurer more than once.
@@ -1473,7 +1480,7 @@ export default function NovaConciliacao() {
         if (convenio) convenioCache.set(ans, convenio)
       }
 
-      const unitKey = String(item.cnpjPrestador || item.codigoPrestador || '').replace(/\\D/g, '')
+      const unitKey = String(item.cnpjPrestador || item.codigoPrestador || '').replace(/\D/g, '')
       let unidade = null
       if (unitKey) {
         unidade = unidadeCache.get(unitKey) || await buscarUnidadePorIdentificador(item.codigoPrestador, item.cnpjPrestador)
@@ -1490,6 +1497,9 @@ export default function NovaConciliacao() {
 
     const totalGuias = preparedPreviews.reduce((total, item) => total + Number(item.qtdGuias || 0), 0)
     const totalValor = preparedPreviews.reduce((total, item) => total + Number(item.valorTotal || 0), 0)
+    setTotalValor(totalValor)
+    setGuiasPreviewCount(totalGuias)
+    setPreviewData(null)
     setAlert({
       type: 'info',
       message: `${validPreviews.length} XML(s) preparados para criar conciliações independentes, com ${totalGuias} guias e ${totalValor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} em valores apresentados. Revise os dados comuns no formulário antes de salvar.`
@@ -1924,7 +1934,7 @@ export default function NovaConciliacao() {
       }
     }
 
-    setXmlBatchResults(succeeded)
+    setXmlBatchResults((previous) => [...previous, ...succeeded])
     setXmlBatchDrafts(failed)
     if (succeeded.length && !failed.length) {
       const totalGuias = succeeded.reduce((total, item) => total + item.guias, 0)
@@ -2327,7 +2337,7 @@ export default function NovaConciliacao() {
                       </select>
                     </label>
                     <label className="text-xs font-medium text-gray-600">Unidade
-                      <select value={item.unidadeId ?? unidades.find((unidade) => unidade.cnpj && (unidade.cnpj.replace(/\\D/g, '') === String(item.cnpjPrestador || item.codigoPrestador || '').replace(/\\D/g, '')))?.id ?? ((!item.codigoPrestador && !item.cnpjPrestador) ? formData.unidade_id : '')} onChange={(event) => atualizarXmlBatchDraft(index, 'unidadeId', event.target.value)} className="mt-1 w-full rounded-lg border border-gray-200 px-2 py-2 text-sm">
+                      <select value={item.unidadeId ?? unidades.find((unidade) => unidade.cnpj && (unidade.cnpj.replace(/\D/g, '') === String(item.cnpjPrestador || item.codigoPrestador || '').replace(/\D/g, '')))?.id ?? ((!item.codigoPrestador && !item.cnpjPrestador) ? formData.unidade_id : '')} onChange={(event) => atualizarXmlBatchDraft(index, 'unidadeId', event.target.value)} className="mt-1 w-full rounded-lg border border-gray-200 px-2 py-2 text-sm">
                         <option value="">Selecionar unidade</option>{unidades.map((unidade) => <option key={unidade.id} value={unidade.id}>{unidade.nome}</option>)}
                       </select>
                     </label>
@@ -2693,7 +2703,7 @@ export default function NovaConciliacao() {
       </div>
 
       {/* Modais de importação */}
-      <ModalImportarXML isOpen={showModalXML} onClose={() => setShowModalXML(false)} onPreview={handlePreviewXML} onPreviewBatch={handlePreviewXMLBatch} />
+      <ModalImportarXML isOpen={showModalXML} onClose={() => setShowModalXML(false)} onPreview={handlePreviewXMLSingle} onPreviewBatch={handlePreviewXMLBatch} />
       <ModalImportarPdfSolus isOpen={showModalPdfSolus} onClose={() => setShowModalPdfSolus(false)} onConfirm={handlePreviewPdfSolus} />
     </div>
   )
