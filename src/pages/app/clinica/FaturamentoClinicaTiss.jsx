@@ -38,6 +38,7 @@ import {
   avaliarPendenciasGuia,
   consolidarGuiasSadtClinica,
   listarAnexosGuiaClinica,
+  criarUrlAssinadaAnexoClinica,
   listarGuiasClinica,
   listarHistoricoGuiaClinica,
   listarItensGuiaClinica,
@@ -1200,7 +1201,7 @@ export default function FaturamentoClinicaTiss() {
                     {editorTab === 'anexos' && (
                       detalheLoading ? <ClinicLoading label="Carregando anexos..." /> : anexos.length ? (
                         <div className="space-y-2">
-                          {anexos.map((anexo) => <div key={anexo.id} className="flex items-start gap-3 rounded-xl border border-slate-200 p-3 transition hover:border-blue-200 hover:bg-blue-50/30"><div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600"><Paperclip className="h-4 w-4" /></div><div className="min-w-0 flex-1"><p className="truncate text-xs font-bold text-slate-900">{anexo.nome_arquivo}</p><p className="mt-1 text-[10px] text-slate-500">{anexo.categoria || 'Documento'} · {formatBytes(anexo.tamanho_bytes)} · {anexo.created_at ? new Date(anexo.created_at).toLocaleString('pt-BR') : 'sem data'}</p>{anexo.descricao && <p className="mt-1 text-[10px] text-slate-600">{anexo.descricao}</p>}</div></div>)}
+                          {anexos.map((anexo) => <div key={anexo.id} className="flex items-start gap-3 rounded-xl border border-slate-200 p-3 transition hover:border-blue-200 hover:bg-blue-50/30"><div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600"><Paperclip className="h-4 w-4" /></div><div className="min-w-0 flex-1"><p className="truncate text-xs font-bold text-slate-900">{anexo.nome_arquivo}</p><p className="mt-1 text-[10px] text-slate-500">{anexo.categoria || 'Documento'} · {formatBytes(anexo.tamanho_bytes)} · {anexo.created_at ? new Date(anexo.created_at).toLocaleString('pt-BR') : 'sem data'}</p>{anexo.descricao && <p className="mt-1 text-[10px] text-slate-600">{anexo.descricao}</p>}</div><button type="button" onClick={async () => { try { const tab = window.open('about:blank', '_blank'); const url = await criarUrlAssinadaAnexoClinica({ storagePath: anexo.storage_path, expiresIn: 300 }); if (tab) tab.location.href = url; else window.location.href = url } catch (error) { notify.error(error.message || 'Não foi possível abrir o anexo.') } }} className="shrink-0 rounded-lg border border-slate-200 px-3 py-2 text-[10px] font-bold text-blue-700 hover:bg-blue-50">Abrir</button></div>)}
                         </div>
                       ) : <ClinicEmptyState title="Nenhum anexo neste atendimento" description="Documentos anexados ao atendimento aparecerão automaticamente aqui." icon={Paperclip} />
                     )}
