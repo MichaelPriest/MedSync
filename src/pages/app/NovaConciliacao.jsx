@@ -811,6 +811,8 @@ export default function NovaConciliacao() {
   const [pdfSolusImportacao, setPdfSolusImportacao] = useState(null)
   const [buscandoConvenio, setBuscandoConvenio] = useState(false)
   const [guiasParaImportar, setGuiasParaImportar] = useState(null)
+  const [xmlBatchDrafts, setXmlBatchDrafts] = useState([])
+  const [xmlBatchResults, setXmlBatchResults] = useState([])
   const [previewData, setPreviewData] = useState(null)
   const [totalValor, setTotalValor] = useState(0)
   const [guiasPreviewCount, setGuiasPreviewCount] = useState(0)
@@ -1034,38 +1036,31 @@ export default function NovaConciliacao() {
     }
   }
 
-  const importarGuiasAposSalvar = async (conciliacaoId) => {
-    if (!guiasParaImportar || !conciliacaoId) return 0
+  const construirRowsGuiasXml = (xmlDoc, convenioId, unidadeId) => {
+    if (!xmlDoc) throw new Error('Documento XML não disponível para extração das guias.')
 
-    // Grava em blocos para reduzir round-trips sem exceder o limite da Data API.
-    // Qualquer falha é propagada ao handleSubmit, que reverte guias, glosas e conciliação.
-    const GUIAS_BATCH_SIZE = 50
-    const guiasResumoInternacao = guiasParaImportar.getElementsByTagName('ans:guiaResumoInternacao')
-    const guiasSPADT = guiasParaImportar.getElementsByTagName('ans:guiaSP-SADT')
-    const elementosInternacao = guiasResumoInternacao.length
-      ? guiasResumoInternacao
-      : guiasParaImportar.getElementsByTagName('guiaResumoInternacao')
-    const elementosSPADT = guiasSPADT.length
-      ? guiasSPADT
-      : guiasParaImportar.getElementsByTagName('guiaSP-SADT')
-
-    const rows = []
-    for (let i = 0; i < elementosInternacao.length; i++) {
-      rows.push(extrairGuiaResumoInternacao(
-        elementosInternacao[i], tenantAtual.id, conciliacaoId, formData.convenio_id, formData.unidade_id
-      ))
-    }
-    for (let i = 0; i < elementosSPADT.length; i++) {
-      rows.push(extrairGuiaSPADT(
-        elementosSPADT[i], tenantAtual.id, conciliacaoId, formData.convenio_id, formData.unidade_id
-      ))
-    }
+    const elementos = Array.from(xmlDoc.getElementsByTagName('*'))
+    const internacao = elementos.filter((element) => element.localName === 'guiaResumoInternacao')
+    const ambulatorial = elementos.filter((element) => element.localName === 'guiaSP-SADT')
+    const rows = [
+      ...internacao.map((guia) => extrairGuiaResumoInternacao(guia, tenantAtual.id, null, convenioId, unidadeId)),
+      ...ambulatorial.map((guia) => extrairGuiaSPADT(guia, tenantAtual.id, null, convenioId, unidadeId))
+    ]
 
     if (!rows.length) {
       throw new Error('O XML não contém guias de internação ou SP/SADT compatíveis para salvar.')
     }
+    return rows
+  }
 
+  const importarGuiasAposSalvar = async (conciliacaoId) => {
+    if (!guiasParaImportar || !conciliacaoId) return 0
+
+    const rows = construirRowsGuiasXml(guiasParaImportar, formData.convenio_id, formData.unidade_id)
+      .map((row) => ({ ...row, conciliacao_id: conciliacaoId }))
+    const GUIAS_BATCH_SIZE = 50
     let guiasImportadas = 0
+
     for (let index = 0; index < rows.length; index += GUIAS_BATCH_SIZE) {
       const batch = rows.slice(index, index + GUIAS_BATCH_SIZE)
       const { data, error } = await supabase
@@ -1453,6 +1448,26 @@ export default function NovaConciliacao() {
     }
   }
 
+  const handlePreviewXMLBatch = async (previews) => {
+    const validPreviews = (Array.isArray(previews) ? previews : []).filter((item) => item?.xmlDoc && !item.error)
+    if (!validPreviews.length) {
+      setAlert({ type: 'error', message: 'Nenhum XML válido foi preparado para importação.' })
+      return
+    }
+
+    setPdfSolusImportacao(null)
+    setXmlBatchDrafts(validPreviews)
+    setXmlBatchResults([])
+    await handlePreviewXML(validPreviews[0])
+
+    const totalGuias = validPreviews.reduce((total, item) => total + Number(item.qtdGuias || 0), 0)
+    const totalValor = validPreviews.reduce((total, item) => total + Number(item.valorTotal || 0), 0)
+    setAlert({
+      type: 'info',
+      message: `${validPreviews.length} XML(s) preparados para criar conciliações independentes, com ${totalGuias} guias e ${totalValor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} em valores apresentados. Revise os dados comuns no formulário antes de salvar.`
+    })
+  }
+
   const handleInputChange = (field, value) => {
     setFormData(prev => ({ ...prev, [field]: value, ...(field === 'convenio_id' ? { unidade_id: '' } : {}) }))
     if (['convenio_id', 'unidade_id', 'pre_nota_tipo', 'pre_nota_numero', 'protocolo'].includes(field)) {
@@ -1714,8 +1729,190 @@ export default function NovaConciliacao() {
     return Object.keys(newErrors).length === 0
   }
 
+  const handleSubmitXmlBatch = async () => {
+    if (!xmlBatchDrafts.length) return
+
+    setLoading(true)
+    setAlert(null)
+    const succeeded = []
+    const failed = []
+    const seenIdentities = new Set()
+
+    for (const draft of xmlBatchDrafts) {
+      try {
+        const fileName = draft.fileName || 'XML sem nome'
+        const numeroLoteOriginal = String(draft.numeroLote || formData.pre_nota_numero || '').trim()
+        const inferenciaTipo = inferPreNotaTypeFromXml({
+          numeroLote: draft.numeroLote,
+          guiaTipos: draft.guiaTipos || []
+        })
+        const tipoPreNota = inferenciaTipo.type || formData.pre_nota_tipo
+        if (!tipoPreNota) throw new Error('Tipo de pré-nota não identificado. Selecione o tipo no formulário.')
+        if (!numeroLoteOriginal) throw new Error('Número do lote/pré-nota não identificado no XML.')
+
+        let convenioPorANS = null
+        if (draft.registroANS) convenioPorANS = await buscarConvenioPorRegistroANS(draft.registroANS)
+        const convenioId = convenioPorANS?.id || formData.convenio_id
+        if (!convenioId) throw new Error('Convênio não identificado pelo registro ANS. Selecione o convênio no formulário.')
+
+        let unidadePorPrestador = null
+        if (draft.codigoPrestador || draft.cnpjPrestador) {
+          unidadePorPrestador = await buscarUnidadePorIdentificador(draft.codigoPrestador, draft.cnpjPrestador)
+        }
+        const unidadeId = unidadePorPrestador?.id || formData.unidade_id
+        if (!unidadeId) throw new Error('Unidade não identificada pelo prestador. Selecione a unidade no formulário.')
+        if (!formData.tipo_atendimento) throw new Error('Tipo de atendimento é obrigatório.')
+
+        const preNotaCompleta = buildConciliationLot(tipoPreNota, numeroLoteOriginal)
+        const identity = [convenioId, unidadeId, canonicalConciliationLot(preNotaCompleta)].join('|')
+        if (seenIdentities.has(identity)) {
+          throw new Error('Outro arquivo desta seleção possui o mesmo convênio, unidade e número de lote.')
+        }
+        seenIdentities.add(identity)
+
+        const { data: duplicadas, error: duplicateError } = await supabase.rpc('find_conciliacao_duplicate', {
+          p_tenant_id: tenantAtual.id,
+          p_convenio_id: convenioId,
+          p_unidade_id: unidadeId,
+          p_numero_lote: preNotaCompleta,
+          p_exclude_id: null
+        })
+        if (duplicateError) throw duplicateError
+        if (duplicadas?.length) {
+          throw new Error(`Lote já cadastrado (${duplicadas[0].numero_lote || duplicadas[0].id}).`)
+        }
+
+        const associacaoUnidade = await buscarRegraConvenioUnidade({
+          tenantId: tenantAtual.id,
+          convenioId,
+          unidadeId
+        })
+        if (!associacaoUnidade) {
+          throw new Error('A unidade não está vinculada ao convênio identificado/selecionado.')
+        }
+
+        const rows = construirRowsGuiasXml(draft.xmlDoc, convenioId, unidadeId)
+        if (rows.length !== Number(draft.qtdGuias || 0)) {
+          throw new Error(`Contagem divergente: a prévia identificou ${draft.qtdGuias} guias, mas a extração encontrou ${rows.length}.`)
+        }
+        const somaGuias = rows.reduce((total, row) => total + Number(row.valor_informado_guia || 0), 0)
+        const valorXml = Number(draft.valorTotal || 0)
+        if (Math.abs(somaGuias - valorXml) > 0.02) {
+          throw new Error(`Total divergente entre a prévia (${valorXml.toFixed(2)}) e as guias (${somaGuias.toFixed(2)}).`)
+        }
+        if (valorXml <= 0) throw new Error('O XML não apresentou valor total positivo.')
+
+        const dataApresentacao = draft.dataTransacao || formData.data_apresentacao
+        if (!dataApresentacao) throw new Error('Data de apresentação não identificada e não preenchida.')
+        const dataPartes = String(draft.dataTransacao || '').split('-')
+        const competenciaMes = dataPartes.length === 3 ? dataPartes[1] : formData.competencia_mes
+        const competenciaAno = dataPartes.length === 3 ? dataPartes[0] : (formData.competencia_ano || formData.ano)
+        const dataCompetencia = competenciaMes && competenciaAno
+          ? `${competenciaAno}-${String(competenciaMes).padStart(2, '0')}-01`
+          : dataApresentacao.slice(0, 7) + '-01'
+
+        const convenioSelecionado = convenios.find((item) => item.id === convenioId) || null
+        const regraConvenio = snapshotRegrasConvenio(
+          resolverRegrasConvenioUnidade(convenioSelecionado, associacaoUnidade)
+        )
+        const observacoes = [
+          `Qtd Contas: ${rows.length}`,
+          formData.protocolo ? `Protocolo: ${formData.protocolo}` : null,
+          formData.nota_fiscal ? `Nota Fiscal: ${formData.nota_fiscal}` : null,
+          formData.observacoes || null
+        ].filter(Boolean).join(' | ')
+
+        const conciliacao = {
+          unidade_id: unidadeId,
+          convenio_id: convenioId,
+          numero_lote: preNotaCompleta,
+          protocolo: formData.protocolo.trim() || null,
+          codigo_prestador_operadora: draft.codigoPrestador || null,
+          data_competencia: dataCompetencia,
+          data_processamento: dataApresentacao,
+          data_pagamento: formData.data_previsao_pagamento || null,
+          valor_cobrado: valorXml,
+          observacoes,
+          metadata: {
+            tipo_atendimento: formData.tipo_atendimento,
+            tipo_pre_nota: tipoPreNota,
+            identidade_lote: canonicalConciliationLot(preNotaCompleta),
+            qtd_contas: rows.length,
+            protocolo: formData.protocolo,
+            nota_fiscal: formData.nota_fiscal,
+            ano: competenciaAno,
+            previsao_pagamento_origem: formData.data_previsao_pagamento ? 'manual' : null,
+            regras_convenio_snapshot: regraConvenio,
+            origem: 'importacao_massa_xml_tiss',
+            importacao_xml: {
+              arquivo: fileName,
+              tamanho_bytes: draft.fileSize || null,
+              registro_ans: draft.registroANS || null,
+              numero_lote_origem: draft.numeroLote || null,
+              codigo_prestador: draft.codigoPrestador || null,
+              cnpj_prestador: draft.cnpjPrestador || null,
+              data_transacao: draft.dataTransacao || null,
+              quantidade_guias: rows.length,
+              valor_total_guias: somaGuias,
+              importado_em: new Date().toISOString()
+            }
+          }
+        }
+
+        const { data, error } = await supabase.rpc('medsync_import_xml_tiss_conciliacao', {
+          p_conciliacao: conciliacao,
+          p_guias: rows
+        })
+        if (error) throw error
+        const persisted = Array.isArray(data) ? data[0] : data
+        const conciliacaoId = persisted?.conciliacao_id
+        const guiasImportadas = Number(persisted?.guias_importadas || 0)
+        if (!conciliacaoId) throw new Error('O banco não retornou o identificador da conciliação criada.')
+        if (guiasImportadas !== rows.length) {
+          throw new Error(`O banco confirmou ${guiasImportadas} de ${rows.length} guias.`)
+        }
+
+        succeeded.push({
+          fileName,
+          conciliacaoId,
+          numeroLote: preNotaCompleta,
+          guias: guiasImportadas,
+          valor: valorXml
+        })
+      } catch (importError) {
+        failed.push({ ...draft, importError: importError?.message || 'Falha não identificada.' })
+      }
+    }
+
+    setXmlBatchResults(succeeded)
+    setXmlBatchDrafts(failed)
+    if (succeeded.length && !failed.length) {
+      const totalGuias = succeeded.reduce((total, item) => total + item.guias, 0)
+      setAlert({
+        type: 'success',
+        message: `Importação concluída: ${succeeded.length} conciliação(ões) criadas e ${totalGuias} guias TISS gravadas. Cada lote foi persistido em uma transação própria.`
+      })
+      setTimeout(() => navigate('/conciliacao'), 2200)
+    } else if (succeeded.length) {
+      setAlert({
+        type: 'warning',
+        message: `${succeeded.length} arquivo(s) importado(s) com sucesso. ${failed.length} arquivo(s) permaneceram na fila com erro; corrija os dados e tente novamente. Nenhum lote com falha foi confirmado parcialmente.`
+      })
+    } else {
+      setAlert({
+        type: 'error',
+        message: `Nenhuma conciliação foi criada. ${failed.length} arquivo(s) permanecem na fila; consulte os erros abaixo.`
+      })
+    }
+    setLoading(false)
+  }
+
   const handleSubmit = async (e) => {
     e.preventDefault()
+    if (xmlBatchDrafts.length) {
+      await handleSubmitXmlBatch()
+      return
+    }
     if (!validarFormulario()) {
       setAlert({ type: 'error', message: 'Por favor, corrija os erros no formulário.' })
       return
@@ -2050,6 +2247,47 @@ export default function NovaConciliacao() {
         {/* Alertas */}
         {alert && <Alert type={alert.type} message={alert.message} onClose={() => setAlert(null)} />}
 
+        {xmlBatchDrafts.length > 0 && (
+          <div className="mb-5 rounded-2xl border border-sky-200 bg-sky-50/80 p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 className="font-semibold text-sky-900">Importação em massa preparada</h3>
+                <p className="mt-1 text-sm text-sky-800">
+                  {xmlBatchDrafts.length} arquivo(s) aguardando gravação. Cada XML criará uma conciliação e manterá suas próprias guias vinculadas.
+                </p>
+              </div>
+              <button type="button" onClick={() => { setXmlBatchDrafts([]); setXmlBatchResults([]); setGuiasParaImportar(null) }} className="rounded-lg border border-sky-300 bg-white px-3 py-2 text-xs font-semibold text-sky-800 hover:bg-sky-100">
+                Remover seleção
+              </button>
+            </div>
+            <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-3">
+              <div className="rounded-xl bg-white p-3"><span className="block text-xs text-gray-500">Arquivos</span><strong className="text-xl text-gray-900">{xmlBatchDrafts.length}</strong></div>
+              <div className="rounded-xl bg-white p-3"><span className="block text-xs text-gray-500">Guias TISS</span><strong className="text-xl text-gray-900">{xmlBatchDrafts.reduce((sum, item) => sum + Number(item.qtdGuias || 0), 0)}</strong></div>
+              <div className="col-span-2 rounded-xl bg-white p-3 md:col-span-1"><span className="block text-xs text-gray-500">Valor total apresentado</span><strong className="text-lg text-emerald-700">{xmlBatchDrafts.reduce((sum, item) => sum + Number(item.valorTotal || 0), 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</strong></div>
+            </div>
+            <div className="mt-3 space-y-2">
+              {xmlBatchDrafts.map((item, index) => (
+                <div key={item.fileName + index} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/90 px-3 py-2 text-sm">
+                  <div className="min-w-0"><span className="block truncate font-medium text-gray-800">{item.fileName}</span><span className="text-xs text-gray-500">Lote {item.numeroLote || 'não identificado'} · {item.qtdGuias} guias</span>{item.importError && <span className="block text-xs text-rose-600">{item.importError}</span>}</div>
+                  <span className="font-semibold text-gray-700">{Number(item.valorTotal || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</span>
+                </div>
+              ))}
+            </div>
+            {xmlBatchResults.length > 0 && (
+              <div className="mt-4 rounded-xl border border-emerald-200 bg-white p-3">
+                <p className="mb-2 text-sm font-semibold text-emerald-800">{xmlBatchResults.length} lote(s) gravado(s)</p>
+                {xmlBatchResults.map((item) => <p key={item.conciliacaoId} className="text-xs text-gray-600">{item.fileName} · {item.numeroLote} · {item.guias} guias · {item.conciliacaoId}</p>)}
+              </div>
+            )}
+          </div>
+        )}
+
+        {xmlBatchResults.length > 0 && xmlBatchDrafts.length === 0 && (
+          <div className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
+            {xmlBatchResults.length} conciliação(ões) importada(s) com sucesso. Redirecionando para a listagem...
+          </div>
+        )}
+
         {/* Resumo da Importação */}
         <ResumoImportacao 
           qtdGuias={guiasPreviewCount}
@@ -2365,7 +2603,7 @@ export default function NovaConciliacao() {
                 ) : (
                   <>
                     <Save className="w-4 h-4" />
-                    Salvar Conciliação
+                    {xmlBatchDrafts.length ? `Salvar ${xmlBatchDrafts.length} conciliação(ões)` : 'Salvar Conciliação'}
                   </>
                 )}
               </button>
@@ -2375,7 +2613,7 @@ export default function NovaConciliacao() {
       </div>
 
       {/* Modais de importação */}
-      <ModalImportarXML isOpen={showModalXML} onClose={() => setShowModalXML(false)} onPreview={handlePreviewXML} />
+      <ModalImportarXML isOpen={showModalXML} onClose={() => setShowModalXML(false)} onPreview={handlePreviewXML} onPreviewBatch={handlePreviewXMLBatch} />
       <ModalImportarPdfSolus isOpen={showModalPdfSolus} onClose={() => setShowModalPdfSolus(false)} onConfirm={handlePreviewPdfSolus} />
     </div>
   )
