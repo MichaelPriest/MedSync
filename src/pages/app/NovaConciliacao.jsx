@@ -1897,10 +1897,25 @@ export default function NovaConciliacao() {
           await importarGuiasAposSalvar(conciliacaoId)
         }
       } catch (postCreateError) {
-        await supabase.from('glosas').delete().eq('tenant_id', tenantAtual.id).eq('conciliacao_id', conciliacaoId)
-        await supabase.from('guias_tiss').delete().eq('tenant_id', tenantAtual.id).eq('conciliacao_id', conciliacaoId)
-        await supabase.from('conciliacoes').delete().eq('tenant_id', tenantAtual.id).eq('id', conciliacaoId)
-        throw new Error(`Falha ao persistir os detalhes/anexo da importação; a conciliação foi revertida. ${postCreateError.message}`)
+        // A reversão é verificada: não afirmar rollback concluído se alguma exclusão falhar.
+        const cleanupResults = await Promise.all([
+          supabase.from('glosas').delete()
+            .eq('tenant_id', tenantAtual.id).eq('conciliacao_id', conciliacaoId),
+          supabase.from('guias_tiss').delete()
+            .eq('tenant_id', tenantAtual.id).eq('conciliacao_id', conciliacaoId),
+          supabase.from('conciliacoes').delete()
+            .eq('tenant_id', tenantAtual.id).eq('id', conciliacaoId),
+        ])
+        const cleanupErrors = cleanupResults
+          .map((result, index) => result.error ? `${['glosas', 'guias TISS', 'conciliação'][index]}: ${result.error.message}` : null)
+          .filter(Boolean)
+        if (cleanupErrors.length) {
+          throw new Error(
+            `Falha ao persistir detalhes da importação: ${postCreateError.message}. ` +
+            `A reversão automática também apresentou falha: ${cleanupErrors.join('; ')}. Verifique o registro ${conciliacaoId} antes de tentar novamente.`
+          )
+        }
+        throw new Error(`Falha ao persistir os detalhes/anexo da importação; os registros criados foram revertidos. ${postCreateError.message}`)
       }
       
       setAlert({ type: 'success', message: pdfSolusImportacao ? 'Conciliação criada a partir do PDF Solus, com pagamento pendente e PDF original anexado. Redirecionando...' : 'Conciliação criada com sucesso! Redirecionando...' })
