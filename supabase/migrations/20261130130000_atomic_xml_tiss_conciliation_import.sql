@@ -1,6 +1,26 @@
 -- Importação em massa de XML TISS: conciliação e respectivas guias na mesma transação.
 -- Valores de pagamento e glosa não são aceitos nesta operação; o lote nasce pendente.
 
+-- O gatilho de pré-cadastro WebService não deve misturar guias parciais
+-- com um XML completo importado em massa.
+create or replace function public.trg_attach_tiss_prefill_guides()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $function$
+begin
+  if coalesce(new.metadata->>'origem', '') = 'importacao_massa_xml_tiss' then
+    return new;
+  end if;
+
+  if new.created_by is not null then
+    perform public.medsync_attach_tiss_prefill_guides(new.id, new.created_by);
+  end if;
+  return new;
+end;
+$function$;
+
 create or replace function public.medsync_import_xml_tiss_conciliacao(
   p_conciliacao jsonb,
   p_guias jsonb
@@ -259,15 +279,7 @@ begin
     valor_procedimentos numeric,
     valor_informado_guia numeric
   )
-  where not exists (
-    select 1
-    from public.guias_tiss existing
-    where existing.conciliacao_id = v_conciliacao_id
-      and coalesce(btrim(existing.numero_guia_prestador), '') =
-          coalesce(btrim(g.numero_guia_prestador), '')
-      and coalesce(btrim(existing.numero_guia_operadora), '') =
-          coalesce(btrim(g.numero_guia_operadora), '')
-  );
+  ;
 
   get diagnostics v_inserted = row_count;
 
