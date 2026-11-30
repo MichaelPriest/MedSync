@@ -91,7 +91,7 @@ export default function AutorizacoesClinica() {
     protocolo: '',
     observacao: '',
     dadosGuia: {
-      registroAns: '', numeroGuiaPrincipal: '', numeroCarteira: '', validadeCarteira: '',
+      registroAns: '', numeroGuiaPrincipal: '', numeroCarteira: '', validadeCarteira: '', nomeBeneficiario: '',
       nomeSocial: '', cartaoNacionalSaude: '', atendimentoRn: '', codigoOperadora: '',
       nomeContratado: '', profissionalSolicitante: '', conselhoProfissional: '',
       numeroConselho: '', ufConselho: '', cbo: '', assinaturaProfissional: '',
@@ -178,6 +178,7 @@ export default function AutorizacoesClinica() {
         registroAns: a?.resposta?.dados_guia?.registroAns || a?.solicitacao?.dados_guia?.registroAns || selecionada?.convenios?.registro_ans || '',
         numeroGuiaPrincipal: a?.resposta?.dados_guia?.numeroGuiaPrincipal || a?.solicitacao?.dados_guia?.numeroGuiaPrincipal || selecionada?.numero_guia_prestador || '',
         numeroCarteira: a?.resposta?.dados_guia?.numeroCarteira || a?.solicitacao?.dados_guia?.numeroCarteira || selecionada?.clinica_beneficiarios?.numero_carteira || '',
+        nomeBeneficiario: a?.resposta?.dados_guia?.nomeBeneficiario || a?.solicitacao?.dados_guia?.nomeBeneficiario || selecionada?.clinica_pacientes?.nome || '',
         validadeCarteira: a?.resposta?.dados_guia?.validadeCarteira || a?.solicitacao?.dados_guia?.validadeCarteira || selecionada?.clinica_beneficiarios?.validade_carteira || '',
         nomeSocial: a?.resposta?.dados_guia?.nomeSocial || a?.solicitacao?.dados_guia?.nomeSocial || '',
         cartaoNacionalSaude: a?.resposta?.dados_guia?.cartaoNacionalSaude || a?.solicitacao?.dados_guia?.cartaoNacionalSaude || '',
@@ -492,7 +493,7 @@ export default function AutorizacoesClinica() {
                     <div className="grid gap-2 sm:grid-cols-2">
                       {[
                         ['registroAns','1 · Registro ANS'],['numeroGuiaPrincipal','3 · Número da guia principal'],
-                        ['numeroCarteira','8 · Número da carteira'],['validadeCarteira','9 · Validade da carteira','date'],
+                        ['numeroCarteira','8 · Número da carteira'],['validadeCarteira','9 · Validade da carteira','date'],['nomeBeneficiario','10 · Nome do usuário / beneficiário'],
                         ['nomeSocial','69 · Nome social'],['cartaoNacionalSaude','11 · Cartão Nacional de Saúde'],
                         ['atendimentoRn','12 · Atendimento a RN'],['codigoOperadora','13 · Código da operadora'],
                         ['nomeContratado','14 · Nome do contratado'],['profissionalSolicitante','15 · Profissional solicitante'],
