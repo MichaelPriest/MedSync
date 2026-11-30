@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import ClinicProcedurePicker from './ClinicProcedurePicker'
-import { Plus, RefreshCw, FileText, Pencil, Link2, CalendarDays } from 'lucide-react'
+import { Plus, RefreshCw, FileText, Pencil, Link2, CalendarDays, Paperclip, Upload, Loader2 } from 'lucide-react'
 import { GuiaAutorizadaIcon } from '../layout/MedSyncTissIcons'
 import { supabase } from '../../lib/supabase/client'
+import { uploadAnexoClinica } from '../../services/clinicaTissRuntimeService'
+import ClinicAuthorizationAttachments from './ClinicAuthorizationAttachments'
 import { ClinicCombobox, ClinicEmptyState, ClinicLoading, ClinicStatusBadge, clinicFieldClass, clinicPrimaryButtonClass, clinicSecondaryButtonClass } from './ClinicUI'
 const labels={rascunho:'Rascunho',solicitada:'Solicitada',retorno_registrado:'Retorno registrado',negada:'Negada',cancelada:'Cancelada',vinculada:'Vinculada ao TISS'}
 const next={rascunho:['rascunho','solicitada','cancelada'],solicitada:['solicitada','retorno_registrado','negada','cancelada'],retorno_registrado:['retorno_registrado','vinculada','cancelada'],negada:['cancelada'],cancelada:[],vinculada:[]}
@@ -18,6 +20,7 @@ export default function ClinicPatientPriorAuth({tenantId,pacienteId,unidadeId}){
  const [form,setForm]=useState(null)
  const [saving,setSaving]=useState(false)
  const [message,setMessage]=useState('')
+ const [anexoFile,setAnexoFile]=useState(null)
  const [filter,setFilter]=useState('abertas')
  const [links,setLinks]=useState({loading:false,rows:[],error:''})
  useEffect(()=>{
@@ -54,8 +57,8 @@ export default function ClinicPatientPriorAuth({tenantId,pacienteId,unidadeId}){
  const change=(k,v)=>setForm(old=>({...old,[k]:v}))
  const changePlan=v=>setForm(old=>({...old,beneficiario_id:v,itens:[item()]}))
  const changeItem=(index,k,v)=>setForm(old=>({...old,itens:old.itens.map((r,i)=>i===index?{...r,[k]:v}:r)}))
- const edit=r=>{setMessage('');setForm({...r,baseStatus:r.status,itens:r.itens.map(i=>({...i})),autorizacao_tiss_id:''})}
- const renew=r=>{setMessage('');setForm({...fresh(),beneficiario_id:r.beneficiario_id,renovacao_de_id:r.id,itens:r.itens.map(i=>({...i,concedida:'0'}))})}
+ const edit=r=>{setMessage('');setAnexoFile(null);setForm({...r,baseStatus:r.status,itens:r.itens.map(i=>({...i})),autorizacao_tiss_id:''})}
+ const renew=r=>{setMessage('');setAnexoFile(null);setForm({...fresh(),beneficiario_id:r.beneficiario_id,renovacao_de_id:r.id,solicitacao_id:r.solicitacao_id,itens:r.itens.map(i=>({...i,concedida:'0'}))})}
  const save=async(e)=>{
   e.preventDefault();if(saving||!form||!unidadeId)return
   const b=state.beneficios.find(x=>x.id===form.beneficiario_id)
@@ -67,9 +70,11 @@ export default function ClinicPatientPriorAuth({tenantId,pacienteId,unidadeId}){
   try{
    const itens=form.itens.map(i=>({tabela:String(i.tabela).trim().padStart(2,'0'),codigo:String(i.codigo).trim(),descricao:String(i.descricao).trim(),solicitada:Number(i.solicitada),concedida:['retorno_registrado','vinculada','cancelada'].includes(form.status)?Number(i.concedida||0):0}))
    const payload={tenant_id:tenantId,paciente_id:pacienteId,unidade_id:unidadeId,beneficiario_id:b.id,convenio_id:b.convenio_id,solicitacao_id:form.solicitacao_id||crypto.randomUUID(),versao:(form.versao||0)+1,anterior_id:form.id||null,renovacao_de_id:form.renovacao_de_id||null,status:form.status,numero_guia_operadora:form.numero_guia_operadora?.trim()||null,senha_autorizacao:form.senha_autorizacao?.trim()||null,protocolo:form.protocolo?.trim()||null,solicitado_em:form.solicitado_em||null,retorno_em:form.retorno_em||null,validade_ate:form.validade_ate||null,cobertura_inicio:form.cobertura_inicio||null,cobertura_fim:form.cobertura_fim||null,itens,observacoes:form.observacoes||'',autorizacao_tiss_id:form.status==='vinculada'?form.autorizacao_tiss_id:null}
-   const {error}=await supabase.from('clinica_autorizacoes_previas').insert(payload)
+   const {data:created,error}=await supabase.from('clinica_autorizacoes_previas').insert(payload).select('id,solicitacao_id').single()
    if(error)throw error
-   setForm(null);setRefresh(x=>x+1);setMessage('Registro salvo. Nenhuma cobrança ou autorização TISS foi criada ou alterada.')
+   let attachmentWarning=''
+   if(anexoFile){try{await uploadAnexoClinica({tenantId,pacienteId,file:anexoFile,categoria:'documento',descricao:'Documento da autorização',metadata:{tipo:'autorizacao_clinica',autorizacao_solicitacao_id:created.solicitacao_id}})}catch(uploadError){attachmentWarning=' O registro foi salvo, mas o anexo não foi enviado: '+(uploadError.message||'falha no upload')+'.'}}
+   setForm(null);setAnexoFile(null);setRefresh(x=>x+1);setMessage('Registro salvo. Nenhuma cobrança ou autorização TISS foi criada ou alterada.'+attachmentWarning)
   }catch(e){setMessage(e.message||'Falha ao salvar.')}finally{setSaving(false)}
  }
  if(!unidadeId)return <ClinicEmptyState title="Selecione uma unidade" description="As solicitações antecipadas são específicas da unidade." icon={FileText}/>
@@ -101,6 +106,7 @@ export default function ClinicPatientPriorAuth({tenantId,pacienteId,unidadeId}){
    <div className="flex items-center justify-between"><h4 className="font-semibold text-sm">Procedimentos e quantidades</h4><button type="button" disabled={locked||form.itens.length>=50} className={clinicSecondaryButtonClass} onClick={()=>change('itens',[...form.itens,item()])}><Plus className="h-4 w-4"/>Item</button></div>
    {form.itens.map((i,index)=><div key={index} className="grid gap-2 rounded-lg border border-slate-200 p-3 sm:grid-cols-6"><div className="sm:col-span-4"><ClinicProcedurePicker key={index+':'+form.beneficiario_id} tenantId={tenantId} unidadeId={unidadeId} convenioId={selectedPlan?.convenio_id} value={i} disabled={locked||saving} onChange={value=>setForm(old=>({...old,itens:old.itens.map((r,n)=>n===index?{...r,...value}:r)}))}/></div><label className="text-xs font-semibold">Solicitada<input type="number" required disabled={locked} min="1" max="99999" step="1" className={clinicFieldClass+' mt-1'} value={i.solicitada} onChange={e=>changeItem(index,'solicitada',e.target.value)}/></label>{returned&&<label className="text-xs font-semibold">Concedida<input type="number" required disabled={locked} min="0" max={i.solicitada||99999} step="1" className={clinicFieldClass+' mt-1'} value={i.concedida} onChange={e=>changeItem(index,'concedida',e.target.value)}/></label>}{!locked&&form.itens.length>1&&<button type="button" className="text-xs text-rose-700" onClick={()=>change('itens',form.itens.filter((_,idx)=>idx!==index))}>Remover</button>}</div>)}
    {status==='vinculada'&&<div className="rounded-lg bg-blue-50 p-3"><p className="text-xs text-slate-600">Vincule somente uma autorização TISS já cadastrada. O banco valida paciente, plano, guia, validade e quantidades. O vínculo não gera consumo adicional.</p><select required className={clinicFieldClass+' mt-2'} value={form.autorizacao_tiss_id||''} disabled={links.loading} onChange={e=>change('autorizacao_tiss_id',e.target.value)}><option value="">{links.loading?'Consultando...':'Selecione a autorização TISS'}</option>{links.rows.map(a=><option key={a.id} value={a.id}>{a.numero_guia_operadora} · {date(a.validade_senha)} · {a.status}</option>)}</select>{links.error&&<p className="text-xs text-rose-700">{links.error}</p>}{!links.loading&&!links.rows.length&&<p className="text-xs text-amber-700">Nenhuma autorização TISS correspondente. Registre-a no fluxo existente após o atendimento.</p>}</div>}
+   <div className="rounded-lg border border-dashed border-slate-300 p-3"><label className="flex items-center gap-2 text-xs font-semibold"><Paperclip className="h-4 w-4"/>Anexo da autorização (PDF ou imagem)<input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/*" disabled={saving} className="ml-auto max-w-[220px] text-xs" onChange={e=>setAnexoFile(e.target.files?.[0]||null)}/></label>{anexoFile&&<p className="mt-2 text-xs text-slate-500">Arquivo selecionado: {anexoFile.name}</p>}</div>
    <label className="block text-xs font-semibold">Observações / referência do retorno<textarea maxLength={6000} rows={3} className={clinicFieldClass+' mt-1'} value={form.observacoes||''} onChange={e=>change('observacoes',e.target.value)}/></label>
    <div className="flex justify-end gap-2"><button type="button" disabled={saving} className={clinicSecondaryButtonClass} onClick={()=>setForm(null)}>Cancelar</button><button disabled={saving} type="submit" className={clinicPrimaryButtonClass}>{saving?'Salvando...':form.direto?'Salvar autorização':'Salvar registro'}</button></div>
   </form>}
@@ -108,6 +114,7 @@ export default function ClinicPatientPriorAuth({tenantId,pacienteId,unidadeId}){
   {rows.length?rows.map(r=><article key={r.id} className="space-y-3 rounded-xl border border-slate-200 p-3"><div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-semibold text-sm">{state.beneficios.find(b=>b.id===r.beneficiario_id)?.convenios?.nome||'Convênio'} · {r.numero_guia_operadora||'Sem número de guia'}</p><p className="text-xs text-slate-500">Versão {r.versao} · Protocolo {r.protocolo||'—'} · Validade {date(r.validade_ate)}</p><p className="text-xs font-semibold text-blue-700">Cobertura: {r.cobertura_inicio?date(r.cobertura_inicio)+' a '+date(r.cobertura_fim):'Sem período adicional informado'}</p></div><ClinicStatusBadge tone={r.status==='vinculada'?'emerald':r.status==='negada'?'rose':'amber'}>{labels[r.status]}</ClinicStatusBadge></div>
    {due.some(v=>v.id===r.id)&&<p className="text-xs text-amber-700">{expiry(r)<0?'Validade vencida':'Validade próxima: '+expiry(r)+' dia(s)'}</p>}
    <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="bg-slate-50 text-left"><th className="p-2">Procedimento</th><th className="p-2">Solicitada</th><th className="p-2">Concedida (registro)</th></tr></thead><tbody>{r.itens.map(i=><tr key={i.tabela+':'+i.codigo} className="border-t"><td className="p-2">{i.tabela} · {i.codigo} — {i.descricao}</td><td className="p-2">{i.solicitada}</td><td className="p-2">{i.concedida}</td></tr>)}</tbody></table></div>
+   <ClinicAuthorizationAttachments tenantId={tenantId} pacienteId={pacienteId} metadata={{tipo:'autorizacao_clinica',autorizacao_solicitacao_id:r.solicitacao_id}} title="Anexos da autorização" compact/>
    <div className="flex flex-wrap gap-2">{next[r.status].length>0&&<button type="button" className={clinicSecondaryButtonClass} disabled={saving} onClick={()=>edit(r)}><Pencil className="h-4 w-4"/>Atualizar</button>}{['retorno_registrado','vinculada'].includes(r.status)&&<button type="button" className={clinicSecondaryButtonClass} disabled={saving} onClick={()=>renew(r)}><CalendarDays className="h-4 w-4"/>Renovar</button>}</div>
    <details><summary className="cursor-pointer text-xs font-semibold">Histórico de versões</summary>{state.rows.filter(v=>v.solicitacao_id===r.solicitacao_id).map(v=><p key={v.id} className="mt-1 text-xs text-slate-500">v{v.versao} · {labels[v.status]} · {date(v.created_at)} · Cobertura {v.cobertura_inicio?date(v.cobertura_inicio)+' a '+date(v.cobertura_fim):'não informada'} · {v.itens.map(i=>i.codigo+': '+i.solicitada+'/'+i.concedida).join('; ')}</p>)}</details>
   </article>):<ClinicEmptyState title="Nenhuma solicitação neste filtro" icon={FileText}/>}
