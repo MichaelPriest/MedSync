@@ -1489,8 +1489,8 @@ export default function NovaConciliacao() {
 
       preparedPreviews.push({
         ...item,
-        convenioId: convenio?.id || '',
-        unidadeId: unidade?.id || ''
+        convenioId: convenio?.id || (!item.registroANS ? formData.convenio_id : ''),
+        unidadeId: unidade?.id || ((!item.codigoPrestador && !item.cnpjPrestador) ? formData.unidade_id : '')
       })
     }
     setXmlBatchDrafts(preparedPreviews)
