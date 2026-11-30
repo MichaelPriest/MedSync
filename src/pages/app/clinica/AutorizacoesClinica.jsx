@@ -248,6 +248,15 @@ export default function AutorizacoesClinica() {
   const salvarPeriodo=async()=>{
     if(!admin||!selecionada?.id||!selecionada.autorizacao_id||salvandoManual)return
     if(!periodoValido()){notify.error('Informe um período de cobertura válido.');return}
+    if(['autorizada','parcial'].includes(manualForm.status)){
+      if(!manualForm.numeroGuiaOperadora?.trim()||!manualForm.senhaAutorizacao?.trim()||!manualForm.dataAutorizacao){
+        notify.error('Para registrar uma autorização concedida, informe o número da guia da operadora, a senha e a data efetiva da autorização.');
+        return;
+      }
+      const hoje=new Date().toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'});
+      if(manualForm.dataAutorizacao>hoje){notify.error('A data efetiva da autorização não pode ser futura.');return}
+      if(manualForm.validadeSenha&&manualForm.dataAutorizacao>manualForm.validadeSenha){notify.error('A data da autorização não pode ser posterior à validade da senha.');return}
+    }
     setSalvandoManual(true)
     try{const a=await definirPeriodoAutorizacaoClinica({tenantId:tenantAtual.id,guiaId:selecionada.id,coberturaInicio:manualForm.periodoEspecifico?manualForm.coberturaInicio:null,coberturaFim:manualForm.periodoEspecifico?manualForm.coberturaFim:null});setSelecionada(old=>old?.id===selecionada.id?{...old,ultima_autorizacao:a}:old);await carregar();notify.success('Período de cobertura salvo.')}catch(e){notify.error(e.message||'Falha ao salvar período.')}finally{setSalvandoManual(false)}
   }
