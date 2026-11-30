@@ -82,6 +82,7 @@ import TransmissaoDlnaClinica from './pages/app/clinica/TransmissaoDlnaClinica'
 import AtendimentosClinica from './pages/app/clinica/AtendimentosClinica'
 import AutorizacoesClinica from './pages/app/clinica/AutorizacoesClinica'
 import ProntuarioClinica from './pages/app/clinica/ProntuarioClinica'
+import AnexosClinica from './pages/app/clinica/AnexosClinica'
 import FaturamentoClinicaTiss from './pages/app/clinica/FaturamentoClinicaTiss'
 import LotesClinicaTiss from './pages/app/clinica/LotesClinicaTiss'
 import GlosasRecursosClinica from './pages/app/clinica/GlosasRecursosClinica'
@@ -161,6 +162,7 @@ const AppRoutes = () => {
       <Route path="/clinica/atendimentos" element={<ProtectedRoute feature="clinica_atendimentos"><AtendimentosClinica /></ProtectedRoute>} />
       <Route path="/clinica/autorizacoes" element={<ProtectedRoute feature="clinica_autorizacoes"><AutorizacoesClinica /></ProtectedRoute>} />
       <Route path="/clinica/prontuario" element={<ProtectedRoute feature="clinica_prontuario"><ProntuarioClinica /></ProtectedRoute>} />
+      <Route path="/clinica/anexos" element={<ProtectedRoute feature="clinica_prontuario"><AnexosClinica /></ProtectedRoute>} />
       <Route path="/clinica/faturamento-tiss" element={<ProtectedRoute feature="clinica_faturamento_tiss"><FaturamentoClinicaTiss /></ProtectedRoute>} />
       <Route path="/clinica/lotes-tiss" element={<ProtectedRoute feature="clinica_lotes_tiss"><LotesClinicaTiss /></ProtectedRoute>} />
       <Route path="/clinica/glosas-recursos" element={<ProtectedRoute feature="clinica_faturamento_tiss"><GlosasRecursosClinica /></ProtectedRoute>} />
