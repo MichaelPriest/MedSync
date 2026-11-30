@@ -1545,6 +1545,8 @@ export default function NovaConciliacao() {
     setValorFormatado('')
     setErrors({})
     setGuiasParaImportar(null)
+    setXmlBatchDrafts([])
+    setXmlBatchResults([])
     setPreviewData(null)
     setTotalValor(0)
     setGuiasPreviewCount(0)
