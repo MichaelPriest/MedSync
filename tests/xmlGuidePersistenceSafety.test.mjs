@@ -3,6 +3,7 @@ import fs from 'node:fs'
 
 const source = fs.readFileSync(new URL('../src/pages/app/NovaConciliacao.jsx', import.meta.url), 'utf8')
 const migration = fs.readFileSync(new URL('../supabase/migrations/20261130130000_atomic_xml_tiss_conciliation_import.sql', import.meta.url), 'utf8')
+const totalValidationMigration = fs.readFileSync(new URL('../supabase/migrations/20261130131500_validate_bulk_xml_tiss_totals.sql', import.meta.url), 'utf8')
 
 const extract = (startToken, endToken) => {
   const start = source.indexOf(startToken)
@@ -29,15 +30,19 @@ const xmlModal = extract('const ModalImportarXML =', '// =======================
 assert.match(xmlModal, /multiple/)
 assert.match(xmlModal, /Promise\.all\(selectedFiles\.map/)
 assert.match(xmlModal, /return \{ fileName: file\.name, fileSize: file\.size, error:/)
-assert.match(xmlModal, /onPreviewBatch\(validFiles\)/)
+assert.match(xmlModal, /onPreviewBatch\(previews\)/)
 assert.match(xmlModal, /item\.guias\.map/)
 
 const batchPreview = extract('const handlePreviewXMLBatch', 'const handleInputChange')
-assert.match(batchPreview, /setXmlBatchDrafts\(validPreviews\)/)
+assert.match(batchPreview, /setXmlBatchDrafts\(\[\.\.\.preparedPreviews, \.\.\.invalidPreviews/)
 assert.match(batchPreview, /handlePreviewXML\(validPreviews\[0\]\)/)
+assert.match(batchPreview, /buscarConvenioPorRegistroANS/)
+assert.match(batchPreview, /buscarUnidadePorIdentificador/)
 
 const batchSubmit = extract('const handleSubmitXmlBatch', 'const handleSubmit = async')
 assert.match(batchSubmit, /for \(const draft of xmlBatchDrafts\)/)
+assert.match(batchSubmit, /draft\.error \|\| !draft\.xmlDoc/)
+assert.match(batchSubmit, /atendimentoFromPreNotaType\(tipoPreNota\)/)
 assert.match(batchSubmit, /catch \(importError\)/)
 assert.match(batchSubmit, /find_conciliacao_duplicate/)
 assert.match(batchSubmit, /medsync_import_xml_tiss_conciliacao/)
@@ -64,6 +69,9 @@ assert.match(migration, /convenios_unidades/)
 assert.match(migration, /pg_advisory_xact_lock/)
 assert.match(migration, /valor_pago_guia,[\s\S]*?valor_glosa_guia,[\s\S]*?'pendente'/)
 assert.match(migration, /Persistência incompleta/)
+assert.match(totalValidationMigration, /v_guias_total/)
+assert.match(totalValidationMigration, /abs\(v_guias_total - v_valor_cobrado\) > 0\.02/)
+assert.match(totalValidationMigration, /valor ausente ou negativo/)
 assert.match(migration, /grant execute on function public\.medsync_import_xml_tiss_conciliacao/)
 assert.match(migration, /new\.metadata->>'origem'.*importacao_massa_xml_tiss/s)
 
