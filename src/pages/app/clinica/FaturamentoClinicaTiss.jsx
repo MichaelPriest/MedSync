@@ -37,7 +37,7 @@ import {
   buscarProcedimentosTuss,
   avaliarPendenciasGuia,
   consolidarGuiasSadtClinica,
-  listarAnexosClinica,
+  listarAnexosGuiaClinica,
   listarGuiasClinica,
   listarHistoricoGuiaClinica,
   listarItensGuiaClinica,
@@ -407,7 +407,7 @@ export default function FaturamentoClinicaTiss() {
     setDetalheLoading(true)
     void Promise.all([
       listarItensGuiaClinica({ tenantId: tenantAtual?.id, guiaId: selecionada.id }),
-      listarAnexosClinica({ tenantId: tenantAtual?.id, atendimentoId: selecionada.atendimento_id }),
+      listarAnexosGuiaClinica({ tenantId: tenantAtual?.id, guia: selecionada }),
       listarHistoricoGuiaClinica({ tenantId: tenantAtual?.id, guiaId: selecionada.id }),
     ])
       .then(([guiaItens, guiaAnexos, guiaHistorico]) => {
