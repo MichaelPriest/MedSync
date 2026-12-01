@@ -225,7 +225,7 @@ Deno.test('TISS 4.01: SP/SADT separa procedimento e outra despesa e valida no XS
   })
 
   assert(generated.xml.includes('<ans:procedimentosExecutados>'), 'Procedimento deveria estar no bloco de procedimentos executados.')
-  const proceduresXml = generated.xml.match(/<ans:procedimentosExecutados>([\s\\S]*?)<\/ans:procedimentosExecutados>/)?.[1] || ''
+  const proceduresXml = generated.xml.match(/<ans:procedimentosExecutados>([\s\S]*?)<\/ans:procedimentosExecutados>/)?.[1] || ''
   const procedureDates = [...proceduresXml.matchAll(/<ans:dataExecucao>(\d{4}-\d{2}-\d{2})<\/ans:dataExecucao>/g)].map((match) => match[1])
   assert(procedureDates.join(',') === '2026-09-24,2026-09-25', 'Procedimentos precisam ser gerados em ordem cronológica, independentemente da ordem original dos lançamentos.')
   const description = proceduresXml.match(/<ans:descricaoProcedimento>([^<]*)<\/ans:descricaoProcedimento>/)?.[1] || ''
