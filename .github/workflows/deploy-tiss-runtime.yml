@@ -67,4 +67,4 @@ jobs:
           supabase functions deploy tiss-orizon-smoke --project-ref "$SUPABASE_PROJECT_REF" --use-api --no-verify-jwt --yes
           supabase functions deploy tiss-return-diagnostic --project-ref "$SUPABASE_PROJECT_REF" --use-api --no-verify-jwt --yes
           supabase functions deploy tiss-email-notifier --project-ref "$SUPABASE_PROJECT_REF" --use-api --no-verify-jwt --yes
-          supabase functions deploy tiss-email-authorize --project-ref "$SUPABASE_PROJECT_REF" --use-api --no-verify-jwt
+          supabase functions deploy tiss-email-authorize --project-ref "$SUPABASE_PROJECT_REF" --use-api --no-verify-jwt --yes
