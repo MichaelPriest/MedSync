@@ -97,14 +97,19 @@ set search_path = public, pg_catalog
 as $$
 declare v_numero bigint;
 begin
-  if (select auth.uid()) is null then
+  if (select auth.uid()) is null and current_user <> 'service_role' then
     raise exception 'USUARIO_NAO_AUTENTICADO' using errcode='42501';
   end if;
   if not exists (
+    select 1 from public.unidades u
+    where u.id = p_unidade_id and u.tenant_id = p_tenant_id
+  ) then
+    raise exception 'UNIDADE_FORA_DO_TENANT' using errcode='42501';
+  end if;
+  if current_user <> 'service_role' and not exists (
     select 1 from public.profiles p
-    join public.unidades u on u.id = p_unidade_id
     where p.id = (select auth.uid()) and p.tenant_id = p_tenant_id
-      and coalesce(p.status,'ativo') = 'ativo' and u.tenant_id = p_tenant_id
+      and coalesce(p.status,'ativo') = 'ativo'
   ) then
     raise exception 'UNIDADE_FORA_DO_TENANT' using errcode='42501';
   end if;
@@ -136,17 +141,22 @@ set search_path = public, pg_catalog
 as $$
 declare v_max_usado bigint := 0; v_atual bigint;
 begin
-  if (select auth.uid()) is null then
+  if (select auth.uid()) is null and current_user <> 'service_role' then
     raise exception 'USUARIO_NAO_AUTENTICADO' using errcode='42501';
   end if;
   if p_proximo_numero is null or p_proximo_numero < 1 then
     raise exception 'PROXIMO_NUMERO_INVALIDO' using errcode='23514';
   end if;
   if not exists (
+    select 1 from public.unidades u
+    where u.id = p_unidade_id and u.tenant_id = p_tenant_id
+  ) then
+    raise exception 'UNIDADE_FORA_DO_TENANT' using errcode='42501';
+  end if;
+  if current_user <> 'service_role' and not exists (
     select 1 from public.profiles p
-    join public.unidades u on u.id = p_unidade_id
     where p.id = (select auth.uid()) and p.tenant_id = p_tenant_id
-      and coalesce(p.status,'ativo') = 'ativo' and u.tenant_id = p_tenant_id
+      and coalesce(p.status,'ativo') = 'ativo'
   ) then
     raise exception 'UNIDADE_FORA_DO_TENANT' using errcode='42501';
   end if;
