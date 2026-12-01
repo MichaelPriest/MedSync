@@ -15,14 +15,14 @@ test('painel apresenta indicadores separados por situação do lote', () => {
 })
 
 test('pesquisa permite localizar lote por número, protocolo, descrição ou convênio', () => {
-  assert.match(page, /const [buscaLote, setBuscaLote]/)
+  assert.ok(page.includes('const [buscaLote, setBuscaLote]'))
   assert.match(page, /l\.numero_lote, l\.protocolo, l\.descricao, l\.convenios\?\.nome/)
 })
 
 test('filtros de convênio e período são aplicados antes de exibir os lotes', () => {
-  assert.match(page, /const [filtroConvenioLote, setFiltroConvenioLote]/)
-  assert.match(page, /const [dataInicialLote, setDataInicialLote]/)
-  assert.match(page, /const [dataFinalLote, setDataFinalLote]/)
+  assert.ok(page.includes('const [filtroConvenioLote, setFiltroConvenioLote]'))
+  assert.ok(page.includes('const [dataInicialLote, setDataInicialLote]'))
+  assert.ok(page.includes('const [dataFinalLote, setDataFinalLote]'))
   assert.match(page, /criado < dataInicialLote/)
   assert.match(page, /criado > dataFinalLote/)
 })
