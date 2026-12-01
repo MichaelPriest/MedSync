@@ -985,7 +985,20 @@ export async function gerarRelacaoContasLoteTissPdfClinica({ tenantId, lote, det
     if (operadoraError) throw operadoraError;
     operadora = { ...convenioBase, ...(cadastroOperadora || {}) };
   }
-  const configOperadora = operadora.configuracoes || operadora.configuracao || {};
+  const { data: cadastroConfigOperadora, error: configOperadoraError } = convenioId
+    ? await supabase.from('clinica_convenio_configuracoes').select('*')
+      .eq('tenant_id', tenantId).eq('convenio_id', convenioId).maybeSingle()
+    : { data: null, error: null };
+  if (configOperadoraError) throw configOperadoraError;
+  const configOperadora = cadastroConfigOperadora || operadora.configuracoes || operadora.configuracao || {};
+  const { data: contatosOperadora, error: contatosOperadoraError } = convenioId
+    ? await supabase.from('clinica_convenio_contatos')
+      .select('setor,nome,cargo,telefone,whatsapp,email,principal,ativo')
+      .eq('tenant_id', tenantId).eq('convenio_id', convenioId).eq('ativo', true)
+      .order('principal', { ascending: false })
+    : { data: [], error: null };
+  if (contatosOperadoraError) throw contatosOperadoraError;
+  const contatoPrincipal = (contatosOperadora || []).find((item) => item.principal) || contatosOperadora?.[0] || {};
   const enderecoClinica = [
     clean(tenant?.configuracoes?.endereco),
     clean(tenant?.configuracoes?.bairro),
@@ -994,13 +1007,13 @@ export async function gerarRelacaoContasLoteTissPdfClinica({ tenantId, lote, det
     clean(tenant?.configuracoes?.pais),
   ].filter(Boolean).join(', ');
   const enderecoOperadora = [
-    clean(operadora.endereco || operadora.logradouro || configOperadora.endereco || configOperadora.logradouro),
-    clean(operadora.numero),
-    clean(operadora.complemento),
-    clean(operadora.bairro || configOperadora.bairro),
-    [clean(operadora.cidade || configOperadora.cidade), clean(operadora.uf || configOperadora.uf)].filter(Boolean).join(' - '),
-    (operadora.cep || configOperadora.cep) ? 'CEP ' + clean(operadora.cep || configOperadora.cep) : '',
-    clean(operadora.pais || configOperadora.pais),
+    clean(configOperadora.logradouro || configOperadora.endereco || operadora.endereco),
+    clean(configOperadora.numero || operadora.numero),
+    clean(configOperadora.complemento || operadora.complemento),
+    clean(configOperadora.bairro || operadora.bairro),
+    [clean(configOperadora.cidade || operadora.cidade), clean(configOperadora.uf || operadora.uf)].filter(Boolean).join(' - '),
+    (configOperadora.cep || operadora.cep) ? 'CEP ' + clean(configOperadora.cep || operadora.cep) : '',
+    clean(configOperadora.pais || operadora.pais),
   ].filter(Boolean).join(', ');
   const datasLote = [...new Set(contas.flatMap((conta) => datasPeriodoConta(conta)))].sort();
   const periodoLote = datasLote.length
