@@ -13,6 +13,7 @@ import {
   configuredProviderCodes,
   detectTissVersion,
   extractXmlTag,
+  sha256Hex,
   resolveProviderCodeByScope,
   TISS_DEFAULT_VERSION,
   TISS_SUPPORTED_VERSIONS,
@@ -51,6 +52,55 @@ const ALLOWED_DEMO_TYPES = ['ANALISE_CONTA', 'PAGAMENTO', 'PAGAMENTO_ODONTOLOGIC
 const nowIso = () => new Date().toISOString()
 const trim = (value: unknown) => String(value ?? '').trim()
 const digits = (value: unknown) => String(value || '').replace(/\D/g, '')
+
+const persistClinicalLotXmlVersion = async ({
+  admin, tenantId, userId, lote, xml, versaoTiss, origem, validacaoXsd = false,
+}: {
+  admin: any; tenantId: string; userId: string; lote: any; xml: string;
+  versaoTiss: string; origem: 'geracao' | 'registro_manual'; validacaoXsd?: boolean;
+}) => {
+  const hash = await sha256Hex(xml)
+  const { data: existing, error: existingError } = await admin
+    .from('clinica_lote_xml_versoes')
+    .select('id,numero_versao,nome_arquivo,storage_path,hash_sha256,tamanho_bytes,versao_tiss,origem,validacao_xsd,created_at')
+    .eq('tenant_id', tenantId).eq('lote_id', lote.id).eq('hash_sha256', hash).maybeSingle()
+  if (existingError) throw existingError
+  if (existing) return existing
+
+  const { data: lastVersion, error: versionError } = await admin
+    .from('clinica_lote_xml_versoes')
+    .select('numero_versao')
+    .eq('tenant_id', tenantId).eq('lote_id', lote.id)
+    .order('numero_versao', { ascending: false }).limit(1).maybeSingle()
+  if (versionError) throw versionError
+
+  const numeroVersao = Number(lastVersion?.numero_versao || 0) + 1
+  const safeLot = String(lote.numero_lote || lote.id).replace(/[^a-zA-Z0-9_-]/g, '_')
+  const nomeArquivo = 'TISS_' + safeLot + '_v' + versaoTiss + '_rev' + numeroVersao + '.xml'
+  const storagePath = tenantId + '/tiss-clinica-lotes/' + lote.id + '/' + hash + '.xml'
+  const bytes = new TextEncoder().encode(xml).byteLength
+  const { error: uploadError } = await admin.storage.from('anexos').upload(
+    storagePath, new Blob([xml], { type: 'application/xml;charset=utf-8' }),
+    { contentType: 'application/xml', upsert: false, cacheControl: '3600' },
+  )
+  if (uploadError) throw uploadError
+
+  const { data: saved, error: insertError } = await admin
+    .from('clinica_lote_xml_versoes')
+    .insert({
+      tenant_id: tenantId, lote_id: lote.id, numero_versao: numeroVersao,
+      nome_arquivo: nomeArquivo, storage_path: storagePath, hash_sha256: hash,
+      tamanho_bytes: bytes, versao_tiss: versaoTiss, origem,
+      validacao_xsd: validacaoXsd === true, created_by: userId || null,
+    })
+    .select('id,numero_versao,nome_arquivo,storage_path,hash_sha256,tamanho_bytes,versao_tiss,origem,validacao_xsd,created_at')
+    .single()
+  if (insertError) {
+    await admin.storage.from('anexos').remove([storagePath])
+    throw insertError
+  }
+  return saved
+}
 
 
 const assertXmlTissCompatibility = (xml: string, config: any) => {
@@ -1016,6 +1066,7 @@ Deno.serve(async (req: Request) => {
       const schema = schemaDefinitionForVersion(xmlVersion)
       if (!schema) throw new HttpError(400, `Não existe mapeamento de schema para TISS ${xmlVersion}.`)
       const channel = await loadClinicTransmissionConfig(admin, profile.tenant_id, convenioId)
+      await persistClinicalLotXmlVersion({ admin, tenantId: profile.tenant_id, userId: user.id, lote, xml, versaoTiss: xmlVersion, origem: 'registro_manual', validacaoXsd: false })
 
       const { data: updated, error: updateError } = await admin
         .from('clinica_lotes_tiss')
