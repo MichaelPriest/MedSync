@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CheckCircle2, Download, ExternalLink, Loader2, PackagePlus, Plus, Printer, RefreshCw, Upload } from 'lucide-react'
+import { CheckCircle2, Download, ExternalLink, Loader2, PackagePlus, Plus, Printer, RefreshCw, Upload, Search, X } from 'lucide-react'
 import { AgendaClinicaIcon as CalendarDays, FinanceiroClinicoIcon as CircleDollarSign, ConferenciaIcon as FileCheck2, EnvioTissIcon as Send } from '../../../components/layout/MedSyncCoreIcons'
 import { LoteGuiasIcon as Layers3 } from '../../../components/layout/MedSyncTissIcons'
 import {
@@ -106,6 +106,10 @@ export default function LotesClinicaTiss() {
   const [modalOpen, setModalOpen] = useState(false)
   const [step, setStep] = useState(0)
   const [tab, setTab] = useState('elaboracao')
+  const [buscaLote, setBuscaLote] = useState('')
+  const [filtroConvenioLote, setFiltroConvenioLote] = useState('')
+  const [dataInicialLote, setDataInicialLote] = useState('')
+  const [dataFinalLote, setDataFinalLote] = useState('')
   const [descricao, setDescricao] = useState('')
   const [competencia, setCompetencia] = useState(() => competenciaAtual())
   const [convenioId, setConvenioId] = useState('')
@@ -220,11 +224,21 @@ export default function LotesClinicaTiss() {
   const resumoAnaliseConciliacao = retornoConciliacao?.resumo_analise || {}
 
   const lotesVisiveis = useMemo(() => lotes.filter((l) => {
-    if (tab === 'enviados') return ['enviado', 'protocolado', 'processado'].includes(l.status)
-    if (tab === 'rejeitados') return l.status === 'rejeitado'
-    if (tab === 'cancelados') return l.status === 'cancelado'
-    return ['rascunho', 'pronto_envio'].includes(l.status)
-  }), [lotes, tab])
+    if (tab === 'enviados' && !['enviado', 'protocolado', 'processado'].includes(l.status)) return false
+    if (tab === 'rejeitados' && l.status !== 'rejeitado') return false
+    if (tab === 'cancelados' && l.status !== 'cancelado') return false
+    if (tab === 'elaboracao' && !['rascunho', 'pronto_envio'].includes(l.status)) return false
+    if (filtroConvenioLote && l.convenio_id !== filtroConvenioLote) return false
+    const termo = buscaLote.trim().toLocaleLowerCase('pt-BR')
+    if (termo) {
+      const alvo = [l.numero_lote, l.protocolo, l.descricao, l.convenios?.nome].filter(Boolean).join(' ').toLocaleLowerCase('pt-BR')
+      if (!alvo.includes(termo)) return false
+    }
+    const criado = String(l.created_at || '').slice(0, 10)
+    if (dataInicialLote && (!criado || criado < dataInicialLote)) return false
+    if (dataFinalLote && (!criado || criado > dataFinalLote)) return false
+    return true
+  }), [lotes, tab, filtroConvenioLote, buscaLote, dataInicialLote, dataFinalLote])
 
   const abrirModal = () => {
     setLoteEmEdicao(null)
@@ -650,10 +664,12 @@ export default function LotesClinicaTiss() {
         actions={<button type="button" onClick={abrirModal} className={clinicPrimaryButtonClass}><PackagePlus className="h-4 w-4" />Novo lote TISS</button>}
       />
 
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
         <ClinicMetricCard label="Guias prontas" value={guias.length} hint="disponíveis para lote" icon={FileCheck2} tone="emerald" />
-        <ClinicMetricCard label="Lotes em elaboração" value={lotes.filter((l) => ['rascunho','pronto_envio'].includes(l.status)).length} hint="em preparação" icon={Layers3} tone="sky" />
-        <ClinicMetricCard label="Lotes enviados" value={lotes.filter((l) => ['enviado','protocolado','processado'].includes(l.status)).length} hint="histórico de envio" icon={Send} tone="violet" />
+        <ClinicMetricCard label="Em elaboração" value={lotes.filter((l) => ['rascunho','pronto_envio'].includes(l.status)).length} hint="lotes em preparação" icon={Layers3} tone="sky" />
+        <ClinicMetricCard label="Enviados / protocolados" value={lotes.filter((l) => ['enviado','protocolado'].includes(l.status)).length} hint="aguardando processamento" icon={Send} tone="violet" />
+        <ClinicMetricCard label="Processados" value={lotes.filter((l) => l.status === 'processado').length} hint="retorno concluído" icon={CheckCircle2} tone="emerald" />
+        <ClinicMetricCard label="Rejeitados" value={lotes.filter((l) => l.status === 'rejeitado').length} hint="exigem análise" icon={FileCheck2} tone="rose" />
         <ClinicMetricCard label="Valor em lotes" value={money(valorLotes)} hint="somatório dos lotes" icon={CircleDollarSign} tone="emerald" />
       </section>
 
@@ -680,6 +696,22 @@ export default function LotesClinicaTiss() {
             />
           </div>
 
+          <div className="grid gap-2 border-b border-slate-100 p-3 md:grid-cols-2 xl:grid-cols-4">
+            <label className="relative block md:col-span-2 xl:col-span-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input value={buscaLote} onChange={(e) => setBuscaLote(e.target.value)} placeholder="Buscar lote, protocolo ou convênio..." className={`${clinicFieldClass} pl-9`} />
+            </label>
+            <select value={filtroConvenioLote} onChange={(e) => setFiltroConvenioLote(e.target.value)} className={clinicFieldClass}>
+              <option value="">Todos os convênios</option>
+              {[...new Map(lotes.map((l) => [l.convenio_id, l.convenios?.nome || 'Convênio sem nome'])).entries()].filter(([id]) => id).sort((a,b) => a[1].localeCompare(b[1], 'pt-BR')).map(([id,nome]) => <option key={id} value={id}>{nome}</option>)}
+            </select>
+            <label className="block"><span className="mb-1 block text-[10px] font-semibold text-slate-500">Geração a partir de</span><input type="date" value={dataInicialLote} onChange={(e) => setDataInicialLote(e.target.value)} className={clinicFieldClass} /></label>
+            <div className="flex items-end gap-2">
+              <label className="min-w-0 flex-1"><span className="mb-1 block text-[10px] font-semibold text-slate-500">Geração até</span><input type="date" value={dataFinalLote} onChange={(e) => setDataFinalLote(e.target.value)} className={clinicFieldClass} /></label>
+              {(buscaLote || filtroConvenioLote || dataInicialLote || dataFinalLote) && <button type="button" onClick={() => { setBuscaLote(''); setFiltroConvenioLote(''); setDataInicialLote(''); setDataFinalLote('') }} title="Limpar filtros" className={clinicSecondaryButtonClass}><X className="h-4 w-4" /></button>}
+            </div>
+          </div>
+          <div className="px-4 pt-2 text-[11px] text-slate-500">{lotesVisiveis.length} lote(s) encontrado(s) nesta visualização.</div>
           <div className="p-3">
             <ClinicDataTable
               data={lotesVisiveis}
@@ -695,9 +727,13 @@ export default function LotesClinicaTiss() {
               rowClassName={(lote)=>loteSelecionado?.id===lote.id?'bg-blue-50/60':''}
               columns={[
                 { key:'numero_lote', header:'Lote', className:'text-xs font-bold text-slate-900', cell:(lote)=>`#${lote.numero_lote}` },
-                { key:'operadora', header:'Operadora', sortValue:(lote)=>lote.convenios?.nome||'', className:'text-xs text-slate-600', cell:(lote)=>lote.convenios?.nome||'Operadora' },
+                { key:'operadora', header:'Convênio / operadora', sortValue:(lote)=>lote.convenios?.nome||'', className:'text-xs text-slate-600', cell:(lote)=>lote.convenios?.nome||'Operadora' },
+                { key:'competencia', header:'Competência', sortValue:(lote)=>lote.competencia||'', className:'text-xs text-slate-600', cell:(lote)=>competenciaLabel(lote.competencia) },
+                { key:'versao_tiss', header:'Versão TISS', className:'text-xs text-slate-600', cell:(lote)=>lote.versao_tiss || '—' },
                 { key:'guias', header:'Guias', sortValue:(lote)=>lote.quantidade_guias||lote.clinica_lote_guias?.length||0, className:'text-xs text-slate-600', cell:(lote)=>lote.quantidade_guias||lote.clinica_lote_guias?.length||0 },
-                { key:'valor_total', header:'Valor', className:'text-xs font-semibold text-slate-800', cell:(lote)=>money(lote.valor_total) },
+                { key:'valor_total', header:'Valor apresentado', className:'text-xs font-semibold text-slate-800', cell:(lote)=>money(lote.valor_total) },
+                { key:'protocolo', header:'Protocolo', className:'text-xs text-slate-600', cell:(lote)=>lote.protocolo || '—' },
+                { key:'created_at', header:'Criado em', sortValue:(lote)=>lote.created_at||'', className:'text-xs text-slate-600', cell:(lote)=>lote.created_at ? new Date(lote.created_at).toLocaleString('pt-BR') : '—' },
                 { key:'status', header:'Status', cell:(lote)=><ClinicStatusBadge tone={statusTone[lote.status]||'slate'}>{lote.status}</ClinicStatusBadge> },
                 { key:'imprimir', header:'Impressão', sortValue:() => '', cell:(lote)=>(
                   <div className="flex flex-wrap gap-1.5">
