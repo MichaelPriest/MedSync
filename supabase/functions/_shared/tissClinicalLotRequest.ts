@@ -7,6 +7,7 @@ import {
   md5,
   providerContractXml,
 } from './tiss.ts'
+import { isOrizonProvider } from './tissProviders/orizon.ts'
 
 const trim = (value: unknown) => String(value ?? '').trim()
 const digits = (value: unknown) => String(value ?? '').replace(/\D/g, '')
@@ -557,7 +558,13 @@ export const buildClinicalLotTissXml = (input: ClinicalLotBuildInput) => {
   const types = [...new Set(guides.map((row) => trim(row.guide?.tipo_guia)))]
   if (types.length !== 1) throw new HttpError(409, 'O lote TISS deve conter apenas um tipo de guia.')
 
-  const headerConfig = channel === 'portal_xml' ? { ...config, auth_type: 'NONE' } : config
+  // Arquivo de portal de operadoras diretas não leva credenciais de WebService.
+  // Orizon/Fature, porém, exige a autenticação declarada no cabeçalho TISS:
+  // Login + Chave de Transmissão (BASIC) ou o modo por certificado homologado.
+  // Forçar NONE aqui fazia a geração do XML clínico Orizon falhar antes de salvar.
+  const headerConfig = channel === 'portal_xml' && !isOrizonProvider(config)
+    ? { ...config, auth_type: 'NONE' }
+    : config
   const header = buildTissHeader(headerConfig, operatorAns, 'ENVIO_LOTE_GUIAS')
   const values: unknown[] = [required(lot?.numero_lote, 'número do lote')]
 
