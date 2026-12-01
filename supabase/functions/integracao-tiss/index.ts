@@ -814,6 +814,20 @@ async function resolveClinicalGenerationConfig(admin: any, tenantId: string, con
   const effectiveUnitId = trim(generationData?.effectiveUnitId)
   const providerCode = trim(generationData?.providerCode)
   const version = assertTissVersion(lote.versao_tiss)
+
+  // O nome empresarial do contratado pertence ao cadastro do tenant, não à unidade.
+  // A unidade continua sendo usada para CNPJ/CNES/local executante quando aplicável.
+  const { data: tenant, error: tenantError } = await admin
+    .from('tenants')
+    .select('nome,configuracoes')
+    .eq('id', tenantId)
+    .maybeSingle()
+  if (tenantError) throw tenantError
+  const tenantSettings = tenant?.configuracoes && typeof tenant.configuracoes === 'object'
+    ? tenant.configuracoes
+    : {}
+  const legalProviderName = trim(tenantSettings.razao_social || tenant?.nome)
+
   if (channel.tiss_modo_envio === 'webservice') {
     const loaded = assertConfigActive(await loadOperationalConfig(
       admin,
@@ -822,10 +836,14 @@ async function resolveClinicalGenerationConfig(admin: any, tenantId: string, con
       effectiveUnitId,
       'Geração do lote clínico',
     ))
-    return applyClinicalTissVersion(admin, tenantId, convenioId, loaded, {
+    const versioned = await applyClinicalTissVersion(admin, tenantId, convenioId, loaded, {
       contexto: 'clinica',
       clinica_lote_id: lote.id,
     })
+    return {
+      ...versioned,
+      nome_prestador: trim(versioned?.nome_prestador) || legalProviderName,
+    }
   }
 
   const stored = await loadDefaultIntegrationConfig(admin, convenioId)
@@ -843,7 +861,7 @@ async function resolveClinicalGenerationConfig(admin: any, tenantId: string, con
     versao_padrao: version,
     versoes_aceitas: [version],
     cnpj_prestador: trim(inherited?.cnpj_prestador) || digits(unit?.cnpj),
-    nome_prestador: trim(inherited?.nome_prestador) || trim(unit?.nome),
+    nome_prestador: trim(inherited?.nome_prestador) || legalProviderName,
     _codigo_prestador_resolvido: trim(inherited?._codigo_prestador_resolvido) || providerCode,
   }
 }
