@@ -113,7 +113,7 @@ const requiredTiss = (value: unknown, label: string, max: number) => {
 
 const requiredNumericTiss = (value: unknown, label: string, max: number) => {
   const result = requiredTiss(value, label, max)
-  if (!/^\\d+$/.test(result)) throw new HttpError(409, `Pendência TISS: ${label} deve conter somente números.`)
+  if (!/^\d+$/.test(result)) throw new HttpError(409, `Pendência TISS: ${label} deve conter somente números.`)
   return result
 }
 
