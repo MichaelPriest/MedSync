@@ -274,7 +274,7 @@ Deno.test('Orizon/Fature: gera XML clínico de portal mantendo Login + Chave no 
   const generated = buildClinicalLotTissXml(orizonClinicalFixture('BASIC'))
   assert(generated.xml.includes('<ans:loginSenhaPrestador>'), 'XML de portal Orizon deve manter loginSenhaPrestador.')
   assert(generated.xml.includes('<ans:loginPrestador>login-orizon-teste</ans:loginPrestador>'), 'Login Web Services deve constar no cabeçalho.')
-  assert(/<ans:senhaPrestador>[a-f0-9]{32}<\\/ans:senhaPrestador>/.test(generated.xml), 'Chave de Transmissão deve ser serializada em MD5.')
+  assert(/<ans:senhaPrestador>[a-f0-9]{32}<\/ans:senhaPrestador>/.test(generated.xml), 'Chave de Transmissão deve ser serializada em MD5.')
 })
 
 Deno.test('Orizon/Fature: modo Certificado Digital não é substituído por NONE na geração do XML clínico', () => {
