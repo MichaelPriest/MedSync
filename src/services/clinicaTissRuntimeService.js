@@ -2025,6 +2025,25 @@ export async function listarLotesClinica({ tenantId, unidadeId = null }) {
 
 // Guias do lote mantidas no historico, mesmo apos cancelamento.
 // Usado para refazer um lote ou revisar a composicao de um lote aberto.
+export async function listarEventosLoteClinica({ tenantId, loteId }) {
+  if (!tenantId || !loteId) return []
+  const { data: vinculos, error: vinculosError } = await supabase
+    .from('clinica_lote_guias')
+    .select('guia_id')
+    .eq('tenant_id', tenantId)
+    .eq('lote_id', loteId)
+  if (vinculosError) throw clinicRuntimeError(vinculosError)
+  const guiaIds = [...new Set((vinculos || []).map((item) => item.guia_id).filter(Boolean))]
+  if (!guiaIds.length) return []
+  const query = supabase
+    .from('clinica_guia_eventos')
+    .select('id,tenant_id,guia_id,tipo,status_anterior,status_novo,descricao,dados,created_at')
+    .eq('tenant_id', tenantId)
+    .in('guia_id', guiaIds)
+    .order('created_at', { ascending: false })
+  return listarPaginasClinica(query)
+}
+
 export async function listarGuiasVinculadasLoteClinica({ tenantId, loteId }) {
   if (!tenantId || !loteId) throw new Error('Lote TISS nao informado.')
   const { data: vinculos, error: vinculosError } = await supabase
