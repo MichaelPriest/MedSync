@@ -120,7 +120,6 @@ export default function LotesClinicaTiss() {
   const [abrindoEdicao, setAbrindoEdicao] = useState(false)
   const [transmitindo, setTransmitindo] = useState(false)
   const [imprimindoLoteId, setImprimindoLoteId] = useState(null)
-  const [impressaoProgresso, setImpressaoProgresso] = useState(null)
   const [portalModal, setPortalModal] = useState(false)
   const [portalForm, setPortalForm] = useState({
     protocolo: '',
