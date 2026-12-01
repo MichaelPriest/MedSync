@@ -130,7 +130,6 @@ export default function FaturamentoClinicaTiss() {
   const [loading, setLoading] = useState(true)
   const [tab, setTab] = useState('guias')
   const [editorTab, setEditorTab] = useState('cabecalho')
-  const [lotTab, setLotTab] = useState('elaboracao')
   const [itemModal, setItemModal] = useState(false)
   const [guiaAberta, setGuiaAberta] = useState(false)
   const [edicaoItem, setEdicaoItem] = useState(null)
@@ -617,17 +616,6 @@ export default function FaturamentoClinicaTiss() {
     () => lotes.filter((lote) => lote.status === 'rejeitado'),
     [lotes]
   )
-
-  const loteSelecionado = useMemo(
-    () => lotes.find((l) => l.id === loteSelecionadoId) || null,
-    [lotes, loteSelecionadoId]
-  )
-
-  const lotesFiltrados = useMemo(() => lotes.filter((lote) => {
-    if (lotTab === 'enviados') return ['enviado', 'protocolado', 'processado'].includes(lote.status)
-    if (lotTab === 'rejeitados') return lote.status === 'rejeitado'
-    return ['rascunho', 'pronto_envio'].includes(lote.status)
-  }), [lotes, lotTab])
 
   const salvarCabecalho = async () => {
     if (!selecionada || !guiaEditavel) return
