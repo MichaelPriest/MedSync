@@ -595,7 +595,8 @@ export type ClinicalLotBuildInput = {
 
 export const buildClinicalLotTissXml = (input: ClinicalLotBuildInput) => {
   const { config, lot, guides, channel } = input
-  const operatorAns = requiredNumericTiss(digits(input.operatorAns), 'registro ANS da operadora', 6)\n  if (operatorAns.length !== 6) throw new HttpError(409, 'Pendência TISS: registro ANS da operadora deve conter 6 dígitos.')
+  const operatorAns = requiredNumericTiss(digits(input.operatorAns), 'registro ANS da operadora', 6)
+  if (operatorAns.length !== 6) throw new HttpError(409, 'Pendência TISS: registro ANS da operadora deve conter 6 dígitos.')
   const version = required(lot?.versao_tiss, 'versão TISS do lote')
   if (!version.startsWith('4.')) {
     throw new HttpError(409, `A geração automática do lote clínico ainda exige um builder específico para TISS ${version}. Não será gerado XML incompatível.`)
