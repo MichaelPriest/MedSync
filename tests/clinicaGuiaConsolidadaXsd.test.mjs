@@ -29,7 +29,7 @@ test('não agrupa procedimentos fora da cobertura ou guias enviadas', () => {
   assert.match(worker, /g\.xml_enviado is null/)
   assert.match(worker, /l\.status not in \('cancelado','rejeitado'\)/)
   assert.match(worker, /gi\.metadata->>'autorizacao_status'.*'autorizado'/)
-  assert.match(worker, /time zone 'America\/Sao_Paulo'\)\:\:date < p_data_autorizacao/)
+  assert.match(worker, /time zone 'America\/Sao_Paulo'\)::date < p_data_autorizacao/)
   assert.match(worker, /v_item_count>9999/)
 })
 
