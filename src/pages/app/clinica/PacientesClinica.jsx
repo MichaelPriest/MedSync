@@ -169,7 +169,7 @@ const elegibilidadeLabel = {
 export default function PacientesClinica() {
   const { tenantAtual, unidadeAtual } = useTenant()
   const { hasFeature } = useEntitlements()
-  const [searchParams,setSearchParams]=useSearchParams()
+  const [searchParams]=useSearchParams()
   const pacienteQuery=searchParams.get('paciente')
   const secaoQuery=searchParams.get('secao')
   const openedRoute=useRef('')
