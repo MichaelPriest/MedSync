@@ -842,7 +842,7 @@ async function resolveClinicalGenerationConfig(admin: any, tenantId: string, con
     })
     return {
       ...versioned,
-      nome_prestador: trim(versioned?.nome_prestador) || legalProviderName,
+      nome_prestador: legalProviderName || trim(versioned?.nome_prestador),
     }
   }
 
@@ -861,7 +861,7 @@ async function resolveClinicalGenerationConfig(admin: any, tenantId: string, con
     versao_padrao: version,
     versoes_aceitas: [version],
     cnpj_prestador: trim(inherited?.cnpj_prestador) || digits(unit?.cnpj),
-    nome_prestador: trim(inherited?.nome_prestador) || legalProviderName,
+    nome_prestador: legalProviderName || trim(inherited?.nome_prestador),
     _codigo_prestador_resolvido: trim(inherited?._codigo_prestador_resolvido) || providerCode,
   }
 }
