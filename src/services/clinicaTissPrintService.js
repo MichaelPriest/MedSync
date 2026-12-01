@@ -859,3 +859,109 @@ export async function gerarGuiaTissPdfClinica({ tenantId, guiaId, modo = 'imprim
   try { popup.opener = null } catch { /* navegador pode impedir alteração */ }
   return { fileName, dados }
 }
+
+
+/** Gera a relação administrativa das contas vinculadas a um lote TISS. */
+export async function gerarRelacaoContasLoteTissPdfClinica({ tenantId, lote, detalhado = false, janela = null, onProgress }) {
+  if (!tenantId || !lote?.id) throw new Error('Lote TISS inválido para impressão.')
+  const { data: vinculos, error } = await supabase.from('clinica_lote_guias')
+    .select('guia_id,valor_guia,tipo_guia').eq('tenant_id', tenantId).eq('lote_id', lote.id)
+  if (error) throw error
+  const ids = [...new Set((vinculos || []).map((item) => item.guia_id).filter(Boolean))]
+  if (!ids.length) throw new Error('Este lote não possui contas vinculadas.')
+  const contas = []
+  for (let index = 0; index < ids.length; index += 1) {
+    onProgress?.({ etapa: 'Carregando contas', atual: index + 1, total: ids.length })
+    const dados = await carregarGuiaImpressaoClinica({ tenantId, guiaId: ids[index] })
+    contas.push({ ...dados, valorVinculo: vinculos.find((item) => item.guia_id === ids[index])?.valor_guia })
+  }
+  const collator = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' })
+  contas.sort((a, b) => collator.compare(clean(a.guia.numero_guia_prestador || a.guia.id), clean(b.guia.numero_guia_prestador || b.guia.id)))
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
+  const numero = clean(lote.numero_lote) || lote.id
+  const convenio = clean(lote.convenios?.nome) || clean(contas[0]?.convenio?.nome) || '—'
+  const unidade = clean(contas[0]?.unidade?.nome) || '—'
+  const competencia = /^\d{4}-\d{2}$/.test(clean(lote.competencia))
+    ? lote.competencia.slice(5, 7) + '/' + lote.competencia.slice(0, 4)
+    : clean(lote.competencia) || '—'
+  const total = contas.reduce((sum, item) => sum + Number(item.valorVinculo ?? item.guia.valor_total ?? 0), 0)
+  const geradoEm = new Date().toLocaleString('pt-BR')
+  doc.setProperties({ title: 'Relação de contas - Lote TISS ' + numero, subject: contas.length + ' contas · ' + convenio, creator: 'MedSync Clínica' })
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.text('MEDSYNC | CLÍNICA', 14, 15)
+  doc.setFontSize(11); doc.text('RELAÇÃO DE CONTAS DO LOTE', 105, 25, { align: 'center' })
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.text('Demonstrativo para conferência e faturamento', 105, 30, { align: 'center' })
+  doc.setDrawColor(180); doc.line(14, 34, 196, 34)
+  const meta = [['Lote', '#' + numero], ['Competência', competencia], ['Convênio', convenio], ['Unidade', unidade], ['Protocolo', clean(lote.protocolo) || '—'], ['Versão TISS', clean(lote.versao_tiss) || '—'], ['Status', clean(lote.status) || '—'], ['Gerado em', geradoEm]]
+  let y = 39
+  for (let index = 0; index < meta.length; index += 2) {
+    for (let col = 0; col < 2; col += 1) {
+      const pair = meta[index + col], x = col === 0 ? 14 : 108
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(7); doc.text(pair[0] + ':', x, y)
+      doc.setFont('helvetica', 'normal'); doc.text(doc.splitTextToSize(pair[1], 78), x + 22, y)
+    }
+    y += 8
+  }
+  if (detalhado) {
+    const rows = []
+    for (const conta of contas) {
+      const guia = conta.guia || {}
+      const paciente = conta.paciente?.nome || guia.paciente_nome || 'Paciente não identificado'
+      const numeroGuia = guia.numero_guia_prestador || guia.id
+      const itens = conta.itens || []
+      if (!itens.length) rows.push([paciente, numeroGuia, '—', 'Sem lançamentos', '—', '—', money(guia.valor_total)])
+      for (const item of itens) rows.push([
+        paciente, numeroGuia, dateBr(item.data_execucao || conta.atendimento?.data_entrada) || '—',
+        (clean(item.codigo_procedimento) + (item.descricao ? ' · ' + clean(item.descricao) : '')).trim() || '—',
+        String(item.quantidade ?? '—'), 'R$ ' + money(item.valor_unitario), 'R$ ' + money(item.valor_total),
+      ])
+    }
+    autoTable(doc, {
+      startY: y + 2, head: [['Paciente', 'Guia', 'Data', 'Procedimento / Despesa', 'Qtd.', 'Unitário', 'Total']], body: rows,
+      margin: { left: 14, right: 14, bottom: 18 },
+      styles: { font: 'helvetica', fontSize: 6.5, cellPadding: 2, overflow: 'linebreak', valign: 'middle' },
+      headStyles: { fillColor: [30, 64, 110], textColor: 255, fontStyle: 'bold' },
+      columnStyles: { 0: { cellWidth: 31 }, 1: { cellWidth: 19 }, 2: { cellWidth: 17 }, 3: { cellWidth: 'auto' }, 4: { cellWidth: 11, halign: 'right' }, 5: { cellWidth: 22, halign: 'right' }, 6: { cellWidth: 22, halign: 'right' } },
+      didDrawPage: () => { doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.text('RELAÇÃO DETALHADA DE CONTAS', 14, 10) },
+    })
+  } else {
+    const rows = contas.map((conta, index) => {
+      const guia = conta.guia || {}, atendimento = conta.atendimento || {}
+      return [String(index + 1).padStart(2, '0'), conta.paciente?.nome || guia.paciente_nome || 'Paciente não identificado',
+        guia.numero_guia_prestador || guia.id, dateBr(atendimento.data_entrada || conta.itens?.[0]?.data_execucao) || '—',
+        clean(guia.tipo_guia) || '—', 'R$ ' + money(conta.valorVinculo ?? guia.valor_total)]
+    })
+    autoTable(doc, {
+      startY: y + 2, head: [['Nº', 'Paciente', 'Nº da guia', 'Atendimento', 'Tipo', 'Valor']], body: rows,
+      margin: { left: 14, right: 14, bottom: 18 },
+      styles: { font: 'helvetica', fontSize: 8, cellPadding: 2.5, overflow: 'linebreak', valign: 'middle' },
+      headStyles: { fillColor: [30, 64, 110], textColor: 255, fontStyle: 'bold' },
+      columnStyles: { 0: { cellWidth: 10, halign: 'center' }, 1: { cellWidth: 57 }, 2: { cellWidth: 34 }, 3: { cellWidth: 27 }, 4: { cellWidth: 25 }, 5: { cellWidth: 29, halign: 'right' } },
+      didDrawPage: () => { doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.text('RELAÇÃO DE CONTAS DO LOTE', 14, 10) },
+    })
+  }
+  let finalY = doc.lastAutoTable?.finalY || y + 10
+  if (finalY > doc.internal.pageSize.getHeight() - 35) { doc.addPage(); finalY = 20 }
+  const totalY = finalY + 8
+  doc.setDrawColor(180); doc.line(14, totalY, 196, totalY)
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.text('TOTAL DE CONTAS: ' + contas.length, 14, totalY + 7)
+  doc.setFontSize(11); doc.text('VALOR TOTAL: R$ ' + money(total), 196, totalY + 7, { align: 'right' })
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(7)
+  doc.text('Documento para conferência interna. Não substitui o XML TISS nem comprova aceite ou pagamento pela operadora.', 14, totalY + 14)
+  const pages = doc.getNumberOfPages(), pageHeight = doc.internal.pageSize.getHeight()
+  for (let page = 1; page <= pages; page += 1) {
+    doc.setPage(page); doc.setFont('helvetica', 'normal'); doc.setFontSize(7)
+    doc.text('Lote ' + numero + ' | Página ' + page + ' de ' + pages, 196, pageHeight - 7, { align: 'right' })
+  }
+  const fileName = 'relacao-contas-lote-' + String(numero).replace(/[^0-9A-Za-z_-]/g, '_') + (detalhado ? '-detalhada' : '') + '.pdf'
+  doc.autoPrint()
+  const url = doc.output('bloburl')
+  if (janela && !janela.closed) {
+    janela.location.href = url
+    try { janela.opener = null } catch { /* navegador pode impedir alteração */ }
+  } else {
+    const popup = window.open(url, '_blank')
+    if (!popup) { doc.save(fileName); return { fileName, quantidadeGuias: contas.length, paginas: pages, popupBloqueado: true } }
+    try { popup.opener = null } catch { /* navegador pode impedir alteração */ }
+  }
+  return { fileName, quantidadeGuias: contas.length, paginas: pages }
+}
