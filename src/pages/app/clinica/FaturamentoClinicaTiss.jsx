@@ -122,7 +122,7 @@ export default function FaturamentoClinicaTiss() {
   const [consolidandoGuias, setConsolidandoGuias] = useState(false)
   const [dataAutorizacaoConsolidacao, setDataAutorizacaoConsolidacao] = useState('')
   const [progressoLiberacao, setProgressoLiberacao] = useState(null)
-  const [loteSelecionadoId, setLoteSelecionadoId] = useState(null)
+  const [, setLoteSelecionadoId] = useState(null)
   const [itens, setItens] = useState([])
   const [anexos, setAnexos] = useState([])
   const [historicoGuia, setHistoricoGuia] = useState([])
