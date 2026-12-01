@@ -248,7 +248,8 @@ const consultationXml = ({
 
 const authorizationSadtXml = (authorization: any, guide: any, values: unknown[]) => {
   if (!authorization) return ''
-  const operatorGuideRaw = trim(authorization.numero_guia_operadora || guide.numero_guia_operadora)\n  const operatorGuide = operatorGuideRaw ? requiredTiss(operatorGuideRaw, 'número da guia da operadora', 20) : ''
+  const operatorGuideRaw = trim(authorization.numero_guia_operadora || guide.numero_guia_operadora)
+  const operatorGuide = operatorGuideRaw ? requiredTiss(operatorGuideRaw, 'número da guia da operadora', 20) : ''
   // A data da autorização é a concedida pela operadora, quando informada.
   // respondido_em representa apenas quando o usuário registrou a informação.
   const authDate = isoDate(
@@ -410,7 +411,8 @@ const sadtXml = ({
   const accident = required(attendance?.tiss_indicador_acidente, 'indicador de acidente')
   const regime = required(attendance?.tiss_regime_atendimento, 'regime de atendimento')
   const requestDate = isoDate(attendance?.data_entrada)
-  const indicationRaw = trim(attendance?.indicacao_clinica || guide?.campos_tiss?.indicacaoClinica)\n  const indication = indicationRaw ? tissDescription(indicationRaw, 500, 'indicação clínica') : ''
+  const indicationRaw = trim(attendance?.indicacao_clinica || guide?.campos_tiss?.indicacaoClinica)
+  const indication = indicationRaw ? tissDescription(indicationRaw, 500, 'indicação clínica') : ''
   const coverage = trim(attendance?.tiss_cobertura_especial)
   const typeConsult = trim(attendance?.tiss_tipo_consulta)
   const closeReason = trim(attendance?.tiss_motivo_encerramento)
