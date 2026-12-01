@@ -973,41 +973,81 @@ export async function gerarRelacaoContasLoteTissPdfClinica({ tenantId, lote, det
   const nomeClinica = clean(tenant?.nome) || 'Clínica'
   const logoClinica = await carregarLogoColorido(tenant?.configuracoes?.logo_url)
   doc.setProperties({ title: 'Relação de contas - Lote TISS ' + numero, subject: contas.length + ' contas · ' + convenio, creator: 'MedSync Clínica' })
+  const operadora = contas[0]?.convenio || {};
+  const enderecoClinica = [
+    clean(tenant?.configuracoes?.endereco),
+    [clean(tenant?.configuracoes?.cidade), clean(tenant?.configuracoes?.uf)].filter(Boolean).join(' - '),
+    clean(tenant?.configuracoes?.cep) ? 'CEP ' + clean(tenant.configuracoes.cep) : '',
+  ].filter(Boolean).join(', ');
+  const enderecoOperadora = [
+    clean(operadora.endereco),
+    [clean(operadora.cidade), clean(operadora.uf)].filter(Boolean).join(' - '),
+    clean(operadora.cep) ? 'CEP ' + clean(operadora.cep) : '',
+  ].filter(Boolean).join(', ');
+  const datasLote = [...new Set(contas.flatMap((conta) => datasPeriodoConta(conta)))].sort();
+  const periodoLote = datasLote.length
+    ? (dateBr(datasLote[0]) + (datasLote.length > 1 ? ' a ' + dateBr(datasLote[datasLote.length - 1]) : ''))
+    : 'Não informado';
   const desenharCabecalhoRelacao = (paginaAtual) => {
+    const pageW = doc.internal.pageSize.getWidth();
+    const right = pageW - 14;
+    // Faixa superior colorida, seguindo a identidade visual Bloomy.
+    const faixa = [[92, 78, 190], [117, 91, 202], [153, 102, 196], [204, 120, 171], [236, 153, 145], [244, 190, 130]];
+    const faixaW = pageW / faixa.length;
+    faixa.forEach((cor, i) => {
+      doc.setFillColor(...cor);
+      doc.rect(i * faixaW, 0, faixaW + 0.2, 2.2, 'F');
+    });
     if (logoClinica) {
       try {
-        const box = dimensoesLogo(doc, logoClinica, 14, 5, 19, 14)
-        const formato = logoClinica.startsWith('data:image/jpeg') || logoClinica.startsWith('data:image/jpg') ? 'JPEG' : logoClinica.startsWith('data:image/webp') ? 'WEBP' : 'PNG'
-        doc.addImage(logoClinica, formato, box.x, box.y, box.width, box.height, undefined, 'FAST')
+        const box = dimensoesLogo(doc, logoClinica, 14, 7, 42, 22);
+        const formato = logoClinica.startsWith('data:image/jpeg') || logoClinica.startsWith('data:image/jpg') ? 'JPEG' : logoClinica.startsWith('data:image/webp') ? 'WEBP' : 'PNG';
+        doc.addImage(logoClinica, formato, box.x, box.y, box.width, box.height, undefined, 'FAST');
       } catch { /* mantém identificação textual */ }
     }
-    doc.setFont('helvetica', 'bold')
-    doc.setFontSize(logoClinica ? 11 : 13)
-    doc.text(nomeClinica, logoClinica ? 37 : 14, 13, { maxWidth: logoClinica ? 105 : 150 })
-    doc.setFont('helvetica', 'normal')
-    doc.setFontSize(7)
-    const identificacao = [tenant?.cnpj ? 'CNPJ ' + clean(tenant.cnpj) : '', clean(tenant?.configuracoes?.endereco), [clean(tenant?.configuracoes?.cidade), clean(tenant?.configuracoes?.uf)].filter(Boolean).join('/')]
-      .filter(Boolean).join(' · ')
-    if (identificacao) doc.text(identificacao, logoClinica ? 37 : 14, 18, { maxWidth: 145 })
-    doc.setFont('helvetica', 'bold')
-    doc.setFontSize(8)
-    doc.text(paginaAtual === 1 ? 'RELAÇÃO DE CONTAS DO LOTE' : 'RELAÇÃO DE CONTAS DO LOTE · CONTINUAÇÃO', 196, 11, { align: 'right' })
-    doc.setDrawColor(180)
-    doc.line(14, 24, 196, 24)
-  }
-  desenharCabecalhoRelacao(1)
-  doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text('DEMONSTRATIVO DO LOTE', 105, 31, { align: 'center' })
-  doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.text('Conferência de contas e faturamento', 105, 36, { align: 'center' })
-  const meta = [['Lote', '#' + numero], ['Competência', competencia], ['Convênio', convenio], ['Unidade', unidade], ['Protocolo', clean(lote.protocolo) || '—'], ['Versão TISS', clean(lote.versao_tiss) || '—'], ['Status', clean(lote.status) || '—'], ['Gerado em', geradoEm]]
-  let y = 43
-  for (let index = 0; index < meta.length; index += 2) {
-    for (let col = 0; col < 2; col += 1) {
-      const pair = meta[index + col], x = col === 0 ? 14 : 108
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(7); doc.text(pair[0] + ':', x, y)
-      doc.setFont('helvetica', 'normal'); doc.text(doc.splitTextToSize(pair[1], 78), x + 22, y)
-    }
-    y += 8
-  }
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.setTextColor(48, 43, 78);
+    doc.text(nomeClinica, logoClinica ? 58 : 14, 15, { maxWidth: 45 });
+    const x1 = 119, x2 = 164;
+    const info = (label, value, x, y, width = 42) => {
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(6.5); doc.setTextColor(65, 59, 91);
+      doc.text(label + ':', x, y);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(6.5);
+      const lines = doc.splitTextToSize(clean(value) || '—', width);
+      doc.text(lines.slice(0, 3), x, y + 3.4, { lineHeightFactor: 1.05 });
+    };
+    info('CNPJ', tenant?.cnpj, x1, 8, 40);
+    info('Telefone', tenant?.telefone, x2, 8, 34);
+    info('Endereço', enderecoClinica, x1, 21, 40);
+    info('Email', tenant?.email_administrativo, x2, 21, 34);
+    info('Site', tenant?.configuracoes?.website, x2, 39, 34);
+
+    // Cartão de dados da operadora.
+    doc.setFillColor(245, 245, 248);
+    doc.setDrawColor(239, 239, 243);
+    doc.roundedRect(14, 49, pageW - 28, 29, 3, 3, 'FD');
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(48, 43, 78);
+    doc.text('Dados da Operadora', 18, 55);
+    const opField = (label, value, x, y, width) => {
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(6.5); doc.setTextColor(55, 51, 78);
+      doc.text(label + ':', x, y);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(6.5);
+      doc.text(doc.splitTextToSize(clean(value) || '—', width).slice(0, 2), x, y + 3.4, { lineHeightFactor: 1.05 });
+    };
+    opField('Operadora', operadora.nome, 18, 61, 54);
+    opField('CNPJ', operadora.cnpj, 84, 61, 43);
+    opField('Email', operadora.email, 151, 61, 43);
+    opField('Telefone', operadora.telefone, 18, 71, 54);
+    opField('Endereço', enderecoOperadora, 84, 71, pageW - 102);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(7); doc.setTextColor(48, 43, 78);
+    doc.text('Período do lote guia:', 17, 85);
+    doc.setFont('helvetica', 'normal'); doc.text(periodoLote, 49, 85);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(6); doc.setTextColor(100, 96, 115);
+    doc.text('Lote ' + numero + ' · ' + (paginaAtual === 1 ? 'Relação de contas' : 'Relação de contas · continuação'), right, 85, { align: 'right' });
+  };
+  desenharCabecalhoRelacao(1);
+  const y = 91;
   if (detalhado) {
     const rows = []
     for (const conta of contas) {
@@ -1024,9 +1064,9 @@ export async function gerarRelacaoContasLoteTissPdfClinica({ tenantId, lote, det
     }
     autoTable(doc, {
       startY: y + 2, head: [['Paciente', 'Guia', 'Data', 'Procedimento / Despesa', 'Qtd.', 'Unitário', 'Total']], body: rows,
-      margin: { left: 14, right: 14, top: 29, bottom: 18 },
-      styles: { font: 'helvetica', fontSize: 6.5, cellPadding: 2, overflow: 'linebreak', valign: 'middle' },
-      headStyles: { fillColor: [30, 64, 110], textColor: 255, fontStyle: 'bold' },
+      margin: { left: 14, right: 14, top: 91, bottom: 18 },
+      styles: { font: 'helvetica', fontSize: 6.5, textColor: [75, 70, 94], cellPadding: 2, overflow: 'linebreak', valign: 'middle', lineColor: [235, 234, 239], lineWidth: 0.1 },
+      headStyles: { fillColor: [255, 255, 255], textColor: [112, 108, 132], fontStyle: 'bold', lineWidth: { bottom: 0.2 }, lineColor: [225, 224, 231] },
       columnStyles: { 0: { cellWidth: 31 }, 1: { cellWidth: 19 }, 2: { cellWidth: 17 }, 3: { cellWidth: 'auto' }, 4: { cellWidth: 11, halign: 'right' }, 5: { cellWidth: 22, halign: 'right' }, 6: { cellWidth: 22, halign: 'right' } },
       willDrawPage: (data) => { desenharCabecalhoRelacao(data.pageNumber) },
     })
@@ -1040,7 +1080,7 @@ export async function gerarRelacaoContasLoteTissPdfClinica({ tenantId, lote, det
     autoTable(doc, {
       startY: y + 2, head: [['Nº', 'Paciente', 'Nº da guia', 'Atendimento', 'Tipo', 'Valor']], body: rows,
       margin: { left: 14, right: 14, top: 29, bottom: 18 },
-      styles: { font: 'helvetica', fontSize: 8, cellPadding: 2.5, overflow: 'linebreak', valign: 'middle' },
+      styles: { font: 'helvetica', fontSize: 8, textColor: [75, 70, 94], cellPadding: 2.5, overflow: 'linebreak', valign: 'middle', lineColor: [235, 234, 239], lineWidth: 0.1 },
       headStyles: { fillColor: [30, 64, 110], textColor: 255, fontStyle: 'bold' },
       columnStyles: { 0: { cellWidth: 10, halign: 'center' }, 1: { cellWidth: 57 }, 2: { cellWidth: 34 }, 3: { cellWidth: 27 }, 4: { cellWidth: 25 }, 5: { cellWidth: 29, halign: 'right' } },
       didDrawPage: (data) => { desenharCabecalhoRelacao(data.pageNumber) },
