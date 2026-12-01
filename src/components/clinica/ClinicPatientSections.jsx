@@ -1,6 +1,6 @@
 import { PacienteIcon, ResponsavelIcon, EscolaIcon, RelatorioClinicoIcon, ProfissionalClinicoIcon, UnidadeClinicaIcon, DocumentoClinicoIcon, ConsentimentoIcon, AnamneseIcon, PlanoPicIcon, AgendaClinicaIcon, AtendimentoClinicoIcon, EvolucaoIcon, FinanceiroClinicoIcon, NotaFiscalIcon, ConteudoIcon, FeedIcon, FaltasIcon, NpsIcon, VinculoAutorizacaoIcon, ProntuarioClinicoIcon } from '../layout/MedSyncCoreIcons'
 import { ConvenioCardIcon, ContratoConvenioIcon, GuiaAutorizadaIcon, GuiaFaturamentoIcon } from '../layout/MedSyncTissIcons'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import * as Popover from '@radix-ui/react-popover'
 import { ChevronDown, RefreshCw, Plus, Pencil, CalendarDays, FileText, Download } from 'lucide-react'
 import { supabase } from '../../lib/supabase/client'
