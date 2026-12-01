@@ -2044,6 +2044,35 @@ export async function listarEventosLoteClinica({ tenantId, loteId }) {
   return listarPaginasClinica(query)
 }
 
+
+export async function listarArquivosHistoricoLoteClinica({ tenantId, loteId }) {
+  if (!tenantId || !loteId) return { versoes: [], retornos: [] }
+
+  const [{ data: versoes, error: versoesError }, { data: mensagens, error: mensagensError }] = await Promise.all([
+    supabase.from('clinica_lote_xml_versoes')
+      .select('id,numero_versao,nome_arquivo,storage_path,hash_sha256,tamanho_bytes,versao_tiss,origem,validacao_xsd,created_at,created_by')
+      .eq('tenant_id', tenantId).eq('lote_id', loteId).order('numero_versao', { ascending: false }),
+    supabase.from('tiss_mensagens_recebidas')
+      .select('id,tipo_mensagem,versao_tiss,status_processamento,storage_path,hash_sha256,created_at,metadata')
+      .eq('tenant_id', tenantId).contains('metadata', { clinica_lote_id: loteId })
+      .not('storage_path', 'is', null).order('created_at', { ascending: false }),
+  ])
+  if (versoesError) throw clinicRuntimeError(versoesError)
+  if (mensagensError) throw clinicRuntimeError(mensagensError)
+
+  const assinar = async (item) => {
+    if (!item.storage_path) return { ...item, signed_url: null }
+    const { data, error } = await supabase.storage.from('anexos').createSignedUrl(item.storage_path, 60)
+    if (error) throw clinicRuntimeError(error)
+    return { ...item, signed_url: data?.signedUrl || null }
+  }
+  const [versoesAssinadas, retornosAssinados] = await Promise.all([
+    Promise.all((versoes || []).map(assinar)),
+    Promise.all((mensagens || []).map(assinar)),
+  ])
+  return { versoes: versoesAssinadas, retornos: retornosAssinados }
+}
+
 export async function listarGuiasVinculadasLoteClinica({ tenantId, loteId }) {
   if (!tenantId || !loteId) throw new Error('Lote TISS nao informado.')
   const { data: vinculos, error: vinculosError } = await supabase
