@@ -861,6 +861,48 @@ export async function gerarGuiaTissPdfClinica({ tenantId, guiaId, modo = 'imprim
 }
 
 
+async function carregarLogoColorido(url) {
+  if (!clean(url) || typeof window === 'undefined') return null
+  try {
+    const response = await fetch(url)
+    if (!response.ok) return null
+    const blob = await response.blob()
+    return await new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(reader.result)
+      reader.onerror = reject
+      reader.readAsDataURL(blob)
+    })
+  } catch {
+    return null
+  }
+}
+
+function dimensoesLogo(doc, dataUrl, x, y, maxWidth, maxHeight) {
+  const props = doc.getImageProperties(dataUrl)
+  const ratio = Math.min(maxWidth / props.width, maxHeight / props.height)
+  const width = props.width * ratio
+  const height = props.height * ratio
+  return { x: x + (maxWidth - width) / 2, y: y + (maxHeight - height) / 2, width, height }
+}
+
+function nomeArquivoRelacao(numero, convenio, unidade, data, detalhado) {
+  const safe = (value) => clean(value)
+    .normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
+    .replace(/[^0-9A-Za-z-]+/g, '_').replace(/^_+|_+$/g, '') || 'NAO_INFORMADO'
+  const stamp = [
+    data.getFullYear(),
+    String(data.getMonth() + 1).padStart(2, '0'),
+    String(data.getDate()).padStart(2, '0'),
+  ].join('') + '_' + [
+    String(data.getHours()).padStart(2, '0'),
+    String(data.getMinutes()).padStart(2, '0'),
+    String(data.getSeconds()).padStart(2, '0'),
+  ].join('')
+  return [safe(numero), safe(convenio), safe(unidade), detalhado ? 'DETALHADA' : '', stamp]
+    .filter(Boolean).join('_') + '.pdf'
+}
+
 function datasPeriodoConta(conta) {
   const valores = [
     ...(conta.itens || []).map((item) => item?.data_execucao),
@@ -920,7 +962,8 @@ export async function gerarRelacaoContasLoteTissPdfClinica({ tenantId, lote, det
     ? lote.competencia.slice(5, 7) + '/' + lote.competencia.slice(0, 4)
     : clean(lote.competencia) || '—'
   const total = contas.reduce((sum, item) => sum + Number(item.valorVinculo ?? item.guia.valor_total ?? 0), 0)
-  const geradoEm = new Date().toLocaleString('pt-BR')
+  const dataGeracao = new Date()
+  const geradoEm = dataGeracao.toLocaleString('pt-BR')
   const { data: tenant, error: tenantError } = await supabase
     .from('tenants')
     .select('nome,cnpj,configuracoes')
@@ -928,11 +971,15 @@ export async function gerarRelacaoContasLoteTissPdfClinica({ tenantId, lote, det
     .maybeSingle()
   if (tenantError) throw tenantError
   const nomeClinica = clean(tenant?.nome) || 'Clínica'
-  const logoClinica = await logoPretoBranco(tenant?.configuracoes?.logo_url)
+  const logoClinica = await carregarLogoColorido(tenant?.configuracoes?.logo_url)
   doc.setProperties({ title: 'Relação de contas - Lote TISS ' + numero, subject: contas.length + ' contas · ' + convenio, creator: 'MedSync Clínica' })
   const desenharCabecalhoRelacao = (paginaAtual) => {
     if (logoClinica) {
-      try { doc.addImage(logoClinica, 'PNG', 14, 5, 19, 14, undefined, 'FAST') } catch { /* mantém identificação textual */ }
+      try {
+        const box = dimensoesLogo(doc, logoClinica, 14, 5, 19, 14)
+        const formato = /^data:image\\/(jpe?g)/i.test(logoClinica) ? 'JPEG' : /^data:image\\/webp/i.test(logoClinica) ? 'WEBP' : 'PNG'
+        doc.addImage(logoClinica, formato, box.x, box.y, box.width, box.height, undefined, 'FAST')
+      } catch { /* mantém identificação textual */ }
     }
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(logoClinica ? 11 : 13)
@@ -977,11 +1024,11 @@ export async function gerarRelacaoContasLoteTissPdfClinica({ tenantId, lote, det
     }
     autoTable(doc, {
       startY: y + 2, head: [['Paciente', 'Guia', 'Data', 'Procedimento / Despesa', 'Qtd.', 'Unitário', 'Total']], body: rows,
-      margin: { left: 14, right: 14, bottom: 18 },
+      margin: { left: 14, right: 14, top: 29, bottom: 18 },
       styles: { font: 'helvetica', fontSize: 6.5, cellPadding: 2, overflow: 'linebreak', valign: 'middle' },
       headStyles: { fillColor: [30, 64, 110], textColor: 255, fontStyle: 'bold' },
       columnStyles: { 0: { cellWidth: 31 }, 1: { cellWidth: 19 }, 2: { cellWidth: 17 }, 3: { cellWidth: 'auto' }, 4: { cellWidth: 11, halign: 'right' }, 5: { cellWidth: 22, halign: 'right' }, 6: { cellWidth: 22, halign: 'right' } },
-      didDrawPage: (data) => { desenharCabecalhoRelacao(data.pageNumber) },
+      willDrawPage: (data) => { desenharCabecalhoRelacao(data.pageNumber) },
     })
   } else {
     const rows = contas.map((conta, index) => {
@@ -992,7 +1039,7 @@ export async function gerarRelacaoContasLoteTissPdfClinica({ tenantId, lote, det
     })
     autoTable(doc, {
       startY: y + 2, head: [['Nº', 'Paciente', 'Nº da guia', 'Atendimento', 'Tipo', 'Valor']], body: rows,
-      margin: { left: 14, right: 14, bottom: 18 },
+      margin: { left: 14, right: 14, top: 29, bottom: 18 },
       styles: { font: 'helvetica', fontSize: 8, cellPadding: 2.5, overflow: 'linebreak', valign: 'middle' },
       headStyles: { fillColor: [30, 64, 110], textColor: 255, fontStyle: 'bold' },
       columnStyles: { 0: { cellWidth: 10, halign: 'center' }, 1: { cellWidth: 57 }, 2: { cellWidth: 34 }, 3: { cellWidth: 27 }, 4: { cellWidth: 25 }, 5: { cellWidth: 29, halign: 'right' } },
@@ -1012,7 +1059,7 @@ export async function gerarRelacaoContasLoteTissPdfClinica({ tenantId, lote, det
     doc.setPage(page); doc.setFont('helvetica', 'normal'); doc.setFontSize(7)
     doc.text('Lote ' + numero + ' | Página ' + page + ' de ' + pages, 196, pageHeight - 7, { align: 'right' })
   }
-  const fileName = 'relacao-contas-lote-' + String(numero).replace(/[^0-9A-Za-z_-]/g, '_') + (detalhado ? '-detalhada' : '') + '.pdf'
+  const fileName = nomeArquivoRelacao(numero, convenio, unidade, dataGeracao, detalhado)
   doc.autoPrint()
   const url = doc.output('bloburl')
   if (janela && !janela.closed) {
