@@ -2062,7 +2062,7 @@ export async function listarArquivosHistoricoLoteClinica({ tenantId, loteId }) {
 
   const assinar = async (item) => {
     if (!item.storage_path) return { ...item, signed_url: null }
-    const { data, error } = await supabase.storage.from('anexos').createSignedUrl(item.storage_path, 60)
+    const { data, error } = await supabase.storage.from('anexos').createSignedUrl(item.storage_path, 300)
     if (error) throw clinicRuntimeError(error)
     return { ...item, signed_url: data?.signedUrl || null }
   }
