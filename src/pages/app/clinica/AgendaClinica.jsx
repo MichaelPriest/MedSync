@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { clinicPatientLink } from '../../../components/clinica/ClinicPatientLinks'
 import { CheckCircle2, Clock3, Plus } from 'lucide-react'
