@@ -156,10 +156,6 @@ export default function ConfiguracoesClinica() {
   }
 
   const salvarNumeracao = async () => {
-    if (!unidadeAtual?.id) {
-      notify.error('Selecione uma unidade para configurar o sequencial de guias.')
-      return
-    }
     setSalvandoNumeracao(true)
     try {
       const atualProntuario = Number(numeracao.prontuario.proximoNumero || 1)
@@ -184,7 +180,7 @@ export default function ConfiguracoesClinica() {
         })
       }
 
-      if (novoGuia !== atualGuia) {
+      if (novoGuia !== atualGuia && unidadeAtual?.id) {
         await configurarProximoNumeroGuiaUnidadeClinica({
           tenantId: tenantAtual.id,
           unidadeId: unidadeAtual.id,
