@@ -2105,7 +2105,6 @@ export default function Dashboard() {
   }
 
   const buscarTotaisGerais = async (tenantId, unidadeId) => {
-    try {
       let queryGlosas = supabase
         .from('glosas')
         .select('id, valor, convenio_id, conciliacao_id', { count: 'exact' })
@@ -2194,13 +2193,9 @@ export default function Dashboard() {
         total_sem_protocolo: totalSemProtocolo,
         valor_total_glosas: valorTotalGlosas
       }
-    } catch (error) {
-      throw error
-    }
   }
 
   const buscarMetricasAvancadas = async (tenantId, unidadeId) => {
-    try {
       const { inicio } = getPeriodo()
       
       const conciliacoes = await buscarConciliacoesPorPeriodo(tenantId, unidadeId)
@@ -2328,9 +2323,6 @@ export default function Dashboard() {
         glosasPorConvenio,
         performanceConvenios
       }
-    } catch (error) {
-      throw error
-    }
   }
 
   // =============================================
