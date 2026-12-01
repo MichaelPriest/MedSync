@@ -966,14 +966,26 @@ export async function gerarRelacaoContasLoteTissPdfClinica({ tenantId, lote, det
   const geradoEm = dataGeracao.toLocaleString('pt-BR')
   const { data: tenant, error: tenantError } = await supabase
     .from('tenants')
-    .select('nome,cnpj,telefone,email_administrativo,configuracoes')
+    .select('*')
     .eq('id', tenantId)
     .maybeSingle()
   if (tenantError) throw tenantError
   const nomeClinica = clean(tenant?.nome) || 'Clínica'
   const logoClinica = await carregarLogoColorido(tenant?.configuracoes?.logo_url)
   doc.setProperties({ title: 'Relação de contas - Lote TISS ' + numero, subject: contas.length + ' contas · ' + convenio, creator: 'MedSync Clínica' })
-  const operadora = contas[0]?.convenio || {};
+  const convenioBase = contas[0]?.convenio || {};
+  const convenioId = convenioBase.id || contas[0]?.guia?.convenio_id || null;
+  let operadora = convenioBase;
+  if (convenioId) {
+    const { data: cadastroOperadora, error: operadoraError } = await supabase
+      .from('convenios')
+      .select('*')
+      .eq('id', convenioId)
+      .maybeSingle();
+    if (operadoraError) throw operadoraError;
+    operadora = { ...convenioBase, ...(cadastroOperadora || {}) };
+  }
+  const configOperadora = operadora.configuracoes || operadora.configuracao || {};
   const enderecoClinica = [
     clean(tenant?.configuracoes?.endereco),
     clean(tenant?.configuracoes?.bairro),
@@ -982,10 +994,13 @@ export async function gerarRelacaoContasLoteTissPdfClinica({ tenantId, lote, det
     clean(tenant?.configuracoes?.pais),
   ].filter(Boolean).join(', ');
   const enderecoOperadora = [
-    clean(operadora.endereco),
-    clean(operadora.bairro),
-    [clean(operadora.cidade), clean(operadora.uf)].filter(Boolean).join(' - '),
-    clean(operadora.cep) ? 'CEP ' + clean(operadora.cep) : '',
+    clean(operadora.endereco || operadora.logradouro || configOperadora.endereco || configOperadora.logradouro),
+    clean(operadora.numero),
+    clean(operadora.complemento),
+    clean(operadora.bairro || configOperadora.bairro),
+    [clean(operadora.cidade || configOperadora.cidade), clean(operadora.uf || configOperadora.uf)].filter(Boolean).join(' - '),
+    (operadora.cep || configOperadora.cep) ? 'CEP ' + clean(operadora.cep || configOperadora.cep) : '',
+    clean(operadora.pais || configOperadora.pais),
   ].filter(Boolean).join(', ');
   const datasLote = [...new Set(contas.flatMap((conta) => datasPeriodoConta(conta)))].sort();
   const periodoLote = datasLote.length
@@ -1021,9 +1036,12 @@ export async function gerarRelacaoContasLoteTissPdfClinica({ tenantId, lote, det
       doc.text(lines.slice(0, 3), x, y + 3.4, { lineHeightFactor: 1.05 });
     };
     info('CNPJ', tenant?.cnpj, x1, 8, 40);
-    info('Telefone', tenant?.telefone, x2, 8, 34);
-    info('Endereço', enderecoClinica, x1, 21, 40);
-    info('Email', tenant?.email_administrativo, x2, 21, 34);
+    info('Telefone', tenant?.telefone || tenant?.telefone_comercial || tenant?.celular, x2, 8, 34);
+    info('Endereço', enderecoClinica || [
+      tenant?.logradouro, tenant?.numero, tenant?.complemento, tenant?.bairro,
+      [tenant?.cidade, tenant?.uf].filter(Boolean).join(' - '), tenant?.cep, tenant?.pais,
+    ].filter(Boolean).join(', '), x1, 21, 40);
+    info('Email', tenant?.email_administrativo || tenant?.email, x2, 21, 34);
     info('Site', tenant?.configuracoes?.website, x2, 39, 34);
 
     // Cartão de dados da operadora.
@@ -1040,8 +1058,8 @@ export async function gerarRelacaoContasLoteTissPdfClinica({ tenantId, lote, det
     };
     opField('Operadora', operadora.nome, 18, 61, 54);
     opField('CNPJ', operadora.cnpj, 84, 61, 43);
-    opField('Email', operadora.email, 151, 61, 43);
-    opField('Telefone', operadora.telefone, 18, 71, 54);
+    opField('Email', operadora.email || operadora.email_contato || configOperadora.email || configOperadora.email_contato, 151, 61, 43);
+    opField('Telefone', operadora.telefone || operadora.telefone_contato || operadora.celular || configOperadora.telefone || configOperadora.telefone_contato, 18, 71, 54);
     opField('Endereço', enderecoOperadora, 84, 71, pageW - 102);
     doc.setFont('helvetica', 'bold'); doc.setFontSize(7); doc.setTextColor(48, 43, 78);
     doc.text('Período do lote guia:', 17, 85);
@@ -1049,7 +1067,6 @@ export async function gerarRelacaoContasLoteTissPdfClinica({ tenantId, lote, det
     doc.setFont('helvetica', 'normal'); doc.setFontSize(6); doc.setTextColor(100, 96, 115);
     doc.text('Lote ' + numero + ' · ' + (paginaAtual === 1 ? 'Relação de contas' : 'Relação de contas · continuação'), right, 85, { align: 'right' });
   };
-  desenharCabecalhoRelacao(1);
   const y = 91;
   if (detalhado) {
     const rows = []
@@ -1082,7 +1099,7 @@ export async function gerarRelacaoContasLoteTissPdfClinica({ tenantId, lote, det
     })
     autoTable(doc, {
       startY: y + 2, head: [['Nº', 'Paciente', 'Nº da guia', 'Atendimento', 'Tipo', 'Valor']], body: rows,
-      margin: { left: 14, right: 14, top: 29, bottom: 18 },
+      margin: { left: 14, right: 14, top: 91, bottom: 18 },
       styles: { font: 'helvetica', fontSize: 8, textColor: [75, 70, 94], cellPadding: 2.5, overflow: 'linebreak', valign: 'middle', lineColor: [235, 234, 239], lineWidth: 0.1 },
       headStyles: { fillColor: [30, 64, 110], textColor: 255, fontStyle: 'bold' },
       columnStyles: { 0: { cellWidth: 10, halign: 'center' }, 1: { cellWidth: 57 }, 2: { cellWidth: 34 }, 3: { cellWidth: 27 }, 4: { cellWidth: 25 }, 5: { cellWidth: 29, halign: 'right' } },
