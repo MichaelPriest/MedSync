@@ -592,22 +592,25 @@ export async function salvarConfiguracaoClinica({ tenantId, unidadeId = null, co
   return result.data
 }
 
-export async function obterNumeracaoClinica({ tenantId }) {
-  if (!tenantId) return {
-    prontuario: { proximoNumero: 1, valorInicial: 1 },
-    atendimentoGuia: { proximoNumero: 1, valorInicial: 1 },
-  }
+export async function obterNumeracaoClinica({ tenantId, unidadeId = null }) {
+  const vazio = { proximoNumero: 1, valorInicial: 1, updatedAt: null }
+  if (!tenantId) return { prontuario: { ...vazio }, atendimentoGuia: { ...vazio }, guiaFaturamento: { ...vazio } }
 
-  const { data, error } = await supabase
-    .from('clinica_numeradores')
-    .select('tipo,valor_inicial,proximo_numero,updated_at')
-    .eq('tenant_id', tenantId)
-
+  const [{ data, error }, guiaResult] = await Promise.all([
+    supabase.from('clinica_numeradores')
+      .select('tipo,valor_inicial,proximo_numero,updated_at')
+      .eq('tenant_id', tenantId),
+    unidadeId
+      ? supabase.from('clinica_numeradores_guias_unidade')
+          .select('proximo_numero,updated_at')
+          .eq('tenant_id', tenantId).eq('unidade_id', unidadeId).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+  ])
   if (error) throw error
+  if (guiaResult.error) throw guiaResult.error
 
   const prontuario = (data || []).find((item) => item.tipo === 'prontuario')
   const atendimento = (data || []).find((item) => item.tipo === 'atendimento_guia')
-
   return {
     prontuario: {
       proximoNumero: Number(prontuario?.proximo_numero || 1),
@@ -618,6 +621,11 @@ export async function obterNumeracaoClinica({ tenantId }) {
       proximoNumero: Number(atendimento?.proximo_numero || 1),
       valorInicial: Number(atendimento?.valor_inicial || 1),
       updatedAt: atendimento?.updated_at || null,
+    },
+    guiaFaturamento: {
+      proximoNumero: Number(guiaResult.data?.proximo_numero || 1),
+      valorInicial: 1,
+      updatedAt: guiaResult.data?.updated_at || null,
     },
   }
 }
@@ -643,6 +651,23 @@ export async function configurarProximoNumeroClinica({ tenantId, tipo, proximoNu
     throw error
   }
 
+  return data
+}
+
+export async function configurarProximoNumeroGuiaUnidadeClinica({ tenantId, unidadeId, proximoNumero }) {
+  if (!tenantId || !unidadeId) throw new Error('Selecione uma unidade para configurar a numeração das guias.')
+  const numero = Number(proximoNumero)
+  if (!Number.isInteger(numero) || numero < 1) throw new Error('Informe um próximo número inteiro maior que zero.')
+  const { data, error } = await supabase.rpc('clinica_configurar_proximo_numero_guia_unidade', {
+    p_tenant_id: tenantId,
+    p_unidade_id: unidadeId,
+    p_proximo_numero: numero,
+  })
+  if (error) {
+    const match = String(error.message || '').match(/PROXIMO_NUMERO_DEVE_SER_MAIOR_QUE_(\\d+)/)
+    if (match) throw new Error(`O próximo número da guia deve ser maior que ${match[1]} para não repetir uma guia já emitida nesta unidade.`)
+    throw error
+  }
   return data
 }
 
