@@ -40,6 +40,7 @@ import { loadResourceGlosaInput } from '../_shared/tissResourceData.ts'
 import { publicTissSchemaCatalog, schemaDefinitionForVersion } from '../_shared/tissSchemaRegistry.ts'
 import { assertTissPayloadBeforeTransport } from '../_shared/tissSchemaValidation.ts'
 import { buildClinicalLotTissXml } from '../_shared/tissClinicalLotRequest.ts'
+import { isOrizonProvider } from '../_shared/tissProviders/orizon.ts'
 
 const ADMIN_ROLES = ['admin_grupo']
 const ALLOWED_AUTH_TYPES = ['BASIC', 'API_KEY', 'NONE', 'CERTIFICATE', 'OAUTH2']
@@ -779,9 +780,16 @@ async function resolveClinicalGenerationConfig(admin: any, tenantId: string, con
 
   const stored = await loadDefaultIntegrationConfig(admin, convenioId)
   const inherited = stored ? await resolveSharedIntegrationCredentials(admin, stored) : {}
+  // XML de portal de operadora direta não leva credenciais de WebService.
+  // Orizon/Fature exige manter BASIC (login + chave) ou CERTIFICATE também
+  // na geração do arquivo TISS; zerar auth_type aqui causava a rejeição
+  // antes de buildClinicalLotTissXml conseguir montar o cabeçalho.
+  const orizon = isOrizonProvider({ ...stored, ...inherited })
   return {
     ...inherited,
-    auth_type: 'NONE',
+    auth_type: orizon
+      ? String(inherited?.auth_type || stored?.auth_type || 'BASIC').toUpperCase()
+      : 'NONE',
     versao_padrao: version,
     versoes_aceitas: [version],
     cnpj_prestador: trim(inherited?.cnpj_prestador) || digits(unit?.cnpj),
