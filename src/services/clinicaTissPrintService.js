@@ -861,6 +861,41 @@ export async function gerarGuiaTissPdfClinica({ tenantId, guiaId, modo = 'imprim
 }
 
 
+function datasPeriodoConta(conta) {
+  const valores = [
+    ...(conta.itens || []).map((item) => item?.data_execucao),
+    ...(Array.isArray(conta.atendimento?.metadata?.procedimentos_serie)
+      ? conta.atendimento.metadata.procedimentos_serie.map((item) => item?.data || item)
+      : []),
+    conta.atendimento?.data_entrada,
+    conta.atendimento?.data_saida,
+  ]
+  const datas = new Set()
+  for (const valor of valores) {
+    if (!valor) continue
+    const raw = String(valor).trim()
+    const match = raw.match(/^(\\d{4}-\\d{2}-\\d{2})/)
+    if (match) {
+      const date = new Date(match[1] + 'T12:00:00')
+      if (!Number.isNaN(date.getTime())) datas.add(match[1])
+      continue
+    }
+    const date = new Date(raw)
+    if (!Number.isNaN(date.getTime())) {
+      const key = [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-')
+      datas.add(key)
+    }
+  }
+  return [...datas].sort()
+}
+
+function periodoAtendimento(conta) {
+  const datas = datasPeriodoConta(conta)
+  if (!datas.length) return '—'
+  if (datas.length === 1) return dateBr(datas[0])
+  return dateBr(datas[0]) + ' a ' + dateBr(datas[datas.length - 1])
+}
+
 /** Gera a relação administrativa das contas vinculadas a um lote TISS. */
 export async function gerarRelacaoContasLoteTissPdfClinica({ tenantId, lote, detalhado = false, janela = null, onProgress }) {
   if (!tenantId || !lote?.id) throw new Error('Lote TISS inválido para impressão.')
@@ -881,18 +916,43 @@ export async function gerarRelacaoContasLoteTissPdfClinica({ tenantId, lote, det
   const numero = clean(lote.numero_lote) || lote.id
   const convenio = clean(lote.convenios?.nome) || clean(contas[0]?.convenio?.nome) || '—'
   const unidade = clean(contas[0]?.unidade?.nome) || '—'
-  const competencia = /^\d{4}-\d{2}$/.test(clean(lote.competencia))
+  const competencia = /^\\d{4}-\\d{2}$/.test(clean(lote.competencia))
     ? lote.competencia.slice(5, 7) + '/' + lote.competencia.slice(0, 4)
     : clean(lote.competencia) || '—'
   const total = contas.reduce((sum, item) => sum + Number(item.valorVinculo ?? item.guia.valor_total ?? 0), 0)
   const geradoEm = new Date().toLocaleString('pt-BR')
+  const { data: tenant, error: tenantError } = await supabase
+    .from('tenants')
+    .select('nome,cnpj,configuracoes')
+    .eq('id', tenantId)
+    .maybeSingle()
+  if (tenantError) throw tenantError
+  const nomeClinica = clean(tenant?.nome) || 'Clínica'
+  const logoClinica = await logoPretoBranco(tenant?.configuracoes?.logo_url)
   doc.setProperties({ title: 'Relação de contas - Lote TISS ' + numero, subject: contas.length + ' contas · ' + convenio, creator: 'MedSync Clínica' })
-  doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.text('MEDSYNC | CLÍNICA', 14, 15)
-  doc.setFontSize(11); doc.text('RELAÇÃO DE CONTAS DO LOTE', 105, 25, { align: 'center' })
-  doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.text('Demonstrativo para conferência e faturamento', 105, 30, { align: 'center' })
-  doc.setDrawColor(180); doc.line(14, 34, 196, 34)
+  const desenharCabecalhoRelacao = (paginaAtual) => {
+    if (logoClinica) {
+      try { doc.addImage(logoClinica, 'PNG', 14, 5, 19, 14, undefined, 'FAST') } catch { /* mantém identificação textual */ }
+    }
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(logoClinica ? 11 : 13)
+    doc.text(nomeClinica, logoClinica ? 37 : 14, 13, { maxWidth: logoClinica ? 105 : 150 })
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(7)
+    const identificacao = [tenant?.cnpj ? 'CNPJ ' + clean(tenant.cnpj) : '', clean(tenant?.configuracoes?.endereco), [clean(tenant?.configuracoes?.cidade), clean(tenant?.configuracoes?.uf)].filter(Boolean).join('/')]
+      .filter(Boolean).join(' · ')
+    if (identificacao) doc.text(identificacao, logoClinica ? 37 : 14, 18, { maxWidth: 145 })
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(8)
+    doc.text(paginaAtual === 1 ? 'RELAÇÃO DE CONTAS DO LOTE' : 'RELAÇÃO DE CONTAS DO LOTE · CONTINUAÇÃO', 196, 11, { align: 'right' })
+    doc.setDrawColor(180)
+    doc.line(14, 24, 196, 24)
+  }
+  desenharCabecalhoRelacao(1)
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text('DEMONSTRATIVO DO LOTE', 105, 31, { align: 'center' })
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.text('Conferência de contas e faturamento', 105, 36, { align: 'center' })
   const meta = [['Lote', '#' + numero], ['Competência', competencia], ['Convênio', convenio], ['Unidade', unidade], ['Protocolo', clean(lote.protocolo) || '—'], ['Versão TISS', clean(lote.versao_tiss) || '—'], ['Status', clean(lote.status) || '—'], ['Gerado em', geradoEm]]
-  let y = 39
+  let y = 43
   for (let index = 0; index < meta.length; index += 2) {
     for (let col = 0; col < 2; col += 1) {
       const pair = meta[index + col], x = col === 0 ? 14 : 108
@@ -921,13 +981,13 @@ export async function gerarRelacaoContasLoteTissPdfClinica({ tenantId, lote, det
       styles: { font: 'helvetica', fontSize: 6.5, cellPadding: 2, overflow: 'linebreak', valign: 'middle' },
       headStyles: { fillColor: [30, 64, 110], textColor: 255, fontStyle: 'bold' },
       columnStyles: { 0: { cellWidth: 31 }, 1: { cellWidth: 19 }, 2: { cellWidth: 17 }, 3: { cellWidth: 'auto' }, 4: { cellWidth: 11, halign: 'right' }, 5: { cellWidth: 22, halign: 'right' }, 6: { cellWidth: 22, halign: 'right' } },
-      didDrawPage: () => { doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.text('RELAÇÃO DETALHADA DE CONTAS', 14, 10) },
+      didDrawPage: (data) => { desenharCabecalhoRelacao(data.pageNumber) },
     })
   } else {
     const rows = contas.map((conta, index) => {
       const guia = conta.guia || {}, atendimento = conta.atendimento || {}
       return [String(index + 1).padStart(2, '0'), conta.paciente?.nome || guia.paciente_nome || 'Paciente não identificado',
-        guia.numero_guia_prestador || guia.id, dateBr(atendimento.data_entrada || conta.itens?.[0]?.data_execucao) || '—',
+        guia.numero_guia_prestador || guia.id, periodoAtendimento(conta),
         clean(guia.tipo_guia) || '—', 'R$ ' + money(conta.valorVinculo ?? guia.valor_total)]
     })
     autoTable(doc, {
@@ -936,7 +996,7 @@ export async function gerarRelacaoContasLoteTissPdfClinica({ tenantId, lote, det
       styles: { font: 'helvetica', fontSize: 8, cellPadding: 2.5, overflow: 'linebreak', valign: 'middle' },
       headStyles: { fillColor: [30, 64, 110], textColor: 255, fontStyle: 'bold' },
       columnStyles: { 0: { cellWidth: 10, halign: 'center' }, 1: { cellWidth: 57 }, 2: { cellWidth: 34 }, 3: { cellWidth: 27 }, 4: { cellWidth: 25 }, 5: { cellWidth: 29, halign: 'right' } },
-      didDrawPage: () => { doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.text('RELAÇÃO DE CONTAS DO LOTE', 14, 10) },
+      didDrawPage: (data) => { desenharCabecalhoRelacao(data.pageNumber) },
     })
   }
   let finalY = doc.lastAutoTable?.finalY || y + 10
