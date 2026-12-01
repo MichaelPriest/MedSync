@@ -184,6 +184,22 @@ Deno.test('TISS 4.01: SP/SADT separa procedimento e outra despesa e valida no XS
           metadata: { hora_final: '10:05' },
         },
         {
+          sequencia: 4,
+          tipo_lancamento: 'outra_despesa',
+          tipo_despesa: 'taxa_aluguel',
+          codigo_despesa: '07',
+          codigo_tabela: '18',
+          codigo_procedimento: '60023385',
+          descricao: 'TAXA DE SALA ANTERIOR',
+          data_execucao: '2026-09-24T09:30:00Z',
+          quantidade: 1,
+          unidade_medida: '036',
+          valor_unitario: 0,
+          valor_total: 0,
+          reducao_acrescimo: 1,
+          metadata: { hora_final: '09:40' },
+        },
+        {
           sequencia: 2,
           tipo_lancamento: 'outra_despesa',
           tipo_despesa: 'taxa_aluguel',
@@ -209,12 +225,15 @@ Deno.test('TISS 4.01: SP/SADT separa procedimento e outra despesa e valida no XS
   })
 
   assert(generated.xml.includes('<ans:procedimentosExecutados>'), 'Procedimento deveria estar no bloco de procedimentos executados.')
-  const proceduresXml = generated.xml.match(/<ans:procedimentosExecutados>([\\s\\S]*?)<\\/ans:procedimentosExecutados>/)?.[1] || ''
-  const procedureDates = [...proceduresXml.matchAll(/<ans:dataExecucao>(\\d{4}-\\d{2}-\\d{2})<\\/ans:dataExecucao>/g)].map((match) => match[1])
+  const proceduresXml = generated.xml.match(/<ans:procedimentosExecutados>([\s\\S]*?)<\/ans:procedimentosExecutados>/)?.[1] || ''
+  const procedureDates = [...proceduresXml.matchAll(/<ans:dataExecucao>(\d{4}-\d{2}-\d{2})<\/ans:dataExecucao>/g)].map((match) => match[1])
   assert(procedureDates.join(',') === '2026-09-24,2026-09-25', 'Procedimentos precisam ser gerados em ordem cronológica, independentemente da ordem original dos lançamentos.')
-  const description = proceduresXml.match(/<ans:descricaoProcedimento>([^<]*)<\\/ans:descricaoProcedimento>/)?.[1] || ''
+  const description = proceduresXml.match(/<ans:descricaoProcedimento>([^<]*)<\/ans:descricaoProcedimento>/)?.[1] || ''
   assert(Array.from(description).length <= 150, 'Descrição do procedimento deve respeitar st_texto150 do XSD ANS.')
   assert(generated.xml.includes('<ans:outrasDespesas>'), 'Despesa deveria estar no bloco de outras despesas.')
+  const expensesXml = generated.xml.match(/<ans:outrasDespesas>([\s\S]*?)<\/ans:outrasDespesas>/)?.[1] || ''
+  const expenseDates = [...expensesXml.matchAll(/<ans:dataExecucao>(\d{4}-\d{2}-\d{2})<\/ans:dataExecucao>/g)].map((match) => match[1])
+  assert(expenseDates.join(',') === '2026-09-24,2026-09-25', 'Outras despesas também precisam respeitar a ordem cronológica.')
   assert(generated.xml.includes('<ans:codigoDespesa>07</ans:codigoDespesa>'), 'Código TISS 25 da taxa/aluguel deveria ser 07.')
   assert(generated.xml.includes('<ans:unidadeMedida>036</ans:unidadeMedida>'), 'Unidade TISS 60 deveria ser preservada.')
   assert(generated.xml.includes('<ans:horaFinal>12:05:00</ans:horaFinal>'), 'Hora final do procedimento deveria ser normalizada para st_hora TISS.')
