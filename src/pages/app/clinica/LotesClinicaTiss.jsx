@@ -35,6 +35,7 @@ import {
   listarGuiasClinica,
   listarGuiasVinculadasLoteClinica,
   listarEventosLoteClinica,
+  listarArquivosHistoricoLoteClinica,
   listarLotesClinica,
   registrarEnvioPortalLoteClinica
 } from '../../../services/clinicaTissRuntimeService'
@@ -125,6 +126,7 @@ export default function LotesClinicaTiss() {
   const [portalModal, setPortalModal] = useState(false)
   const [eventosLote, setEventosLote] = useState([])
   const [eventosLoteLoading, setEventosLoteLoading] = useState(false)
+  const [arquivosHistoricoLote, setArquivosHistoricoLote] = useState({ versoes: [], retornos: [] })
   const [portalForm, setPortalForm] = useState({
     protocolo: '',
     dataEnvio: new Date().toISOString().slice(0, 16),
@@ -158,14 +160,24 @@ export default function LotesClinicaTiss() {
     let ativo = true
     if (!tenantAtual?.id || !loteSelecionado?.id) {
       setEventosLote([])
+      setArquivosHistoricoLote({ versoes: [], retornos: [] })
       return () => { ativo = false }
     }
     setEventosLoteLoading(true)
-    listarEventosLoteClinica({ tenantId: tenantAtual.id, loteId: loteSelecionado.id })
-      .then((eventos) => { if (ativo) setEventosLote(eventos) })
+    Promise.all([
+      listarEventosLoteClinica({ tenantId: tenantAtual.id, loteId: loteSelecionado.id }),
+      listarArquivosHistoricoLoteClinica({ tenantId: tenantAtual.id, loteId: loteSelecionado.id }),
+    ])
+      .then(([eventos, arquivos]) => {
+        if (ativo) {
+          setEventosLote(eventos)
+          setArquivosHistoricoLote(arquivos)
+        }
+      })
       .catch((error) => {
         if (ativo) {
           setEventosLote([])
+          setArquivosHistoricoLote({ versoes: [], retornos: [] })
           notify.error(error.message || 'Não foi possível carregar o histórico do lote.')
         }
       })
@@ -836,28 +848,72 @@ export default function LotesClinicaTiss() {
                     <p className="mt-1 text-[11px] leading-5 text-slate-500">{retornoConciliacao ? 'Os dados financeiros do retorno estão vinculados à Conciliação abaixo. O arquivo original de retorno não é armazenado nesta tela.' : 'Ainda não há dados de retorno conciliados vinculados a este lote.'}</p>
                   </div>
                 </div>
-                <div className="border-t border-slate-100 px-3 py-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-bold text-slate-800">Histórico de eventos</p>
-                    <span className="text-[10px] text-slate-400">{eventosHistoricoLote.length} evento(s)</span>
+                <details className="border-t border-slate-100 px-3 py-3">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg py-1 text-xs font-bold text-slate-800 outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                    <span>Histórico completo</span>
+                    <span className="text-[10px] font-medium text-slate-400">
+                      {eventosHistoricoLote.length} evento(s) · {arquivosHistoricoLote.versoes.length} XML(s) · {arquivosHistoricoLote.retornos.length} retorno(s)
+                    </span>
+                  </summary>
+                  <div className="mt-3 space-y-4">
+                    <section>
+                      <p className="mb-2 text-[11px] font-bold text-slate-700">Versões do XML enviado/gerado</p>
+                      {arquivosHistoricoLote.versoes.length ? (
+                        <ul className="space-y-2">
+                          {arquivosHistoricoLote.versoes.map((arquivo) => (
+                            <li key={arquivo.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 p-2.5">
+                              <div className="min-w-0">
+                                <p className="break-all text-[11px] font-semibold text-slate-800">Rev. {arquivo.numero_versao} · {arquivo.nome_arquivo}</p>
+                                <p className="mt-0.5 text-[10px] text-slate-500">TISS {arquivo.versao_tiss} · {(Number(arquivo.tamanho_bytes || 0) / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} KB · {new Date(arquivo.created_at).toLocaleString('pt-BR')}</p>
+                                <p className="mt-0.5 text-[10px] text-slate-400">Origem: {arquivo.origem === 'registro_manual' ? 'Registro manual' : 'Geração do lote'} · SHA-256: {String(arquivo.hash_sha256 || '').slice(0, 16)}…</p>
+                              </div>
+                              {arquivo.signed_url ? <a href={arquivo.signed_url} target="_blank" rel="noreferrer" className={clinicSecondaryButtonClass}><Download className="h-3.5 w-3.5" />Abrir XML</a> : <span className="text-[10px] text-slate-400">Arquivo indisponível</span>}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : <p className="text-[10px] text-slate-500">Nenhuma versão arquivada ainda. O histórico começa após a implantação deste recurso.</p>}
+                    </section>
+                    <section>
+                      <p className="mb-2 text-[11px] font-bold text-slate-700">Arquivos XML de retorno da operadora</p>
+                      {arquivosHistoricoLote.retornos.length ? (
+                        <ul className="space-y-2">
+                          {arquivosHistoricoLote.retornos.map((arquivo) => (
+                            <li key={arquivo.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 p-2.5">
+                              <div className="min-w-0">
+                                <p className="break-all text-[11px] font-semibold text-slate-800">{arquivo.tipo_mensagem || 'Retorno TISS'}</p>
+                                <p className="mt-0.5 text-[10px] text-slate-500">TISS {arquivo.versao_tiss || '—'} · {arquivo.status_processamento || 'Recebido'} · {new Date(arquivo.created_at).toLocaleString('pt-BR')}</p>
+                                <p className="mt-0.5 text-[10px] text-slate-400">SHA-256: {String(arquivo.hash_sha256 || '').slice(0, 16)}…</p>
+                              </div>
+                              {arquivo.signed_url ? <a href={arquivo.signed_url} target="_blank" rel="noreferrer" className={clinicSecondaryButtonClass}><Download className="h-3.5 w-3.5" />Abrir retorno</a> : <span className="text-[10px] text-slate-400">Arquivo indisponível</span>}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : <p className="text-[10px] text-slate-500">Nenhum XML de retorno arquivado para este lote.</p>}
+                    </section>
+                    <section>
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <p className="text-[11px] font-bold text-slate-700">Eventos de auditoria</p>
+                        <span className="text-[10px] text-slate-400">{eventosHistoricoLote.length} evento(s)</span>
+                      </div>
+                      {eventosLoteLoading ? (
+                        <p className="text-xs text-slate-500">Carregando histórico…</p>
+                      ) : eventosHistoricoLote.length ? (
+                        <ol className="space-y-3">
+                          {eventosHistoricoLote.map((evento) => (
+                            <li key={evento.id} className="flex gap-3">
+                              <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-blue-500" />
+                              <div className="min-w-0">
+                                <p className="text-xs font-semibold text-slate-800">{evento.titulo}</p>
+                                <p className="mt-0.5 text-[10px] text-slate-500">{evento.descricao}</p>
+                                <p className="mt-0.5 text-[10px] text-slate-400">{new Date(evento.created_at).toLocaleString('pt-BR')}</p>
+                              </div>
+                            </li>
+                          ))}
+                        </ol>
+                      ) : <p className="text-[10px] text-slate-500">Nenhum evento de auditoria encontrado para as guias deste lote.</p>}
+                    </section>
                   </div>
-                  {eventosLoteLoading ? (
-                    <p className="mt-3 text-xs text-slate-500">Carregando histórico…</p>
-                  ) : eventosHistoricoLote.length ? (
-                    <ol className="mt-3 space-y-3">
-                      {eventosHistoricoLote.map((evento) => (
-                        <li key={evento.id} className="flex gap-3">
-                          <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-blue-500" />
-                          <div className="min-w-0">
-                            <p className="text-xs font-semibold text-slate-800">{evento.titulo}</p>
-                            <p className="mt-0.5 text-[10px] text-slate-500">{evento.descricao}</p>
-                            <p className="mt-0.5 text-[10px] text-slate-400">{new Date(evento.created_at).toLocaleString('pt-BR')}</p>
-                          </div>
-                        </li>
-                      ))}
-                    </ol>
-                  ) : <p className="mt-3 text-xs text-slate-500">Nenhum evento de auditoria encontrado para as guias deste lote.</p>}
-                </div>
+                </details></div>
               </div>
 
               {retornoConciliacao && (
