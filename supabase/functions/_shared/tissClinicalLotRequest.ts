@@ -18,6 +18,19 @@ const isoDate = (value: unknown) => {
 // data_execucao é timestamptz (UTC); hora_final no metadata é
 // relógio local da agenda. Todos os horários da mesma guia devem
 // ser exportados no fuso da unidade e validados antes de gerar o hash.
+const compareClinicalItems = (left: any, right: any) => {
+  const a = clinicalTissPeriod(left, 'lançamento')
+  const b = clinicalTissPeriod(right, 'lançamento')
+  const chronologicalA = `${a.date}T${a.start || '00:00:00'}`
+  const chronologicalB = `${b.date}T${b.start || '00:00:00'}`
+  const byDateTime = chronologicalA.localeCompare(chronologicalB)
+  if (byDateTime) return byDateTime
+  const seqA = Number(left?.sequencia)
+  const seqB = Number(right?.sequencia)
+  if (Number.isFinite(seqA) && Number.isFinite(seqB) && seqA !== seqB) return seqA - seqB
+  return 0
+}
+
 const clinicalTissPeriod = (item: any, description: string) => {
   let execution: { date: string, time: string }
   let end: string
@@ -78,6 +91,26 @@ const required = (value: unknown, label: string) => {
   return text
 }
 
+const tissLength = (value: unknown) => Array.from(trim(value)).length
+
+// Tipos st_textoN do XSD ANS contam caracteres Unicode, não bytes.
+// Campos descritivos podem ser reduzidos ao limite; identificadores não.
+const tissDescription = (value: unknown, max: number, label: string) => {
+  const normalized = trim(value).replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]/g, ' ').replace(/\\s+/g, ' ')
+  const result = Array.from(normalized).slice(0, max).join('')
+  if (!result) throw new HttpError(409, `Pendência TISS: ${label}.`)
+  return result
+}
+
+const requiredTiss = (value: unknown, label: string, max: number) => {
+  const result = required(value, label)
+  const length = tissLength(result)
+  if (length > max) {
+    throw new HttpError(409, `Pendência TISS: ${label} excede o limite de ${max} caracteres do padrão ANS (recebido: ${length}). Ajuste o cadastro; o identificador não será truncado.`)
+  }
+  return result
+}
+
 const normalizeUf = (value: unknown) => {
   const raw = trim(value).toUpperCase()
   if (/^\d{2}$/.test(raw)) return raw
@@ -107,10 +140,10 @@ const providerBody = (config: any) => {
 const professionalXml = (professional: any, values: unknown[]) => {
   if (!professional) throw new HttpError(409, 'Pendência TISS: profissional executante não vinculado à guia.')
   const conselho = required(professional.codigo_conselho_ans, 'código ANS do conselho profissional')
-  const numero = required(professional.numero_conselho, 'número do conselho profissional')
+  const numero = requiredTiss(professional.numero_conselho, 'número do conselho profissional', 15)
   const uf = required(normalizeUf(professional.uf_conselho), 'UF do conselho profissional')
   const cbo = required(professional.cbo, 'CBO do profissional')
-  const nome = trim(professional.nome)
+  const nome = professional.nome ? tissDescription(professional.nome, 70, 'nome do profissional') : ''
   if (nome) values.push(nome)
   values.push(conselho, numero, uf, cbo)
   return `${nome ? `<tiss:nomeProfissional>${escapeXml(nome)}</tiss:nomeProfissional>` : ''}` +
@@ -122,7 +155,7 @@ const professionalXml = (professional: any, values: unknown[]) => {
 
 const honorariumProfessionalXml = (professional: any, values: unknown[]) => {
   if (!professional) throw new HttpError(409, 'Pendência TISS: profissional do honorário não informado.')
-  const nome = required(professional.nome, 'nome do profissional do honorário')
+  const nome = tissDescription(required(professional.nome, 'nome do profissional do honorário'), 70, 'nome do profissional do honorário')
   const conselho = required(professional.codigo_conselho_ans, 'código ANS do conselho profissional')
   const numero = required(professional.numero_conselho, 'número do conselho profissional')
   const uf = required(normalizeUf(professional.uf_conselho), 'UF do conselho profissional')
@@ -136,14 +169,14 @@ const honorariumProfessionalXml = (professional: any, values: unknown[]) => {
 }
 
 const guideHeaderXml = (operatorAns: string, guide: any, values: unknown[]) => {
-  const number = required(guide.numero_guia_prestador, 'número da guia do prestador')
+  const number = requiredTiss(guide.numero_guia_prestador, 'número da guia do prestador', 20)
   values.push(operatorAns, number)
   return `<tiss:registroANS>${escapeXml(operatorAns)}</tiss:registroANS>` +
     `<tiss:numeroGuiaPrestador>${escapeXml(number)}</tiss:numeroGuiaPrestador>`
 }
 
 const beneficiaryXml = (beneficiary: any, attendance: any, values: unknown[]) => {
-  const card = required(beneficiary?.numero_carteira, 'número da carteira do beneficiário')
+  const card = requiredTiss(beneficiary?.numero_carteira, 'número da carteira do beneficiário', 20)
   const rn = normalizeYesNo(attendance?.atendimento_rn ?? beneficiary?.atendimento_rn)
   values.push(card, rn)
   return `<tiss:numeroCarteira>${escapeXml(card)}</tiss:numeroCarteira>` +
@@ -152,8 +185,8 @@ const beneficiaryXml = (beneficiary: any, attendance: any, values: unknown[]) =>
 
 const procedureDataXml = (item: any, values: unknown[]) => {
   const table = required(item?.codigo_tabela, 'código da tabela do procedimento')
-  const code = required(item?.codigo_procedimento, 'código do procedimento')
-  const description = required(item?.descricao, 'descrição do procedimento')
+  const code = requiredTiss(item?.codigo_procedimento, 'código do procedimento', 10)
+  const description = tissDescription(required(item?.descricao, 'descrição do procedimento'), 150, 'descrição do procedimento')
   values.push(table, code, description)
   return `<tiss:codigoTabela>${escapeXml(table)}</tiss:codigoTabela>` +
     `<tiss:codigoProcedimento>${escapeXml(code)}</tiss:codigoProcedimento>` +
@@ -211,7 +244,7 @@ const consultationXml = ({
 
 const authorizationSadtXml = (authorization: any, guide: any, values: unknown[]) => {
   if (!authorization) return ''
-  const operatorGuide = trim(authorization.numero_guia_operadora || guide.numero_guia_operadora)
+  const operatorGuideRaw = trim(authorization.numero_guia_operadora || guide.numero_guia_operadora)\n  const operatorGuide = operatorGuideRaw ? requiredTiss(operatorGuideRaw, 'número da guia da operadora', 20) : ''
   // A data da autorização é a concedida pela operadora, quando informada.
   // respondido_em representa apenas quando o usuário registrou a informação.
   const authDate = isoDate(
@@ -237,11 +270,11 @@ const sadtTeamXml = (item: any, values: unknown[]) => {
   const professional = item?.profissional_execucao
   if (!professional) throw new HttpError(409,
     `Guia consolidada: profissional não localizado para o item ${item?.sequencia}.`)
-  const code = trim(professional.codigo_prestador)
+  const code = requiredTiss(professional.codigo_prestador, 'código do prestador na operadora', 14)
   const cpf = digits(professional.cpf)
-  const name = required(professional.nome, 'nome do profissional da equipe SADT')
+  const name = tissDescription(required(professional.nome, 'nome do profissional da equipe SADT'), 70, 'nome do profissional da equipe SADT')
   const council = required(professional.codigo_conselho_ans, 'conselho profissional da equipe SADT')
-  const number = required(professional.numero_conselho, 'número do conselho da equipe SADT')
+  const number = requiredTiss(professional.numero_conselho, 'número do conselho da equipe SADT', 15)
   const uf = required(normalizeUf(professional.uf_conselho), 'UF do conselho da equipe SADT')
   const cbo = required(professional.cbo, 'CBO do profissional da equipe SADT')
   if (!code && cpf.length !== 11) throw new HttpError(409,
@@ -323,10 +356,10 @@ const sadtOtherExpenseXml = (item: any, values: unknown[]) => {
   const reduction = Number(item?.reducao_acrescimo ?? 1).toFixed(2)
   const unitValue = money(item?.valor_unitario)
   const totalValue = money(item?.valor_total)
-  const description = required(item?.descricao, 'descrição da outra despesa')
-  const anvisa = trim(item?.metadata?.registro_anvisa)
-  const manufacturerRef = trim(item?.metadata?.referencia_fabricante)
-  const operatingAuthorization = trim(item?.metadata?.autorizacao_funcionamento)
+  const description = tissDescription(required(item?.descricao, 'descrição da outra despesa'), 150, 'descrição da outra despesa')
+  const anvisa = item?.metadata?.registro_anvisa ? requiredTiss(item.metadata.registro_anvisa, 'registro ANVISA', 15) : ''
+  const manufacturerRef = item?.metadata?.referencia_fabricante ? requiredTiss(item.metadata.referencia_fabricante, 'referência do fabricante', 60) : ''
+  const operatingAuthorization = item?.metadata?.autorizacao_funcionamento ? requiredTiss(item.metadata.autorizacao_funcionamento, 'autorização de funcionamento', 30) : ''
 
   values.push(seq, expenseCode, date)
   if (start) values.push(start)
@@ -365,14 +398,14 @@ const sadtXml = ({
   const procedureItems = items.filter((item: any) => item?.tipo_lancamento !== 'outra_despesa')
   const expenseItems = items.filter((item: any) => item?.tipo_lancamento === 'outra_despesa')
   const provider = providerBody(config)
-  const providerName = required(config?.nome_prestador || unit?.nome, 'nome do contratado')
+  const providerName = tissDescription(required(config?.nome_prestador || unit?.nome, 'nome do contratado'), 70, 'nome do contratado')
   const cnes = required(unit?.cnes || professional?.cnes, 'CNES do contratado executante')
   const character = required(normalizeCarater(attendance?.carater_atendimento || guide?.campos_tiss?.caraterAtendimento), 'caráter do atendimento')
   const type = required(attendance?.tiss_tipo_atendimento, 'tipo de atendimento')
   const accident = required(attendance?.tiss_indicador_acidente, 'indicador de acidente')
   const regime = required(attendance?.tiss_regime_atendimento, 'regime de atendimento')
   const requestDate = isoDate(attendance?.data_entrada)
-  const indication = trim(attendance?.indicacao_clinica || guide?.campos_tiss?.indicacaoClinica)
+  const indicationRaw = trim(attendance?.indicacao_clinica || guide?.campos_tiss?.indicacaoClinica)\n  const indication = indicationRaw ? tissDescription(indicationRaw, 500, 'indicação clínica') : ''
   const coverage = trim(attendance?.tiss_cobertura_especial)
   const typeConsult = trim(attendance?.tiss_tipo_consulta)
   const closeReason = trim(attendance?.tiss_motivo_encerramento)
@@ -453,7 +486,7 @@ const honorariumXml = ({
     throw new HttpError(409, `Pendência TISS: outras despesas não são permitidas na guia de honorários ${guide.numero_guia_prestador}.`)
   }
   const provider = providerBody(config)
-  const providerName = required(config?.nome_prestador || unit?.nome, 'nome do contratado')
+  const providerName = tissDescription(required(config?.nome_prestador || unit?.nome, 'nome do contratado'), 70, 'nome do contratado')
   const cnes = required(unit?.cnes || professional?.cnes, 'CNES do local executante')
   const authGuide = required(
     authorization?.numero_guia_operadora || guide?.numero_guia_operadora || guide?.campos_tiss?.guiaSolicInternacao,
@@ -466,7 +499,7 @@ const honorariumXml = ({
   parts.push(`<tiss:cabecalhoGuia>${guideHeaderXml(operatorAns, guide, values)}</tiss:cabecalhoGuia>`)
   values.push(authGuide)
   parts.push(`<tiss:guiaSolicInternacao>${escapeXml(authGuide)}</tiss:guiaSolicInternacao>`)
-  const password = trim(authorization?.senha_autorizacao)
+  const password = authorization?.senha_autorizacao ? requiredTiss(authorization.senha_autorizacao, 'senha de autorização', 20) : ''
   if (password) { values.push(password); parts.push(`<tiss:senha>${escapeXml(password)}</tiss:senha>`) }
   const operatorGuide = trim(authorization?.numero_guia_operadora || guide?.numero_guia_operadora)
   if (operatorGuide) { values.push(operatorGuide); parts.push(`<tiss:numeroGuiaOperadora>${escapeXml(operatorGuide)}</tiss:numeroGuiaOperadora>`) }
@@ -493,7 +526,7 @@ const honorariumXml = ({
   }
   values.push(startDate, endDate)
 
-  const procedures = items.map((item: any) => {
+  const procedures = [...items].sort(compareClinicalItems).map((item: any) => {
     const seq = required(item.sequencia, 'sequencial do honorário')
     const date = required(isoDate(item.data_execucao), 'data de execução do honorário')
     const qty = required(quantity(item.quantidade), 'quantidade do honorário')
