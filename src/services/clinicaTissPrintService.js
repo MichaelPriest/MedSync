@@ -966,7 +966,7 @@ export async function gerarRelacaoContasLoteTissPdfClinica({ tenantId, lote, det
   const geradoEm = dataGeracao.toLocaleString('pt-BR')
   const { data: tenant, error: tenantError } = await supabase
     .from('tenants')
-    .select('nome,cnpj,configuracoes')
+    .select('nome,cnpj,telefone,email_administrativo,configuracoes')
     .eq('id', tenantId)
     .maybeSingle()
   if (tenantError) throw tenantError
@@ -976,11 +976,14 @@ export async function gerarRelacaoContasLoteTissPdfClinica({ tenantId, lote, det
   const operadora = contas[0]?.convenio || {};
   const enderecoClinica = [
     clean(tenant?.configuracoes?.endereco),
+    clean(tenant?.configuracoes?.bairro),
     [clean(tenant?.configuracoes?.cidade), clean(tenant?.configuracoes?.uf)].filter(Boolean).join(' - '),
     clean(tenant?.configuracoes?.cep) ? 'CEP ' + clean(tenant.configuracoes.cep) : '',
+    clean(tenant?.configuracoes?.pais),
   ].filter(Boolean).join(', ');
   const enderecoOperadora = [
     clean(operadora.endereco),
+    clean(operadora.bairro),
     [clean(operadora.cidade), clean(operadora.uf)].filter(Boolean).join(' - '),
     clean(operadora.cep) ? 'CEP ' + clean(operadora.cep) : '',
   ].filter(Boolean).join(', ');
