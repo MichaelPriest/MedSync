@@ -96,7 +96,7 @@ const tissLength = (value: unknown) => Array.from(trim(value)).length
 // Tipos st_textoN do XSD ANS contam caracteres Unicode, não bytes.
 // Campos descritivos podem ser reduzidos ao limite; identificadores não.
 const tissDescription = (value: unknown, max: number, label: string) => {
-  const normalized = trim(value).replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]/g, ' ').replace(/\\s+/g, ' ')
+  const normalized = trim(value).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ')
   const result = Array.from(normalized).slice(0, max).join('')
   if (!result) throw new HttpError(409, `Pendência TISS: ${label}.`)
   return result
