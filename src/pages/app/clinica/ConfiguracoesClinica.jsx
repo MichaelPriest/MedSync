@@ -55,10 +55,12 @@ export default function ConfiguracoesClinica() {
   const [numeracao, setNumeracao] = useState({
     prontuario: { proximoNumero: 1 },
     atendimentoGuia: { proximoNumero: 1 },
+    guiaFaturamento: { proximoNumero: 1 },
   })
   const [numeracaoForm, setNumeracaoForm] = useState({
     prontuario: 1,
     atendimentoGuia: 1,
+    guiaFaturamento: 1,
   })
   const [salvandoNumeracao, setSalvandoNumeracao] = useState(false)
   const [browserNotifications, setBrowserNotifications] = useState(() => getBrowserNotificationState())
@@ -73,13 +75,14 @@ export default function ConfiguracoesClinica() {
           unidadeId: unidadeAtual?.id || null,
         }),
         listarProntidaoTissClinica({ tenantId: tenantAtual.id }),
-        obterNumeracaoClinica({ tenantId: tenantAtual.id }),
+        obterNumeracaoClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null }),
       ])
       setProntidao(readiness)
       setNumeracao(numberConfig)
       setNumeracaoForm({
         prontuario: numberConfig.prontuario.proximoNumero,
         atendimentoGuia: numberConfig.atendimentoGuia.proximoNumero,
+        guiaFaturamento: numberConfig.guiaFaturamento.proximoNumero,
       })
       if (data) {
         setForm({
@@ -152,12 +155,18 @@ export default function ConfiguracoesClinica() {
   }
 
   const salvarNumeracao = async () => {
+    if (!unidadeAtual?.id) {
+      notify.error('Selecione uma unidade para configurar o sequencial de guias.')
+      return
+    }
     setSalvandoNumeracao(true)
     try {
       const atualProntuario = Number(numeracao.prontuario.proximoNumero || 1)
       const atualAtendimento = Number(numeracao.atendimentoGuia.proximoNumero || 1)
       const novoProntuario = Number(numeracaoForm.prontuario)
       const novoAtendimento = Number(numeracaoForm.atendimentoGuia)
+      const atualGuia = Number(numeracao.guiaFaturamento.proximoNumero || 1)
+      const novoGuia = Number(numeracaoForm.guiaFaturamento)
 
       if (novoProntuario !== atualProntuario) {
         await configurarProximoNumeroClinica({
@@ -174,11 +183,20 @@ export default function ConfiguracoesClinica() {
         })
       }
 
-      const atualizado = await obterNumeracaoClinica({ tenantId: tenantAtual.id })
+      if (novoGuia !== atualGuia) {
+        await configurarProximoNumeroGuiaUnidadeClinica({
+          tenantId: tenantAtual.id,
+          unidadeId: unidadeAtual.id,
+          proximoNumero: novoGuia,
+        })
+      }
+
+      const atualizado = await obterNumeracaoClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual.id })
       setNumeracao(atualizado)
       setNumeracaoForm({
         prontuario: atualizado.prontuario.proximoNumero,
         atendimentoGuia: atualizado.atendimentoGuia.proximoNumero,
+        guiaFaturamento: atualizado.guiaFaturamento.proximoNumero,
       })
       await clinicSuccess('Numeração atualizada!', 'Os próximos cadastros usarão os novos números sem repetir os já utilizados.')
     } catch (error) {
@@ -301,11 +319,11 @@ export default function ConfiguracoesClinica() {
               <div>
                 <h3 className="text-sm font-extrabold text-slate-950">Numeração sequencial</h3>
                 <p className="mt-1 text-xs leading-5 text-slate-500">
-                  Use estes campos somente para migração ou continuidade de um sistema anterior. O prontuário é fixo por paciente; o número do atendimento é o mesmo número da guia do prestador.
+                  O prontuário e o RA são sequenciais para todo o tenant. A guia de faturamento possui uma sequência independente para cada unidade e só avança quando a guia é criada.
                 </p>
               </div>
 
-              <div className="mt-4 grid gap-3 md:grid-cols-2">
+              <div className="mt-4 grid gap-3 md:grid-cols-3">
                 <label className="space-y-1.5">
                   <span className="text-xs font-semibold text-slate-700">Próximo nº de prontuário</span>
                   <input
@@ -322,7 +340,7 @@ export default function ConfiguracoesClinica() {
                 </label>
 
                 <label className="space-y-1.5">
-                  <span className="text-xs font-semibold text-slate-700">Próximo nº de atendimento / guia</span>
+                  <span className="text-xs font-semibold text-slate-700">Próximo nº de RA / atendimento</span>
                   <input
                     type="number"
                     min="1"
@@ -332,7 +350,22 @@ export default function ConfiguracoesClinica() {
                     onChange={(e) => setNumeracaoForm({ ...numeracaoForm, atendimentoGuia: e.target.value })}
                   />
                   <span className="block text-[10px] text-slate-400">
-                    Esse número será gravado no atendimento e em numeroGuiaPrestador da TISS.
+                    Sequência compartilhada entre todas as unidades do tenant. Não define o número da guia.
+                  </span>
+                </label>
+                <label className="space-y-1.5">
+                  <span className="text-xs font-semibold text-slate-700">Próximo nº de guia de faturamento</span>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    disabled={!unidadeAtual?.id}
+                    className={clinicFieldClass + (!unidadeAtual?.id ? ' opacity-50' : '')}
+                    value={numeracaoForm.guiaFaturamento}
+                    onChange={(e) => setNumeracaoForm({ ...numeracaoForm, guiaFaturamento: e.target.value })}
+                  />
+                  <span className="block text-[10px] text-slate-400">
+                    {unidadeAtual?.nome ? `Unidade: ${unidadeAtual.nome}. Atual: ${numeracao.guiaFaturamento.proximoNumero}.` : 'Selecione uma unidade no sistema para configurar esta sequência.'}
                   </span>
                 </label>
               </div>
