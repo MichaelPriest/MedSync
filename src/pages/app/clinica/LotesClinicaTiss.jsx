@@ -848,7 +848,7 @@ export default function LotesClinicaTiss() {
                     <p className="mt-1 text-[11px] leading-5 text-slate-500">{retornoConciliacao ? 'Os dados financeiros do retorno estão vinculados à Conciliação abaixo. O arquivo original de retorno não é armazenado nesta tela.' : 'Ainda não há dados de retorno conciliados vinculados a este lote.'}</p>
                   </div>
                 </div>
-                <details className="border-t border-slate-100 px-3 py-3">
+                <details key={loteSelecionado.id} className="border-t border-slate-100 px-3 py-3">
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg py-1 text-xs font-bold text-slate-800 outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
                     <span>Histórico completo</span>
                     <span className="text-[10px] font-medium text-slate-400">
