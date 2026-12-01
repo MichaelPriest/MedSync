@@ -158,7 +158,7 @@ Deno.test('TISS 4.01: SP/SADT separa procedimento e outra despesa e valida no XS
           tipo_lancamento: 'procedimento',
           codigo_tabela: '22',
           codigo_procedimento: '10101012',
-          descricao: 'CONSULTA EM CONSULTORIO',
+          descricao: 'DESCRICAO MUITO LONGA '.repeat(12),
           data_execucao: '2026-09-25T12:00:00Z',
           quantidade: 1,
           valor_unitario: 100,
@@ -167,6 +167,21 @@ Deno.test('TISS 4.01: SP/SADT separa procedimento e outra despesa e valida no XS
           via_acesso: '1',
           tecnica_utilizada: '1',
           metadata: { hora_final: '12:05' },
+        },
+        {
+          sequencia: 3,
+          tipo_lancamento: 'procedimento',
+          codigo_tabela: '22',
+          codigo_procedimento: '10101013',
+          descricao: 'PROCEDIMENTO ANTERIOR',
+          data_execucao: '2026-09-24T10:00:00Z',
+          quantidade: 1,
+          valor_unitario: 100,
+          valor_total: 100,
+          reducao_acrescimo: 1,
+          via_acesso: '1',
+          tecnica_utilizada: '1',
+          metadata: { hora_final: '10:05' },
         },
         {
           sequencia: 2,
@@ -194,6 +209,11 @@ Deno.test('TISS 4.01: SP/SADT separa procedimento e outra despesa e valida no XS
   })
 
   assert(generated.xml.includes('<ans:procedimentosExecutados>'), 'Procedimento deveria estar no bloco de procedimentos executados.')
+  const proceduresXml = generated.xml.match(/<ans:procedimentosExecutados>([\\s\\S]*?)<\\/ans:procedimentosExecutados>/)?.[1] || ''
+  const procedureDates = [...proceduresXml.matchAll(/<ans:dataExecucao>(\\d{4}-\\d{2}-\\d{2})<\\/ans:dataExecucao>/g)].map((match) => match[1])
+  assert(procedureDates.join(',') === '2026-09-24,2026-09-25', 'Procedimentos precisam ser gerados em ordem cronológica, independentemente da ordem original dos lançamentos.')
+  const description = proceduresXml.match(/<ans:descricaoProcedimento>([^<]*)<\\/ans:descricaoProcedimento>/)?.[1] || ''
+  assert(Array.from(description).length <= 150, 'Descrição do procedimento deve respeitar st_texto150 do XSD ANS.')
   assert(generated.xml.includes('<ans:outrasDespesas>'), 'Despesa deveria estar no bloco de outras despesas.')
   assert(generated.xml.includes('<ans:codigoDespesa>07</ans:codigoDespesa>'), 'Código TISS 25 da taxa/aluguel deveria ser 07.')
   assert(generated.xml.includes('<ans:unidadeMedida>036</ans:unidadeMedida>'), 'Unidade TISS 60 deveria ser preservada.')
