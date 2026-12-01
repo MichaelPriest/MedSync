@@ -874,7 +874,7 @@ function datasPeriodoConta(conta) {
   for (const valor of valores) {
     if (!valor) continue
     const raw = String(valor).trim()
-    const match = raw.match(/^(\\d{4}-\\d{2}-\\d{2})/)
+    const match = raw.match(/^(\d{4}-\d{2}-\d{2})/)
     if (match) {
       const date = new Date(match[1] + 'T12:00:00')
       if (!Number.isNaN(date.getTime())) datas.add(match[1])
@@ -916,7 +916,7 @@ export async function gerarRelacaoContasLoteTissPdfClinica({ tenantId, lote, det
   const numero = clean(lote.numero_lote) || lote.id
   const convenio = clean(lote.convenios?.nome) || clean(contas[0]?.convenio?.nome) || '—'
   const unidade = clean(contas[0]?.unidade?.nome) || '—'
-  const competencia = /^\\d{4}-\\d{2}$/.test(clean(lote.competencia))
+  const competencia = /^\d{4}-\d{2}$/.test(clean(lote.competencia))
     ? lote.competencia.slice(5, 7) + '/' + lote.competencia.slice(0, 4)
     : clean(lote.competencia) || '—'
   const total = contas.reduce((sum, item) => sum + Number(item.valorVinculo ?? item.guia.valor_total ?? 0), 0)
