@@ -223,3 +223,62 @@ Deno.test('outras versões TISS continuam sem bloqueio por schema 4.01', () => {
   assert(!result.validated, 'Versões diferentes de 4.01.00 não devem usar o XSD 4.01.00.')
   assert(result.version === '4.03.00', 'Versão deveria ser preservada.')
 })
+
+
+const orizonClinicalFixture = (authType: 'BASIC' | 'CERTIFICATE') => ({
+  config: {
+    integration_provider: 'ORIZON',
+    versao_padrao: '4.03.00',
+    auth_type: authType,
+    basic_auth_mode: 'TISS_HEADER',
+    login: 'login-orizon-teste',
+    senha: 'chave-transmissao-teste',
+    cnpj_prestador: '20384928000124',
+    nome_prestador: 'Clínica Teste',
+  },
+  operatorAns: '333689',
+  lot: { numero_lote: '000000000123', versao_tiss: '4.03.00' },
+  channel: 'portal_xml' as const,
+  guides: [{
+    guide: { tipo_guia: 'CONSULTA', numero_guia_prestador: 'GUIA-123', versao_tiss: '4.03.00' },
+    attendance: {
+      tiss_indicador_acidente: '9',
+      tiss_regime_atendimento: '01',
+      tiss_tipo_consulta: '1',
+      data_entrada: '2026-12-01',
+    },
+    beneficiary: { numero_carteira: '1234567890', atendimento_rn: false },
+    professional: {
+      nome: 'Profissional Teste',
+      codigo_conselho_ans: '06',
+      numero_conselho: '12345',
+      uf_conselho: 'SP',
+      cbo: '225125',
+    },
+    authorization: null,
+    unit: { nome: 'Clínica Teste', cnes: '1234567' },
+    items: [{
+      tipo_lancamento: 'procedimento',
+      codigo_tabela: '22',
+      codigo_procedimento: '10101012',
+      descricao: 'CONSULTA EM CONSULTORIO',
+      data_execucao: '2026-12-01',
+      quantidade: 1,
+      valor_unitario: 100,
+      valor_total: 100,
+    }],
+  }],
+})
+
+Deno.test('Orizon/Fature: gera XML clínico de portal mantendo Login + Chave no cabeçalho TISS', () => {
+  const generated = buildClinicalLotTissXml(orizonClinicalFixture('BASIC'))
+  assert(generated.xml.includes('<ans:loginSenhaPrestador>'), 'XML de portal Orizon deve manter loginSenhaPrestador.')
+  assert(generated.xml.includes('<ans:loginPrestador>login-orizon-teste</ans:loginPrestador>'), 'Login Web Services deve constar no cabeçalho.')
+  assert(/<ans:senhaPrestador>[a-f0-9]{32}<\\/ans:senhaPrestador>/.test(generated.xml), 'Chave de Transmissão deve ser serializada em MD5.')
+})
+
+Deno.test('Orizon/Fature: modo Certificado Digital não é substituído por NONE na geração do XML clínico', () => {
+  const generated = buildClinicalLotTissXml(orizonClinicalFixture('CERTIFICATE'))
+  assert(generated.xml.includes('<ans:cabecalho>'), 'XML de portal Orizon deve ser gerado no modo certificado.')
+  assert(!generated.xml.includes('<ans:loginSenhaPrestador>'), 'Modo certificado não deve serializar login/chave em duplicidade.')
+})
