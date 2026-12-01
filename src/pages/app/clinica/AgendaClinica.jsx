@@ -41,7 +41,7 @@ import { ClinicModal, ClinicStepper } from '../../../components/clinica/ClinicOv
 import { useTenant } from '../../../contexts/TenantContext'
 import { useAuth } from '../../../contexts/AuthContext'
 import { notify } from '../../../lib/notify'
-import { clinicConfirm, clinicSuccess, clinicWarning } from '../../../lib/clinicFeedback'
+import { clinicConfirm, clinicSuccess } from '../../../lib/clinicFeedback'
 import {
   addMinutesToLocalInput,
   agendaRangeIso,
