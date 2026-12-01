@@ -985,7 +985,7 @@ export async function gerarRelacaoContasLoteTissPdfClinica({ tenantId, lote, det
     })
   } else {
     const rows = contas.map((conta, index) => {
-      const guia = conta.guia || {}, atendimento = conta.atendimento || {}
+      const guia = conta.guia || {}
       return [String(index + 1).padStart(2, '0'), conta.paciente?.nome || guia.paciente_nome || 'Paciente não identificado',
         guia.numero_guia_prestador || guia.id, periodoAtendimento(conta),
         clean(guia.tipo_guia) || '—', 'R$ ' + money(conta.valorVinculo ?? guia.valor_total)]
@@ -1000,7 +1000,7 @@ export async function gerarRelacaoContasLoteTissPdfClinica({ tenantId, lote, det
     })
   }
   let finalY = doc.lastAutoTable?.finalY || y + 10
-  if (finalY > doc.internal.pageSize.getHeight() - 35) { doc.addPage(); finalY = 20 }
+  if (finalY > doc.internal.pageSize.getHeight() - 35) { doc.addPage(); desenharCabecalhoRelacao(doc.getNumberOfPages()); finalY = 30 }
   const totalY = finalY + 8
   doc.setDrawColor(180); doc.line(14, totalY, 196, totalY)
   doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.text('TOTAL DE CONTAS: ' + contas.length, 14, totalY + 7)
