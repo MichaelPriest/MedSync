@@ -38,7 +38,7 @@ import {
   registrarEnvioPortalLoteClinica
 } from '../../../services/clinicaTissRuntimeService'
 import { planejarLotesTiss } from '../../../lib/clinica/tissLotePlanner'
-import { gerarGuiasLoteTissPdfClinica } from '../../../services/clinicaTissPrintService'
+import { gerarGuiasLoteTissPdfClinica, gerarRelacaoContasLoteTissPdfClinica } from '../../../services/clinicaTissPrintService'
 
 const money = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const loteEmSimulacao = (lote) => lote?.metadata?.simulacao_teste === true || lote?.metadata?.nao_enviar_a_operadora === true
@@ -445,6 +445,27 @@ export default function LotesClinicaTiss() {
     }
   }
 
+
+  const imprimirRelacaoContas = async (lote, detalhado = false) => {
+    if (!tenantAtual?.id || !lote?.id || imprimindoLoteId) return
+    const janela = window.open('', '_blank')
+    if (janela) janela.document.write('<!doctype html><html lang="pt-BR"><head><title>Preparando relação de contas</title></head><body style="font:15px Arial,sans-serif;padding:24px">Preparando relação de contas do lote...</body></html>')
+    setImprimindoLoteId(lote.id)
+    setImpressaoProgresso({ etapa: 'Carregando contas', atual: 0, total: lote.quantidade_guias || lote.clinica_lote_guias?.length || 0 })
+    try {
+      const resultado = await gerarRelacaoContasLoteTissPdfClinica({
+        tenantId: tenantAtual.id, lote, detalhado, janela, onProgress: setImpressaoProgresso,
+      })
+      notify.success('Relação do lote #' + lote.numero_lote + ': ' + resultado.quantidadeGuias + ' conta(s), ' + resultado.paginas + ' página(s).')
+    } catch (error) {
+      if (janela && !janela.closed) janela.close()
+      notify.error(error.message || 'Não foi possível gerar a relação de contas deste lote.')
+    } finally {
+      setImprimindoLoteId(null)
+      setImpressaoProgresso(null)
+    }
+  }
+
   const gerarXml = async () => {
     if (!loteSelecionado) return
     setTransmitindo(true)
@@ -679,22 +700,14 @@ export default function LotesClinicaTiss() {
                 { key:'valor_total', header:'Valor', className:'text-xs font-semibold text-slate-800', cell:(lote)=>money(lote.valor_total) },
                 { key:'status', header:'Status', cell:(lote)=><ClinicStatusBadge tone={statusTone[lote.status]||'slate'}>{lote.status}</ClinicStatusBadge> },
                 { key:'imprimir', header:'Impressão', sortValue:() => '', cell:(lote)=>(
-                  <button
-                    type="button"
-                    title={`Imprimir todas as guias do lote #${lote.numero_lote}`}
-                    aria-label={`Imprimir guias do lote ${lote.numero_lote}`}
-                    onClick={(evento) => {
-                      evento.stopPropagation()
-                      void imprimirGuiasDoLote(lote)
-                    }}
-                    disabled={Boolean(imprimindoLoteId) || !lote.clinica_lote_guias?.length}
-                    className={clinicSecondaryButtonClass}
-                  >
-                    {imprimindoLoteId === lote.id
-                      ? <Loader2 className="h-4 w-4 animate-spin" />
-                      : <Printer className="h-4 w-4" />}
-                    Imprimir guias
-                  </button>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button type="button" title="Imprimir relação resumida de contas" onClick={(evento) => { evento.stopPropagation(); void imprimirRelacaoContas(lote, false) }} disabled={Boolean(imprimindoLoteId) || !lote.clinica_lote_guias?.length} className={clinicSecondaryButtonClass}>
+                      {imprimindoLoteId === lote.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />} Relação
+                    </button>
+                    <button type="button" title="Imprimir todas as guias do lote" onClick={(evento) => { evento.stopPropagation(); void imprimirGuiasDoLote(lote) }} disabled={Boolean(imprimindoLoteId) || !lote.clinica_lote_guias?.length} className={clinicSecondaryButtonClass}>
+                      <Printer className="h-4 w-4" /> Guias
+                    </button>
+                  </div>
                 ) },
               ]}
             />
@@ -785,18 +798,16 @@ export default function LotesClinicaTiss() {
                       </p>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => void imprimirGuiasDoLote(loteSelecionado)}
-                      disabled={Boolean(imprimindoLoteId) || !loteSelecionado.clinica_lote_guias?.length}
-                      className={`${clinicPrimaryButtonClass} w-full`}
-                    >
-                      {imprimindoLoteId === loteSelecionado.id
-                        ? <Loader2 className="h-4 w-4 animate-spin" />
-                        : <Printer className="h-4 w-4" />}
-                      {imprimindoLoteId === loteSelecionado.id
-                        ? `Preparando ${impressaoProgresso?.atual || 0}/${impressaoProgresso?.total || loteSelecionado.clinica_lote_guias?.length || 0} guias...`
-                        : `Imprimir todas as guias (${loteSelecionado.clinica_lote_guias?.length || 0})`}
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <button type="button" onClick={() => void imprimirRelacaoContas(loteSelecionado, false)} disabled={Boolean(imprimindoLoteId) || !loteSelecionado.clinica_lote_guias?.length} className={`${clinicPrimaryButtonClass} w-full`}>
+                        <Printer className="h-4 w-4" /> Imprimir relação
+                      </button>
+                      <button type="button" onClick={() => void imprimirRelacaoContas(loteSelecionado, true)} disabled={Boolean(imprimindoLoteId) || !loteSelecionado.clinica_lote_guias?.length} className={`${clinicSecondaryButtonClass} w-full`}>
+                        <FileCheck2 className="h-4 w-4" /> Relação detalhada
+                      </button>
+                    </div>
+                    <button type="button" onClick={() => void imprimirGuiasDoLote(loteSelecionado)} disabled={Boolean(imprimindoLoteId) || !loteSelecionado.clinica_lote_guias?.length} className={`${clinicSecondaryButtonClass} w-full`}>
+                      <Printer className="h-4 w-4" /> Imprimir todas as guias ({loteSelecionado.clinica_lote_guias?.length || 0})
                     </button>
                     <p className="text-[11px] leading-5 text-slate-500">
                       Gera um único PDF com todas as guias deste lote e suas folhas adicionais.
