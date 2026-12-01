@@ -270,7 +270,7 @@ const sadtTeamXml = (item: any, values: unknown[]) => {
   const professional = item?.profissional_execucao
   if (!professional) throw new HttpError(409,
     `Guia consolidada: profissional não localizado para o item ${item?.sequencia}.`)
-  const code = requiredTiss(professional.codigo_prestador, 'código do prestador na operadora', 14)
+  const code = trim(professional.codigo_prestador) ? requiredTiss(professional.codigo_prestador, 'código do prestador na operadora', 14) : ''
   const cpf = digits(professional.cpf)
   const name = tissDescription(required(professional.nome, 'nome do profissional da equipe SADT'), 70, 'nome do profissional da equipe SADT')
   const council = required(professional.codigo_conselho_ans, 'conselho profissional da equipe SADT')
@@ -296,7 +296,7 @@ const sadtTeamXml = (item: any, values: unknown[]) => {
 }
 
 const sadtProcedureXml = (item: any, values: unknown[], consolidated = false) => {
-  const seq = required(item?.sequencia, 'sequencial do item')
+  const seq = requiredTiss(item?.sequencia, 'sequencial do item', 4)
   const { date: executionDate, start, end } = clinicalTissPeriod(item, 'procedimento')
   const date = required(executionDate, 'data de execução do procedimento')
   const qty = required(quantity(item?.quantidade), 'quantidade executada')
@@ -342,7 +342,7 @@ const EXPENSE_CODE_BY_TYPE: Record<string, string> = {
 }
 
 const sadtOtherExpenseXml = (item: any, values: unknown[]) => {
-  const seq = required(item?.sequencia, 'sequencial da outra despesa')
+  const seq = requiredTiss(item?.sequencia, 'sequencial da outra despesa', 4)
   const expenseCode = required(
     item?.codigo_despesa || EXPENSE_CODE_BY_TYPE[trim(item?.tipo_despesa)],
     'código TISS 25 da outra despesa'
@@ -350,7 +350,7 @@ const sadtOtherExpenseXml = (item: any, values: unknown[]) => {
   const { date: executionDate, start, end } = clinicalTissPeriod(item, 'despesa')
   const date = required(executionDate, 'data de execução da outra despesa')
   const table = required(item?.codigo_tabela, 'tabela TUSS da outra despesa')
-  const code = required(item?.codigo_procedimento, 'código TUSS da outra despesa')
+  const code = requiredTiss(item?.codigo_procedimento, 'código TUSS da outra despesa', 10)
   const qty = required(quantity(item?.quantidade), 'quantidade da outra despesa')
   const measure = required(item?.unidade_medida, 'unidade de medida TISS 60 da outra despesa')
   const reduction = Number(item?.reducao_acrescimo ?? 1).toFixed(2)
@@ -395,8 +395,9 @@ const sadtXml = ({
   config, operatorAns, guide, attendance, beneficiary, professional, authorization, unit, items,
 }: any, values: unknown[]) => {
   if (!items.length) throw new HttpError(409, `Pendência TISS: guia ${guide.numero_guia_prestador} sem lançamentos executados.`)
-  const procedureItems = items.filter((item: any) => item?.tipo_lancamento !== 'outra_despesa')
-  const expenseItems = items.filter((item: any) => item?.tipo_lancamento === 'outra_despesa')
+  const chronologicalItems = [...items].sort(compareClinicalItems)
+  const procedureItems = chronologicalItems.filter((item: any) => item?.tipo_lancamento !== 'outra_despesa')
+  const expenseItems = chronologicalItems.filter((item: any) => item?.tipo_lancamento === 'outra_despesa')
   const provider = providerBody(config)
   const providerName = tissDescription(required(config?.nome_prestador || unit?.nome, 'nome do contratado'), 70, 'nome do contratado')
   const cnes = required(unit?.cnes || professional?.cnes, 'CNES do contratado executante')
@@ -488,9 +489,9 @@ const honorariumXml = ({
   const provider = providerBody(config)
   const providerName = tissDescription(required(config?.nome_prestador || unit?.nome, 'nome do contratado'), 70, 'nome do contratado')
   const cnes = required(unit?.cnes || professional?.cnes, 'CNES do local executante')
-  const authGuide = required(
+  const authGuide = requiredTiss(
     authorization?.numero_guia_operadora || guide?.numero_guia_operadora || guide?.campos_tiss?.guiaSolicInternacao,
-    'número da guia de solicitação relacionado ao honorário',
+    'número da guia de solicitação relacionado ao honorário', 20,
   )
   const startDate = required(isoDate(attendance?.data_entrada), 'data inicial do faturamento do honorário')
   const endDate = required(isoDate(attendance?.data_saida || attendance?.data_entrada), 'data final do faturamento do honorário')
@@ -527,7 +528,7 @@ const honorariumXml = ({
   values.push(startDate, endDate)
 
   const procedures = [...items].sort(compareClinicalItems).map((item: any) => {
-    const seq = required(item.sequencia, 'sequencial do honorário')
+    const seq = requiredTiss(item.sequencia, 'sequencial do honorário', 4)
     const date = required(isoDate(item.data_execucao), 'data de execução do honorário')
     const qty = required(quantity(item.quantidade), 'quantidade do honorário')
     const reduction = Number(item.reducao_acrescimo ?? 1).toFixed(2)
@@ -581,7 +582,7 @@ export type ClinicalLotBuildInput = {
 
 export const buildClinicalLotTissXml = (input: ClinicalLotBuildInput) => {
   const { config, lot, guides, channel } = input
-  const operatorAns = required(digits(input.operatorAns), 'registro ANS da operadora')
+  const operatorAns = requiredTiss(digits(input.operatorAns), 'registro ANS da operadora', 6)
   const version = required(lot?.versao_tiss, 'versão TISS do lote')
   if (!version.startsWith('4.')) {
     throw new HttpError(409, `A geração automática do lote clínico ainda exige um builder específico para TISS ${version}. Não será gerado XML incompatível.`)
