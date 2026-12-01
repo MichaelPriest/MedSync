@@ -111,6 +111,12 @@ const requiredTiss = (value: unknown, label: string, max: number) => {
   return result
 }
 
+const requiredNumericTiss = (value: unknown, label: string, max: number) => {
+  const result = requiredTiss(value, label, max)
+  if (!/^\\d+$/.test(result)) throw new HttpError(409, `Pendência TISS: ${label} deve conter somente números.`)
+  return result
+}
+
 const normalizeUf = (value: unknown) => {
   const raw = trim(value).toUpperCase()
   if (/^\d{2}$/.test(raw)) return raw
@@ -161,7 +167,7 @@ const honorariumProfessionalXml = (professional: any, values: unknown[]) => {
   if (!professional) throw new HttpError(409, 'Pendência TISS: profissional do honorário não informado.')
   const nome = tissDescription(required(professional.nome, 'nome do profissional do honorário'), 70, 'nome do profissional do honorário')
   const conselho = required(professional.codigo_conselho_ans, 'código ANS do conselho profissional')
-  const numero = required(professional.numero_conselho, 'número do conselho profissional')
+  const numero = requiredTiss(professional.numero_conselho, 'número do conselho profissional', 15)
   const uf = required(normalizeUf(professional.uf_conselho), 'UF do conselho profissional')
   const cbo = required(professional.cbo, 'CBO do profissional')
   values.push(nome, conselho, numero, uf, cbo)
@@ -301,7 +307,7 @@ const sadtTeamXml = (item: any, values: unknown[]) => {
 }
 
 const sadtProcedureXml = (item: any, values: unknown[], consolidated = false) => {
-  const seq = requiredTiss(item?.sequencia, 'sequencial do item', 4)
+  const seq = requiredNumericTiss(item?.sequencia, 'sequencial do item', 4)
   const { date: executionDate, start, end } = clinicalTissPeriod(item, 'procedimento')
   const date = required(executionDate, 'data de execução do procedimento')
   const qty = required(quantity(item?.quantidade), 'quantidade executada')
@@ -347,7 +353,7 @@ const EXPENSE_CODE_BY_TYPE: Record<string, string> = {
 }
 
 const sadtOtherExpenseXml = (item: any, values: unknown[]) => {
-  const seq = requiredTiss(item?.sequencia, 'sequencial da outra despesa', 4)
+  const seq = requiredNumericTiss(item?.sequencia, 'sequencial da outra despesa', 4)
   const expenseCode = required(
     item?.codigo_despesa || EXPENSE_CODE_BY_TYPE[trim(item?.tipo_despesa)],
     'código TISS 25 da outra despesa'
@@ -535,7 +541,7 @@ const honorariumXml = ({
   values.push(startDate, endDate)
 
   const procedures = [...items].sort(compareClinicalItems).map((item: any) => {
-    const seq = requiredTiss(item.sequencia, 'sequencial do honorário', 4)
+    const seq = requiredNumericTiss(item.sequencia, 'sequencial do honorário', 4)
     const date = required(isoDate(item.data_execucao), 'data de execução do honorário')
     const qty = required(quantity(item.quantidade), 'quantidade do honorário')
     const reduction = Number(item.reducao_acrescimo ?? 1).toFixed(2)
@@ -589,7 +595,7 @@ export type ClinicalLotBuildInput = {
 
 export const buildClinicalLotTissXml = (input: ClinicalLotBuildInput) => {
   const { config, lot, guides, channel } = input
-  const operatorAns = requiredTiss(digits(input.operatorAns), 'registro ANS da operadora', 6)
+  const operatorAns = requiredNumericTiss(digits(input.operatorAns), 'registro ANS da operadora', 6)\n  if (operatorAns.length !== 6) throw new HttpError(409, 'Pendência TISS: registro ANS da operadora deve conter 6 dígitos.')
   const version = required(lot?.versao_tiss, 'versão TISS do lote')
   if (!version.startsWith('4.')) {
     throw new HttpError(409, `A geração automática do lote clínico ainda exige um builder específico para TISS ${version}. Não será gerado XML incompatível.`)
