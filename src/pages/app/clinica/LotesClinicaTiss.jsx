@@ -34,6 +34,7 @@ import {
   importarRetornoPortalClinica,
   listarGuiasClinica,
   listarGuiasVinculadasLoteClinica,
+  listarEventosLoteClinica,
   listarLotesClinica,
   registrarEnvioPortalLoteClinica
 } from '../../../services/clinicaTissRuntimeService'
@@ -122,6 +123,8 @@ export default function LotesClinicaTiss() {
   const [imprimindoLoteId, setImprimindoLoteId] = useState(null)
   const [, setImpressaoProgresso] = useState(null)
   const [portalModal, setPortalModal] = useState(false)
+  const [eventosLote, setEventosLote] = useState([])
+  const [eventosLoteLoading, setEventosLoteLoading] = useState(false)
   const [portalForm, setPortalForm] = useState({
     protocolo: '',
     dataEnvio: new Date().toISOString().slice(0, 16),
@@ -150,6 +153,25 @@ export default function LotesClinicaTiss() {
   }, [tenantAtual?.id, unidadeAtual?.id])
 
   useEffect(() => { void carregar() }, [carregar])
+
+  useEffect(() => {
+    let ativo = true
+    if (!tenantAtual?.id || !loteSelecionado?.id) {
+      setEventosLote([])
+      return () => { ativo = false }
+    }
+    setEventosLoteLoading(true)
+    listarEventosLoteClinica({ tenantId: tenantAtual.id, loteId: loteSelecionado.id })
+      .then((eventos) => { if (ativo) setEventosLote(eventos) })
+      .catch((error) => {
+        if (ativo) {
+          setEventosLote([])
+          notify.error(error.message || 'Não foi possível carregar o histórico do lote.')
+        }
+      })
+      .finally(() => { if (ativo) setEventosLoteLoading(false) })
+    return () => { ativo = false }
+  }, [tenantAtual?.id, loteSelecionado?.id])
 
   const guiasParaEscolha = useMemo(() => {
     if (!loteEmEdicao) return guias
@@ -222,6 +244,24 @@ export default function LotesClinicaTiss() {
   const retornoConciliacao = loteSelecionado?.resposta_tiss?.conciliacao || null
   const resumoGuiasConciliacao = retornoConciliacao?.guias || {}
   const resumoAnaliseConciliacao = retornoConciliacao?.resumo_analise || {}
+  const eventosHistoricoLote = useMemo(() => {
+    if (!loteSelecionado) return []
+    const eventosDoLote = [
+      { id: 'lote-criado', titulo: 'Lote criado', descricao: 'Composição inicial do lote registrada.', created_at: loteSelecionado.created_at },
+      { id: 'xml-gerado', titulo: 'XML TISS gerado', descricao: 'Arquivo XML atual disponível para download.', created_at: loteSelecionado.xml_gerado_em },
+      { id: 'envio', titulo: 'Envio registrado', descricao: loteSelecionado.modo_envio === 'portal_xml' ? 'Envio pelo portal informado no MedSync.' : 'Data de envio registrada pela integração.', created_at: loteSelecionado.portal_enviado_em || loteSelecionado.data_envio },
+      { id: 'protocolo', titulo: 'Protocolo registrado', descricao: loteSelecionado.protocolo ? `Protocolo da operadora: ${loteSelecionado.protocolo}` : 'Protocolo registrado.', created_at: loteSelecionado.portal_protocolo_registrado_em },
+      { id: 'cancelamento', titulo: 'Lote cancelado', descricao: loteSelecionado.motivo_cancelamento || 'Cancelamento registrado.', created_at: loteSelecionado.cancelado_em },
+    ].filter((evento) => evento.created_at)
+    const eventosDasGuias = eventosLote.map((evento) => ({
+      id: evento.id,
+      titulo: evento.descricao || 'Evento da guia',
+      descricao: `Guia vinculada · ${evento.tipo || 'atualização'}`,
+      created_at: evento.created_at,
+    }))
+    return [...eventosDoLote, ...eventosDasGuias]
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+  }, [loteSelecionado, eventosLote])
 
   const lotesVisiveis = useMemo(() => lotes.filter((l) => {
     if (tab === 'enviados' && !['enviado', 'protocolado', 'processado'].includes(l.status)) return false
@@ -763,6 +803,61 @@ export default function LotesClinicaTiss() {
                 <div className="rounded-lg border border-slate-200 p-3"><p className="text-[10px] text-slate-400">Versão TISS</p><p className="mt-1 text-xs font-bold text-slate-800">{loteSelecionado.versao_tiss || '—'}</p></div>
                 <div className="rounded-lg border border-slate-200 p-3"><p className="text-[10px] text-slate-400">Guias</p><p className="mt-1 text-xs font-bold text-slate-800">{loteSelecionado.quantidade_guias || loteSelecionado.clinica_lote_guias?.length || 0}</p></div>
                 <div className="rounded-lg border border-slate-200 p-3"><p className="text-[10px] text-slate-400">Valor total</p><p className="mt-1 text-xs font-bold text-slate-800">{money(loteSelecionado.valor_total)}</p></div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-white">
+                <div className="border-b border-slate-100 px-3 py-3">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Rastreabilidade do lote</p>
+                  <p className="mt-1 text-[11px] text-slate-500">XML, protocolo, retorno e eventos registrados no histórico das guias.</p>
+                </div>
+                <div className="grid gap-2 p-3 sm:grid-cols-2">
+                  <div className="rounded-lg bg-slate-50 p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-bold text-slate-800">XML TISS</p>
+                      <ClinicStatusBadge tone={loteSelecionado.xml_enviado ? 'emerald' : 'slate'}>{loteSelecionado.xml_enviado ? 'Gerado' : 'Pendente'}</ClinicStatusBadge>
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-500">Versão TISS {loteSelecionado.versao_tiss || '—'}</p>
+                    <p className="mt-1 text-[11px] text-slate-500">Gerado em: {loteSelecionado.xml_gerado_em ? new Date(loteSelecionado.xml_gerado_em).toLocaleString('pt-BR') : 'Data não registrada'}</p>
+                    {loteSelecionado.xml_enviado && <p className="mt-1 text-[10px] text-emerald-700">Arquivo XML atual armazenado no lote.</p>}
+                  </div>
+                  <div className="rounded-lg bg-slate-50 p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-bold text-slate-800">Protocolo</p>
+                      <ClinicStatusBadge tone={loteSelecionado.protocolo ? 'violet' : 'slate'}>{loteSelecionado.protocolo ? 'Registrado' : 'Pendente'}</ClinicStatusBadge>
+                    </div>
+                    <p className="mt-1 break-all text-[11px] font-semibold text-slate-700">{loteSelecionado.protocolo || 'Nenhum protocolo registrado'}</p>
+                    <p className="mt-1 text-[11px] text-slate-500">Envio: {loteSelecionado.portal_enviado_em || loteSelecionado.data_envio ? new Date(loteSelecionado.portal_enviado_em || loteSelecionado.data_envio).toLocaleString('pt-BR') : 'Data não registrada'}</p>
+                  </div>
+                  <div className="rounded-lg bg-slate-50 p-3 sm:col-span-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-bold text-slate-800">Retorno da operadora</p>
+                      <ClinicStatusBadge tone={retornoConciliacao ? 'emerald' : 'slate'}>{retornoConciliacao ? 'Integrado à Conciliação' : 'Sem retorno conciliado'}</ClinicStatusBadge>
+                    </div>
+                    <p className="mt-1 text-[11px] leading-5 text-slate-500">{retornoConciliacao ? 'Os dados financeiros do retorno estão vinculados à Conciliação abaixo. O arquivo original de retorno não é armazenado nesta tela.' : 'Ainda não há dados de retorno conciliados vinculados a este lote.'}</p>
+                  </div>
+                </div>
+                <div className="border-t border-slate-100 px-3 py-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-slate-800">Histórico de eventos</p>
+                    <span className="text-[10px] text-slate-400">{eventosHistoricoLote.length} evento(s)</span>
+                  </div>
+                  {eventosLoteLoading ? (
+                    <p className="mt-3 text-xs text-slate-500">Carregando histórico…</p>
+                  ) : eventosHistoricoLote.length ? (
+                    <ol className="mt-3 space-y-3">
+                      {eventosHistoricoLote.map((evento) => (
+                        <li key={evento.id} className="flex gap-3">
+                          <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-blue-500" />
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-slate-800">{evento.titulo}</p>
+                            <p className="mt-0.5 text-[10px] text-slate-500">{evento.descricao}</p>
+                            <p className="mt-0.5 text-[10px] text-slate-400">{new Date(evento.created_at).toLocaleString('pt-BR')}</p>
+                          </div>
+                        </li>
+                      ))}
+                    </ol>
+                  ) : <p className="mt-3 text-xs text-slate-500">Nenhum evento de auditoria encontrado para as guias deste lote.</p>}
+                </div>
               </div>
 
               {retornoConciliacao && (
