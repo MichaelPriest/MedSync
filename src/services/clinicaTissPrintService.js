@@ -888,7 +888,7 @@ function dimensoesLogo(doc, dataUrl, x, y, maxWidth, maxHeight) {
 
 function nomeArquivoRelacao(numero, convenio, unidade, data, detalhado) {
   const safe = (value) => clean(value)
-    .normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
+    .normalize('NFD').replace(/\p{Diacritic}/gu, '')
     .replace(/[^0-9A-Za-z-]+/g, '_').replace(/^_+|_+$/g, '') || 'NAO_INFORMADO'
   const stamp = [
     data.getFullYear(),
@@ -977,7 +977,7 @@ export async function gerarRelacaoContasLoteTissPdfClinica({ tenantId, lote, det
     if (logoClinica) {
       try {
         const box = dimensoesLogo(doc, logoClinica, 14, 5, 19, 14)
-        const formato = /^data:image\\/(jpe?g)/i.test(logoClinica) ? 'JPEG' : /^data:image\\/webp/i.test(logoClinica) ? 'WEBP' : 'PNG'
+        const formato = logoClinica.startsWith('data:image/jpeg') || logoClinica.startsWith('data:image/jpg') ? 'JPEG' : logoClinica.startsWith('data:image/webp') ? 'WEBP' : 'PNG'
         doc.addImage(logoClinica, formato, box.x, box.y, box.width, box.height, undefined, 'FAST')
       } catch { /* mantém identificação textual */ }
     }
