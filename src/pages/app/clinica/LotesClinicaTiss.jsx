@@ -914,7 +914,6 @@ export default function LotesClinicaTiss() {
                     </section>
                   </div>
                 </details></div>
-              </div>
 
               {retornoConciliacao && (
                 <div className="overflow-hidden rounded-xl border border-emerald-200 bg-emerald-50/40">
