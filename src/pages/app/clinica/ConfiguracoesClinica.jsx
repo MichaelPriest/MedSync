@@ -17,6 +17,7 @@ import { clinicSuccess } from '../../../lib/clinicFeedback'
 import { disableBrowserNotifications, enableBrowserNotifications, getBrowserNotificationState } from '../../../services/browserNotificationService'
 import {
   configurarProximoNumeroClinica,
+  configurarProximoNumeroGuiaUnidadeClinica,
   listarProntidaoTissClinica,
   obterConfiguracaoClinica,
   obterNumeracaoClinica,
