@@ -200,6 +200,9 @@ begin
     if new.unidade_id is distinct from old.unidade_id then
       raise exception 'UNIDADE_DA_GUIA_EH_IMUTAVEL' using errcode='23514';
     end if;
+    if new.atendimento_id is distinct from old.atendimento_id then
+      raise exception 'ATENDIMENTO_DA_GUIA_EH_IMUTAVEL' using errcode='23514';
+    end if;
     return new;
   end if;
 
