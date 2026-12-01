@@ -131,6 +131,10 @@ const normalizeCarater = (value: unknown) => {
 
 const providerBody = (config: any) => {
   const provider = providerContractXml(config)
+  const identity = provider.values?.[0]
+  if (identity && tissLength(identity) > 14) {
+    throw new HttpError(409, 'Pendência TISS: código/CNPJ do contratado excede o limite de 14 caracteres do XSD ANS.')
+  }
   const xml = provider.xml
     .replace(/^<tiss:dadosPrestador>/, '')
     .replace(/<\/tiss:dadosPrestador>$/, '')
@@ -252,7 +256,7 @@ const authorizationSadtXml = (authorization: any, guide: any, values: unknown[])
     || authorization.respondido_em || authorization.solicitado_em || authorization.created_at
   )
   if (!authDate) return ''
-  const password = trim(authorization.senha_autorizacao)
+  const password = authorization.senha_autorizacao ? requiredTiss(authorization.senha_autorizacao, 'senha de autorização', 20) : ''
   const expiry = isoDate(authorization.validade_senha)
   if (operatorGuide) values.push(operatorGuide)
   values.push(authDate)
@@ -502,7 +506,8 @@ const honorariumXml = ({
   parts.push(`<tiss:guiaSolicInternacao>${escapeXml(authGuide)}</tiss:guiaSolicInternacao>`)
   const password = authorization?.senha_autorizacao ? requiredTiss(authorization.senha_autorizacao, 'senha de autorização', 20) : ''
   if (password) { values.push(password); parts.push(`<tiss:senha>${escapeXml(password)}</tiss:senha>`) }
-  const operatorGuide = trim(authorization?.numero_guia_operadora || guide?.numero_guia_operadora)
+  const operatorGuideRaw = trim(authorization?.numero_guia_operadora || guide?.numero_guia_operadora)
+  const operatorGuide = operatorGuideRaw ? requiredTiss(operatorGuideRaw, 'número da guia da operadora', 20) : ''
   if (operatorGuide) { values.push(operatorGuide); parts.push(`<tiss:numeroGuiaOperadora>${escapeXml(operatorGuide)}</tiss:numeroGuiaOperadora>`) }
   parts.push(`<tiss:beneficiario>${beneficiaryXml(beneficiary, attendance, values)}</tiss:beneficiario>`)
 
