@@ -130,7 +130,7 @@ test('retorno órfão sem protocolo demonstrativo ou vínculo fica fora da açã
   assert.match(source, /!texto\(item\.numero_demonstrativo\)/)
   assert.match(source, /!texto\(item\.conciliacao_id\)/)
   assert.match(source, /if \(ehRetornoOrfaoSemReferencia\(item\)\) return false/)
-  assert.match(source, /if \(modo === 'auditoria'\) return rows/)
+  assert.match(source, /const registros = modo === 'auditoria' \? rows : rows\.filter\(exigeAcaoHumana\)/)
 })
 
 test('pagina seguinte depende do lote bruto, não da quantidade após o filtro local', () => {
