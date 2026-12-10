@@ -131,3 +131,28 @@ O runtime inclui `tiss-return-diagnostic`, uma função interna e somente leitur
 O diagnóstico devolve somente a estrutura normalizada necessária para auditoria: tipo/versão, demonstrativo, totais, grupos de análise, movimentos de pagamento e grupos de recurso com protocolo, lote, datas, valores e identificadores técnicos de guia/procedimento. O XML bruto, credenciais, certificados, dados bancários e dados pessoais não são devolvidos.
 
 Nenhum reparo histórico de retorno agregado deve ser executado sem que todos os grupos relevantes possam ser ligados de forma determinística às conciliações/recursos existentes. Se um único grupo permanecer ambíguo, ele fica fora do reparo automático e segue para revisão.
+
+
+## 11. Situação TISS, glosa explícita e validação do retorno
+
+O processador valida o XML recebido pelo XSD oficial antes de qualquer aplicação. Para as versões com pacote oficial empacotado no runtime, a validação é bloqueante: XML inválido não atualiza conciliação, guia, glosa, recurso ou pagamento.
+
+A situação do protocolo não é um valor financeiro. Os códigos `1`, `2`, `7`, `8`, `9` e `10` não materializam glosa. Os códigos finais `3`, `4`, `5` e `6` permitem concluir a análise, mas nenhum deles, inclusive `6 — Pagamento efetuado`, aumenta `valor_pago` sem um demonstrativo de pagamento.
+
+O normalizador não calcula glosa por `valor informado - valor liberado`. O valor de glosa deve vir de campo explícito do demonstrativo. Os motivos são extraídos de `GlosaProtocolo`, `motivoGlosaGuia` e `detalhesGuia/relacaoGlosa`. Se o total for informado sem motivo/código ou detalhe suficiente para identificar a origem, o valor fica sinalizado para revisão e não é convertido em item genérico de recurso.
+
+No retorno agregado, cada `dadosProtocolo` mantém sua própria situação, guias e totais. Uma guia aguardando informação complementar não deve ser tratada como glosa definitiva. O sistema pode reter a aplicação do grupo inteiro quando não for possível separar com segurança guias pendentes e finalizadas.
+
+### Famílias de retorno
+
+- `demonstrativoAnaliseConta`: análise e glosa explícita;
+- `demonstrativoPagamento` e `demonstrativoPagamentoOdonto`: movimentos de pagamento;
+- `situacaoDemonstrativoRetorno` e `situacaoProtocolo`: somente status operacional;
+- `respostaRecursoGlosa/reciboGlosa` e `reciboGlosaOdonto`: decisão de recurso;
+- `respostaRecursoGlosa/reciboGlosaStatus`: situação do protocolo do recurso, sem deferir/indeferir valores;
+- recibos de lote/anexo/recurso, cancelamento, comunicação, documentos, elegibilidade e autorização: somente protocolo/auditoria;
+- `mensagemErro`: erro de negócio, sem mutação financeira.
+
+### Compatibilidade por versão
+
+O runtime possui validação XSD oficial automática para `4.01.00` e `4.03.00`. Versões reconhecidas pelo normalizador mas sem bundle XSD no runtime permanecem em revisão e não alteram valores financeiros. A inclusão de versão adicional exige bundle XSD oficial, validação de mensagem e WebService e regressão para todas as famílias de retorno.
