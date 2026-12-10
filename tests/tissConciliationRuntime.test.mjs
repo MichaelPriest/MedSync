@@ -88,7 +88,7 @@ test('worker busca competência de pagamento a partir das conciliações pendent
 test('rota protegida aguarda restauração do tenant antes de avaliar entitlement', () => {
   const app = read('src/App.jsx')
   assert.match(app, /const tenantRestoring = Boolean/)
-  assert.match(app, /tenantLoading \|\| !tenantAtual/)
+  assert.match(app, /tenantLoading \|\| tenantAtual\?\.id !== profile\.tenant_id/)
   assert.match(app, /if \(\s*loading \|\|\s*tenantRestoring/)
 })
 
