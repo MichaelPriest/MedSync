@@ -195,3 +195,38 @@ A PR 54 corrige os dois pontos sem transformar análise em pagamento e adiciona 
 A ativação é **por convênio** e depende de `sincronizacao_automatica=true` somente depois de validar identidade, credencial, endpoint, **certificado cliente quando exigido pelo canal**, e uma operação segura de leitura.
 
 Para preservar a cota da Vercel, correções, testes e documentação são consolidados em pacotes antes de cada Preview. O deploy das Edge Functions no Supabase ocorre somente depois do merge do pacote aprovado em `main`.
+
+
+## Matriz de retornos e segurança financeira (revisão 10/12/2026)
+
+O XSD 4.03.00 da ANS define as respostas da operadora em `operadoraPrestador`. O processador classifica o conteúdo pelo elemento efetivamente recebido, e não apenas pelo nome do arquivo ou pelo protocolo:
+
+| Família de mensagem | Elementos TISS | Efeito permitido |
+|---|---|---|
+| Análise de conta | `demonstrativoAnaliseConta` | Atualiza análise, guias e glosas explícitas quando a situação permite concluir a análise |
+| Pagamento médico | `demonstrativoPagamento` | Registra movimentos financeiros e data de pagamento |
+| Pagamento odontológico | `demonstrativoPagamentoOdonto` | Registra movimentos odontológicos |
+| Situação de demonstrativo | `situacaoDemonstrativoRetorno` | Somente histórico/metadata |
+| Situação de protocolo | `situacaoProtocolo` / `situacaoDoProtocolo` | Somente acompanhamento operacional |
+| Retorno de recurso | `respostaRecursoGlosa` com `reciboGlosa` ou `reciboGlosaOdonto` | Atualiza decisão de recurso quando o retorno identifica guia/item |
+| Status de recurso | `reciboGlosaStatus` | Somente status operacional; não significa deferimento ou indeferimento |
+| Recibos operacionais | `recebimentoLote`, `recebimentoAnexo`, `recebimentoRecursoGlosa`, `reciboCancelaGuia`, `reciboComunicacao`, `recebimentoDocumentos`, `respostaElegibilidade`, `autorizacaoServicos`, `situacaoAutorizacao` | Somente protocolo, recibo e auditoria |
+| Erro de negócio | `mensagemErro` | Registra código/mensagem; nenhuma mutação financeira |
+
+Uma solicitação enviada pelo prestador, como `recursoGlosa`, não é confundida com a resposta da operadora. Um recibo de recebimento de recurso também não é confundido com o resultado do recurso.
+
+### Regras para glosa
+
+- O domínio de situação do protocolo é preservado por grupo/protocolo e por guia.
+- Situações `1` (Recebido), `2` (Em análise), `7` (Não localizado), `8` (Aguardando informação complementar), `9` (Cancelado) e `10` (Bloqueio judicial) não autorizam materialização financeira de glosa.
+- Situações finais `3`, `4`, `5` e `6` podem encerrar a análise, mas o código `6` não lança pagamento.
+- O valor de glosa não é calculado pela diferença entre informado e liberado. Só é considerado o valor de glosa explicitamente informado no XML.
+- A origem do motivo é preservada a partir de `GlosaProtocolo`, `motivoGlosaGuia` ou `detalhesGuia/relacaoGlosa`.
+- Sem motivo/código ou vínculo de guia/item suficiente, o total fica sinalizado para revisão e não é criado item genérico de recurso.
+- Em XML com vários protocolos, a situação de cada `dadosProtocolo` é aplicada ao próprio grupo; o status do primeiro grupo não é reutilizado nos demais.
+
+### Validação de versão
+
+A entrada financeira passa pelo XSD oficial empacotado no runtime antes de qualquer aplicação. Hoje o runtime valida automaticamente TISS `4.01.00` e `4.03.00`. As versões `3.05.00`, `4.00.00`, `4.00.01` e `4.02.00` continuam reconhecidas pelo normalizador de compatibilidade, mas não recebem aplicação financeira automática enquanto seus pacotes XSD oficiais não estiverem incluídos e testados no runtime. Nesses casos, a mensagem fica em erro/revisão, sem alteração financeira.
+
+A versão de comunicação vigente publicada pela ANS em setembro de 2026 é `04.03.00`; o pacote vigente também publica os componentes de conteúdo/estrutura e comunicação separadamente. Antes de habilitar uma nova versão, devem ser atualizados o bundle XSD, os testes de todos os tipos de retorno e o registro de versão.
