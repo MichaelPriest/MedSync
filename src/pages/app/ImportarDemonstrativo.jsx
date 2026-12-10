@@ -1700,15 +1700,15 @@ const PreviewArquivo = ({ arquivo, dados, expanded, onToggle }) => {
             </h4>
             <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
               <div className="bg-emerald-50 p-3 rounded-lg border border-emerald-200">
-                <p className="text-xs text-emerald-600">Valor Informado</p>
+                <p className="text-xs text-emerald-600">Valor Informado pela operadora</p>
                 <p className="font-bold text-emerald-700">R$ {dados.valorTotal?.toFixed(2) || '0,00'}</p>
               </div>
               <div className="bg-blue-50 p-3 rounded-lg border border-blue-200">
-                <p className="text-xs text-blue-600">Valor Liberado</p>
+                <p className="text-xs text-blue-600">Valor Liberado informado</p>
                 <p className="font-bold text-blue-700">R$ {((dados.valorTotal || 0) - (dados.valorTotalGlosa || 0)).toFixed(2)}</p>
               </div>
               <div className="bg-red-50 p-3 rounded-lg border border-red-200">
-                <p className="text-xs text-red-600">Valor Glosa</p>
+                <p className="text-xs text-red-600">Glosa financeira aplicada</p>
                 <p className="font-bold text-red-700">R$ {dados.valorTotalGlosa?.toFixed(2) || '0,00'}</p>
               </div>
               <div className="bg-amber-50 p-3 rounded-lg border border-amber-200">
@@ -1716,7 +1716,7 @@ const PreviewArquivo = ({ arquivo, dados, expanded, onToggle }) => {
                 <p className="font-bold text-amber-700">R$ {dados.valorTotalTributos?.toFixed(2) || '0,00'}</p>
               </div>
               <div className="bg-purple-50 p-3 rounded-lg border border-purple-200">
-                <p className="text-xs text-purple-600">Valor Líquido</p>
+                <p className="text-xs text-purple-600">Valor Líquido informado pela operadora</p>
                 <p className="font-bold text-purple-700">R$ {dados.valorTotalLiquido?.toFixed(2) || '0,00'}</p>
               </div>
             </div>
@@ -1979,6 +1979,7 @@ export default function ImportarDemonstrativo() {
     totalGuias: 0,
     totalGlosas: 0,
     valorTotalInformado: 0,
+    valorTotalLiberado: 0,
     valorTotalGlosa: 0,
     valorTotalTributos: 0,
     valorTotalLiquido: 0,
@@ -2150,6 +2151,7 @@ export default function ImportarDemonstrativo() {
       let totalLotes = 0;
       let totalGuias = 0;
       let totalInformado = 0;
+      let totalLiberado = 0;
       let totalGlosa = 0;
       let totalGlosasCount = 0;
       let totalTributos = 0;
@@ -2205,6 +2207,7 @@ export default function ImportarDemonstrativo() {
           totalLotes += Number(resumo.quantidade_movimentos || resumo.quantidade_analises || resumo.quantidade_grupos_recurso || aplicacao.aplicacoes?.length || 0);
           totalGuias += Number(resumo.quantidade_guias || 0);
           totalInformado += Number(totais.valor_informado || 0);
+          totalLiberado += Number(totais.valor_liberado || 0);
           totalGlosa += Number(totais.valor_glosa_aplicavel ?? totais.valor_glosa ?? 0);
           totalGlosasCount += Number(resumo.quantidade_glosas || 0);
           totalTributos += Number(totais.valor_tributos || 0);
@@ -2252,6 +2255,7 @@ export default function ImportarDemonstrativo() {
         totalGuias,
         totalGlosas: totalGlosasCount,
         valorTotalInformado: totalInformado,
+        valorTotalLiberado: totalLiberado,
         valorTotalGlosa: totalGlosa,
         valorTotalTributos: totalTributos,
         valorTotalLiquido: totalLiquido,
@@ -2686,7 +2690,7 @@ export default function ImportarDemonstrativo() {
                   </div>
                   <div className="bg-blue-50 rounded-xl p-4 text-center border border-blue-100">
                     <p className="text-sm text-gray-500">Valor Liberado</p>
-                    <p className="text-xl font-bold text-blue-700">R$ {(processStats.valorTotalInformado - processStats.valorTotalGlosa).toFixed(2)}</p>
+                    <p className="text-xl font-bold text-blue-700">R$ {processStats.valorTotalLiberado.toFixed(2)}</p>
                   </div>
                   <div className="bg-red-50 rounded-xl p-4 text-center border border-red-100">
                     <p className="text-sm text-gray-500">Valor Glosa</p>
