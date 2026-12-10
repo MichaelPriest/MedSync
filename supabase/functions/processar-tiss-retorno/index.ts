@@ -19,7 +19,7 @@ import { applyResourceReturnGroups } from '../_shared/tissResourceApplication.ts
 
 const ADMIN_ROLES = ['admin_grupo']
 const STORAGE_BUCKET = 'anexos'
-const PROCESSOR_VERSION = '2026-09-30.2'
+const PROCESSOR_VERSION = '2026-12-10.1'
 const nowIso = () => new Date().toISOString()
 const asNumber = (value: unknown) => Number.isFinite(Number(value)) ? Number(value) : 0
 const asObject = (value: unknown): Record<string, any> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, any> : {}
@@ -621,35 +621,19 @@ async function processMessage(admin: any, tenantId: string, messageId: string, a
     }
     else if (normalized.tipo_mensagem === TISS_RETURN_TYPES.STATUS_PROTOCOLO) {
       const payload = asObject(normalized.payload)
-      const groups = asArray(payload.analises)
-      const applications: any[] = []
-      const scopedGroups = groups.length ? groups : [payload]
-      for (const rawGroup of scopedGroups) {
-        const group = asObject(rawGroup)
-        const scopedPayload = {
-          ...payload,
-          numero_protocolo: group.numero_protocolo || payload.numero_protocolo || null,
-          numero_lote: group.numero_lote || payload.numero_lote || null,
-          situacao_protocolo: group.situacao_protocolo || payload.status || null,
-          totais: asObject(group.totais || payload.totais),
-          guias: asArray(group.guias || payload.guias),
-          glosas: asArray(group.glosas || payload.glosas),
-          analises: [group],
-        }
-        const scopedNormalized = {
-          ...normalized,
-          numero_protocolo: scopedPayload.numero_protocolo,
-          payload: scopedPayload,
-        }
-        applications.push(await applyAnalysisReturn(admin, { ...queue, conciliacao_id: null }, scopedNormalized, {
-          source: 'status_protocolo_tiss',
-          createDemonstrative: false,
-        }))
-      }
       application = {
         tipo: 'status_protocolo',
-        conciliacoes: [...new Set(applications.flatMap((item) => asArray(item?.conciliacoes)))],
-        aplicacoes: applications,
+        fonte: 'status_protocolo_tiss',
+        numero_protocolo: payload.numero_protocolo || normalized.numero_protocolo || null,
+        numero_lote: payload.numero_lote || null,
+        status: payload.status || null,
+        status_label: payload.status_label || null,
+        terminal: Boolean(payload.terminal),
+        sucesso: Boolean(payload.sucesso),
+        valor_total_lote_informativo: Number(payload.valor_total_lote_informativo || 0),
+        quantidade_guias_consultadas: asArray(payload.guias).length,
+        conciliacoes: [],
+        alteracao_financeira: false,
       }
     }
         else if ([TISS_RETURN_TYPES.PAGAMENTO, TISS_RETURN_TYPES.PAGAMENTO_ODONTOLOGICO].includes(normalized.tipo_mensagem)) application = await applyPaymentReturn(admin, queue, normalized, allowedConciliationIds)
