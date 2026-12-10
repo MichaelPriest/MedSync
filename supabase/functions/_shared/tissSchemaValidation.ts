@@ -49,7 +49,7 @@ const basename = (value: string) => {
 }
 
 const versionFromSchemaPath = (value: string) => (
-  String(value || '').match(/(?:^|\\/)(4\\.0[123]\\.00)(?:\\/|$)/)?.[1] || ''
+  String(value || '').match(/(?:^|\/)(4\.0[123]\.00)(?:\/|$)/)?.[1] || ''
 )
 
 const bytesForSchema = (name: string, requestedVersion = '') => {
