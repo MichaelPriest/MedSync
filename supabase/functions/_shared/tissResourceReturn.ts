@@ -55,6 +55,7 @@ const itemBlocks = (xml) => {
     ['respostaGuia'],
     ['respostaRecursoItemOdonto'],
     ['respostaRecursoGuiaOdonto'],
+    ['recursoProcedimento'],
     ['itemRecurso'],
     ['itensGuia'],
   ]
@@ -69,7 +70,7 @@ const normalizeItem = (xml) => {
   const recursado = firstMoney(xml, ['valorRecursado', 'valorRecurso'])
   const deferido = firstMoney(xml, ['valorAcatadado', 'valorAcatado', 'valorDeferido'])
   const indeferidoExplicito = firstMoney(xml, ['valorIndeferido'])
-  const acatado = acceptedStatus(first(xml, ['recursoAcatado', 'recursoGuiaAcatado', 'itemAcatado', 'statusRecurso', 'situacaoRecurso']))
+  const acatado = acceptedStatus(first(xml, ['recursoAcatado', 'recursoGuiaAcatado', 'recursoAcatadoGuia', 'itemAcatado', 'statusRecurso', 'situacaoRecurso']))
   const indeferido = indeferidoExplicito || (recursado > 0 ? Math.max(0, recursado - deferido) : 0)
   return {
     numero_guia_prestador: first(xml, ['numeroGuiaPrestador', 'numeroGuiaOrigem']),
@@ -77,11 +78,11 @@ const normalizeItem = (xml) => {
     sequencial_item: first(xml, ['sequencialItem']),
     codigo_tabela: first(xml, ['codigoTabela']),
     codigo_procedimento: first(xml, ['codigoProcedimento']),
-    codigo_glosa: first(xml, ['codGlosaItem', 'codGlosa', 'codigoGlosa', 'tipoGlosa']),
+    codigo_glosa: first(xml, ['codGlosaItem', 'codGlosaProc', 'codGlosaGuia', 'codGlosa', 'codigoGlosa', 'tipoGlosa']),
     valor_recursado: recursado,
     valor_deferido: deferido,
     valor_indeferido: indeferido,
-    justificativa: first(xml, ['justificativaOperadora', 'justificativaItem', 'parecer']),
+    justificativa: first(xml, ['justificativaOperadora', 'justificativaOPSnaoAcatadoGuia', 'justificativaItem', 'parecer']),
     status: acatado,
   }
 }
@@ -131,7 +132,7 @@ export const normalizeResourceReturnGroups = (xml, type = 'RETORNO_RECURSO_GLOSA
   const statusOnly = String(type) === 'STATUS_RECURSO_GLOSA'
   const groups = firstNonEmptyBlocks(source, statusOnly
     ? [['reciboGlosaStatus'], ['situacaoProtocoloRecurso'], ['situacaoRecursoGlosa'], ['statusRecursoGlosa']]
-    : [['reciboGlosa'], ['reciboGlosaOdonto'], ['recursoGlosa'], ['respostaRecursoGlosa'], ['retornoRecursoGlosa']])
+    : [['reciboGlosa'], ['reciboGlosaOdonto'], ['glosaRecibo'], ['glosaReciboOdonto'], ['recursoGlosa'], ['respostaRecursoGlosa'], ['retornoRecursoGlosa']])
   const normalized = (groups.length ? groups : [source]).map((group) => normalizeGroup(group, type))
   const unique = new Map()
   for (const group of normalized) {
