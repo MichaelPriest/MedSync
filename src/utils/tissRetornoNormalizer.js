@@ -126,6 +126,7 @@ const normalizeGuide = (xml) => {
     valor_processado: firstMoney(xml, ['valorProcessadoGuia', 'valorTotalProcessadoGuia', 'valorProcessado']),
     valor_liberado: firstMoney(xml, ['valorLiberadoGuia', 'valorTotalLiberadoGuia', 'valorLiberado']),
     valor_glosa: firstMoney(xml, ['valorGlosaGuia', 'valorTotalGlosaGuia', 'valorGlosa', 'valorGlosaEstorno']),
+    valor_glosa_explicito: first(xml, ['valorGlosaGuia', 'valorTotalGlosaGuia', 'valorGlosa', 'valorGlosaEstorno']) !== '',
   }
 }
 
@@ -222,7 +223,10 @@ const normalizeAnalysisGroup = (xml) => {
   const valorInformado = firstPresentMoney(protocolScope, ['valorInformadoProtocolo', 'valorTotalInformado', 'valorInformado']) ?? sumMoney(guias, 'valor_informado')
   const valorProcessado = firstPresentMoney(protocolScope, ['valorProcessadoProtocolo', 'valorTotalProcessado', 'valorProcessado']) ?? sumMoney(guias, 'valor_processado')
   const valorLiberado = firstPresentMoney(protocolScope, ['valorLiberadoProtocolo', 'valorTotalLiberado', 'valorLiberado']) ?? sumMoney(guias, 'valor_liberado')
-  const valorGlosa = firstPresentMoney(protocolScope, ['valorGlosaProtocolo', 'valorTotalGlosa', 'valorGlosa']) ?? sumMoney(guias, 'valor_glosa')
+  const protocoloGlosaExplicita = firstPresentMoney(protocolScope, ['valorGlosaProtocolo', 'valorTotalGlosa', 'valorGlosa'])
+  const glosaGuias = sumMoney(guias, 'valor_glosa')
+  const glosaItens = sumMoney(glosas, 'valor_glosa')
+  const valorGlosa = protocoloGlosaExplicita ?? (glosaGuias > 0 ? glosaGuias : glosaItens)
   const protocolReason = blocks(protocolScope, ['GlosaProtocolo'])[0]
   if (!glosas.length && valorGlosa > 0 && protocolReason) {
     glosas.push({
@@ -234,6 +238,18 @@ const normalizeAnalysisGroup = (xml) => {
       numero_guia_operadora: '',
     })
   }
+  const guideGlosaDivergente = guideBlocks.some((guideBlock) => {
+    const guide = normalizeGuide(guideBlock)
+    if (!guide.valor_glosa_explicito) return false
+    const related = glosas.filter((item) =>
+      (guide.numero_guia_prestador && item.numero_guia_prestador === guide.numero_guia_prestador) ||
+      (guide.numero_guia_operadora && item.numero_guia_operadora === guide.numero_guia_operadora)
+    )
+    return related.length > 0 && Math.abs(sumMoney(related, 'valor_glosa') - guide.valor_glosa) > 0.01
+  })
+  const protocoloGlosaDivergente = protocoloGlosaExplicita !== null && glosas.length > 0 &&
+    Math.abs(sumMoney(glosas, 'valor_glosa') - protocoloGlosaExplicita) > 0.01
+  const glosaDivergente = guideGlosaDivergente || protocoloGlosaDivergente
   return {
     numero_protocolo: first(protocolScope, ['numeroProtocolo', 'numeroProtocoloPrestador']),
     numero_lote: first(protocolScope, ['numeroLotePrestador', 'numeroLote']),
@@ -247,6 +263,7 @@ const normalizeAnalysisGroup = (xml) => {
     },
     guias,
     glosas,
+    glosa_divergente: glosaDivergente,
     glosa_sem_detalhamento: valorGlosa > 0 && glosas.length === 0,
   }
 }
@@ -293,6 +310,7 @@ const normalizeAnalysis = (xml) => {
     analises,
     guias,
     glosas,
+    glosa_divergente: analises.some((item) => item.glosa_divergente),
   }
 }
 
