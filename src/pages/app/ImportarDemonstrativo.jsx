@@ -3,6 +3,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { supabase } from '../../lib/supabase/client';
 import { processarMensagemTiss } from '../../services/tissMensagensService';
+import { normalizeTissReturnXml } from '../../utils/tissRetornoNormalizer.js';
 import { calcularStatusDemonstrativo, extrairNumeroDemonstrativo, somarDemonstrativosUnicos, upsertDemonstrativo } from '../../utils/demonstrativoFinanceiro';
 import { calcularEstadoGuiaAposPagamentoRecurso, classificarTipoPagamentoTiss, criarIndicesPagamentoTiss, localizarConciliacaoPagamentoTiss } from '../../utils/tissPagamento';
 import { calcularTributosOperadora, obterBaseRateioPagamento, ratearValorEmCentavos } from '../../utils/tissTributos';
@@ -427,10 +428,16 @@ const parseXMLCompleto = (xmlText) => {
     return el ? (el.textContent || '').trim() : '';
   };
   
-  let tipoTransacao = '';
-  const tipoTransacaoEl = getElementByTagNameLocal(xmlDoc, 'tipoTransacao');
-  if (tipoTransacaoEl) {
-    tipoTransacao = tipoTransacaoEl.textContent || '';
+  let normalized = null;
+  try {
+    normalized = normalizeTissReturnXml(xmlText);
+  } catch {
+    normalized = null;
+  }
+  let tipoTransacao = normalized?.tipo_mensagem || '';
+  if (!tipoTransacao) {
+    const tipoTransacaoEl = getElementByTagNameLocal(xmlDoc, 'tipoTransacao');
+    if (tipoTransacaoEl) tipoTransacao = tipoTransacaoEl.textContent || '';
   }
   
   let dados = {
@@ -442,6 +449,7 @@ const parseXMLCompleto = (xmlText) => {
     valorTotalGlosa: 0,
     valorTotalTributos: 0,
     valorTotalLiquido: 0,
+    valorLiquidoInformado: false,
     totalLotes: 0,
     totalGuias: 0,
     demonstrativos: [],
@@ -461,8 +469,11 @@ const parseXMLCompleto = (xmlText) => {
     }
   };
   
-  if (tipoTransacao === 'DEMONSTRATIVO_PAGAMENTO') {
-    const demonstrativos = getElementsByTagNameLocal(xmlDoc, 'demonstrativoPagamento');
+  if (['DEMONSTRATIVO_PAGAMENTO', 'DEMONSTRATIVO_PAGAMENTO_ODONTOLOGICO'].includes(tipoTransacao)) {
+    const demonstrativos = [
+      ...getElementsByTagNameLocal(xmlDoc, 'demonstrativoPagamento'),
+      ...getElementsByTagNameLocal(xmlDoc, 'demonstrativoPagamentoOdonto'),
+    ];
     
     let totalInformadoLotes = 0;
     let totalLiberadoLotes = 0;
@@ -475,6 +486,8 @@ const parseXMLCompleto = (xmlText) => {
     let dadosBancarios = {};
     let cabecalhoData = null;
     let totalTributos = 0;
+    let totalLiquidoDemonstrativo = 0;
+    let possuiValorLiquidoDemonstrativo = false;
     
     for (let idx = 0; idx < demonstrativos.length; idx++) {
       const demo = demonstrativos[idx];
@@ -487,6 +500,14 @@ const parseXMLCompleto = (xmlText) => {
       const nomeOperadora = getTextContent(cabecalho, 'nomeOperadora');
       const cnpjOperadora = getTextContent(cabecalho, 'numeroCNPJ');
       const dataEmissao = getTextContent(cabecalho, 'dataEmissao');
+      const totaisLiquidosDemo = getElementByTagNameLocal(demo, 'totaisLiquidosDemonstrativo');
+      const valorLiquidoRaw = getTextContent(totaisLiquidosDemo, 'valorLiberadoDemonstrativo') ||
+        getTextContent(totaisLiquidosDemo, 'valorLiquidoDemonstrativo') ||
+        getTextContent(totaisLiquidosDemo, 'valorRecebidoDemonstrativo');
+      if (valorLiquidoRaw) {
+        totalLiquidoDemonstrativo += parseMoney(valorLiquidoRaw);
+        possuiValorLiquidoDemonstrativo = true;
+      }
       
       if (!cabecalhoData) {
         cabecalhoData = { registroANS, numeroDemonstrativo, nomeOperadora, cnpjOperadora, dataEmissao };
@@ -604,7 +625,8 @@ const parseXMLCompleto = (xmlText) => {
     dados.valorTotal = totalInformadoLotes;
     dados.valorTotalGlosa = totalGlosaLotes;
     dados.valorTotalTributos = Number(totalTributos.toFixed(2));
-    dados.valorTotalLiquido = Number((Math.max(0, totalLiberadoLotes - totalTributos)).toFixed(2));
+    dados.valorTotalLiquido = possuiValorLiquidoDemonstrativo ? Number(totalLiquidoDemonstrativo.toFixed(2)) : 0;
+    dados.valorLiquidoInformado = possuiValorLiquidoDemonstrativo;
     dados.debitosCreditos = todosDebitosCreditos;
     dados.numeroProtocolo = primeiroProtocolo;
     dados.numeroLote = primeiroLote;
@@ -621,7 +643,7 @@ const parseXMLCompleto = (xmlText) => {
       valorLiberado: totalLiberadoLotes,
       valorGlosa: totalGlosaLotes,
       valorTributos: Number(totalTributos.toFixed(2)),
-      valorLiquido: Number((Math.max(0, totalLiberadoLotes - totalTributos)).toFixed(2))
+      valorLiquido: possuiValorLiquidoDemonstrativo ? Number(totalLiquidoDemonstrativo.toFixed(2)) : 0
     };
   }
   
@@ -2301,10 +2323,10 @@ export default function ImportarDemonstrativo() {
                 <div className="p-2 bg-gradient-to-r from-sky-500 to-indigo-500 rounded-xl shadow-md">
                   <FolderOpen className="w-5 h-5 text-white" />
                 </div>
-                Importar Demonstrativos de Pagamento
+                Importar Retornos TISS
               </h1>
               <p className="mt-1 text-xs text-gray-500 sm:text-sm">
-                Processamento automático de múltiplos XML TISS - DEMONSTRATIVO_PAGAMENTO
+                Processamento centralizado de XML TISS, com classificação por tipo de retorno e validação XSD oficial
               </p>
             </div>
           </div>
