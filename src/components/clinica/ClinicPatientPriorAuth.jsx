@@ -23,6 +23,9 @@ export default function ClinicPatientPriorAuth({tenantId,pacienteId,unidadeId}){
  const [message,setMessage]=useState('')
  const [anexoFile,setAnexoFile]=useState(null)
  const [filter,setFilter]=useState('abertas')
+ const [searchText,setSearchText]=useState('')
+ const [planFilter,setPlanFilter]=useState('todos')
+ const [validityFilter,setValidityFilter]=useState('todas')
  const [links,setLinks]=useState({loading:false,rows:[],error:''})
  useEffect(()=>{
   let active=true
@@ -51,7 +54,17 @@ export default function ClinicPatientPriorAuth({tenantId,pacienteId,unidadeId}){
  const current=state.rows.filter(r=>!replaced.has(r.id))
  const expiry=r=>r.validade_ate?Math.round((Date.parse(r.validade_ate)-Date.parse(today()))/86400000):null
  const due=current.filter(r=>['retorno_registrado','vinculada'].includes(r.status)&&expiry(r)!==null&&expiry(r)<=7)
- const rows=current.filter(r=>filter==='todas'||filter==='renovar'&&due.some(v=>v.id===r.id)||filter==='abertas'&&!['vinculada','cancelada','negada'].includes(r.status)||filter===r.status)
+ const normalizeSearch=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+ const rows=current.filter(r=>{
+  const plan=state.beneficios.find(b=>b.id===r.beneficiario_id)
+  const haystack=normalizeSearch([r.numero_guia_operadora,r.senha_autorizacao,r.protocolo,plan?.convenios?.nome,plan?.plano,plan?.numero_carteira,...(r.itens||[]).flatMap(i=>[i.codigo,i.descricao])].join(' '))
+  const matchesSearch=!searchText.trim()||haystack.includes(normalizeSearch(searchText.trim()))
+  const matchesPlan=planFilter==='todos'||r.beneficiario_id===planFilter
+  const days=expiry(r)
+  const matchesValidity=validityFilter==='todas'||validityFilter==='vencidas'&&days!==null&&days<0||validityFilter==='7dias'&&days!==null&&days>=0&&days<=7||validityFilter==='validas'&&days!==null&&days>7||validityFilter==='sem_data'&&days===null
+  const matchesStatus=filter==='todas'||filter==='renovar'&&due.some(v=>v.id===r.id)||filter==='abertas'&&!['vinculada','cancelada','negada'].includes(r.status)||filter===r.status
+  return matchesSearch&&matchesPlan&&matchesValidity&&matchesStatus
+ })
  const activePlans=state.beneficios.filter(b=>b.ativo)
  const defaultPlan=activePlans.length===1?activePlans[0].id:''
  const selectedPlan=state.beneficios.find(b=>b.id===form?.beneficiario_id)
@@ -126,8 +139,26 @@ export default function ClinicPatientPriorAuth({tenantId,pacienteId,unidadeId}){
    <label className="block text-xs font-semibold">Observações / referência do retorno<textarea maxLength={6000} rows={3} className={clinicFieldClass+' mt-1'} value={form.observacoes||''} onChange={e=>change('observacoes',e.target.value)}/></label>
    <div className="flex justify-end gap-2"><button type="button" disabled={saving} className={clinicSecondaryButtonClass} onClick={()=>{setForm(null);setAnexoFile(null)}}>Cancelar</button><button disabled={saving} type="submit" className={clinicPrimaryButtonClass}>{saving?'Salvando...':form.direto?'Salvar autorização':'Salvar registro'}</button></div>
   </form>}
-  <select aria-label="Filtrar solicitações" className={clinicFieldClass+' max-w-xs'} value={filter} onChange={e=>setFilter(e.target.value)}><option value="abertas">Em acompanhamento</option><option value="renovar">Vencidas ou a vencer em 7 dias</option><option value="todas">Todas</option>{Object.entries(labels).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>
-  {rows.length?rows.map(r=><article key={r.id} className="space-y-3 rounded-xl border border-slate-200 p-3"><div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-semibold text-sm">{state.beneficios.find(b=>b.id===r.beneficiario_id)?.convenios?.nome||'Convênio'} · {r.numero_guia_operadora||'Sem número de guia'}</p><p className="text-xs text-slate-500">Versão {r.versao} · Protocolo {r.protocolo||'—'} · Validade {date(r.validade_ate)}</p><p className="text-xs font-semibold text-blue-700">Cobertura: {r.cobertura_inicio?date(r.cobertura_inicio)+' a '+date(r.cobertura_fim):'Sem período adicional informado'}</p></div><ClinicStatusBadge tone={r.status==='vinculada'?'emerald':r.status==='negada'?'rose':'amber'}>{labels[r.status]}</ClinicStatusBadge></div>
+  <section aria-label="Filtros de autorizações" className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+   <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="text-sm font-semibold text-slate-800">Localizar autorização</h4><span className="text-xs text-slate-500">{rows.length} de {current.length} registro(s) atual(is)</span></div>
+   <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+    <label className="text-xs font-semibold sm:col-span-2">Buscar por guia, senha, protocolo, convênio ou procedimento<input type="search" placeholder="Digite número, código ou descrição..." className={clinicFieldClass+' mt-1'} value={searchText} onChange={e=>setSearchText(e.target.value)}/></label>
+    <label className="text-xs font-semibold">Plano<select className={clinicFieldClass+' mt-1'} value={planFilter} onChange={e=>setPlanFilter(e.target.value)}><option value="todos">Todos os planos</option>{state.beneficios.map(b=><option key={b.id} value={b.id}>{b.convenios?.nome||'Convênio'} · {b.numero_carteira}</option>)}</select></label>
+    <label className="text-xs font-semibold">Validade<select className={clinicFieldClass+' mt-1'} value={validityFilter} onChange={e=>setValidityFilter(e.target.value)}><option value="todas">Todas</option><option value="vencidas">Vencidas</option><option value="7dias">Vencem em até 7 dias</option><option value="validas">Válidas por mais de 7 dias</option><option value="sem_data">Sem validade informada</option></select></label>
+    <label className="text-xs font-semibold">Situação<select aria-label="Filtrar solicitações por situação" className={clinicFieldClass+' mt-1'} value={filter} onChange={e=>setFilter(e.target.value)}><option value="abertas">Em acompanhamento</option><option value="renovar">Vencidas ou a vencer em 7 dias</option><option value="todas">Todas</option>{Object.entries(labels).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
+    <div className="flex items-end"><button type="button" className={clinicSecondaryButtonClass+' w-full'} onClick={()=>{setSearchText('');setPlanFilter('todos');setValidityFilter('todas');setFilter('abertas')}}>Limpar filtros</button></div>
+   </div>
+  </section>
+  {rows.length?rows.map(r=><article key={r.id} className="space-y-3 rounded-xl border border-slate-200 p-3"><div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{state.beneficios.find(b=>b.id===r.beneficiario_id)?.convenios?.nome||'Convênio'} · {state.beneficios.find(b=>b.id===r.beneficiario_id)?.plano||'Plano não informado'}</p><p className="mt-1 break-all text-lg font-bold text-slate-900">Guia {r.numero_guia_operadora||'Sem número'}</p><p className="text-xs text-slate-500">Carteira: {state.beneficios.find(b=>b.id===r.beneficiario_id)?.numero_carteira||'—'} · Versão {r.versao}</p></div><ClinicStatusBadge tone={r.status==='vinculada'?'emerald':r.status==='negada'||r.status==='cancelada'?'rose':'amber'}>{labels[r.status]}</ClinicStatusBadge></div>
+   <div className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-3 text-xs sm:grid-cols-3 xl:grid-cols-6">
+    <div><p className="text-slate-500">Solicitação</p><p className="mt-1 font-semibold">{date(r.solicitado_em)}</p></div>
+    <div><p className="text-slate-500">Retorno</p><p className="mt-1 font-semibold">{date(r.retorno_em)}</p></div>
+    <div><p className="text-slate-500">Validade da senha</p><p className="mt-1 font-semibold">{date(r.validade_ate)}</p></div>
+    <div><p className="text-slate-500">Cobertura inicial</p><p className="mt-1 font-semibold">{date(r.cobertura_inicio)}</p></div>
+    <div><p className="text-slate-500">Cobertura final</p><p className="mt-1 font-semibold">{date(r.cobertura_fim)}</p></div>
+    <div><p className="text-slate-500">Senha</p><p className="mt-1 break-all font-semibold">{r.senha_autorizacao||'—'}</p></div>
+   </div>
+   <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500"><span>Protocolo: <strong className="text-slate-700">{r.protocolo||'—'}</strong></span><span>Criada em: <strong className="text-slate-700">{new Date(r.created_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})}</strong></span></div>
    {due.some(v=>v.id===r.id)&&<p className="text-xs text-amber-700">{expiry(r)<0?'Validade vencida':'Validade próxima: '+expiry(r)+' dia(s)'}</p>}
    <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="bg-slate-50 text-left"><th className="p-2">Procedimento</th><th className="p-2">Solicitada</th><th className="p-2">Concedida (registro)</th></tr></thead><tbody>{r.itens.map(i=><tr key={i.tabela+':'+i.codigo} className="border-t"><td className="p-2">{i.tabela} · {i.codigo} — {i.descricao}</td><td className="p-2">{i.solicitada}</td><td className="p-2">{i.concedida}</td></tr>)}</tbody></table></div>
    <ClinicAuthorizationAttachments tenantId={tenantId} pacienteId={pacienteId} metadata={{tipo:'autorizacao_clinica',autorizacao_solicitacao_id:r.solicitacao_id}} title="Anexos da autorização" compact/>
