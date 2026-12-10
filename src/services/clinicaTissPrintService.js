@@ -992,13 +992,6 @@ export async function gerarRelacaoContasLoteTissPdfClinica({ tenantId, lote, det
     : { data: null, error: null };
   if (configOperadoraError) throw configOperadoraError;
   const configOperadora = cadastroConfigOperadora || operadora.configuracoes || operadora.configuracao || {};
-  const { data: contatosOperadora, error: contatosOperadoraError } = convenioId
-    ? await supabase.from('clinica_convenio_contatos')
-      .select('setor,nome,cargo,telefone,whatsapp,email,principal,ativo')
-      .eq('tenant_id', tenantId).eq('convenio_id', convenioId).eq('ativo', true)
-      .order('principal', { ascending: false })
-    : { data: [], error: null };
-  if (contatosOperadoraError) throw contatosOperadoraError;
   const enderecoClinica = [
     clean(unidadeRelacao?.logradouro || tenant?.configuracoes?.endereco),
     clean(unidadeRelacao?.numero),
@@ -1134,6 +1127,7 @@ export async function gerarRelacaoContasLoteTissPdfClinica({ tenantId, lote, det
     doc.setPage(page); doc.setFont('helvetica', 'normal'); doc.setFontSize(7)
     doc.text('Lote ' + numero + ' | Página ' + page + ' de ' + pages, 196, pageHeight - 7, { align: 'right' })
   }
+  const dataGeracao = new Date()
   const fileName = nomeArquivoRelacao(numero, convenio, unidade, dataGeracao, detalhado)
   doc.autoPrint()
   const url = doc.output('bloburl')
