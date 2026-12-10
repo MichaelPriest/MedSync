@@ -528,6 +528,11 @@ const normalizeStatusProtocol = (xml) => {
         terminal: status.terminal,
         sucesso: status.success,
         valor_total_lote_informativo: firstMoney(detail, ['valorTotalLote']),
+        valores_lote_informativos: {
+          valor_processado: firstMoney(detail, ['valorProcessado']),
+          valor_glosa: firstMoney(detail, ['valorGlosa']),
+          valor_liberado: firstMoney(detail, ['valorLiberado']),
+        },
         totais: {
           valor_informado: 0,
           valor_processado: 0,
