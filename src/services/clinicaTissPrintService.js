@@ -958,12 +958,7 @@ export async function gerarRelacaoContasLoteTissPdfClinica({ tenantId, lote, det
   const numero = clean(lote.numero_lote) || lote.id
   const convenio = clean(lote.convenios?.nome) || clean(contas[0]?.convenio?.nome) || '—'
   const unidade = clean(contas[0]?.unidade?.nome) || '—'
-  const competencia = /^\d{4}-\d{2}$/.test(clean(lote.competencia))
-    ? lote.competencia.slice(5, 7) + '/' + lote.competencia.slice(0, 4)
-    : clean(lote.competencia) || '—'
   const total = contas.reduce((sum, item) => sum + Number(item.valorVinculo ?? item.guia.valor_total ?? 0), 0)
-  const dataGeracao = new Date()
-  const geradoEm = dataGeracao.toLocaleString('pt-BR')
   const { data: tenant, error: tenantError } = await supabase
     .from('tenants')
     .select('*')
@@ -1004,7 +999,6 @@ export async function gerarRelacaoContasLoteTissPdfClinica({ tenantId, lote, det
       .order('principal', { ascending: false })
     : { data: [], error: null };
   if (contatosOperadoraError) throw contatosOperadoraError;
-  const contatoPrincipal = (contatosOperadora || []).find((item) => item.principal) || contatosOperadora?.[0] || {};
   const enderecoClinica = [
     clean(unidadeRelacao?.logradouro || tenant?.configuracoes?.endereco),
     clean(unidadeRelacao?.numero),
