@@ -9,6 +9,8 @@ import {
   requireRole,
 } from '../_shared/auth.ts'
 import { normalizeTissReturnXml, TISS_RETURN_TYPES } from '../_shared/tiss-return.ts'
+import { isTissAnalysisFinalized, normalizeTissProtocolStatus } from '../_shared/tissDomains.ts'
+import { validateTissPayload } from '../_shared/tissSchemaValidation.ts'
 import {
   guideIdForGlosa,
   guideLookupKeys,
@@ -19,7 +21,7 @@ import { applyResourceReturnGroups } from '../_shared/tissResourceApplication.ts
 
 const ADMIN_ROLES = ['admin_grupo']
 const STORAGE_BUCKET = 'anexos'
-const PROCESSOR_VERSION = '2026-12-10.1'
+const PROCESSOR_VERSION = '2026-12-10.2'
 const nowIso = () => new Date().toISOString()
 const asNumber = (value: unknown) => Number.isFinite(Number(value)) ? Number(value) : 0
 const asObject = (value: unknown): Record<string, any> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, any> : {}
@@ -169,9 +171,7 @@ const semanticGlosaKey = (item: Record<string, any>, protocol: unknown) => [
   String(item.sequencial_item || ''), String(item.codigo_glosa || ''), String(item.codigo_procedimento || ''), asNumber(item.valor_glosa).toFixed(2),
 ].join('|')
 
-async function applyAnalysisReturn(admin: any, queue: any, normalized: any, options: { source?: string; createDemonstrative?: boolean } = {}) {
-  const source = String(options.source || 'webservice_tiss')
-  const statusFallback = source === 'status_protocolo_tiss'
+async function applyAnalysisReturn(admin: any, queue: any, normalized: any, options: { createDemonstrative?: boolean } = {}) {
   const candidates = await loadConciliationCandidates(admin, queue.tenant_id, queue.convenio_id)
   const payload = asObject(normalized.payload)
   const totals = asObject(payload.totais)
@@ -179,114 +179,75 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any, opti
   const conciliation = resolved.row
   const metadata = asObject(conciliation.metadata)
   const reportedGlosa = Math.max(0, asNumber(totals.valor_glosa))
-  const protocolStatus = String(payload.situacao_protocolo || payload.status || '').trim()
-  const pendingStatuses = new Set(['1', '2', '7', '8', '9', '10'])
-  const hasPendingGuide = asArray(payload.guias).some((guide) => pendingStatuses.has(String(asObject(guide).situacao_guia || '').trim()))
-  const analysisPending = statusFallback || pendingStatuses.has(protocolStatus) || hasPendingGuide
+  const protocolStatus = String(payload.situacao_protocolo || '').trim()
+  const guides = asArray(payload.guias)
+  const analysisPending = !isTissAnalysisFinalized(protocolStatus) || guides.some((guide) => !isTissAnalysisFinalized(asObject(guide).situacao_guia))
   const totalGlosa = analysisPending ? 0 : reportedGlosa
+  const detailedGlosas = asArray(payload.glosas).filter((item) => asNumber(item?.valor_glosa) > 0)
+  const glosaSemDetalhamento = !analysisPending && totalGlosa > 0 && detailedGlosas.length === 0
   const analysisEntry: Record<string, any> = {
-    origem: source, tiss_mensagem_id: queue.id, numero_demonstrativo: normalized.numero_demonstrativo || null,
+    origem: 'webservice_tiss', tiss_mensagem_id: queue.id, numero_demonstrativo: normalized.numero_demonstrativo || null,
     numero_protocolo: normalized.numero_protocolo || null, numero_lote: payload.numero_lote || conciliation.numero_lote || null,
     versao_tiss: normalized.versao_tiss, data_emissao: payload.data_emissao || null,
+    situacao_protocolo: protocolStatus || null,
     valor_informado: asNumber(totals.valor_informado), valor_processado: asNumber(totals.valor_processado),
     valor_liberado: asNumber(totals.valor_liberado), valor_glosa: reportedGlosa, valor_glosa_aplicavel: totalGlosa,
-    analise_pendente: analysisPending, quantidade_guias: asArray(payload.guias).length,
-    storage_path: queue.storage_path,
+    analise_pendente: analysisPending, glosa_sem_detalhamento: glosaSemDetalhamento,
+    quantidade_guias: guides.length, storage_path: queue.storage_path,
   }
   analysisEntry.chave_movimento = semanticAnalysisKey(analysisEntry)
-  const historyField = statusFallback ? 'status_protocolos_tiss' : 'demonstrativos_analise_tiss'
-  const analysisHistory = appendUnique(asArray(metadata[historyField]), [analysisEntry], (item) => semanticAnalysisKey(item))
-  const paymentConfirmedByStatus = statusFallback && protocolStatus === '6' && analysisEntry.valor_liberado > 0
+  const analysisHistory = appendUnique(asArray(metadata.demonstrativos_analise_tiss), [analysisEntry], (item) => semanticAnalysisKey(item))
   const currentPaid = Math.max(0, asNumber(conciliation.valor_pago))
-  const nextPaid = paymentConfirmedByStatus ? Math.max(currentPaid, analysisEntry.valor_liberado) : currentPaid
-  const hasPayment = nextPaid > 0
+  const hasPayment = currentPaid > 0
   const currentStatus = String(conciliation.status || '')
   const nextStatus = analysisPending
     ? (hasPayment ? currentStatus : (['com_glosa', 'conciliada_com_glosa'].includes(currentStatus) ? 'pendente' : currentStatus))
     : totalGlosa > 0
       ? (hasPayment ? 'conciliada_com_glosa' : 'com_glosa')
-      : statusFallback
-        ? (paymentConfirmedByStatus ? 'conciliada' : currentStatus)
-        : (hasPayment ? 'conciliada' : (['com_glosa', 'conciliada_com_glosa'].includes(currentStatus) ? 'pendente' : currentStatus))
-  const informed = Math.max(0, asNumber(totals.valor_informado))
-  const statusPaymentEntry = paymentConfirmedByStatus ? {
-    origem: 'status_protocolo_tiss',
-    tiss_mensagem_id: queue.id,
-    numero_protocolo: normalized.numero_protocolo || null,
-    numero_lote: payload.numero_lote || conciliation.numero_lote || null,
-    tipo_pagamento_tiss: 'STATUS_6',
-    data_pagamento: null,
-    valor_informado: analysisEntry.valor_informado,
-    valor_processado: analysisEntry.valor_processado,
-    valor_liberado: analysisEntry.valor_liberado,
-    valor_pago: analysisEntry.valor_liberado,
-    valor_glosa: totalGlosa,
-    versao_tiss: normalized.versao_tiss,
-    storage_path: queue.storage_path,
-    status_protocolo: protocolStatus,
-    data_pagamento_indisponivel: true,
-  } : null
-  if (statusPaymentEntry) statusPaymentEntry.chave_movimento = semanticPaymentKey(statusPaymentEntry)
-  const paymentHistory = statusPaymentEntry
-    ? appendUnique(asArray(conciliation.historico_pagamentos), [statusPaymentEntry], (item) => semanticPaymentKey(asObject(item)))
-    : asArray(conciliation.historico_pagamentos)
+      : (hasPayment ? 'conciliada' : (['com_glosa', 'conciliada_com_glosa'].includes(currentStatus) ? 'pendente' : currentStatus))
 
   const { error: updateError } = await admin.from('conciliacoes').update({
-    valor_cobrado: asNumber(conciliation.valor_cobrado) > 0 ? conciliation.valor_cobrado : informed,
-    valor_pago: nextPaid,
-    valor_pago_sem_recurso: paymentConfirmedByStatus
-      ? Math.max(asNumber(conciliation.valor_pago_sem_recurso), analysisEntry.valor_liberado)
-      : asNumber(conciliation.valor_pago_sem_recurso),
+    valor_cobrado: asNumber(conciliation.valor_cobrado) > 0 ? conciliation.valor_cobrado : asNumber(totals.valor_informado),
+    // Demonstrativo de análise e status de protocolo nunca comprovam pagamento.
+    valor_pago: currentPaid,
+    valor_pago_sem_recurso: asNumber(conciliation.valor_pago_sem_recurso),
     valor_glosa: totalGlosa,
     valor_glosa_original: analysisPending
       ? asNumber(conciliation.valor_glosa_original)
       : Math.max(asNumber(conciliation.valor_glosa_original), asNumber(conciliation.valor_glosa), totalGlosa),
-    historico_pagamentos: paymentHistory,
+    historico_pagamentos: asArray(conciliation.historico_pagamentos),
     status: nextStatus,
     metadata: {
       ...metadata,
-      ...(statusFallback ? {
-        status_protocolos_tiss: analysisHistory,
-        ultimo_status_protocolo_tiss: analysisEntry,
-        resumo_status_protocolo_tiss: {
-          valor_processado: analysisEntry.valor_processado,
-          valor_liberado: analysisEntry.valor_liberado,
-          valor_glosa: analysisEntry.valor_glosa,
-          quantidade_guias: analysisEntry.quantidade_guias,
-          status_protocolo: protocolStatus || null,
+      demonstrativos_analise_tiss: analysisHistory,
+      ultimo_demonstrativo_analise_tiss: analysisEntry,
+      resumo_analise_tiss: {
+        valor_informado: analysisEntry.valor_informado,
+        valor_processado: analysisEntry.valor_processado,
+        valor_liberado: analysisEntry.valor_liberado,
+        valor_glosa: analysisEntry.valor_glosa,
+        valor_glosa_aplicavel: analysisEntry.valor_glosa_aplicavel,
+        analise_pendente: analysisEntry.analise_pendente,
+        glosa_sem_detalhamento: analysisEntry.glosa_sem_detalhamento,
+        quantidade_guias: analysisEntry.quantidade_guias,
+      },
+      ...(analysisPending ? {
+        retorno_tiss_pendente: {
+          situacao_protocolo: protocolStatus || null,
+          situacao_protocolo_label: normalizeTissProtocolStatus(protocolStatus).label,
+          guias_aguardando_conclusao: guides.filter((guide) => !isTissAnalysisFinalized(asObject(guide).situacao_guia)).length,
+          valor_glosa_informado_operadora: reportedGlosa,
+          valor_glosa_aplicavel: 0,
+          aguardando_conclusao_analise: true,
         },
-        ...(paymentConfirmedByStatus ? {
-          pagamento_confirmado_status_protocolo: {
-            tiss_mensagem_id: queue.id,
-            numero_protocolo: normalized.numero_protocolo || null,
-            numero_lote: payload.numero_lote || conciliation.numero_lote || null,
-            valor_pago: analysisEntry.valor_liberado,
-            valor_glosa: totalGlosa,
-            status_protocolo: protocolStatus,
-            data_pagamento: null,
-            data_pagamento_indisponivel: true,
-            confirmado_em: nowIso(),
-          },
-        } : {}),
-      } : {
-        demonstrativos_analise_tiss: analysisHistory,
-        ultimo_demonstrativo_analise_tiss: analysisEntry,
-        resumo_analise_tiss: {
-          valor_informado: analysisEntry.valor_informado, valor_processado: analysisEntry.valor_processado,
-          valor_liberado: analysisEntry.valor_liberado, valor_glosa: analysisEntry.valor_glosa,
-          valor_glosa_aplicavel: analysisEntry.valor_glosa_aplicavel,
-          analise_pendente: analysisEntry.analise_pendente,
-          quantidade_guias: analysisEntry.quantidade_guias,
+      } : { retorno_tiss_pendente: null }),
+      ...(glosaSemDetalhamento ? {
+        glosa_tiss_requer_revisao: {
+          valor: totalGlosa,
+          motivo: 'O demonstrativo informa valor de glosa, mas não contém motivo/código ou detalhamento suficiente para criar itens de recurso.',
+          aguardando_detalhamento: true,
         },
-        ...(analysisPending ? {
-          retorno_tiss_pendente: {
-            situacao_protocolo: protocolStatus || null,
-            guias_aguardando_informacao: asArray(payload.guias).filter((guide) => pendingStatuses.has(String(asObject(guide).situacao_guia || '').trim())).length,
-            valor_glosa_informado_operadora: reportedGlosa,
-            aguardando_conclusao_analise: true,
-          },
-        } : { retorno_tiss_pendente: null }),
-      }),
+      } : {}),
       ultimo_retorno_tiss_em: nowIso(),
     },
     updated_at: nowIso(),
@@ -294,9 +255,6 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any, opti
   if (updateError) throw updateError
 
   const guideResult = await materializeAnalysisGuides({ admin, queue, conciliation, normalized })
-  const statusPaymentGuides = paymentConfirmedByStatus
-    ? await applyPaymentGuides(admin, queue, conciliation, { guias: asArray(payload.guias) }, null)
-    : { atualizadas: 0 }
   const { data: existingGlosas, error: glosaLoadError } = await admin.from('glosas')
     .select('id, codigo_glosa, valor, metadata').eq('tenant_id', queue.tenant_id).eq('conciliacao_id', conciliation.id).limit(5000)
   if (glosaLoadError) throw glosaLoadError
@@ -305,8 +263,9 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any, opti
     return m.tiss_semantic_key || semanticGlosaKey({ ...m, codigo_glosa: row.codigo_glosa, valor_glosa: row.valor }, m.numero_protocolo || normalized.numero_protocolo)
   }).filter(Boolean))
 
-  let glosaItems = analysisPending ? [] : asArray(payload.glosas).filter((item) => asNumber(item?.valor_glosa) > 0)
-  if (!analysisPending && !glosaItems.length && totalGlosa > 0) glosaItems = [{ sequencial_item: 'TOTAL', valor_glosa: totalGlosa, sem_detalhamento: true }]
+  // Nunca inventa uma glosa genérica pelo saldo entre informado e liberado.
+  // Só materializa itens que tenham valor e origem/código identificável no XML.
+  const glosaItems = analysisPending ? [] : detailedGlosas
   const inserts: any[] = []
   for (const raw of glosaItems) {
     const item = asObject(raw)
@@ -316,8 +275,9 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any, opti
     inserts.push({
       tenant_id: queue.tenant_id, conciliacao_id: conciliation.id, unidade_id: conciliation.unidade_id,
       convenio_id: queue.convenio_id, guia_tiss_id: guideIdForGlosa(guideResult.idsByKey, item),
-      codigo_glosa: item.codigo_glosa || null, descricao: item.descricao_procedimento || null,
-      motivo: item.codigo_glosa ? `Glosa TISS ${item.codigo_glosa}` : 'Glosa informada no demonstrativo TISS',
+      codigo_glosa: item.codigo_glosa || null,
+      descricao: item.descricao_glosa || item.descricao_procedimento || null,
+      motivo: item.codigo_glosa ? `Glosa TISS ${item.codigo_glosa}` : (item.descricao_glosa || 'Glosa informada no demonstrativo TISS'),
       valor: Math.max(0, asNumber(item.valor_glosa)), status: 'pendente',
       data_identificacao: validDate(payload.data_emissao) || new Date().toISOString().slice(0, 10),
       metadata: {
@@ -326,8 +286,9 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any, opti
         versao_tiss: normalized.versao_tiss, sequencial_item: item.sequencial_item || null,
         numero_guia_prestador: item.numero_guia_prestador || null, numero_guia_operadora: item.numero_guia_operadora || null,
         codigo_tabela: item.codigo_tabela || null, codigo_procedimento: item.codigo_procedimento || null,
+        codigo_glosa: item.codigo_glosa || null, descricao_glosa: item.descricao_glosa || null,
         valor_informado: asNumber(item.valor_informado), valor_processado: asNumber(item.valor_processado),
-        valor_liberado: asNumber(item.valor_liberado), sem_detalhamento: Boolean(item.sem_detalhamento),
+        valor_liberado: asNumber(item.valor_liberado), sem_detalhamento: false,
       },
     })
   }
@@ -343,15 +304,14 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any, opti
     ? null
     : await ensureImportedDemonstrative({ admin, queue, conciliation, normalized })
   return {
-    tipo: statusFallback ? 'status_protocolo' : 'analise_conta', fonte: source,
+    tipo: 'analise_conta', fonte: 'webservice_tiss',
     conciliacoes: [conciliation.id], criterio_vinculo: resolved.criterion,
     demonstrativo_importado_id: demonstrative?.id || null, guias_encontradas: guideResult.total,
     guias_inseridas: guideResult.inserted, guias_atualizadas: guideResult.updated,
     glosas_inseridas: inserts.length, valor_glosa: totalGlosa, valor_glosa_informado: reportedGlosa,
+    glosa_sem_detalhamento: glosaSemDetalhamento,
     analise_pendente: analysisPending, valor_liberado: asNumber(totals.valor_liberado),
-    pagamento_confirmado_status_protocolo: paymentConfirmedByStatus,
-    valor_pago_status_protocolo: paymentConfirmedByStatus ? analysisEntry.valor_liberado : 0,
-    guias_pagamento_status_atualizadas: statusPaymentGuides.atualizadas,
+    valor_pago_alterado: false,
   }
 }
 
@@ -609,6 +569,9 @@ async function processMessage(admin: any, tenantId: string, messageId: string, a
     const supported = Object.values(TISS_RETURN_TYPES)
     const queueType = supported.includes(queue.tipo_mensagem) ? queue.tipo_mensagem : supported.includes(expectedType) ? expectedType : undefined
     const normalized = normalizeTissReturnXml(xml, { version: queue.versao_tiss || undefined, type: queueType })
+    // Nenhum retorno pode alterar valores financeiros sem validação do XSD oficial.
+    // O runtime possui os pacotes ANS 4.01.00 e 4.03.00; versões sem bundle ficam em erro/revisão.
+    const schemaValidation = validateTissPayload(xml, normalized.versao_tiss)
     let application: any
     if (normalized.tipo_mensagem === TISS_RETURN_TYPES.ANALISE_CONTA) {
       const payload = asObject(normalized.payload)
@@ -620,6 +583,7 @@ async function processMessage(admin: any, tenantId: string, messageId: string, a
           const group = asObject(rawGroup)
           const scopedPayload = {
             ...payload,
+            situacao_protocolo: group.situacao_protocolo || null,
             numero_protocolo: group.numero_protocolo || null,
             numero_lote: group.numero_lote || null,
             totais: asObject(group.totais),
@@ -659,6 +623,15 @@ async function processMessage(admin: any, tenantId: string, messageId: string, a
         else if ([TISS_RETURN_TYPES.PAGAMENTO, TISS_RETURN_TYPES.PAGAMENTO_ODONTOLOGICO].includes(normalized.tipo_mensagem)) application = await applyPaymentReturn(admin, queue, normalized, allowedConciliationIds)
     else if (normalized.tipo_mensagem === TISS_RETURN_TYPES.SITUACAO_DEMONSTRATIVO_RETORNO) application = await applyDemonstrativeSituation(admin, queue, normalized)
     else if ([TISS_RETURN_TYPES.RETORNO_RECURSO_GLOSA, TISS_RETURN_TYPES.STATUS_RECURSO_GLOSA].includes(normalized.tipo_mensagem)) application = await applyResourceReturnGroups({ admin, queue, normalized, xml })
+    else if ([TISS_RETURN_TYPES.RETORNO_TECNICO_INFORMATIVO, TISS_RETURN_TYPES.ERRO_NEGOCIO].includes(normalized.tipo_mensagem)) application = {
+      tipo: normalized.tipo_mensagem,
+      somente_informativo: normalized.tipo_mensagem === TISS_RETURN_TYPES.RETORNO_TECNICO_INFORMATIVO,
+      alteracao_financeira: false,
+      numero_protocolo: normalized.numero_protocolo || normalized.payload?.numero_protocolo || null,
+      numero_lote: normalized.payload?.numero_lote || null,
+      codigo_erro: normalized.payload?.codigo_erro || null,
+      descricao_erro: normalized.payload?.descricao_erro || null,
+    }
     else throw new Error(`Tipo TISS ainda não aplicável pelo processador: ${normalized.tipo_mensagem}.`)
 
     const completedAt = nowIso()
@@ -669,6 +642,7 @@ async function processMessage(admin: any, tenantId: string, messageId: string, a
       quantidade_glosas: asArray(normalized.payload?.glosas).length, quantidade_movimentos: asArray(normalized.payload?.movimentos).length,
       quantidade_analises: asArray(normalized.payload?.analises).length,
       quantidade_grupos_recurso: Number(application?.grupos_processados || 0),
+      validacao_xsd_ans: { validado: schemaValidation.validated, versao: schemaValidation.version, schema: schemaValidation.schema, source_manifest_sha256: schemaValidation.source_manifest_sha256 },
       quantidade_itens_recurso: asArray(normalized.payload?.itens).length, status_demonstrativo: normalized.payload?.status || null,
       status_demonstrativo_label: normalized.payload?.status_label || null, tipo_demonstrativo_ans: normalized.payload?.tipo_demonstrativo_ans || null,
     }
