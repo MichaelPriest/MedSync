@@ -387,30 +387,22 @@ const normalizeStatusProtocol = (xml) => {
     for (const detail of details) {
       const status = normalizeTissProtocolStatus(first(detail, ['statusProtocolo']))
       const guideBlocks = blocks(detail, ['guias'])
-      const guias = []
-      const glosas = []
-
-      for (const guideXml of guideBlocks) {
+      const guias = guideBlocks.map((guideXml) => {
         const guide = normalizeGuide(guideXml)
-        if (guide.numero_guia_prestador || guide.numero_guia_operadora || guide.valor_processado || guide.valor_liberado || guide.valor_glosa) {
-          guias.push(guide)
-        }
-        glosas.push(...normalizeGlosaItems(guideXml).map((item) => ({
-          ...item,
+        return {
           numero_guia_prestador: guide.numero_guia_prestador,
           numero_guia_operadora: guide.numero_guia_operadora,
-        })))
-      }
+          numero_carteira: guide.numero_carteira,
+          nome_beneficiario: guide.nome_beneficiario,
+        }
+      }).filter((guide) => guide.numero_guia_prestador || guide.numero_guia_operadora)
 
-      const totalScope = blocks(detail, ['valorTotalLote'])[0] || detail
-      const valorProcessado = firstMoney(totalScope, ['valorProcessado'])
-      const valorLiberado = firstMoney(totalScope, ['valorLiberado'])
-      const valorGlosa = firstMoney(totalScope, ['valorGlosa'])
       const numeroProtocolo = first(detail, ['numeroProtocolo'])
       const numeroLote = first(detail, ['numeroLote'])
+      if (!numeroProtocolo && !numeroLote && !status.code && !guias.length) continue
 
-      if (!numeroProtocolo && !numeroLote && !status.code && !guias.length && !valorProcessado && !valorLiberado && !valorGlosa) continue
-
+      // STATUS_PROTOCOLO is operational tracking only. valorTotalLote is not
+      // a payment/analysis demonstrative and must never be converted into glosa.
       analises.push({
         fonte: 'STATUS_PROTOCOLO',
         numero_protocolo: numeroProtocolo,
@@ -420,14 +412,15 @@ const normalizeStatusProtocol = (xml) => {
         situacao_protocolo_label: status.label,
         terminal: status.terminal,
         sucesso: status.success,
+        valor_total_lote_informativo: firstMoney(detail, ['valorTotalLote']),
         totais: {
           valor_informado: 0,
-          valor_processado: valorProcessado,
-          valor_liberado: valorLiberado,
-          valor_glosa: valorGlosa,
+          valor_processado: 0,
+          valor_liberado: 0,
+          valor_glosa: 0,
         },
         guias,
-        glosas,
+        glosas: [],
       })
     }
   }
@@ -441,10 +434,11 @@ const normalizeStatusProtocol = (xml) => {
     status_label: firstGroup.situacao_protocolo_label || '',
     terminal: Boolean(firstGroup.terminal),
     sucesso: Boolean(firstGroup.sucesso),
-    totais: firstGroup.totais || {},
+    valor_total_lote_informativo: firstGroup.valor_total_lote_informativo || 0,
+    totais: { valor_informado: 0, valor_processado: 0, valor_liberado: 0, valor_glosa: 0 },
     analises,
     guias: analises.flatMap((item) => item.guias || []),
-    glosas: analises.flatMap((item) => item.glosas || []),
+    glosas: [],
   }
 }
 
