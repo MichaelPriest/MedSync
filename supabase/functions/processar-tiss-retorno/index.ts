@@ -137,11 +137,6 @@ function resolveConciliation({ candidates, explicitId, protocol, lot }: { candid
 
 async function ensureImportedDemonstrative({ admin, queue, conciliation, normalized }: any) {
   const number = String(normalized.numero_demonstrativo || `TISS-${String(queue.hash_sha256).slice(0, 16)}`)
-  const { data: existing, error: existingError } = await admin.from('demonstrativos_importados')
-    .select('id, metadata').eq('tenant_id', queue.tenant_id).eq('conciliacao_id', conciliation.id).eq('numero_demonstrativo', number).limit(20)
-  if (existingError) throw existingError
-  const byMessage = (existing || []).find((row: any) => asObject(row.metadata).tiss_mensagem_id === queue.id)
-  if (byMessage) return { id: byMessage.id, duplicate: true }
   const payload = asObject(normalized.payload)
   const totals = asObject(payload.totais)
   const isAnalysis = normalized.tipo_mensagem === TISS_RETURN_TYPES.ANALISE_CONTA
@@ -157,6 +152,28 @@ async function ensureImportedDemonstrative({ admin, queue, conciliation, normali
     valor_glosa_informado_operadora: asNumber(totals.valor_glosa),
     valor_glosa_aplicavel: glosaBlocked ? 0 : asNumber(totals.valor_glosa),
   } : totals
+  const { data: existing, error: existingError } = await admin.from('demonstrativos_importados')
+    .select('id, metadata').eq('tenant_id', queue.tenant_id).eq('conciliacao_id', conciliation.id).eq('numero_demonstrativo', number).limit(20)
+  if (existingError) throw existingError
+  const byMessage = (existing || []).find((row: any) => asObject(row.metadata).tiss_mensagem_id === queue.id)
+  if (byMessage) {
+    const previousMetadata = asObject(byMessage.metadata)
+    const { error } = await admin.from('demonstrativos_importados').update({
+      metadata: {
+        ...previousMetadata,
+        totais: auditTotals,
+        ...(isAnalysis ? {
+          totais_informados_operadora: totals,
+          analise_pendente: analysisPending,
+          glosa_divergente: glosaDivergente,
+          glosa_requer_revisao: glosaBlocked,
+        } : {}),
+      },
+      updated_at: nowIso(),
+    }).eq('id', byMessage.id).eq('tenant_id', queue.tenant_id)
+    if (error) throw error
+    return { id: byMessage.id, duplicate: true }
+  }
   const { data, error } = await admin.from('demonstrativos_importados').insert({
     tenant_id: queue.tenant_id,
     conciliacao_id: conciliation.id,
