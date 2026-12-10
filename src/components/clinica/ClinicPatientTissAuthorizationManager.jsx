@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Ban, Pencil, RefreshCw, Save, Trash2, ShieldCheck } from 'lucide-react'
 import { supabase } from '../../lib/supabase/client'
+import { swalConfirmText, swalPromptText } from '../../lib/swal'
 import { ClinicLoading, ClinicEmptyState, ClinicStatusBadge, clinicFieldClass, clinicPrimaryButtonClass, clinicSecondaryButtonClass } from './ClinicUI'
 
 const date=v=>v?String(v).slice(0,10):''
@@ -48,9 +49,9 @@ export default function ClinicPatientTissAuthorizationManager({tenantId,paciente
   }catch(e){setMessage(e.message||'Não foi possível atualizar a autorização.')}finally{setBusy(false)}
  }
  const action=async(a,acao)=>{
-  const reason=window.prompt(acao==='cancelar'?'Justificativa obrigatória para cancelar a autorização:':'Justificativa obrigatória para excluir a autorização:')
+  const reason=await swalPromptText(acao==='cancelar'?'Justificativa obrigatória para cancelar a autorização:':'Justificativa obrigatória para excluir a autorização:',{title:acao==='cancelar'?'Cancelar autorização':'Excluir autorização',confirmText:'Continuar',required:true})
   if(!reason?.trim())return
-  if(acao==='excluir'&&!window.confirm('Excluir definitivamente esta autorização? Só será permitido se não houver itens ou vínculos.'))return
+  if(acao==='excluir'&&!await swalConfirmText('Excluir definitivamente esta autorização? Só será permitido se não houver itens ou vínculos.',{title:'Confirmar exclusão',confirmText:'Excluir',danger:true}))return
   setBusy(true);setMessage('')
   try{
    const {error}=await supabase.rpc('clinica_gerenciar_autorizacao_tiss',{p_tenant_id:tenantId,p_autorizacao_id:a.id,p_acao:acao,p_dados:{justificativa:reason.trim()}})
