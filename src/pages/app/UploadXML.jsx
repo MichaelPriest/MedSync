@@ -228,7 +228,8 @@ const parseXML = (xmlText) => {
     (payload.guias || []).some((guia) => !isTissAnalysisFinalized(guia.situacao_guia))
   )
   const glosaDivergente = Boolean(payload.glosa_divergente)
-  const glosaBloqueada = analisePendente || glosaDivergente
+  const glosaSemDetalhamento = analiseConta && !analisePendente && !glosaDivergente && Boolean(payload.glosa_sem_detalhamento)
+  const glosaBloqueada = analisePendente || glosaDivergente || glosaSemDetalhamento
   const guias = (payload.guias || []).map((guia) => ({
     numeroGuia: guia.numero_guia_prestador || guia.numero_guia_operadora || '',
     valorTotal: Number(guia.valor_informado || guia.valor_processado || guia.valor_liberado || 0),
@@ -269,6 +270,7 @@ const parseXML = (xmlText) => {
     valorTotalLiquido: Number(totais.valor_liquido ?? totais.valor_recebido ?? 0),
     analisePendente,
     glosaDivergente,
+    glosaSemDetalhamento,
     situacaoProtocolo: payload.situacao_protocolo || '',
     totalGuias: guias.length,
     totalGlosas: glosaBloqueada ? 0 : (payload.glosas || []).length,
