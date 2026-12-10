@@ -3,7 +3,7 @@ name: Sync TISS 4.03.00 XSD
 on:
   push:
     branches:
-      - feat/clinica-tiss-core
+      - main
     paths:
       - .github/workflows/sync-tiss-403-xsd.yml
   workflow_dispatch:
@@ -21,7 +21,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: feat/clinica-tiss-core
+          ref: main
           fetch-depth: 0
 
       - name: Download official ANS Communication 04.03.00 package
@@ -219,4 +219,4 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add schemas/tiss/4.03.00 supabase/functions/_shared/tissSchemas403.generated.ts
           git commit -m 'chore(tiss): adicionar XSD oficial 4.03.00 da ANS'
-          git push origin HEAD:feat/clinica-tiss-core
+          git push origin HEAD:main
