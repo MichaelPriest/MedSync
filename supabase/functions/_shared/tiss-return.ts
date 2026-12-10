@@ -381,9 +381,16 @@ const normalizePayment = (xml) => {
   const debitos_creditos = blocks(scope, ['debitosCreditos', 'debitosCreditosContratado', 'debitosCreditosDemonstrativo']).map((item) => ({
     indicador: first(item, ['indicador']),
     tipo: first(item, ['tipoDebitoCredito']),
-    descricao: first(item, ['descricaoDbCr', 'descricaoDebitoCredito']),
-    valor: firstMoney(item, ['valorDbCr', 'valorDebitoCredito']),
+    tipo_debito_credito: first(item, ['tipoDebitoCredito']),
+    codigo: first(item, ['codigoDbCr', 'codigoDebitoCredito', 'codigoTributo', 'codigo']),
+    descricao: first(item, ['descricaoDbCr', 'descricaoDebitoCredito', 'descricao']),
+    valor: firstMoney(item, ['valorDbCr', 'valorDebitoCredito', 'valor']),
+    data: first(item, ['dataPagamento', 'data']),
   }))
+  const valorTributos = debitos_creditos
+    .filter((item) => ['D', '1', 'DEBITO', 'DÉBITO'].includes(String(item.indicador || '').trim().toUpperCase()) &&
+      ['01', '02', '03', '04', '05', '06'].includes(String(item.tipo_debito_credito || '').trim()))
+    .reduce((sum, item) => sum + money(item.valor), 0)
   const firstMovement = movimentos[0] || {}
 
   return {
@@ -399,6 +406,7 @@ const normalizePayment = (xml) => {
       valor_liberado: firstMoney(totalsScope, ['valorLiberadoBruto', 'valorLiberadoDemonstrativo', 'valorTotalLiberado', 'valorLiberadoGeral']) || valorLiberadoMovimentos,
       valor_glosa: firstMoney(totalsScope, ['valorGlosaBruto', 'valorTotalGlosa', 'valorGlosaGeral']) || valorGlosaMovimentos,
       valor_debitos: firstMoney(liquidTotalsScope, ['totalDebitosDemonstrativo']),
+      valor_tributos: Number(valorTributos.toFixed(2)),
       valor_creditos: firstMoney(liquidTotalsScope, ['totalCreditosdemonstrativo', 'totalCreditosDemonstrativo']),
       valor_liquido: firstMoney(liquidTotalsScope, ['valorLiberadoDemonstrativo']),
     },
