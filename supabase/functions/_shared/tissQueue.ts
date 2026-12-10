@@ -6,9 +6,11 @@ const EXPECTED_DEMONSTRATIVE_TYPES = new Set([
   'DEMONSTRATIVO_PAGAMENTO_ODONTOLOGICO',
 ])
 
-const RESOURCE_RETURN_TYPES = new Set([
-  'STATUS_RECURSO_GLOSA',
-  'RETORNO_RECURSO_GLOSA',
+const RESOURCE_RETURN_TYPES = new Set(['RETORNO_RECURSO_GLOSA'])
+
+const TECHNICAL_RETURN_TYPES = new Set([
+  'STATUS_PROTOCOLO', 'SITUACAO_DEMONSTRATIVO_RETORNO', 'STATUS_RECURSO_GLOSA',
+  'RETORNO_TECNICO_INFORMATIVO',
 ])
 
 export const TISS_RETURN_CLASSIFICATION = Object.freeze({
@@ -59,9 +61,36 @@ export const classifyIncomingTissResponse = ({
   if (operatorError) {
     return {
       code: TISS_RETURN_CLASSIFICATION.ERRO_OPERADORA,
-      queueStatus: 'ignorado',
+      queueStatus: 'pendente',
+      actionRequired: true,
+      reason: `Erro técnico/de negócio da operadora (HTTP ${Number(httpStatus || 0) || 'desconhecido'}); preservado para revisão, sem aplicação financeira.`,
+    }
+  }
+
+  if (normalizedType === 'ERRO_NEGOCIO' || messageType === 'ERRO_NEGOCIO') {
+    return {
+      code: TISS_RETURN_CLASSIFICATION.ERRO_OPERADORA,
+      queueStatus: 'pendente',
+      actionRequired: true,
+      reason: 'A operadora retornou mensagemErro/erro SOAP. O conteúdo deve ser revisado e não altera valores financeiros.',
+    }
+  }
+
+  if (TECHNICAL_RETURN_TYPES.has(normalizedType)) {
+    return {
+      code: TISS_RETURN_CLASSIFICATION.TECNICO_INFORMATIVO,
+      queueStatus: 'pendente',
       actionRequired: false,
-      reason: `Resposta técnica da operadora (HTTP ${Number(httpStatus || 0) || 'desconhecido'}), sem aplicação financeira automática.`,
+      reason: 'Retorno operacional TISS: protocolo/status/recibo registrado sem alteração financeira.',
+    }
+  }
+
+  if (['DESCONHECIDO', 'DEMONSTRATIVOS_RETORNO', 'RECURSO_GLOSA'].includes(normalizedType)) {
+    return {
+      code: TISS_RETURN_CLASSIFICATION.REVISAO,
+      queueStatus: 'pendente',
+      actionRequired: true,
+      reason: 'Tipo de mensagem TISS não reconhecido como retorno financeiro suportado; exige revisão sem aplicação automática.',
     }
   }
 
@@ -83,16 +112,6 @@ export const classifyIncomingTissResponse = ({
   const autoReview = Array.isArray(metadataExtra?.auto_conciliacao?.revisao) && metadataExtra.auto_conciliacao.revisao.length > 0
   const resourceType = RESOURCE_RETURN_TYPES.has(normalizedType)
 
-  if (messageType === 'SITUACAO_DEMONSTRATIVO_RETORNO' && !hasFinancialValue) {
-    return {
-      code: TISS_RETURN_CLASSIFICATION.TECNICO_INFORMATIVO,
-      // A situação não movimenta valores, mas precisa passar pelo processador
-      // para atualizar situacoes_demonstrativos_tiss e o último status.
-      queueStatus: 'pendente',
-      actionRequired: false,
-      reason: 'Resposta de situação aguardando atualização do histórico técnico antes do arquivamento.',
-    }
-  }
 
   if (EXPECTED_DEMONSTRATIVE_TYPES.has(normalizedType) && !hasBusinessPayload) {
     return {
