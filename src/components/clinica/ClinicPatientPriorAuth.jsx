@@ -63,7 +63,8 @@ export default function ClinicPatientPriorAuth({tenantId,pacienteId,unidadeId}){
   e.preventDefault();if(saving||!form||!unidadeId)return
   const b=state.beneficios.find(x=>x.id===form.beneficiario_id)
   if(!b){setMessage('Selecione um plano válido.');return}
-  if(form.status==='cancelada'&&!String(form.observacoes||'').trim()){setMessage('Informe a justificativa do cancelamento no campo de observações.');return}\n  if(form.itens.some(i=>!i.codigo?.trim()||!i.descricao?.trim())){setMessage('Selecione todos os procedimentos ou informe os códigos e descrições do documento real.');return}
+  if(form.status==='cancelada'&&!String(form.observacoes||'').trim()){setMessage('Informe a justificativa do cancelamento no campo de observações.');return}
+  if(form.itens.some(i=>!i.codigo?.trim()||!i.descricao?.trim())){setMessage('Selecione todos os procedimentos ou informe os códigos e descrições do documento real.');return}
   if(form.periodoEspecifico&&(!form.cobertura_inicio||!form.cobertura_fim)||Boolean(form.cobertura_inicio)!==Boolean(form.cobertura_fim)||form.cobertura_inicio&&form.cobertura_inicio>form.cobertura_fim){setMessage('Informe as duas datas do período de cobertura, em ordem válida.');return}
   if(form.status==='vinculada'&&!form.autorizacao_tiss_id){setMessage('Selecione a autorização TISS existente.');return}
   setSaving(true);setMessage('')
