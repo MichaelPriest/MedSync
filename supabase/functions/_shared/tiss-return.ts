@@ -1,4 +1,4 @@
-import { normalizeTissDemonstrativeType, normalizeTissProtocolStatus } from './tissDomains.ts'
+import { isTissAnalysisFinalized, normalizeTissDemonstrativeType, normalizeTissProtocolStatus } from './tissDomains.ts'
 
 export const TISS_RETURN_VERSIONS = Object.freeze([
   '3.05.00',
@@ -17,6 +17,8 @@ export const TISS_RETURN_TYPES = Object.freeze({
   STATUS_PROTOCOLO: 'STATUS_PROTOCOLO',
   RETORNO_RECURSO_GLOSA: 'RETORNO_RECURSO_GLOSA',
   STATUS_RECURSO_GLOSA: 'STATUS_RECURSO_GLOSA',
+  RETORNO_TECNICO_INFORMATIVO: 'RETORNO_TECNICO_INFORMATIVO',
+  ERRO_NEGOCIO: 'ERRO_NEGOCIO',
 })
 
 const XML_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
@@ -86,46 +88,112 @@ export const detectTissReturnVersion = (xml) => {
 
 export const detectTissReturnType = (xml) => {
   const source = String(xml || '')
-  if (/(?:<|:)demonstrativoAnaliseConta\b/i.test(source)) return TISS_RETURN_TYPES.ANALISE_CONTA
-  if (/(?:<|:)demonstrativoPagamentoOdonto\b/i.test(source)) return TISS_RETURN_TYPES.PAGAMENTO_ODONTOLOGICO
-  if (/(?:<|:)demonstrativoPagamento\b/i.test(source)) return TISS_RETURN_TYPES.PAGAMENTO
-  if (/(?:<|:)situacaoDemonstrativoRetorno\b/i.test(source)) return TISS_RETURN_TYPES.SITUACAO_DEMONSTRATIVO_RETORNO
-  if (/(?:<|:)(?:situacaoProtocoloWS|situacaoDoProtocolo|detalheLote)\b/i.test(source)) return TISS_RETURN_TYPES.STATUS_PROTOCOLO
-  if (/(?:<|:)(?:respostaRecursoGlosa|retornoRecursoGlosa)\b/i.test(source)) return TISS_RETURN_TYPES.RETORNO_RECURSO_GLOSA
-  if (/(?:<|:)(?:situacaoRecursoGlosa|statusRecursoGlosa)\b/i.test(source)) return TISS_RETURN_TYPES.STATUS_RECURSO_GLOSA
+  if (/(?:<|:)demonstrativoAnaliseConta\\b/i.test(source)) return TISS_RETURN_TYPES.ANALISE_CONTA
+  if (/(?:<|:)demonstrativoPagamentoOdonto\\b/i.test(source)) return TISS_RETURN_TYPES.PAGAMENTO_ODONTOLOGICO
+  if (/(?:<|:)demonstrativoPagamento\\b/i.test(source)) return TISS_RETURN_TYPES.PAGAMENTO
+  if (/(?:<|:)situacaoDemonstrativoRetorno\\b/i.test(source)) return TISS_RETURN_TYPES.SITUACAO_DEMONSTRATIVO_RETORNO
+  if (/(?:<|:)(?:situacaoProtocoloWS|situacaoDoProtocolo|detalheLote)\\b/i.test(source)) return TISS_RETURN_TYPES.STATUS_PROTOCOLO
+  if (/(?:<|:)(?:respostaRecursoGlosa|glosaRecibo|glosaReciboOdonto|reciboGlosa|reciboGlosaOdonto)\\b/i.test(source)) return TISS_RETURN_TYPES.RETORNO_RECURSO_GLOSA
+  if (/(?:<|:)(?:situacaoProtocoloRecurso|situacaoRecursoGlosa|statusRecursoGlosa|reciboGlosaStatus)\\b/i.test(source)) return TISS_RETURN_TYPES.STATUS_RECURSO_GLOSA
+  if (/(?:<|:)mensagemErro\\b/i.test(source)) return TISS_RETURN_TYPES.ERRO_NEGOCIO
+  if (/(?:<|:)(?:recebimentoLote|recebimentoAnexo|recebimentoRecursoGlosa|protocoloRecebimento|protocoloRecebimentoAnexo|reciboCancelaGuia|reciboComunicacao|recebimentoDocumentos|reciboDocumento|respostaElegibilidade|reciboElegibilidade|autorizacaoServicos|situacaoAutorizacao|situacaoProtocoloAnexo)\\b/i.test(source)) return TISS_RETURN_TYPES.RETORNO_TECNICO_INFORMATIVO
+  if (/(?:<|:)operadoraParaPrestador\\b/i.test(source)) return TISS_RETURN_TYPES.RETORNO_TECNICO_INFORMATIVO
   return null
 }
 
-const normalizeGuide = (xml) => ({
-  numero_guia_prestador: first(xml, ['numeroGuiaPrestador', 'numeroGuiaOrigem']),
-  numero_guia_operadora: first(xml, ['numeroGuiaOperadora']),
-  numero_carteira: first(xml, ['numeroCarteira', 'carteiraBeneficiario']),
-  nome_beneficiario: first(xml, ['nomeBeneficiario']),
-  situacao_guia: first(xml, ['situacaoGuia']),
-  codigo_glosa: first(xml, ['codigoGlosaGuia', 'codigoGlosa']),
-  descricao_glosa: first(xml, ['descricaoGlosaGuia', 'descricaoGlosa']),
-  valor_informado: firstMoney(xml, ['valorInformadoGuia', 'valorTotalInformadoGuia', 'valorInformado']),
-  valor_processado: firstMoney(xml, ['valorProcessadoGuia', 'valorTotalProcessadoGuia', 'valorProcessado']),
-  valor_liberado: firstMoney(xml, ['valorLiberadoGuia', 'valorTotalLiberadoGuia', 'valorLiberado']),
-  valor_glosa: firstMoney(xml, ['valorGlosaGuia', 'valorTotalGlosaGuia', 'valorGlosa', 'valorGlosaEstorno']),
-})
+const firstPresentMoney = (xml, tags) => {
+  const raw = first(xml, tags)
+  return raw === '' ? null : money(raw)
+}
 
-const normalizeGlosaItems = (xml) => blocks(xml, ['procedimentosRealizados', 'procedimento', 'itemGuia', 'itensGuia', 'procedimentoExecutado', 'detalhesGuia']).map((item, index) => {
-  const codigoGlosa = first(item, ['codigoGlosa', 'codGlosa', 'tipoGlosa', 'codigosGlosa'])
-  const valorGlosa = firstMoney(item, ['valorGlosa', 'valorGlosaProcedimento', 'valorGlosaEstorno'])
-  if (!codigoGlosa && !valorGlosa) return null
+const normalizeGuide = (xml) => {
+  const motivosGlosa = blocks(xml, ['motivoGlosaGuia']).map((item) => ({
+    codigo_glosa: first(item, ['codigoGlosa']),
+    descricao_glosa: first(item, ['descricaoGlosa']),
+  })).filter((item) => item.codigo_glosa || item.descricao_glosa)
   return {
-    sequencial_item: first(item, ['sequencialItem']) || String(index + 1),
-    codigo_tabela: first(item, ['codigoTabela']),
-    codigo_procedimento: first(item, ['codigoProcedimento']),
-    descricao_procedimento: first(item, ['descricaoProcedimento']),
-    codigo_glosa: codigoGlosa,
-    valor_glosa: valorGlosa,
-    valor_informado: firstMoney(item, ['valorInformado', 'valorInformadoProcedimento']),
-    valor_processado: firstMoney(item, ['valorProcessado', 'valorProcessadoProcedimento']),
-    valor_liberado: firstMoney(item, ['valorLiberado', 'valorLiberadoProcedimento']),
+    numero_guia_prestador: first(xml, ['numeroGuiaPrestador', 'numeroGuiaOrigem']),
+    numero_guia_operadora: first(xml, ['numeroGuiaOperadora']),
+    numero_carteira: first(xml, ['numeroCarteira', 'carteiraBeneficiario']),
+    nome_beneficiario: first(xml, ['nomeBeneficiario']),
+    situacao_guia: first(xml, ['situacaoGuia']),
+    codigo_glosa: motivosGlosa.length === 1 ? motivosGlosa[0].codigo_glosa : first(xml, ['codigoGlosaGuia', 'codigoGlosa']),
+    descricao_glosa: motivosGlosa.length === 1 ? motivosGlosa[0].descricao_glosa : first(xml, ['descricaoGlosaGuia', 'descricaoGlosa']),
+    motivos_glosa: motivosGlosa,
+    valor_informado: firstMoney(xml, ['valorInformadoGuia', 'valorTotalInformadoGuia', 'valorInformado']),
+    valor_processado: firstMoney(xml, ['valorProcessadoGuia', 'valorTotalProcessadoGuia', 'valorProcessado']),
+    valor_liberado: firstMoney(xml, ['valorLiberadoGuia', 'valorTotalLiberadoGuia', 'valorLiberado']),
+    valor_glosa: firstMoney(xml, ['valorGlosaGuia', 'valorTotalGlosaGuia', 'valorGlosa', 'valorGlosaEstorno']),
   }
-}).filter(Boolean)
+}
+
+const normalizeGlosaItems = (xml, guide = {}) => {
+  const result = []
+  const details = blocks(xml, ['detalhesGuia'])
+  for (const detail of details) {
+    const procedure = blocks(detail, ['procedimento'])[0] || detail
+    const relations = blocks(detail, ['relacaoGlosa'])
+    for (const relation of relations) {
+      const codigoGlosa = first(relation, ['tipoGlosa'])
+      const valorGlosa = firstMoney(relation, ['valorGlosa'])
+      if (!codigoGlosa && valorGlosa <= 0) continue
+      result.push({
+        sequencial_item: first(detail, ['sequencialItem']),
+        codigo_tabela: first(procedure, ['codigoTabela']),
+        codigo_procedimento: first(procedure, ['codigoProcedimento']),
+        descricao_procedimento: first(procedure, ['descricaoProcedimento']),
+        codigo_glosa: codigoGlosa,
+        descricao_glosa: '',
+        valor_glosa: valorGlosa,
+        valor_informado: firstMoney(detail, ['valorInformado']),
+        valor_processado: firstMoney(detail, ['valorProcessado']),
+        valor_liberado: firstMoney(detail, ['valorLiberado']),
+        numero_guia_prestador: first(xml, ['numeroGuiaPrestador', 'numeroGuiaOrigem']),
+        numero_guia_operadora: first(xml, ['numeroGuiaOperadora']),
+      })
+    }
+  }
+
+  if (!details.length) {
+    const legacyItems = blocks(xml, ['procedimentosRealizados', 'procedimento', 'itemGuia', 'itensGuia', 'procedimentoExecutado'])
+    for (let index = 0; index < legacyItems.length; index += 1) {
+      const item = legacyItems[index]
+      const codigoGlosa = first(item, ['codigoGlosa', 'codGlosa', 'tipoGlosa', 'codigosGlosa'])
+      const valorGlosa = firstMoney(item, ['valorGlosa', 'valorGlosaProcedimento', 'valorGlosaEstorno'])
+      if (!codigoGlosa && valorGlosa <= 0) continue
+      result.push({
+        sequencial_item: first(item, ['sequencialItem']) || String(index + 1),
+        codigo_tabela: first(item, ['codigoTabela']),
+        codigo_procedimento: first(item, ['codigoProcedimento']),
+        descricao_procedimento: first(item, ['descricaoProcedimento']),
+        codigo_glosa: codigoGlosa,
+        descricao_glosa: first(item, ['descricaoGlosa']),
+        valor_glosa: valorGlosa,
+        valor_informado: firstMoney(item, ['valorInformado', 'valorInformadoProcedimento']),
+        valor_processado: firstMoney(item, ['valorProcessado', 'valorProcessadoProcedimento']),
+        valor_liberado: firstMoney(item, ['valorLiberado', 'valorLiberadoProcedimento']),
+        numero_guia_prestador: first(xml, ['numeroGuiaPrestador', 'numeroGuiaOrigem']),
+        numero_guia_operadora: first(xml, ['numeroGuiaOperadora']),
+      })
+    }
+  }
+
+  const guideReasons = blocks(xml, ['motivoGlosaGuia'])
+  if (!result.length && guideReasons.length === 1 && money(guide.valor_glosa) > 0) {
+    result.push({
+      sequencial_item: 'GUIA',
+      codigo_glosa: first(guideReasons[0], ['codigoGlosa']),
+      descricao_glosa: first(guideReasons[0], ['descricaoGlosa']),
+      valor_glosa: money(guide.valor_glosa),
+      valor_informado: money(guide.valor_informado),
+      valor_processado: money(guide.valor_processado),
+      valor_liberado: money(guide.valor_liberado),
+      numero_guia_prestador: guide.numero_guia_prestador || '',
+      numero_guia_operadora: guide.numero_guia_operadora || '',
+    })
+  }
+  return result
+}
 
 const guideBlocksInside = (xml) => {
   const relation = blocks(xml, ['relacaoGuias'])
@@ -142,17 +210,28 @@ const normalizeAnalysisGroup = (xml) => {
   for (const guideBlock of guideBlocks) {
     const guide = normalizeGuide(guideBlock)
     if (guide.numero_guia_prestador || guide.numero_guia_operadora || guide.valor_informado || guide.valor_glosa) guias.push(guide)
-    glosas.push(...normalizeGlosaItems(guideBlock).map((item) => ({
+    glosas.push(...normalizeGlosaItems(guideBlock, guide).map((item) => ({
       ...item,
-      numero_guia_prestador: guide.numero_guia_prestador,
-      numero_guia_operadora: guide.numero_guia_operadora,
+      numero_guia_prestador: item.numero_guia_prestador || guide.numero_guia_prestador,
+      numero_guia_operadora: item.numero_guia_operadora || guide.numero_guia_operadora,
     })))
   }
   if (!glosas.length) glosas.push(...normalizeGlosaItems(protocolScope))
-  const valorInformado = firstMoney(protocolScope, ['valorInformadoProtocolo', 'valorTotalInformado', 'valorInformado']) || sumMoney(guias, 'valor_informado')
-  const valorProcessado = firstMoney(protocolScope, ['valorProcessadoProtocolo', 'valorTotalProcessado', 'valorProcessado']) || sumMoney(guias, 'valor_processado')
-  const valorLiberado = firstMoney(protocolScope, ['valorLiberadoProtocolo', 'valorTotalLiberado', 'valorLiberado']) || sumMoney(guias, 'valor_liberado')
-  const valorGlosa = firstMoney(protocolScope, ['valorGlosaProtocolo', 'valorTotalGlosa', 'valorGlosa']) || sumMoney(guias, 'valor_glosa')
+  const valorInformado = firstPresentMoney(protocolScope, ['valorInformadoProtocolo', 'valorTotalInformado', 'valorInformado']) ?? sumMoney(guias, 'valor_informado')
+  const valorProcessado = firstPresentMoney(protocolScope, ['valorProcessadoProtocolo', 'valorTotalProcessado', 'valorProcessado']) ?? sumMoney(guias, 'valor_processado')
+  const valorLiberado = firstPresentMoney(protocolScope, ['valorLiberadoProtocolo', 'valorTotalLiberado', 'valorLiberado']) ?? sumMoney(guias, 'valor_liberado')
+  const valorGlosa = firstPresentMoney(protocolScope, ['valorGlosaProtocolo', 'valorTotalGlosa', 'valorGlosa']) ?? sumMoney(guias, 'valor_glosa')
+  const protocolReason = blocks(protocolScope, ['GlosaProtocolo'])[0]
+  if (!glosas.length && valorGlosa > 0 && protocolReason) {
+    glosas.push({
+      sequencial_item: 'PROTOCOLO',
+      codigo_glosa: first(protocolReason, ['codigoGlosa']),
+      descricao_glosa: first(protocolReason, ['descricaoGlosa']),
+      valor_glosa: valorGlosa,
+      numero_guia_prestador: '',
+      numero_guia_operadora: '',
+    })
+  }
   return {
     numero_protocolo: first(protocolScope, ['numeroProtocolo', 'numeroProtocoloPrestador']),
     numero_lote: first(protocolScope, ['numeroLotePrestador', 'numeroLote']),
@@ -162,10 +241,11 @@ const normalizeAnalysisGroup = (xml) => {
       valor_informado: valorInformado,
       valor_processado: valorProcessado,
       valor_liberado: valorLiberado,
-      valor_glosa: valorGlosa || Math.max(0, valorInformado - valorLiberado),
+      valor_glosa: valorGlosa,
     },
     guias,
     glosas,
+    glosa_sem_detalhamento: valorGlosa > 0 && glosas.length === 0,
   }
 }
 
@@ -446,6 +526,28 @@ const normalizeStatusProtocol = (xml) => {
   }
 }
 
+const normalizeTechnicalReturn = (xml, type) => {
+  const errorScope = blocks(xml, ['mensagemErro'])[0] || ''
+  const receiptScope = blocks(xml, [
+    'protocoloRecebimento', 'protocoloRecebimentoAnexo', 'reciboCancelaGuia',
+    'reciboComunicacao', 'reciboDocumento', 'reciboElegibilidade',
+    'recebimentoLote', 'recebimentoAnexo', 'recebimentoRecursoGlosa',
+    'situacaoProtocoloAnexo', 'situacaoAutorizacao', 'autorizacaoServicos',
+  ])[0] || xml
+  return {
+    tipo: type,
+    tipo_transacao: first(xml, ['tipoTransacao']),
+    numero_protocolo: first(receiptScope, ['numeroProtocolo', 'nrProtocoloRecursoGlosa', 'nrProtocoloRecursado', 'numeroProtocoloRecursado']),
+    numero_lote: first(receiptScope, ['numeroLote', 'numeroLotePrestador']),
+    data_resposta: first(receiptScope, ['dataRecebimento', 'dataRecebimentoRecurso', 'dataRegistroTransacao', 'dataSituacao']),
+    codigo_erro: errorScope ? first(errorScope, ['codigoGlosa']) : '',
+    descricao_erro: errorScope ? first(errorScope, ['descricaoGlosa']) : '',
+    status_operacional: first(receiptScope, ['statusProtocolo', 'situacaoProtocolo', 'situacaoAutorizacao']),
+    somente_informativo: type === TISS_RETURN_TYPES.RETORNO_TECNICO_INFORMATIVO,
+    alteracao_financeira: false,
+  }
+}
+
 const normalizeResource = (xml, type) => {
   const scope = blocks(xml, ['respostaRecursoGlosa', 'retornoRecursoGlosa', 'situacaoRecursoGlosa', 'statusRecursoGlosa'])[0] || xml
   const itens = blocks(scope, ['itensGuia', 'itemRecurso', 'procedimento']).map((item) => ({
@@ -490,7 +592,9 @@ export const normalizeTissReturnXml = (xml, options = {}) => {
           ? normalizeDemonstrativeSituation(source)
           : type === TISS_RETURN_TYPES.STATUS_PROTOCOLO
             ? normalizeStatusProtocol(source)
-            : normalizeResource(source, type)
+            : [TISS_RETURN_TYPES.RETORNO_TECNICO_INFORMATIVO, TISS_RETURN_TYPES.ERRO_NEGOCIO].includes(type)
+              ? normalizeTechnicalReturn(source, type)
+              : normalizeResource(source, type)
 
   const protocolos = [...new Set([
     payload.numero_protocolo,
