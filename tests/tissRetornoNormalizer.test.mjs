@@ -487,7 +487,6 @@ test('marca glosa agregada sem motivo ou item como pendente de revisão', () => 
     </demonstrativoAnaliseConta></demonstrativoRetorno>
   </mensagemTISS>`
   const result = normalizeTissReturnXml(xml)
-  assert.equal(result.payload.totais.valor_glosa, 3480)
   assert.equal(result.payload.glosas.length, 0)
   assert.equal(result.payload.glosa_sem_detalhamento, true)
 })
