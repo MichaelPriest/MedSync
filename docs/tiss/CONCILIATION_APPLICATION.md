@@ -22,6 +22,8 @@ O retorno de análise pode atualizar:
 
 Ele **não** atualiza `valor_pago`.
 
+Uma glosa informada sem código/motivo ou item identificável, ou com divergência entre os totais de protocolo, guia e itens, permanece somente como valor informado pela operadora para auditoria. O valor aplicável fica em zero, não altera `conciliacoes.valor_glosa`, não cria item genérico em `glosas` e não habilita recurso automático. A revisão humana deve preceder qualquer lançamento.
+
 ### Materialização de guias
 
 Uma guia é identificada pelos campos disponíveis, nesta ordem lógica:
