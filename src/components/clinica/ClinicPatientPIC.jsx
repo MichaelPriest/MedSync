@@ -4,6 +4,7 @@ import { PlanoPicIcon } from '../layout/MedSyncCoreIcons'
 import { supabase } from '../../lib/supabase/client'
 import { useAuth } from '../../contexts/AuthContext'
 import { swalConfirmText } from '../../lib/swal'
+import { notify } from '../../lib/notify'
 import { ClinicLoading, ClinicEmptyState, ClinicStatusBadge, clinicFieldClass, clinicPrimaryButtonClass, clinicSecondaryButtonClass } from './ClinicUI'
 import ClinicDataTable from './ClinicDataTable'
 
