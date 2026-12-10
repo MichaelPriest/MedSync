@@ -223,6 +223,7 @@ Uma solicitação enviada pelo prestador, como `recursoGlosa`, não é confundid
 - O valor de glosa não é calculado pela diferença entre informado e liberado. Só é considerado o valor de glosa explicitamente informado no XML.
 - A origem do motivo é preservada a partir de `GlosaProtocolo`, `motivoGlosaGuia` ou `detalhesGuia/relacaoGlosa`.
 - Sem motivo/código ou vínculo de guia/item suficiente, o total fica sinalizado para revisão e não é criado item genérico de recurso.
+- Se os totais do protocolo, das guias, dos itens ou do demonstrativo global divergirem, a aplicação da glosa é bloqueada até revisão; o valor informado pela operadora fica preservado separadamente para auditoria.
 - Em XML com vários protocolos, a situação de cada `dadosProtocolo` é aplicada ao próprio grupo; o status do primeiro grupo não é reutilizado nos demais.
 
 ### Validação de versão
