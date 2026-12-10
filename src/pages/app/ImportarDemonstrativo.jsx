@@ -1690,7 +1690,7 @@ const PreviewArquivo = ({ arquivo, dados, expanded, onToggle }) => {
                 <p className="font-bold text-red-700">R$ {dados.valorTotalGlosa?.toFixed(2) || '0,00'}</p>
               </div>
               <div className="bg-amber-50 p-3 rounded-lg border border-amber-200">
-                <p className="text-xs text-amber-600">Tributos/Retenções</p>
+                <p className="text-xs text-amber-600">Débitos/Retenções</p>
                 <p className="font-bold text-amber-700">R$ {dados.valorTotalTributos?.toFixed(2) || '0,00'}</p>
               </div>
               <div className="bg-purple-50 p-3 rounded-lg border border-purple-200">
@@ -2129,6 +2129,7 @@ export default function ImportarDemonstrativo() {
       let totalGuias = 0;
       let totalInformado = 0;
       let totalGlosa = 0;
+      let totalGlosasCount = 0;
       let totalTributos = 0;
       let totalLiquido = 0;
       let arquivosProcessados = 0;
@@ -2190,6 +2191,7 @@ export default function ImportarDemonstrativo() {
           totalGuias += Number(resumo.quantidade_guias || 0);
           totalInformado += Number(totais.valor_informado || 0);
           totalGlosa += Number(totais.valor_glosa_aplicavel ?? totais.valor_glosa ?? 0);
+          totalGlosasCount += Number(resumo.quantidade_glosas || 0);
           totalTributos += Number(totais.valor_debitos || 0);
           totalLiquido += Number(totais.valor_liquido ?? totais.valor_recebido ?? 0);
           arquivosProcessados++;
@@ -2223,7 +2225,7 @@ export default function ImportarDemonstrativo() {
       setProcessStats({
         totalDemonstrativos,
         totalGuias,
-        totalGlosas: 0,
+        totalGlosas: totalGlosasCount,
         valorTotalInformado: totalInformado,
         valorTotalGlosa: totalGlosa,
         valorTotalTributos: totalTributos,
