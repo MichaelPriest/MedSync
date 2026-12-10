@@ -435,3 +435,31 @@ test('não aceita tipo de fila divergente do tipo real do XML e redetecta tipo d
   assert.throws(() => normalizeTissReturnXml(xml, { type: TISS_RETURN_TYPES.PAGAMENTO }), /Tipo de retorno TISS divergente/)
   assert.equal(normalizeTissReturnXml(xml, { type: 'DESCONHECIDO' }).tipo_mensagem, TISS_RETURN_TYPES.ANALISE_CONTA)
 })
+
+
+test('normaliza débitos, retenções e líquido conforme os campos do demonstrativo TISS', () => {
+  const xml = `<mensagemTISS xmlns="http://www.ans.gov.br/padroes/tiss/schemas/tissV4_03_00.xsd">
+    <cabecalho><Padrao>4.03.00</Padrao></cabecalho>
+    <demonstrativoPagamento>
+      <numeroDemonstrativoPagamento>DP-TAX-1</numeroDemonstrativoPagamento>
+      <totaisBrutosDemonstrativo><valorInformadoBruto>1000.00</valorInformadoBruto></totaisBrutosDemonstrativo>
+      <totaisLiquidosDemonstrativo>
+        <totalDebitosDemonstrativo>70.00</totalDebitosDemonstrativo>
+        <valorLiberadoDemonstrativo>850.00</valorLiberadoDemonstrativo>
+      </totaisLiquidosDemonstrativo>
+      <dadosPagamento><numeroLote>LT-1</numeroLote><numeroProtocolo>PR-1</numeroProtocolo></dadosPagamento>
+      <debitosCreditosPorData>
+        <dataPagamento>2026-12-10</dataPagamento>
+        <debitosCreditos><indicador>D</indicador><tipoDebitoCredito>01</tipoDebitoCredito><descricaoDbCr>IRRF</descricaoDbCr><valorDbCr>40.00</valorDbCr></debitosCreditos>
+        <debitosCreditos><indicador>D</indicador><tipoDebitoCredito>07</tipoDebitoCredito><descricaoDbCr>Outro débito</descricaoDbCr><valorDbCr>20.00</valorDbCr></debitosCreditos>
+        <debitosCreditos><indicador>C</indicador><tipoDebitoCredito>02</tipoDebitoCredito><descricaoDbCr>Crédito</descricaoDbCr><valorDbCr>10.00</valorDbCr></debitosCreditos>
+      </debitosCreditosPorData>
+    </demonstrativoPagamento>
+  </mensagemTISS>`
+  const result = normalizeTissReturnXml(xml)
+  assert.equal(result.payload.totais.valor_informado, 1000)
+  assert.equal(result.payload.totais.valor_debitos, 70)
+  assert.equal(result.payload.totais.valor_tributos, 40)
+  assert.equal(result.payload.totais.valor_liquido, 850)
+  assert.equal(result.payload.debitos_creditos[0].tipo_debito_credito, '01')
+})
