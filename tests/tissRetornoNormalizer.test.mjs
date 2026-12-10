@@ -10,7 +10,7 @@ import {
 
 test('rejeita demonstrativo legado TISS 3.05.00 fora da matriz operacional', () => {
   const xml = `<mensagemTISS xmlns="http://www.ans.gov.br/padroes/tiss/schemas/tissV3_05_00.xsd"><cabecalho><Padrao>3.05.00</Padrao></cabecalho><demonstrativoAnaliseConta><numeroProtocolo>000123</numeroProtocolo></demonstrativoAnaliseConta></mensagemTISS>`
-  assert.equal(detectTissReturnVersion(xml), null)
+  assert.equal(detectTissReturnVersion(xml), '3.05.00')
   assert.equal(detectTissReturnType(xml), TISS_RETURN_TYPES.ANALISE_CONTA)
   assert.throws(() => normalizeTissReturnXml(xml), /Versão TISS não suportada/)
 })
@@ -161,7 +161,8 @@ test('normaliza status de protocolo com múltiplos protocolos, lotes e guias sem
   assert.equal(result.payload.analises.length, 2)
   assert.equal(result.payload.analises[0].numero_lote, 'AMB81')
   assert.equal(result.payload.analises[0].guias.length, 2)
-  assert.equal(result.payload.analises[0].totais.valor_glosa, 100)
+  assert.equal(result.payload.analises[0].totais.valor_glosa, 0)
+  assert.equal(result.payload.analises[0].valores_lote_informativos.valor_glosa, 100)
   assert.equal(result.payload.analises[1].numero_lote, 'AMB87')
   assert.equal(result.payload.analises[1].situacao_protocolo, '6')
   assert.equal(result.payload.analises[1].guias.length, 1)
