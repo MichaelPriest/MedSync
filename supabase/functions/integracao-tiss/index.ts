@@ -781,6 +781,26 @@ async function loadClinicalLotGenerationData(admin: any, tenantId: string, lote:
       professionalById.set(String(professional.id), professional)
     }
   }
+  // Carrega os supervisores vinculados aos estagiários sem substituir a identidade
+  // do executor nos registros internos. A resolução regulatória acontece apenas no XML.
+  const supervisorIds = uniqueIds([...professionalById.values()], 'supervisor_id')
+    .filter((id: string) => !professionalById.has(id))
+  if (supervisorIds.length) {
+    const { data: supervisors, error: supervisorError } = await admin
+      .from('clinica_profissionais')
+      .select('*')
+      .eq('tenant_id', tenantId)
+      .in('id', supervisorIds)
+    if (supervisorError) throw supervisorError
+    for (const supervisor of supervisors || []) {
+      professionalById.set(String(supervisor.id), supervisor)
+    }
+  }
+  for (const professional of professionalById.values()) {
+    if (professional.supervisor_id) {
+      professional.supervisor = professionalById.get(String(professional.supervisor_id)) || null
+    }
+  }
   const authorizationById = new Map((authResult.data || []).map((item: any) => [String(item.id), item]))
   const itemsByGuide = new Map<string, any[]>()
   for (const item of itemResult.data || []) {
