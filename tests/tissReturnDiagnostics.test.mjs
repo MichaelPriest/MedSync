@@ -68,7 +68,6 @@ test('serviço da caixa abre em modo operacional por padrão', () => {
   const source = read('src/services/tissMensagensService.js')
   assert.match(source, /modo = 'acao'/)
   assert.match(source, /modo === 'auditoria' \? rows : rows\.filter\(exigeAcaoHumana\)/)
-  assert.match(source, /modo === 'auditoria' \\? rows : rows\\.filter\\(exigeAcaoHumana\\)/)
 })
 
 test('registros explicitamente marcados como teste não aparecem nem na ação nem na auditoria', () => {
