@@ -255,13 +255,20 @@ Deno.test('TISS 4.01: SP/SADT separa procedimento e outra despesa e valida no XS
   assert(validation.validated, 'SP/SADT com outras despesas deveria validar no XSD TISS 4.01.00.')
 })
 
-Deno.test('outras versões TISS continuam sem bloqueio por schema 4.01', () => {
-  const result = assertTissPayloadBeforeTransport(
-    { versao_padrao: '4.03.00' },
-    '<root><Padrao>4.03.00</Padrao></root>',
-  )
-  assert(!result.validated, 'Versões diferentes de 4.01.00 não devem usar o XSD 4.01.00.')
+Deno.test('TISS 4.03 usa seu próprio bundle e rejeita XML sem raiz prevista', () => {
+  const xml = requestStatusProtocol({ ...portoConfig, versao_padrao: '4.03.00' }, '000582', '1234567890')
+  const result = assertTissPayloadBeforeTransport({ ...portoConfig, versao_padrao: '4.03.00' }, xml)
+  assert(result.validated, 'XML 4.03 deveria validar com seu próprio XSD.')
   assert(result.version === '4.03.00', 'Versão deveria ser preservada.')
+  assert(result.schema === 'tissWebServicesV4_03_00.xsd', 'Bundle 4.03 não deve reutilizar o schema 4.01.')
+
+  let rejected = false
+  try {
+    assertTissPayloadBeforeTransport({ versao_padrao: '4.03.00' }, '<root><Padrao>4.03.00</Padrao></root>')
+  } catch (error) {
+    rejected = /inválido conforme o XSD de referência da ANS/i.test(String((error as Error)?.message || ''))
+  }
+  assert(rejected, 'XML 4.03 sem raiz TISS deve ser rejeitado.')
 })
 
 
