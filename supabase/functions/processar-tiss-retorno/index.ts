@@ -638,7 +638,10 @@ async function processMessage(admin: any, tenantId: string, messageId: string, a
     const summary = {
       versao_tiss: normalized.versao_tiss, tipo_mensagem: normalized.tipo_mensagem,
       numero_protocolo: normalized.numero_protocolo || null, numero_demonstrativo: normalized.numero_demonstrativo || null,
-      totais: asObject(normalized.payload?.totais), quantidade_guias: asArray(normalized.payload?.guias).length,
+      totais: asObject(normalized.payload?.totais),
+      debitos_creditos: asArray(normalized.payload?.debitos_creditos),
+      data_pagamento: normalized.payload?.data_pagamento || null,
+      quantidade_guias: asArray(normalized.payload?.guias).length,
       quantidade_glosas: asArray(normalized.payload?.glosas).length, quantidade_movimentos: asArray(normalized.payload?.movimentos).length,
       quantidade_analises: asArray(normalized.payload?.analises).length,
       quantidade_grupos_recurso: Number(application?.grupos_processados || 0),
