@@ -286,7 +286,7 @@ test('lê glosa no formato oficial 4.03: motivo da guia e relação de glosa do 
         <valorInformadoProtocolo>3480.00</valorInformadoProtocolo>
         <valorProcessadoProtocolo>0.00</valorProcessadoProtocolo>
         <valorLiberadoProtocolo>0.00</valorLiberadoProtocolo>
-        <valorGlosaProtocolo>3480.00</valorGlosaProtocolo>
+        <valorGlosaProtocolo>435.00</valorGlosaProtocolo>
         <relacaoGuias>
           <numeroGuiaPrestador>GUIA-101</numeroGuiaPrestador>
           <numeroCarteira>CARTEIRA-1</numeroCarteira>
@@ -385,4 +385,40 @@ test('identifica recibo de situação de recurso sem tratá-lo como decisão de 
   </mensagemTISS>`
   const result = normalizeTissReturnXml(xml)
   assert.equal(result.tipo_mensagem, TISS_RETURN_TYPES.STATUS_RECURSO_GLOSA)
+})
+
+
+test('marca divergência quando total do protocolo e detalhamento das guias/itens não fecham', () => {
+  const xml = `<mensagemTISS xmlns="http://www.ans.gov.br/padroes/tiss/schemas/tissV4_03_00.xsd">
+    <cabecalho><Padrao>4.03.00</Padrao></cabecalho>
+    <demonstrativosRetorno><demonstrativoAnaliseConta>
+      <cabecalhoDemonstrativo><numeroDemonstrativo>DAC-DIVERGENTE</numeroDemonstrativo></cabecalhoDemonstrativo>
+      <dadosConta><dadosProtocolo>
+        <numeroLotePrestador>89</numeroLotePrestador><numeroProtocolo>123489</numeroProtocolo>
+        <situacaoProtocolo>3</situacaoProtocolo>
+        <valorInformadoProtocolo>1000.00</valorInformadoProtocolo>
+        <valorProcessadoProtocolo>1000.00</valorProcessadoProtocolo>
+        <valorLiberadoProtocolo>900.00</valorLiberadoProtocolo>
+        <valorGlosaProtocolo>100.00</valorGlosaProtocolo>
+        <relacaoGuias>
+          <numeroGuiaPrestador>G-89</numeroGuiaPrestador><numeroCarteira>C-89</numeroCarteira>
+          <dataInicioFat>2026-12-01</dataInicioFat><situacaoGuia>3</situacaoGuia>
+          <motivoGlosaGuia><codigoGlosa>1701</codigoGlosa><descricaoGlosa>Glosa parcial</descricaoGlosa></motivoGlosaGuia>
+          <detalhesGuia>
+            <sequencialItem>1</sequencialItem><dataRealizacao>2026-12-01</dataRealizacao>
+            <procedimento><codigoTabela>22</codigoTabela><codigoProcedimento>10101012</codigoProcedimento></procedimento>
+            <valorInformado>1000.00</valorInformado><qtdExecutada>1</qtdExecutada>
+            <valorProcessado>1000.00</valorProcessado><valorLiberado>900.00</valorLiberado>
+            <relacaoGlosa><valorGlosa>80.00</valorGlosa><tipoGlosa>1701</tipoGlosa></relacaoGlosa>
+          </detalhesGuia>
+          <valorInformadoGuia>1000.00</valorInformadoGuia><valorProcessadoGuia>1000.00</valorProcessadoGuia>
+          <valorLiberadoGuia>900.00</valorLiberadoGuia><valorGlosaGuia>100.00</valorGlosaGuia>
+        </relacaoGuias>
+      </dadosProtocolo></dadosConta>
+    </demonstrativoAnaliseConta></demonstrativosRetorno>
+  </mensagemTISS>`
+  const result = normalizeTissReturnXml(xml)
+  assert.equal(result.payload.glosa_divergente, true)
+  assert.equal(result.payload.analises[0].glosa_divergente, true)
+  assert.equal(result.payload.totais.valor_glosa, 100)
 })
