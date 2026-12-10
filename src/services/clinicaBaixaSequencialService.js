@@ -36,7 +36,7 @@ export async function listarSessoesBaixaClinica({ tenantId, competencia, unidade
   return registros.filter(item=>dataLocalSaoPaulo(item.inicio).slice(0,7)===competencia).map(a=>{
    const e=executions.get(a.procedimento_executado_id),i=items.get(e?.guia_item_id)
    return {...a,baixa_materializada:Boolean(e?.guia_item_id&&i),baixa_autorizada:i?.metadata?.autorizacao_status==='autorizado',baixa_erro:e?.materializacao_erro||null}
-  })
+  }).filter(a=>!a.baixa_materializada&&!a.baixa_autorizada)
 }
 
 export function agruparSessoesBaixaClinica(sessoes) {
@@ -89,7 +89,7 @@ export function agruparPacientesBaixaClinica(sessoes){
  return [...pacientes.values()].map(p=>({...p,sessoes:p.sessoes.sort((a,b)=>String(a.inicio).localeCompare(String(b.inicio))||a.id.localeCompare(b.id))})).sort((a,b)=>a.paciente.localeCompare(b.paciente,'pt-BR'))
 }
 export function motivoBloqueioBaixa(s){
- if(s.baixa_autorizada)return 'Já lançada e autorizada'
+ if(s.baixa_materializada||s.baixa_autorizada)return 'Baixa já realizada'
  if(['cancelado','faltou'].includes(s.status))return s.status==='faltou'?'Falta registrada':'Cancelado'
  if(s.tipo!=='terapia')return 'Fora do fluxo de sessões de terapia'
  if(!s.serie_id)return 'Sessão avulsa — utilizar baixa individual'
