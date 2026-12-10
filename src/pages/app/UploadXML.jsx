@@ -859,6 +859,11 @@ export default function UploadXML() {
                     <strong>Totais divergentes:</strong> o protocolo, as guias e os itens não fecham entre si. A glosa será bloqueada para revisão.
                   </div>
                 )}
+                {xmlPreview.glosaSemDetalhamento && (
+                  <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                    <strong>Glosa sem detalhamento:</strong> a operadora informou um valor de glosa, mas não enviou motivo ou itens suficientes para fundamentá-la. O valor ficará registrado para auditoria, sem aplicação financeira e sem geração automática de recurso.
+                  </div>
+                )}
                 {xmlPreview.valorTotal > 0 && (
                   <div className="mt-4 grid grid-cols-2 gap-3">
                     <div className="bg-emerald-50 rounded-xl p-3 text-center">
