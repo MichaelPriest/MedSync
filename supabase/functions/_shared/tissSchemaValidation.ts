@@ -20,15 +20,23 @@ import {
   TISS_XSD_403_VERSION,
   type TissXsd403Filename,
 } from './tissSchemas403.generated.ts'
+import {
+  TISS_XSD_402_MAIN,
+  TISS_XSD_402_RAW_SCHEMAS,
+  TISS_XSD_402_SOURCE_ARCHIVE_SHA256,
+  TISS_XSD_402_VERSION,
+  type TissXsd402Filename,
+} from './tissSchemas402.generated.ts'
 
 const TISS_NAMESPACE = 'http://www.ans.gov.br/padroes/tiss/schemas'
 const trim = (value: unknown) => String(value ?? '').trim()
-const schemaNames = new Set<string>([...Object.keys(TISS_XSD_401_GZIP_BASE64_CHUNKS), ...Object.keys(TISS_XSD_403_GZIP_BASE64_CHUNKS)])
+const schemaNames = new Set<string>([...Object.keys(TISS_XSD_401_GZIP_BASE64_CHUNKS), ...Object.keys(TISS_XSD_402_RAW_SCHEMAS), ...Object.keys(TISS_XSD_403_GZIP_BASE64_CHUNKS)])
 const schemaBytes = new Map<string, Uint8Array>()
 const fileDescriptors = new Map<number, { bytes: Uint8Array; offset: number }>()
 let nextDescriptor = 1
 let inputProviderReady = false
 const TISS_XSD_401_MESSAGE_MAIN = 'tissV4_01_00.xsd'
+const TISS_XSD_402_MESSAGE_MAIN = 'tissV4_02_00.xsd'
 const TISS_XSD_403_MESSAGE_MAIN = 'tissV4_03_00.xsd'
 const validators = new Map<string, XsdValidator>()
 
@@ -44,10 +52,18 @@ const bytesForSchema = (name: string) => {
   const file = basename(name)
   if (!schemaNames.has(file)) return null
   const bundle403 = Object.prototype.hasOwnProperty.call(TISS_XSD_403_GZIP_BASE64_CHUNKS, file)
-  const bundleVersion = bundle403 ? TISS_XSD_403_VERSION : TISS_XSD_401_VERSION
+  const bundle402 = Object.prototype.hasOwnProperty.call(TISS_XSD_402_RAW_SCHEMAS, file)
+  const bundleVersion = bundle403 ? TISS_XSD_403_VERSION : bundle402 ? TISS_XSD_402_VERSION : TISS_XSD_401_VERSION
   const cacheKey = `${bundleVersion}:${file}`
   const cached = schemaBytes.get(cacheKey)
   if (cached) return cached
+  if (bundle402) {
+    const raw = TISS_XSD_402_RAW_SCHEMAS[file as TissXsd402Filename]
+    if (!raw) return null
+    const bytes = new TextEncoder().encode(raw)
+    schemaBytes.set(cacheKey, bytes)
+    return bytes
+  }
   const encoded = bundle403
     ? TISS_XSD_403_GZIP_BASE64_CHUNKS[file as TissXsd403Filename].join('')
     : TISS_XSD_401_GZIP_BASE64_CHUNKS[file as TissXsd401Filename]?.join('')
@@ -181,21 +197,23 @@ export type TissSchemaValidationResult = {
   version: string
   schema: string | null
   source_manifest_sha256: string | null
+  source_archive_sha256?: string | null
   root: string | null
 }
 
 export const validateTissPayload = (xml: string, version: string): TissSchemaValidationResult => {
   const supportedVersion = normalizeVersion(version)
   const is401 = supportedVersion === TISS_XSD_401_VERSION
+  const is402 = supportedVersion === TISS_XSD_402_VERSION
   const is403 = supportedVersion === TISS_XSD_403_VERSION
-  if (!is401 && !is403) throw new HttpError(400, `Validação XSD oficial não disponível para TISS ${version}.`)
+  if (!is401 && !is402 && !is403) throw new HttpError(400, `Validação XSD oficial não disponível para TISS ${version}.`)
   const raw = trim(xml)
   if (!raw.startsWith('<')) throw new HttpError(400, 'Payload TISS não é um XML válido para validação XSD.')
   const payload = extractSoapPayload(raw)
   const root = payload.match(/^\\s*(?:<\\?xml[^>]*>\\s*)?<((?:[\\w.-]+:)?[\\w.-]+)/i)?.[1] || null
   const localRoot = String(root || '').split(':').pop() || ''
-  const messageSchema = is403 ? TISS_XSD_403_MESSAGE_MAIN : TISS_XSD_401_MESSAGE_MAIN
-  const mainSchema = localRoot === 'mensagemTISS' ? messageSchema : (is403 ? TISS_XSD_403_MAIN : TISS_XSD_401_MAIN)
+  const messageSchema = is403 ? TISS_XSD_403_MESSAGE_MAIN : is402 ? TISS_XSD_402_MESSAGE_MAIN : TISS_XSD_401_MESSAGE_MAIN
+  const mainSchema = localRoot === 'mensagemTISS' ? messageSchema : (is403 ? TISS_XSD_403_MAIN : is402 ? TISS_XSD_402_MAIN : TISS_XSD_401_MAIN)
   const document = XmlDocument.fromString(payload)
   try {
     getValidator(supportedVersion, mainSchema).validate(document)
@@ -204,7 +222,7 @@ export const validateTissPayload = (xml: string, version: string): TissSchemaVal
     const hint = validationHint(error)
     throw new HttpError(
       400,
-      `XML TISS ${supportedVersion} inválido conforme o XSD oficial da ANS${location}.${hint} Corrija a estrutura antes do envio.`,
+      `XML TISS ${supportedVersion} inválido conforme o XSD de referência${is402 ? ' espelhado' : ' da ANS'}${location}.${hint} Corrija a estrutura antes do envio.`,
     )
   } finally {
     document.dispose()
@@ -213,10 +231,15 @@ export const validateTissPayload = (xml: string, version: string): TissSchemaVal
     validated: true,
     version: supportedVersion,
     schema: mainSchema,
-    source_manifest_sha256: is403 ? TISS_XSD_403_SOURCE_MANIFEST_SHA256 : TISS_XSD_401_SOURCE_MANIFEST_SHA256,
+    source_manifest_sha256: is402 ? null : is403 ? TISS_XSD_403_SOURCE_MANIFEST_SHA256 : TISS_XSD_401_SOURCE_MANIFEST_SHA256,
+    source_archive_sha256: is402 ? TISS_XSD_402_SOURCE_ARCHIVE_SHA256 : null,
     root,
   }
 }
+
+export const validateTiss402Payload = (xml: string): TissSchemaValidationResult => (
+  validateTissPayload(xml, TISS_XSD_402_VERSION)
+)
 
 export const validateTiss401Payload = (xml: string): TissSchemaValidationResult => (
   validateTissPayload(xml, TISS_XSD_401_VERSION)
@@ -232,7 +255,7 @@ export const assertTissPayloadBeforeTransport = (config: any, xml: string): Tiss
     )
   }
   const effectiveVersion = detectedVersion || configuredVersion
-  if (effectiveVersion !== TISS_XSD_401_VERSION && effectiveVersion !== TISS_XSD_403_VERSION) {
+  if (effectiveVersion !== TISS_XSD_401_VERSION && effectiveVersion !== TISS_XSD_402_VERSION && effectiveVersion !== TISS_XSD_403_VERSION) {
     return {
       validated: false,
       version: effectiveVersion,
