@@ -475,6 +475,8 @@ const parseXMLCompleto = (xmlText) => {
     let dadosBancarios = {};
     let cabecalhoData = null;
     let totalTributos = 0;
+    let totalLiquidoDemonstrativo = 0;
+    let possuiValorLiquidoDemonstrativo = false;
     
     for (let idx = 0; idx < demonstrativos.length; idx++) {
       const demo = demonstrativos[idx];
@@ -487,6 +489,14 @@ const parseXMLCompleto = (xmlText) => {
       const nomeOperadora = getTextContent(cabecalho, 'nomeOperadora');
       const cnpjOperadora = getTextContent(cabecalho, 'numeroCNPJ');
       const dataEmissao = getTextContent(cabecalho, 'dataEmissao');
+      const totaisLiquidosDemo = getElementByTagNameLocal(demo, 'totaisLiquidosDemonstrativo');
+      const valorLiquidoRaw = getTextContent(totaisLiquidosDemo, 'valorLiberadoDemonstrativo') ||
+        getTextContent(totaisLiquidosDemo, 'valorLiquidoDemonstrativo') ||
+        getTextContent(totaisLiquidosDemo, 'valorRecebidoDemonstrativo');
+      if (valorLiquidoRaw) {
+        totalLiquidoDemonstrativo += parseMoney(valorLiquidoRaw);
+        possuiValorLiquidoDemonstrativo = true;
+      }
       
       if (!cabecalhoData) {
         cabecalhoData = { registroANS, numeroDemonstrativo, nomeOperadora, cnpjOperadora, dataEmissao };
@@ -604,7 +614,8 @@ const parseXMLCompleto = (xmlText) => {
     dados.valorTotal = totalInformadoLotes;
     dados.valorTotalGlosa = totalGlosaLotes;
     dados.valorTotalTributos = Number(totalTributos.toFixed(2));
-    dados.valorTotalLiquido = Number((Math.max(0, totalLiberadoLotes - totalTributos)).toFixed(2));
+    dados.valorTotalLiquido = possuiValorLiquidoDemonstrativo ? Number(totalLiquidoDemonstrativo.toFixed(2)) : 0;
+    dados.valorLiquidoInformado = possuiValorLiquidoDemonstrativo;
     dados.debitosCreditos = todosDebitosCreditos;
     dados.numeroProtocolo = primeiroProtocolo;
     dados.numeroLote = primeiroLote;
@@ -621,7 +632,7 @@ const parseXMLCompleto = (xmlText) => {
       valorLiberado: totalLiberadoLotes,
       valorGlosa: totalGlosaLotes,
       valorTributos: Number(totalTributos.toFixed(2)),
-      valorLiquido: Number((Math.max(0, totalLiberadoLotes - totalTributos)).toFixed(2))
+      valorLiquido: possuiValorLiquidoDemonstrativo ? Number(totalLiquidoDemonstrativo.toFixed(2)) : 0
     };
   }
   
@@ -756,7 +767,7 @@ const processarMultiplosArquivos = async () => {
           totalInformado += Number(totais.valor_informado || 0);
           totalGlosa += Number(totais.valor_glosa_aplicavel ?? totais.valor_glosa ?? 0);
           totalGlosasCount += Number(resumo.quantidade_glosas || 0);
-          totalTributos += Number(totais.valor_debitos || 0);
+          totalTributos += Number(totais.valor_tributos ?? calcularTributosOperadora(resumo.debitos_creditos || []).total ?? 0);
           totalLiquido += Number(totais.valor_liquido ?? totais.valor_recebido ?? 0);
           arquivosProcessados++;
 
