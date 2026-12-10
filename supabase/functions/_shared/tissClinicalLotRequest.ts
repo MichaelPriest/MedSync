@@ -616,8 +616,8 @@ export const buildClinicalLotTissXml = (input: ClinicalLotBuildInput) => {
   const header = buildTissHeader(headerConfig, operatorAns, 'ENVIO_LOTE_GUIAS')
   const values: unknown[] = [required(lot?.numero_lote, 'número do lote')]
 
-  // Agenda com especialidade selecionada: use apenas os campos profissionais
-  // congelados para a guia e para cada item; preserve a identidade do executante.
+  // A identidade assistencial continua sendo a do estagiário. Para TISS,
+  // resolve-se o supervisor cadastrado, exigindo habilitação na mesma CBO.
   const aplicarEspecialidade = (professional: any, specialty: any) => {
     if (!professional || !specialty?.cbo) return professional
     return {
@@ -630,17 +630,49 @@ export const buildClinicalLotTissXml = (input: ClinicalLotBuildInput) => {
       uf_conselho: specialty.uf_conselho ?? professional.uf_conselho,
     }
   }
+  const resolverProfissionalTiss = (professional: any, specialty: any) => {
+    if (!professional) return null
+    if (!professional.supervisor_id) return aplicarEspecialidade(professional, specialty)
+    const supervisor = professional.supervisor
+    if (!supervisor || supervisor.ativo === false || supervisor.habilitado_tiss !== true) {
+      throw new HttpError(409, `Estagiário ${professional.nome || ''} sem supervisor ativo e habilitado para TISS.`)
+    }
+    const cbo = trim(specialty?.cbo || professional.cbo)
+    const registro = supervisor.cbo === cbo
+      ? supervisor
+      : (Array.isArray(supervisor.especialidades_adicionais)
+        ? supervisor.especialidades_adicionais.find((item: any) => trim(item?.cbo) === cbo)
+        : null)
+    if (!registro) {
+      throw new HttpError(409, `O supervisor ${supervisor.nome} não possui habilitação cadastrada para a CBO ${cbo || 'do atendimento'} do estagiário ${professional.nome || ''}.`)
+    }
+    const resolved = {
+      ...supervisor,
+      ...registro,
+      id: supervisor.id,
+      nome: supervisor.nome,
+      cpf: supervisor.cpf,
+      codigo_prestador: supervisor.codigo_prestador,
+      habilitado_tiss: supervisor.habilitado_tiss,
+      supervisor_id: null,
+      supervisor: null,
+    }
+    if (!trim(resolved.codigo_conselho_ans) || !trim(resolved.numero_conselho) || !trim(resolved.uf_conselho) || !trim(resolved.cbo)) {
+      throw new HttpError(409, `Complete o conselho, número, UF e CBO do supervisor ${supervisor.nome} para gerar o XML TISS.`)
+    }
+    return resolved
+  }
   const guideXml = guides.map((original) => {
     const specialty = original.attendance?.metadata?.especialidade_atendimento
     const sameProfessional = original.attendance?.profissional_id && String(original.attendance.profissional_id) === String(original.guide?.profissional_id)
     const row = {
       ...original,
       professional: sameProfessional && specialty?.cbo
-        ? aplicarEspecialidade(original.professional, original.guide?.snapshot_regulatorio?.profissional || specialty)
-        : original.professional,
+        ? resolverProfissionalTiss(original.professional, original.guide?.snapshot_regulatorio?.profissional || specialty)
+        : resolverProfissionalTiss(original.professional, specialty),
       items: original.items.map((item: any) => ({
         ...item,
-        profissional_execucao: aplicarEspecialidade(item.profissional_execucao, item.metadata?.especialidade_execucao),
+        profissional_execucao: resolverProfissionalTiss(item.profissional_execucao, item.metadata?.especialidade_execucao),
       })),
     }
     if (row.guide?.versao_tiss !== version) throw new HttpError(409, `Guia ${row.guide?.numero_guia_prestador || row.guide?.id} está em versão TISS diferente do lote.`)
