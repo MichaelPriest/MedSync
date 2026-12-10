@@ -3,7 +3,7 @@ import { Plus, Pencil, ClipboardCheck, RefreshCw, FileText } from 'lucide-react'
 import { PlanoPicIcon } from '../layout/MedSyncCoreIcons'
 import { supabase } from '../../lib/supabase/client'
 import { useAuth } from '../../contexts/AuthContext'
-import { notify } from '../../lib/notify'
+import { swalConfirmText } from '../../lib/swal'
 import { ClinicLoading, ClinicEmptyState, ClinicStatusBadge, clinicFieldClass, clinicPrimaryButtonClass, clinicSecondaryButtonClass } from './ClinicUI'
 import ClinicDataTable from './ClinicDataTable'
 
@@ -94,7 +94,7 @@ export default function ClinicPatientPIC({tab,tenantId,pacienteId,unidadeId,aten
     <div className="mt-3 space-y-3 text-sm"><div><p className="text-xs font-semibold text-slate-500">Objetivos</p><p className="whitespace-pre-wrap break-words">{plan.objetivos||'—'}</p></div><div><p className="text-xs font-semibold text-slate-500">Estratégias</p><p className="whitespace-pre-wrap break-words">{plan.estrategias||'—'}</p></div><p>Revisão prevista: {plan.revisao_prevista?plan.revisao_prevista.split('-').reverse().join('/'):'—'}</p></div>
     <div className="mt-3 space-y-2">{plan.metas.map(m=><div key={m.id} className="rounded-lg bg-slate-50 p-3"><p className="font-semibold text-sm">{m.titulo}</p><p className="text-xs whitespace-pre-wrap break-words">{m.criterio||'Sem critério informado'}</p><p className="mt-1 text-xs text-slate-500">Meta de acertos: {m.alvo}%</p></div>)}</div>
     <div className="mt-4 flex flex-wrap gap-2">{canWrite&&plan.status!=='encerrado'&&<button type="button" className={clinicSecondaryButtonClass} onClick={draft}><Pencil className="h-4 w-4"/>Criar revisão</button>}
-      {validator&&plan.status==='rascunho'&&!form&&<button type="button" disabled={saving} className={clinicPrimaryButtonClass} onClick={async()=>{if(await notify.confirm('Validar esta versão como profissional responsável? Esta validação não equivale a assinatura digital.'))void saveVersion(plan,'ativo',validator.id)}}><ClipboardCheck className="h-4 w-4"/>Validar plano</button>}
+      {validator&&plan.status==='rascunho'&&!form&&<button type="button" disabled={saving} className={clinicPrimaryButtonClass} onClick={async()=>{if(await swalConfirmText('Validar esta versão como profissional responsável? Esta validação não equivale a assinatura digital.'))void saveVersion(plan,'ativo',validator.id)}}><ClipboardCheck className="h-4 w-4"/>Validar plano</button>}
       {validator&&plan.status==='ativo'&&!form&&<button type="button" disabled={saving} className={clinicSecondaryButtonClass} onClick={async()=>{if(await notify.confirm('Encerrar este plano? O histórico será preservado.'))void saveVersion(plan,'encerrado',validator.id)}}>Encerrar plano</button>}
     </div>
     {plan.status==='rascunho'&&!validator&&<p className="mt-2 text-xs text-slate-500">Validação requer conta de profissional ativo, registro de conselho e atendimento vinculado. Administrador não valida em nome de outro profissional.</p>}
