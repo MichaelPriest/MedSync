@@ -255,14 +255,18 @@ export const assertTissPayloadBeforeTransport = (config: any, xml: string): Tiss
     )
   }
   const effectiveVersion = detectedVersion || configuredVersion
-  if (effectiveVersion !== TISS_XSD_401_VERSION && effectiveVersion !== TISS_XSD_402_VERSION && effectiveVersion !== TISS_XSD_403_VERSION) {
+  if (!effectiveVersion) {
     return {
       validated: false,
       version: effectiveVersion,
       schema: null,
       source_manifest_sha256: null,
+      source_archive_sha256: null,
       root: null,
     }
+  }
+  if (effectiveVersion !== TISS_XSD_401_VERSION && effectiveVersion !== TISS_XSD_402_VERSION && effectiveVersion !== TISS_XSD_403_VERSION) {
+    throw new HttpError(400, `Versão TISS ${effectiveVersion} não suportada. O MedSync aceita 4.01.00, 4.02.00 e 4.03.00.`)
   }
   return validateTissPayload(xml, effectiveVersion)
 }
