@@ -97,7 +97,7 @@ export const detectTissReturnType = (xml) => {
   if (/(?:<|:)respostaRecursoGlosa\b/i.test(source) && /(?:<|:)mensagemErro\b/i.test(source) && !/(?:<|:)(?:reciboGlosa|reciboGlosaOdonto)\b/i.test(source)) return TISS_RETURN_TYPES.ERRO_NEGOCIO
   if (/(?:<|:)(?:respostaRecursoGlosa|glosaRecibo|glosaReciboOdonto|reciboGlosa|reciboGlosaOdonto)\b/i.test(source)) return TISS_RETURN_TYPES.RETORNO_RECURSO_GLOSA
   if (/(?:<|:)(?:situacaoProtocoloRecurso|situacaoRecursoGlosa|statusRecursoGlosa)\b/i.test(source)) return TISS_RETURN_TYPES.STATUS_RECURSO_GLOSA
-  if (/(?:<|:)mensagemErro\b/i.test(source)) return TISS_RETURN_TYPES.ERRO_NEGOCIO
+  if (/(?:<|:)(?:mensagemErro|Fault)\b/i.test(source) || /(?:<|:)(?:codigoErro|codigoFalha)\b/i.test(source)) return TISS_RETURN_TYPES.ERRO_NEGOCIO
   if (/(?:<|:)(?:recebimentoLote|recebimentoAnexo|recebimentoRecursoGlosa|protocoloRecebimento|protocoloRecebimentoAnexo|reciboCancelaGuia|reciboComunicacao|recebimentoDocumentos|reciboDocumento|respostaElegibilidade|reciboElegibilidade|autorizacaoServicos|situacaoAutorizacao|situacaoProtocoloAnexo)\b/i.test(source)) return TISS_RETURN_TYPES.RETORNO_TECNICO_INFORMATIVO
   if (/(?:<|:)operadoraParaPrestador\b/i.test(source)) return TISS_RETURN_TYPES.RETORNO_TECNICO_INFORMATIVO
   return null
@@ -552,7 +552,7 @@ const normalizeStatusProtocol = (xml) => {
 }
 
 const normalizeTechnicalReturn = (xml, type) => {
-  const errorScope = blocks(xml, ['mensagemErro'])[0] || ''
+  const errorScope = blocks(xml, ['mensagemErro', 'Fault'])[0] || xml
   const receiptScope = blocks(xml, [
     'protocoloRecebimento', 'protocoloRecebimentoAnexo', 'reciboCancelaGuia',
     'reciboComunicacao', 'reciboDocumento', 'reciboElegibilidade',
@@ -565,8 +565,8 @@ const normalizeTechnicalReturn = (xml, type) => {
     numero_protocolo: first(receiptScope, ['numeroProtocolo', 'nrProtocoloRecursoGlosa', 'nrProtocoloRecursado', 'numeroProtocoloRecursado']),
     numero_lote: first(receiptScope, ['numeroLote', 'numeroLotePrestador']),
     data_resposta: first(receiptScope, ['dataRecebimento', 'dataRecebimentoRecurso', 'dataRegistroTransacao', 'dataSituacao']),
-    codigo_erro: errorScope ? first(errorScope, ['codigoGlosa']) : '',
-    descricao_erro: errorScope ? first(errorScope, ['descricaoGlosa']) : '',
+    codigo_erro: first(errorScope, ['codigoGlosa', 'codigoErro', 'codigoFalha', 'faultcode', 'faultCode']),
+    descricao_erro: first(errorScope, ['descricaoGlosa', 'descricaoErro', 'faultstring', 'faultString', 'mensagem']),
     status_operacional: first(receiptScope, ['statusProtocolo', 'situacaoProtocolo', 'situacaoAutorizacao']),
     somente_informativo: type === TISS_RETURN_TYPES.RETORNO_TECNICO_INFORMATIVO,
     alteracao_financeira: false,
