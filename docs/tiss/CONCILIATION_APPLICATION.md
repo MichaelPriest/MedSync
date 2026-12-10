@@ -139,7 +139,7 @@ O processador valida o XML recebido pelo XSD oficial antes de qualquer aplicaç�
 
 A situação do protocolo não é um valor financeiro. Os códigos `1`, `2`, `7`, `8`, `9` e `10` não materializam glosa. Os códigos finais `3`, `4`, `5` e `6` permitem concluir a análise, mas nenhum deles, inclusive `6 — Pagamento efetuado`, aumenta `valor_pago` sem um demonstrativo de pagamento.
 
-O normalizador não calcula glosa por `valor informado - valor liberado`. O valor de glosa deve vir de campo explícito do demonstrativo. Os motivos são extraídos de `GlosaProtocolo`, `motivoGlosaGuia` e `detalhesGuia/relacaoGlosa`. Se o total for informado sem motivo/código ou detalhe suficiente para identificar a origem, o valor fica sinalizado para revisão e não é convertido em item genérico de recurso.
+O normalizador não calcula glosa por `valor informado - valor liberado`. O valor de glosa deve vir de campo explícito do demonstrativo. Se o total do protocolo, a soma das guias, os itens ou o total geral do demonstrativo divergirem, a aplicação financeira da glosa é suspensa e o retorno segue para revisão. Os motivos são extraídos de `GlosaProtocolo`, `motivoGlosaGuia` e `detalhesGuia/relacaoGlosa`. Se o total for informado sem motivo/código ou detalhe suficiente para identificar a origem, o valor fica sinalizado para revisão e não é convertido em item genérico de recurso.
 
 No retorno agregado, cada `dadosProtocolo` mantém sua própria situação, guias e totais. Uma guia aguardando informação complementar não deve ser tratada como glosa definitiva. O sistema pode reter a aplicação do grupo inteiro quando não for possível separar com segurança guias pendentes e finalizadas.
 
