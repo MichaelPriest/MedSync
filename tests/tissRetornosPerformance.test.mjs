@@ -13,7 +13,8 @@ test('fila filtra status no PostgreSQL antes da paginação', () => {
   assert.match(service, /\.order\('id', \{ ascending: false \}\)/)
   assert.match(service, /\.range\(indice \* tamanho, \(indice \+ 1\) \* tamanho - 1\)/)
   assert.match(service, /Math\.min\(100, /)
-  assert.match(service, /if \(modo === 'auditoria'\) return rows/)
+  assert.match(service, /const registros = modo === 'auditoria' \? rows : rows\.filter\(exigeAcaoHumana\)/)
+  assert.match(service, /return comPaginacao \? \{ registros, temProxima: \(data \|\| \[\]\)\.length === tamanho \} : registros/)
 })
 test('tela mostra falhas e pagina histórico TISS sem varrer tudo no frontend', () => {
   assert.match(page, /setErroConsulta\(error\?\.message/)
