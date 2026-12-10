@@ -408,7 +408,7 @@ const normalizePayment = (xml) => {
       valor_debitos: firstMoney(liquidTotalsScope, ['totalDebitosDemonstrativo']),
       valor_tributos: Number(valorTributos.toFixed(2)),
       valor_creditos: firstMoney(liquidTotalsScope, ['totalCreditosdemonstrativo', 'totalCreditosDemonstrativo']),
-      valor_liquido: firstMoney(liquidTotalsScope, ['valorLiberadoDemonstrativo']),
+      valor_liquido: firstMoney(liquidTotalsScope, ['valorLiberadoDemonstrativo', 'valorLiquidoDemonstrativo', 'valorRecebidoDemonstrativo']),
     },
     movimentos,
     guias,
