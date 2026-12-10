@@ -176,7 +176,9 @@ export async function applyResourceReturnGroups({ admin, queue, normalized, xml 
         else if (candidates.length > 1) throw new Error('Resposta de recurso sem valores e sem decisão suficiente para distribuir automaticamente.')
       }
 
-      const status = mapStatus(rawStatus, deferred, denied, requested) || row.status
+      // O recibo de situação do recurso usa dm_statusProtocolo (1–10), não dm_simNao.
+      // É acompanhamento operacional e nunca equivale a deferimento/indeferimento financeiro.
+      const status = statusOnly ? row.status : (mapStatus(rawStatus, deferred, denied, requested) || row.status)
       const entry = {
         origem: 'webservice_tiss',
         tiss_mensagem_id: queue.id,
@@ -193,6 +195,7 @@ export async function applyResourceReturnGroups({ admin, queue, normalized, xml 
         valor_deferido: deferred,
         valor_indeferido: denied,
         status_operadora: rawStatus || null,
+        status_operadora_tipo: statusOnly ? 'dm_statusProtocolo' : 'dm_simNao_ou_decisao_financeira',
         data_resposta: group.data_resposta || null,
       }
       const metadata = asObject(row.metadata)
