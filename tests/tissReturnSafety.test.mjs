@@ -53,6 +53,7 @@ test('glosa sem detalhamento fica apenas informativa e bloqueia aplicação fina
   assert.match(processor, /Boolean\(payload\.glosa_sem_detalhamento\)/)
   assert.match(processor, /const glosaSemDetalhamento = isAnalysis && !analysisPending && !glosaDivergente/)
   assert.match(processor, /glosa_sem_detalhamento: glosaSemDetalhamento/)
+  assert.match(processor, /glosa_sem_detalhamento: Boolean\(group\.glosa_sem_detalhamento\)/)
   assert.match(processor, /const glosaBlocked = analysisPending \\|\\| glosaDivergente \\|\\| glosaSemDetalhamento/)
   assert.match(processor, /valor_glosa: glosaBlocked \? asNumber\(conciliation\.valor_glosa\) : totalGlosa/)
   assert.match(processor, /valor_glosa_aplicavel: totalGlosa/)
