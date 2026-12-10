@@ -145,7 +145,11 @@ async function ensureImportedDemonstrative({ admin, queue, conciliation, normali
     asArray(payload.guias).some((guide) => !isTissAnalysisFinalized(asObject(guide).situacao_guia))
   )
   const glosaDivergente = isAnalysis && Boolean(payload.glosa_divergente)
-  const glosaBlocked = analysisPending || glosaDivergente
+  const glosaSemDetalhamento = isAnalysis && !analysisPending && !glosaDivergente && (
+    Boolean(payload.glosa_sem_detalhamento) ||
+    (asNumber(totals.valor_glosa) > 0 && asArray(payload.glosas).filter((item) => asNumber(item?.valor_glosa) > 0).length === 0)
+  )
+  const glosaBlocked = analysisPending || glosaDivergente || glosaSemDetalhamento
   const auditTotals = isAnalysis ? {
     ...totals,
     valor_glosa: glosaBlocked ? 0 : asNumber(totals.valor_glosa),
@@ -166,6 +170,7 @@ async function ensureImportedDemonstrative({ admin, queue, conciliation, normali
           totais_informados_operadora: totals,
           analise_pendente: analysisPending,
           glosa_divergente: glosaDivergente,
+          glosa_sem_detalhamento: glosaSemDetalhamento,
           glosa_requer_revisao: glosaBlocked,
         } : {}),
       },
