@@ -293,7 +293,9 @@ const normalizeAnalysis = (xml) => {
   const valorInformado = firstPresentMoney(scope, ['valorInformadoGeral']) ?? valorInformadoSomado
   const valorProcessado = firstPresentMoney(scope, ['valorProcessadoGeral']) ?? valorProcessadoSomado
   const valorLiberado = firstPresentMoney(scope, ['valorLiberadoGeral']) ?? valorLiberadoSomado
-  const valorGlosa = firstPresentMoney(scope, ['valorGlosaGeral']) ?? valorGlosaSomado
+  const valorGlosaGeralExplicita = firstPresentMoney(scope, ['valorGlosaGeral'])
+  const valorGlosa = valorGlosaGeralExplicita ?? valorGlosaSomado
+  const glosaGeralDivergente = valorGlosaGeralExplicita !== null && Math.abs(valorGlosaGeralExplicita - valorGlosaSomado) > 0.01
   const firstGroup = analises[0] || {}
 
   return {
@@ -313,7 +315,7 @@ const normalizeAnalysis = (xml) => {
     analises,
     guias,
     glosas,
-    glosa_divergente: analises.some((item) => item.glosa_divergente),
+    glosa_divergente: glosaGeralDivergente || analises.some((item) => item.glosa_divergente),
   }
 }
 
