@@ -2,6 +2,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { supabase } from '../../lib/supabase/client';
+import { processarMensagemTiss } from '../../services/tissMensagensService';
 import { calcularStatusDemonstrativo, extrairNumeroDemonstrativo, somarDemonstrativosUnicos, upsertDemonstrativo } from '../../utils/demonstrativoFinanceiro';
 import { calcularEstadoGuiaAposPagamentoRecurso, classificarTipoPagamentoTiss, criarIndicesPagamentoTiss, localizarConciliacaoPagamentoTiss } from '../../utils/tissPagamento';
 import { calcularTributosOperadora, obterBaseRateioPagamento, ratearValorEmCentavos } from '../../utils/tissTributos';
@@ -2136,101 +2137,89 @@ export default function ImportarDemonstrativo() {
       for (let i = 0; i < arquivos.length; i++) {
         const arquivo = arquivos[i];
         const progressoBase = (i / arquivos.length) * 100;
-        
         setArquivoStatus(prev => ({ ...prev, [arquivo.name]: 'processando' }));
         updateArquivoProgress(arquivo.name, 0);
-        addLog(`\n📄 Processando arquivo ${i + 1}/${arquivos.length}: ${arquivo.name}`);
-        
+        addLog(`\\n📄 Processando arquivo ${i + 1}/${arquivos.length}: ${arquivo.name}`);
+
         try {
           const xmlText = await arquivo.text();
-          updateArquivoProgress(arquivo.name, 10);
-          
-          const parser = new DOMParser();
-          const xmlDoc = parser.parseFromString(normalizeXmlText(xmlText), 'text/xml');
-          updateArquivoProgress(arquivo.name, 20);
-          
-          const parseError = xmlDoc.querySelector('parsererror');
-          if (parseError) {
-            throw new Error('Erro ao parsear XML: ' + parseError.textContent);
-          }
-          
-          let tipoTransacao = '';
-          const allElements = xmlDoc.getElementsByTagName('*');
-          for (let j = 0; j < allElements.length; j++) {
-            if (allElements[j].localName === 'tipoTransacao' || allElements[j].tagName === 'tipoTransacao') {
-              tipoTransacao = allElements[j].textContent;
-              break;
-            }
-          }
-          
-          if (tipoTransacao !== 'DEMONSTRATIVO_PAGAMENTO') {
-            throw new Error(`Tipo de transação inválido: ${tipoTransacao}. Esperado: DEMONSTRATIVO_PAGAMENTO`);
-          }
-          
-          updateArquivoProgress(arquivo.name, 30);
-          addLog(`   📋 Tipo: ${tipoTransacao}`);
-          
-          const resultado = await processarDemonstrativoPagamento(
-            xmlDoc, 
-            tenantId, 
-            arquivo.name,
-            (msg, type = 'info') => {
-              addLog(`   ${msg}`, type);
-              const progressoAtual = Math.min(90, 30 + (parseFloat(msg.match(/\d+/)?.[0] || 0) / 10));
-              updateArquivoProgress(arquivo.name, progressoAtual);
+          if (!xmlText.trim()) throw new Error('O arquivo XML está vazio.');
+          updateArquivoProgress(arquivo.name, 15);
+
+          addLog('   Registrando XML na Caixa de Retornos TISS...');
+          const { data: queueResponse, error: queueError } = await supabase.functions.invoke('integracao-tiss', {
+            body: {
+              acao: 'registrar_retorno_tiss_manual',
+              xml: xmlText,
+              file_name: arquivo.name,
             },
-            (progresso) => updateArquivoProgress(arquivo.name, progresso)
-          );
-          
-          updateArquivoProgress(arquivo.name, 95);
-          
-          totalDemonstrativos += resultado.totalDemonstrativos;
-          totalLotes += resultado.totalLotes;
-          totalGuias += resultado.totalGuias;
-          totalInformado += resultado.valorTotalInformado;
-          totalGlosa += resultado.valorTotalGlosa;
-          totalTributos += resultado.valorTotalTributos;
-          totalLiquido += resultado.valorTotalInformado - resultado.valorTotalGlosa - resultado.valorTotalTributos;
+          });
+          if (queueError) throw queueError;
+          if (!queueResponse?.success || !queueResponse?.data?.id) {
+            throw new Error(queueResponse?.error || 'Não foi possível registrar o XML na Caixa de Retornos TISS.');
+          }
+
+          const queuedMessage = queueResponse.data;
+          let processedMessage = queuedMessage;
+          const alreadyProcessed = Boolean(queueResponse.duplicate) && queuedMessage.status_processamento === 'processado';
+          if (!alreadyProcessed) {
+            if (queuedMessage.status_processamento === 'ignorado') {
+              throw new Error('Este XML já está marcado como ignorado. Reative-o na Caixa de Retornos TISS antes de processar.');
+            }
+            if (queuedMessage.status_processamento === 'processando') {
+              throw new Error('Este XML já está em processamento. Atualize a Caixa de Retornos TISS para consultar o resultado.');
+            }
+            updateArquivoProgress(arquivo.name, 45);
+            addLog('   Validando XSD oficial e aplicando o processador central...');
+            processedMessage = await processarMensagemTiss({ mensagemId: queuedMessage.id });
+          } else {
+            addLog('   XML já processado anteriormente; resultado existente reutilizado sem duplicar lançamentos.', 'warning');
+          }
+
+          const resumo = processedMessage?.metadata?.resumo_normalizado || {};
+          const aplicacao = processedMessage?.metadata?.aplicacao || {};
+          const totais = resumo.totais || {};
+          const tipo = processedMessage?.tipo_mensagem || resumo.tipo_mensagem || '';
+          if (!['DEMONSTRATIVO_PAGAMENTO', 'DEMONSTRATIVO_PAGAMENTO_ODONTOLOGICO'].includes(tipo)) {
+            throw new Error(`Tipo de retorno ${tipo || 'desconhecido'} não é um demonstrativo de pagamento suportado por esta tela.`);
+          }
+
+          updateArquivoProgress(arquivo.name, 85);
+          totalDemonstrativos += 1;
+          totalLotes += Number(resumo.quantidade_movimentos || aplicacao.aplicacoes?.length || 0);
+          totalGuias += Number(resumo.quantidade_guias || 0);
+          totalInformado += Number(totais.valor_informado || 0);
+          totalGlosa += Number(totais.valor_glosa_aplicavel ?? totais.valor_glosa ?? 0);
+          totalTributos += Number(totais.valor_debitos || 0);
+          totalLiquido += Number(totais.valor_liquido ?? totais.valor_recebido ?? 0);
           arquivosProcessados++;
-          
+
+          if (resumo.validacao_xsd_ans?.validado) {
+            addLog(`   XSD ANS ${resumo.validacao_xsd_ans.versao} validado.`);
+          }
+          if (Number(aplicacao.movimentos_ignorados_fora_escopo || 0) > 0) {
+            addLog(`   ${aplicacao.movimentos_ignorados_fora_escopo} movimento(s) ficaram fora do escopo das conciliações vinculadas.`, 'warning');
+            alertasOperacao.push({ message: `${aplicacao.movimentos_ignorados_fora_escopo} movimento(s) sem vínculo compatível.`, type: 'warning' });
+          }
+          if (Number(totais.valor_liquido || 0) <= 0 && Number(totais.valor_liberado || 0) > 0) {
+            addLog('   O demonstrativo não informou valor líquido consolidado; o sistema não estimou nem rateou tributos entre lotes.', 'warning');
+            alertasOperacao.push({ message: 'Valor líquido consolidado não informado no XML; sem estimativa de tributos.', type: 'warning' });
+          }
+
           setArquivoStatus(prev => ({ ...prev, [arquivo.name]: 'sucesso' }));
           updateArquivoProgress(arquivo.name, 100);
-          addLog(`   ✅ ${resultado.totalGuias} guias em ${resultado.totalLotes} lotes processados`);
-          
-          const fileName = `${tenantId}/xmls/${Date.now()}_${arquivo.name}`;
-          const { error: uploadError } = await supabase.storage
-            .from('anexos')
-            .upload(fileName, arquivo, { cacheControl: '3600', upsert: false });
-          
-          if (!uploadError) {
-            const { data: { publicUrl } } = supabase.storage
-              .from('anexos')
-              .getPublicUrl(fileName);
-            
-            await supabase.from('anexos').insert({
-              tenant_id: tenantId,
-              categoria: 'xml',
-              nome: arquivo.name,
-              descricao: `DEMONSTRATIVO_PAGAMENTO - ${resultado.totalGuias} guias, ${resultado.totalLotes} lotes`,
-              url: publicUrl,
-              tipo: arquivo.type,
-              tamanho: arquivo.size
-            });
-          } else {
-            addLog(`   ⚠️ Erro ao salvar arquivo no storage: ${uploadError.message}`, 'warning');
-          }
-          
+          addLog(`   Processado: ${resumo.quantidade_guias || 0} guia(s), ${resumo.quantidade_movimentos || 0} movimento(s), glosa aplicada R$ ${Number(totais.valor_glosa_aplicavel ?? totais.valor_glosa ?? 0).toFixed(2)}.`);
         } catch (error) {
-          console.error(`❌ Erro ao processar ${arquivo.name}:`, error);
+          console.error(`Erro ao processar ${arquivo.name} pelo fluxo central:`, error);
           setArquivoStatus(prev => ({ ...prev, [arquivo.name]: 'erro' }));
           updateArquivoProgress(arquivo.name, 100);
           arquivosComErro++;
-          addLog(`   ❌ ERRO: ${error.message || 'Falha inesperada'}. Se o processamento já iniciou, confira os registros e o histórico antes de reimportar: podem existir alterações parciais.`, 'error');
+          addLog(`   ERRO: ${error.message || 'Falha inesperada'}. Consulte a Caixa de Retornos TISS antes de reimportar; o processamento central mantém a idempotência por hash.`, 'error');
         }
-        
+
         setUploadProgress(progressoBase + ((i + 1) / arquivos.length) * 100);
       }
-      
+
       setProcessStats({
         totalDemonstrativos,
         totalGuias,
