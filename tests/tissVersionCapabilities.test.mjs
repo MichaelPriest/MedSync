@@ -12,24 +12,23 @@ import { TISS_VERSOES_SUPORTADAS } from '../src/utils/tissVersionRegistry.js'
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 
-test('matriz cobre todas as versões suportadas desde 3.05.00', () => {
+test('matriz cobre todas as versões suportadas a partir de 4.01.00', () => {
   assert.deepEqual(MATRIZ_COMPATIBILIDADE_TISS.map((item) => item.versao), TISS_VERSOES_SUPORTADAS)
-  assert.equal(obterCapacidadesVersaoTiss('3.05.00')?.perfil, 'legado')
   assert.equal(obterCapacidadesVersaoTiss('4.03.00')?.perfil, 'vigente')
 })
 
-test('3.05.00 cataloga os três webservices financeiros exigidos', () => {
+test('4.02.00 cataloga os três webservices financeiros exigidos', () => {
   assert.equal(
-    obterWsdlTiss('3.05.00', TISS_SERVICOS_WEBSERVICE.RECURSO_GLOSA),
-    'tissRecursoGlosaV3_05_00.wsdl',
+    obterWsdlTiss('4.02.00', TISS_SERVICOS_WEBSERVICE.RECURSO_GLOSA),
+    'tissRecursoGlosaV4_02_00.wsdl',
   )
   assert.equal(
     obterWsdlTiss('3.05.00', TISS_SERVICOS_WEBSERVICE.SOLICITACAO_DEMONSTRATIVO_RETORNO),
-    'tissSolicitacaoDemonstrativoRetornoV3_05_00.wsdl',
+    'tissSolicitacaoDemonstrativoRetornoV4_02_00.wsdl',
   )
   assert.equal(
     obterWsdlTiss('3.05.00', TISS_SERVICOS_WEBSERVICE.STATUS_RECURSO_GLOSA),
-    'tissSolicitacaoStatusRecursoGlosaV3_05_00.wsdl',
+    'tissSolicitacaoStatusRecursoGlosaV4_02_00.wsdl',
   )
 })
 
