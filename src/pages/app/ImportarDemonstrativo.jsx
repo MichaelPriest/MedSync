@@ -254,6 +254,393 @@ const ProcessandoArquivo = ({ arquivo, progresso, status }) => {
 // FUNÇÕES AUXILIARES
 // =============================================
 
+const getElementText = (element, selector) => {
+  if (!element) return '';
+  let el = element.querySelector(selector);
+  if (el) return el.textContent || '';
+  el = element.querySelector(`ans\\:${selector}`);
+  if (el) return el.textContent || '';
+  el = element.querySelector(`*|${selector}`);
+  if (el) return el.textContent || '';
+  return '';
+};
+
+const getElementsByLocalName = (element, name) => {
+  const result = [];
+  if (!element) return result;
+  const search = (node) => {
+    for (let i = 0; i < node.children.length; i++) {
+      const child = node.children[i];
+      const localName = child.localName || child.tagName;
+      if (localName === name || localName === `ans:${name}`) {
+        result.push(child);
+      }
+      if (child.children && child.children.length > 0) {
+        search(child);
+      }
+    }
+  };
+  search(element);
+  return result;
+};
+
+const parseMoney = (value) => parseFloat(String(value || '0').replace(',', '.')) || 0;
+
+const normalizeXmlText = (xmlText) => {
+  const text = String(xmlText || '').trim();
+  const firstRoot = text.search(/<mensagemTISS\b/);
+  if (firstRoot === -1) return text;
+  const closeTag = '</mensagemTISS>';
+  const firstClose = text.indexOf(closeTag, firstRoot);
+  if (firstClose === -1) return text;
+  return text.slice(0, firstClose + closeTag.length);
+};
+
+// =============================================
+// FUNÇÃO extractDebitosCreditos - VERSÃO ÚNICA
+// =============================================
+const extractDebitosCreditos = (parent) => {
+  if (!parent) return [];
+  
+  const items = [];
+  let elements = parent.getElementsByTagName('ans:debitosCreditos');
+  for (let i = 0; i < elements.length; i++) {
+    items.push(elements[i]);
+  }
+  elements = parent.getElementsByTagName('debitosCreditos');
+  for (let i = 0; i < elements.length; i++) {
+    if (!items.includes(elements[i])) {
+      items.push(elements[i]);
+    }
+  }
+  
+  return items.map((item) => {
+    const getField = (tag) => {
+      let el = item.querySelector(`ans\\:${tag}`);
+      if (!el) el = item.querySelector(tag);
+      return el ? (el.textContent || '').trim() : '';
+    };
+    
+    const indicador = getField('indicador');
+    const tipoDebitoCredito = getField('tipoDebitoCredito');
+    const descricao = getField('descricaoDbCr');
+    const valor = parseMoney(getField('valorDbCr'));
+    
+    let indicadorConvertido = '';
+    if (indicador === '1') indicadorConvertido = 'D';
+    else if (indicador === '2') indicadorConvertido = 'C';
+    else indicadorConvertido = indicador;
+    
+    return {
+      indicador: indicadorConvertido,
+      tipo_debito_credito: tipoDebitoCredito,
+      descricao: descricao,
+      valor: valor
+    };
+  });
+};
+
+// =============================================
+// FUNÇÃO CORRIGIDA: calcularTributos
+// =============================================
+const calcularTributos = ({ totalDebitos, debitosCreditos }) => {
+  const resultado = calcularTributosOperadora(debitosCreditos);
+  const tributosDetalhados = (Array.isArray(debitosCreditos) ? debitosCreditos : []).filter(item => {
+    const indicador = String(item?.indicador || '').trim().toUpperCase();
+    const tipo = String(item?.tipo_debito_credito || '').trim();
+    return ['D', '1', 'DEBITO', 'DÉBITO'].includes(indicador) && ['01', '02', '03', '04', '05', '06'].includes(tipo);
+  });
+
+  return {
+    valor_total_tributos: resultado.total,
+    total_debitos: parseMoney(totalDebitos),
+    total_debitos_creditos: Number((Array.isArray(debitosCreditos) ? debitosCreditos : []).reduce((sum, item) => sum + (Number(item?.valor) || 0), 0).toFixed(2)),
+    fonte: resultado.fonte,
+    observacao: resultado.total > 0
+      ? `Tributos/retencoes TISS: R$ ${resultado.total.toFixed(2)}`
+      : 'Nenhum tributo TISS identificado no XML.',
+    tributos_detalhados: tributosDetalhados.map(t => ({
+      tipo: t.tipo_debito_credito,
+      descricao: t.descricao || '',
+      valor: Number(t.valor) || 0
+    }))
+  };
+};
+
+const formatarData = (dataString) => {
+  if (!dataString) return 'N/A';
+  if (typeof dataString === 'string') {
+    const dataLimpa = dataString.split('T')[0];
+    const partes = dataLimpa.split('-');
+    if (partes.length === 3) {
+      return `${partes[2]}/${partes[1]}/${partes[0]}`;
+    }
+  }
+  try {
+    const data = new Date(dataString);
+    if (isNaN(data.getTime())) return 'N/A';
+    return data.toLocaleDateString('pt-BR');
+  } catch {
+    return 'N/A';
+  }
+};
+
+// =============================================
+// FUNÇÃO PARA PARSEAR XML (PREVIEW COMPLETO)
+// =============================================
+const parseXMLCompleto = (xmlText) => {
+  const parser = new DOMParser();
+  const xmlDoc = parser.parseFromString(normalizeXmlText(xmlText), 'text/xml');
+  
+  const parseError = xmlDoc.querySelector('parsererror');
+  if (parseError) {
+    throw new Error('XML inválido: ' + parseError.textContent);
+  }
+  
+  const getElementsByTagNameLocal = (parent, tagName) => {
+    const result = [];
+    if (!parent) return result;
+    let elements = parent.getElementsByTagName(`ans:${tagName}`);
+    for (let i = 0; i < elements.length; i++) {
+      result.push(elements[i]);
+    }
+    elements = parent.getElementsByTagName(tagName);
+    for (let i = 0; i < elements.length; i++) {
+      if (!result.includes(elements[i])) {
+        result.push(elements[i]);
+      }
+    }
+    return result;
+  };
+  
+  const getElementByTagNameLocal = (parent, tagName) => {
+    if (!parent) return null;
+    let el = parent.querySelector(`ans\\:${tagName}`);
+    if (el) return el;
+    el = parent.querySelector(`${tagName}`);
+    return el;
+  };
+  
+  const getTextContent = (element, tagName) => {
+    if (!element) return '';
+    const el = getElementByTagNameLocal(element, tagName);
+    return el ? (el.textContent || '').trim() : '';
+  };
+  
+  let tipoTransacao = '';
+  const tipoTransacaoEl = getElementByTagNameLocal(xmlDoc, 'tipoTransacao');
+  if (tipoTransacaoEl) {
+    tipoTransacao = tipoTransacaoEl.textContent || '';
+  }
+  
+  let dados = {
+    tipo: tipoTransacao,
+    numeroLote: '',
+    numeroProtocolo: '',
+    dataEnvio: '',
+    valorTotal: 0,
+    valorTotalGlosa: 0,
+    valorTotalTributos: 0,
+    valorTotalLiquido: 0,
+    totalLotes: 0,
+    totalGuias: 0,
+    demonstrativos: [],
+    lotes: [],
+    guias: [],
+    debitosCreditos: [],
+    cabecalho: {},
+    dadosBancarios: {},
+    resumoGeral: {
+      totalLotes: 0,
+      totalGuias: 0,
+      valorInformado: 0,
+      valorLiberado: 0,
+      valorGlosa: 0,
+      valorTributos: 0,
+      valorLiquido: 0
+    }
+  };
+  
+  if (tipoTransacao === 'DEMONSTRATIVO_PAGAMENTO') {
+    const demonstrativos = getElementsByTagNameLocal(xmlDoc, 'demonstrativoPagamento');
+    
+    let totalInformadoLotes = 0;
+    let totalLiberadoLotes = 0;
+    let totalGlosaLotes = 0;
+    let totalLotes = 0;
+    let totalGuias = 0;
+    let todosDebitosCreditos = [];
+    let primeiroProtocolo = '';
+    let primeiroLote = '';
+    let dadosBancarios = {};
+    let cabecalhoData = null;
+    let totalTributos = 0;
+    let totalLiquidoDemonstrativo = 0;
+    let possuiValorLiquidoDemonstrativo = false;
+    
+    for (let idx = 0; idx < demonstrativos.length; idx++) {
+      const demo = demonstrativos[idx];
+      
+      const cabecalho = getElementByTagNameLocal(demo, 'cabecalhoDemonstrativo');
+      if (!cabecalho) continue;
+      
+      const registroANS = getTextContent(cabecalho, 'registroANS');
+      const numeroDemonstrativo = getTextContent(cabecalho, 'numeroDemonstrativo');
+      const nomeOperadora = getTextContent(cabecalho, 'nomeOperadora');
+      const cnpjOperadora = getTextContent(cabecalho, 'numeroCNPJ');
+      const dataEmissao = getTextContent(cabecalho, 'dataEmissao');
+      const totaisLiquidosDemo = getElementByTagNameLocal(demo, 'totaisLiquidosDemonstrativo');
+      const valorLiquidoRaw = getTextContent(totaisLiquidosDemo, 'valorLiberadoDemonstrativo') ||
+        getTextContent(totaisLiquidosDemo, 'valorLiquidoDemonstrativo') ||
+        getTextContent(totaisLiquidosDemo, 'valorRecebidoDemonstrativo');
+      if (valorLiquidoRaw) {
+        totalLiquidoDemonstrativo += parseMoney(valorLiquidoRaw);
+        possuiValorLiquidoDemonstrativo = true;
+      }
+      
+      if (!cabecalhoData) {
+        cabecalhoData = { registroANS, numeroDemonstrativo, nomeOperadora, cnpjOperadora, dataEmissao };
+      }
+      
+      const pagamentosPorData = getElementsByTagNameLocal(demo, 'pagamentosPorData');
+      
+      for (const pagamentoPorData of pagamentosPorData) {
+        const dadosPagamento = getElementByTagNameLocal(pagamentoPorData, 'dadosPagamento');
+        const dataPagamento = getTextContent(dadosPagamento, 'dataPagamento');
+        const formaPagamento = getTextContent(dadosPagamento, 'formaPagamento');
+        const banco = getTextContent(dadosPagamento, 'banco');
+        const agencia = getTextContent(dadosPagamento, 'agencia');
+        const conta = getTextContent(dadosPagamento, 'nrContaCheque');
+        
+        dadosBancarios = {
+          dataPagamento,
+          formaPagamento,
+          banco,
+          agencia,
+          conta
+        };
+        
+        const dadosResumo = getElementByTagNameLocal(pagamentoPorData, 'dadosResumo');
+        if (!dadosResumo) continue;
+        
+        const protocolos = getElementsByTagNameLocal(dadosResumo, 'relacaoProtocolos');
+        
+        for (const protocolo of protocolos) {
+          const numeroProtocolo = getTextContent(protocolo, 'numeroProtocolo');
+          const numeroLote = getTextContent(protocolo, 'numeroLote');
+          const dataProtocolo = getTextContent(protocolo, 'dataProtocolo');
+          
+          if (!primeiroProtocolo) primeiroProtocolo = numeroProtocolo;
+          if (!primeiroLote) primeiroLote = numeroLote;
+          
+          const valorInformadoLote = parseMoney(getTextContent(protocolo, 'valorInformado'));
+          const valorLiberadoLote = parseMoney(getTextContent(protocolo, 'valorLiberado'));
+          const valorGlosaLote = parseMoney(getTextContent(protocolo, 'valorGlosa'));
+          
+          totalInformadoLotes += valorInformadoLote;
+          totalLiberadoLotes += valorLiberadoLote;
+          totalGlosaLotes += valorGlosaLote;
+          
+          const guiasDoLote = getElementsByTagNameLocal(protocolo, 'guiasDoLote');
+          const guiasLote = [];
+          
+          for (const guiaEl of guiasDoLote) {
+            const numeroGuiaPrestador = getTextContent(guiaEl, 'numeroGuiaPrestador').trim();
+            if (!numeroGuiaPrestador) continue;
+            
+            const valorInformadoGuia = parseMoney(getTextContent(guiaEl, 'valorInformado'));
+            const valorProcessadoGuia = parseMoney(getTextContent(guiaEl, 'valorProcessadoGuia'));
+            const valorLiberadoGuia = parseMoney(getTextContent(guiaEl, 'valorLiberadoGuia'));
+            const valorGlosaGuia = parseMoney(getTextContent(guiaEl, 'valorGlosaGuia'));
+            
+            const valorInformadoFinal = valorInformadoGuia || valorProcessadoGuia || valorLiberadoGuia || 0;
+            
+            const guia = {
+              numeroGuiaPrestador: numeroGuiaPrestador,
+              numeroGuiaOperadora: getTextContent(guiaEl, 'numeroGuiaOperadora').trim(),
+              senha: getTextContent(guiaEl, 'senha'),
+              tipoPagamento: getTextContent(guiaEl, 'tipoPagamento'),
+              valorInformado: valorInformadoFinal,
+              valorProcessado: valorProcessadoGuia,
+              valorLiberado: valorLiberadoGuia,
+              valorGlosa: valorGlosaGuia,
+              dataRealizacao: getTextContent(guiaEl, 'dataRealizacao'),
+              situacaoGuia: getTextContent(guiaEl, 'situacaoGuia'),
+              numeroLote: numeroLote,
+              numeroProtocolo: numeroProtocolo
+            };
+            
+            guiasLote.push(guia);
+            dados.guias.push(guia);
+            totalGuias++;
+          }
+          
+          const loteInfo = {
+            numeroProtocolo,
+            numeroLote,
+            dataProtocolo,
+            dataPagamento,
+            formaPagamento,
+            banco,
+            agencia,
+            conta,
+            valorInformado: valorInformadoLote,
+            valorLiberado: valorLiberadoLote,
+            valorGlosa: valorGlosaLote,
+            totalGuias: guiasLote.length,
+            guias: guiasLote
+          };
+          
+          dados.lotes.push(loteInfo);
+          totalLotes++;
+        }
+        
+        const debitosPorData = getElementByTagNameLocal(pagamentoPorData, 'debitosCreditosPorData');
+        if (debitosPorData) {
+          const debitos = extractDebitosCreditos(debitosPorData);
+          todosDebitosCreditos.push(...debitos);
+        }
+      }
+    }
+    
+    if (todosDebitosCreditos.length > 0) {
+      // Tributos da operadora são exclusivamente os códigos tributários TISS 01-06.
+      // Outros débitos/créditos (ex.: desconto financeiro tipo 07) não são impostos.
+      totalTributos = calcularTributosOperadora(todosDebitosCreditos).total;
+    }
+    
+    dados.totalLotes = totalLotes;
+    dados.totalGuias = totalGuias;
+    dados.valorTotal = totalInformadoLotes;
+    dados.valorTotalGlosa = totalGlosaLotes;
+    dados.valorTotalTributos = Number(totalTributos.toFixed(2));
+    dados.valorTotalLiquido = possuiValorLiquidoDemonstrativo ? Number(totalLiquidoDemonstrativo.toFixed(2)) : 0;
+    dados.valorLiquidoInformado = possuiValorLiquidoDemonstrativo;
+    dados.debitosCreditos = todosDebitosCreditos;
+    dados.numeroProtocolo = primeiroProtocolo;
+    dados.numeroLote = primeiroLote;
+    dados.dadosBancarios = dadosBancarios;
+    
+    if (cabecalhoData) {
+      dados.cabecalho = cabecalhoData;
+    }
+    
+    dados.resumoGeral = {
+      totalLotes,
+      totalGuias,
+      valorInformado: totalInformadoLotes,
+      valorLiberado: totalLiberadoLotes,
+      valorGlosa: totalGlosaLotes,
+      valorTributos: Number(totalTributos.toFixed(2)),
+      valorLiquido: possuiValorLiquidoDemonstrativo ? Number(totalLiquidoDemonstrativo.toFixed(2)) : 0
+    };
+  }
+  
+  return dados;
+};
+
+// =============================================
+
 const processarMultiplosArquivos = async () => {
     if (arquivos.length === 0) {
       await swalWarning('Nenhum arquivo selecionado', 'Selecione pelo menos um arquivo XML para continuar.');
