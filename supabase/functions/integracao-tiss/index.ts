@@ -139,6 +139,58 @@ async function loadConvenio(admin: any, tenantId: string, convenioId: string) {
   return data
 }
 
+const extractXmlValues = (xml: string, tag: string) => {
+  const pattern = new RegExp(`<(?:[A-Za-z0-9_.-]+:)?${tag}\\b[^>]*>([\\s\\S]*?)<\\/(?:[A-Za-z0-9_.-]+:)?${tag}>`, 'gi')
+  return [...String(xml || '').matchAll(pattern)]
+    .map((match) => trim(match[1]).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').trim())
+    .filter(Boolean)
+}
+
+async function resolveManualReturnConvenioId(admin: any, tenantId: string, xml: string, requestedConvenioId = '', conciliacaoId = '') {
+  let resolved = trim(requestedConvenioId)
+  const linkedConciliationId = trim(conciliacaoId)
+  if (linkedConciliationId) {
+    const { data, error } = await admin.from('conciliacoes')
+      .select('id, convenio_id').eq('id', linkedConciliationId).eq('tenant_id', tenantId).maybeSingle()
+    if (error) throw error
+    if (!data?.convenio_id) throw new HttpError(404, 'Conciliação selecionada não encontrada nesta organização.')
+    if (resolved && resolved !== String(data.convenio_id)) throw new HttpError(409, 'O convênio informado não corresponde à conciliação selecionada.')
+    resolved = String(data.convenio_id)
+  }
+
+  const protocols = [...new Set([
+    ...extractXmlValues(xml, 'numeroProtocolo'),
+    ...extractXmlValues(xml, 'numeroProtocoloPrestador'),
+    ...extractXmlValues(xml, 'nrProtocoloRecursoGlosa'),
+  ])]
+  if (!resolved && protocols.length) {
+    const { data, error } = await admin.from('conciliacoes')
+      .select('convenio_id').eq('tenant_id', tenantId).in('protocolo', protocols).limit(1000)
+    if (error) throw error
+    const ids = [...new Set((data || []).map((row: any) => String(row.convenio_id || '')).filter(Boolean))]
+    if (ids.length > 1) throw new HttpError(409, 'O XML contém protocolos vinculados a mais de um convênio. Separe o arquivo por operadora antes de importar.')
+    if (ids.length === 1) resolved = ids[0]
+  }
+
+  if (!resolved) {
+    const registroAns = digits(extractXmlTag(xml, 'registroANS'))
+    if (registroAns) {
+      const { data, error } = await admin.from('convenios')
+        .select('id').eq('tenant_id', tenantId)
+        .or(`registro_ans.eq.${registroAns},codigo_ans.eq.${registroAns}`)
+        .limit(5)
+      if (error) throw error
+      const ids = [...new Set((data || []).map((row: any) => String(row.id || '')).filter(Boolean))]
+      if (ids.length > 1) throw new HttpError(409, 'O registro ANS do XML corresponde a mais de um convênio. Selecione o convênio antes de importar.')
+      if (ids.length === 1) resolved = ids[0]
+    }
+  }
+
+  if (!resolved) throw new HttpError(422, 'Não foi possível identificar o convênio do XML. Informe o convênio ou vincule o protocolo a uma conciliação existente.')
+  await loadConvenio(admin, tenantId, resolved)
+  return resolved
+}
+
 async function loadConfig(admin: any, tenantId: string, convenioId: string, unidadeId = '') {
   await loadConvenio(admin, tenantId, convenioId)
   return loadEffectiveIntegrationConfig({ admin, tenantId, convenioId, unidadeId })
@@ -957,6 +1009,41 @@ Deno.serve(async (req: Request) => {
     const action = trim(body?.acao)
     const convenioId = trim(body?.convenio_id)
     const unidadeId = trim(body?.unidade_id)
+
+    if (action === 'registrar_retorno_tiss_manual') {
+      const xml = String(body?.xml || body?.xml_content || '')
+      if (!xml.trim()) throw new HttpError(400, 'O conteúdo XML não foi enviado.')
+      if (new TextEncoder().encode(xml).byteLength > 25 * 1024 * 1024) throw new HttpError(413, 'O XML excede o limite de 25 MB.')
+      const conciliacaoId = trim(body?.conciliacao_id)
+      const resolvedConvenioId = await resolveManualReturnConvenioId(admin, profile.tenant_id, xml, convenioId, conciliacaoId)
+      const convenioManual = await loadConvenio(admin, profile.tenant_id, resolvedConvenioId)
+      const queued = await persistIncomingXml({
+        admin,
+        userId: user.id,
+        tenantId: profile.tenant_id,
+        convenioId: resolvedConvenioId,
+        conciliacaoId: conciliacaoId || null,
+        requestProtocol: '',
+        expectedType: '',
+        endpoint: 'upload_manual',
+        httpStatus: 200,
+        requestedVersion: detectTissVersion(xml),
+        xml,
+        origem: 'upload_manual',
+        metadataExtra: {
+          upload_manual: true,
+          arquivo_nome: trim(body?.file_name) || null,
+          codigo_prestador_operadora: extractXmlTag(xml, 'codigoPrestadorNaOperadora') || extractXmlTag(xml, 'codigoPrestador') || null,
+          registro_ans_operadora: convenioManual.registro_ans || convenioManual.codigo_ans || null,
+        },
+      })
+      const { data: fullMessage, error: fullMessageError } = await admin.from('tiss_mensagens_recebidas')
+        .select('id, convenio_id, conciliacao_id, tipo_mensagem, versao_tiss, numero_protocolo, numero_demonstrativo, status_processamento, storage_path, metadata')
+        .eq('id', queued.id).eq('tenant_id', profile.tenant_id).single()
+      if (fullMessageError) throw fullMessageError
+      return jsonResponse({ success: true, data: fullMessage, duplicate: Boolean(queued.duplicate) }, 200, req)
+    }
+
     const convenio = await loadConvenio(admin, profile.tenant_id, convenioId)
     const operatorAns = digits(convenio.registro_ans || convenio.codigo_ans)
 
