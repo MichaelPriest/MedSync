@@ -16,7 +16,7 @@ begin
  if not found then return null; end if;
  if v_executor.supervisor_id is null then return v_executor; end if;
  select * into v_supervisor from public.clinica_profissionais where id=v_executor.supervisor_id and tenant_id=p_tenant_id and ativo=true and supervisor_id is null and habilitado_tiss=true;
- if not found or nullif(btrim(coalesce(v_supervisor.codigo_conselho_ans,'')),'') is null or nullif(btrim(coalesce(v_supervisor.numero_conselho,'')),'') is null or nullif(btrim(coalesce(v_supervisor.uf_conselho,'')),'') is null then
+ if not found or nullif(btrim(coalesce(v_supervisor.codigo_conselho_ans,'')),'') is null or nullif(btrim(coalesce(v_supervisor.numero_conselho,'')),'') is null or nullif(btrim(coalesce(v_supervisor.uf_conselho,'')),'') is null or (nullif(btrim(coalesce(v_supervisor.codigo_prestador,'')),'') is null and length(regexp_replace(coalesce(v_supervisor.cpf,''),'[^0-9]','','g'))<>11) then
   raise exception 'ESTAGIARIO_SEM_SUPERVISOR_TISS' using errcode='23514',hint='Vincule um supervisor ativo, não estagiário e habilitado para TISS.';
  end if;
  v_cbo:=coalesce(nullif(btrim(p_cbo),''),nullif(btrim(v_executor.cbo),''),nullif(btrim(v_supervisor.cbo),''));
@@ -47,10 +47,11 @@ begin
     and (new.tenant_id is distinct from old.tenant_id or new.ativo=false or new.habilitado_tiss=false) then
   raise exception 'SUPERVISOR_VINCULADO_A_ESTAGIARIOS' using errcode='23514',hint='Reatribua os estagiários antes de inativar, desabilitar TISS ou transferir o supervisor.';
  end if;
+ if new.supervisor_id is not null and exists(select 1 from public.clinica_profissionais e where e.tenant_id=new.tenant_id and e.supervisor_id=new.id) then raise exception 'SUPERVISOR_COM_ESTAGIARIOS_NAO_PODE_SER_ESTAGIARIO' using errcode='23514'; end if;
  if new.supervisor_id is null then return new; end if;
  if new.supervisor_id=new.id then raise exception 'ESTAGIARIO_NAO_PODE_SER_PROPRIO_SUPERVISOR' using errcode='23514'; end if;
  select * into v_supervisor from public.clinica_profissionais where id=new.supervisor_id and tenant_id=new.tenant_id and ativo=true and supervisor_id is null and habilitado_tiss=true;
- if not found or nullif(btrim(coalesce(v_supervisor.codigo_conselho_ans,'')),'') is null or nullif(btrim(coalesce(v_supervisor.numero_conselho,'')),'') is null or nullif(btrim(coalesce(v_supervisor.uf_conselho,'')),'') is null then raise exception 'SUPERVISOR_INVALIDO_OU_SEM_HABILITACAO_TISS' using errcode='23514'; end if;
+ if not found or nullif(btrim(coalesce(v_supervisor.codigo_conselho_ans,'')),'') is null or nullif(btrim(coalesce(v_supervisor.numero_conselho,'')),'') is null or nullif(btrim(coalesce(v_supervisor.uf_conselho,'')),'') is null or (nullif(btrim(coalesce(v_supervisor.codigo_prestador,'')),'') is null and length(regexp_replace(coalesce(v_supervisor.cpf,''),'[^0-9]','','g'))<>11) then raise exception 'SUPERVISOR_INVALIDO_OU_SEM_HABILITACAO_TISS' using errcode='23514'; end if;
  if nullif(btrim(coalesce(new.cbo,'')),'') is not null then
   v_tem_cbo:=v_supervisor.cbo=new.cbo or exists(select 1 from jsonb_array_elements(coalesce(v_supervisor.especialidades_adicionais,'[]'::jsonb)) e where e->>'cbo'=new.cbo and nullif(btrim(coalesce(e->>'codigo_conselho_ans','')),'') is not null and nullif(btrim(coalesce(e->>'numero_conselho','')),'') is not null and nullif(btrim(coalesce(e->>'uf_conselho','')),'') is not null);
   if not coalesce(v_tem_cbo,false) then raise exception 'SUPERVISOR_SEM_CBO_COMPATIVEL' using errcode='23514',hint='Cadastre no supervisor a CBO e o conselho correspondentes ao atendimento do estagiário.'; end if;
