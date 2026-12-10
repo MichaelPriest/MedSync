@@ -440,6 +440,8 @@ export default function UploadXML() {
         addLog(`Situação do protocolo ainda não finalizada. Glosa informada pela operadora: R$ ${valorGlosaInformado.toFixed(2)}; glosa financeira aplicada: R$ 0,00.`, 'warning')
       } else if (aplicacao.glosa_divergente) {
         addLog('Os totais de glosa do protocolo, guias e itens não conferem. A aplicação financeira foi bloqueada para revisão.', 'warning')
+      } else if (aplicacao.tipo === 'erro_operadora' || aplicacao.retorno_financeiro_bloqueado_por_transporte) {
+        addLog(`Resposta da operadora bloqueada para aplicação financeira (HTTP ${aplicacao.http_status || 'erro'}). XML preservado para revisão.`, 'warning')
       } else if (aplicacao.alteracao_financeira === false || aplicacao.somente_informativo) {
         addLog('Retorno operacional/informativo registrado sem alteração financeira.')
       }
@@ -451,7 +453,9 @@ export default function UploadXML() {
         ? `Retorno TISS recebido e validado. A operadora ainda não concluiu a análise. Glosa informada: R$ ${valorGlosaInformado.toFixed(2)}. Glosa aplicada no financeiro: R$ 0,00.`
         : aplicacao.glosa_divergente
           ? 'Retorno TISS recebido, mas os totais de glosa estão divergentes. Nenhuma glosa nova foi aplicada até a revisão.'
-          : `Retorno TISS processado com segurança. Guias identificadas: ${totalGuias}. Glosa financeira aplicada: R$ ${valorGlosaAplicavel.toFixed(2)}.`
+          : (aplicacao.tipo === 'erro_operadora' || aplicacao.retorno_financeiro_bloqueado_por_transporte)
+            ? 'A operadora retornou erro ou falha de transporte. O XML foi preservado na Caixa de Retornos TISS e nenhum valor financeiro foi alterado.'
+            : `Retorno TISS processado com segurança. Guias identificadas: ${totalGuias}. Glosa financeira aplicada: R$ ${valorGlosaAplicavel.toFixed(2)}.`
 
       void swalInfo('Retorno TISS processado', mensagem)
       setTimeout(() => navigate(`/conciliacao/guias/${id}`), 2000)
