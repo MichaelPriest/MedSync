@@ -36,7 +36,7 @@ export async function listarSessoesBaixaClinica({ tenantId, competencia, unidade
   return registros.filter(item=>dataLocalSaoPaulo(item.inicio).slice(0,7)===competencia).map(a=>{
    const e=executions.get(a.procedimento_executado_id),i=items.get(e?.guia_item_id)
    return {...a,baixa_materializada:Boolean(e?.guia_item_id&&i),baixa_autorizada:i?.metadata?.autorizacao_status==='autorizado',baixa_erro:e?.materializacao_erro||null}
-  }).filter(a=>!a.baixa_materializada&&!a.baixa_autorizada)
+  }).filter(a=>!['cancelado','cancelada','cancelled'].includes(String(a.status||'').toLowerCase())&&!a.baixa_materializada&&!a.baixa_autorizada)
 }
 
 export function agruparSessoesBaixaClinica(sessoes) {
