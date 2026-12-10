@@ -1037,6 +1037,25 @@ Deno.serve(async (req: Request) => {
           registro_ans_operadora: convenioManual.registro_ans || convenioManual.codigo_ans || null,
         },
       })
+      if (queued.convenio_id && String(queued.convenio_id) !== resolvedConvenioId) {
+        throw new HttpError(409, 'Este XML já está registrado para outro convênio nesta organização.')
+      }
+      if (conciliacaoId && queued.conciliacao_id && String(queued.conciliacao_id) !== conciliacaoId) {
+        throw new HttpError(409, 'Este XML já está vinculado a outra conciliação. Confira o protocolo e o lote antes de reutilizá-lo.')
+      }
+      if (conciliacaoId && !queued.conciliacao_id) {
+        const { error: linkError } = await admin.from('tiss_mensagens_recebidas')
+          .update({ conciliacao_id: conciliacaoId, updated_at: new Date().toISOString() })
+          .eq('id', queued.id).eq('tenant_id', profile.tenant_id)
+        if (linkError) throw linkError
+        const anexoId = trim(queued.metadata?.anexo_id)
+        if (anexoId) {
+          const { error: attachmentLinkError } = await admin.from('anexos')
+            .update({ conciliacao_id: conciliacaoId })
+            .eq('id', anexoId).eq('tenant_id', profile.tenant_id)
+          if (attachmentLinkError) throw attachmentLinkError
+        }
+      }
       const { data: fullMessage, error: fullMessageError } = await admin.from('tiss_mensagens_recebidas')
         .select('id, convenio_id, conciliacao_id, tipo_mensagem, versao_tiss, numero_protocolo, numero_demonstrativo, status_processamento, storage_path, metadata')
         .eq('id', queued.id).eq('tenant_id', profile.tenant_id).single()
