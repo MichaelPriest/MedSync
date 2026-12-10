@@ -419,7 +419,7 @@ export default function UploadXML() {
       const totalGuias = Number(resumo.quantidade_guias ?? aplicacao.guias_encontradas ?? aplicacao.guias_atualizadas ?? 0)
       const totalGlosas = Number(resumo.quantidade_glosas ?? aplicacao.glosas_inseridas ?? 0)
       const valorTotalInformado = Number(totais.valor_informado ?? 0)
-      const valorTotalTributos = Number(totais.valor_debitos ?? totais.valor_tributos ?? 0)
+      const valorTotalTributos = Number(totais.valor_tributos ?? 0)
       const numeroProtocolo = resumo.numero_protocolo || processedMessage.numero_protocolo || ''
       const numeroLote = resumo.numero_lote || ''
 
