@@ -68,9 +68,6 @@ Esses estados **não são códigos TISS da ANS**. Já `Retornos TISS` é a caixa
 
 ## Versões TISS tratadas
 
-- `3.05.00`
-- `4.00.00`
-- `4.00.01`
 - `4.01.00`
 - `4.02.00`
 - `4.03.00`
@@ -228,6 +225,6 @@ Uma solicitação enviada pelo prestador, como `recursoGlosa`, não é confundid
 
 ### Validação de versão
 
-A entrada financeira passa pelo XSD oficial empacotado no runtime antes de qualquer aplicação. Hoje o runtime valida automaticamente TISS `4.01.00` e `4.03.00`. As versões `3.05.00`, `4.00.00`, `4.00.01` e `4.02.00` continuam reconhecidas pelo normalizador de compatibilidade, mas não recebem aplicação financeira automática enquanto seus pacotes XSD oficiais não estiverem incluídos e testados no runtime. Nesses casos, a mensagem fica em erro/revisão, sem alteração financeira.
+A entrada financeira passa pelo XSD local empacotado no runtime antes de qualquer aplicação. O runtime valida TISS `4.01.00` e `4.03.00` com schemas preservados do pacote da ANS, e `4.02.00` com um espelho de terceiro rastreável ao pacote ANS `PadroTISSComunicao202505.zip`. A versão 4.02 permanece identificada como fonte espelhada, com hashes e ressalvas documentadas em `schemas/tiss/4.02.00/README.md`; sua habilitação depende da aprovação dos testes de XSD e do fixture. Versões anteriores a `4.01.00` são rejeitadas pelo runtime e não podem ser usadas para transmissão ou processamento financeiro.
 
 A versão de comunicação vigente publicada pela ANS em setembro de 2026 é `04.03.00`; o pacote vigente também publica os componentes de conteúdo/estrutura e comunicação separadamente. Antes de habilitar uma nova versão, devem ser atualizados o bundle XSD, os testes de todos os tipos de retorno e o registro de versão.
