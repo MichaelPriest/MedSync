@@ -49,6 +49,7 @@ export default function DashboardClinica() {
   const [agenda, setAgenda] = useState([])
   const [guias, setGuias] = useState([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
 
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
@@ -59,15 +60,15 @@ export default function DashboardClinica() {
         listarAgendaClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null }),
         listarGuiasClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null }),
       ])
+      setLoadError('')
       setResumo(summary)
       setAgenda(agendaRows)
       setGuias(guiaRows)
     } catch (error) {
-      notify.error(error.message || 'Não foi possível carregar o painel da clínica.')
-      setResumo({
-        pacientes: 0, agendaHoje: 0, atendimentosAbertos: 0,
-        guiasPendentes: 0, guiasProntas: 0, valorProntoFaturar: 0,
-      })
+      const message = error.message || 'Não foi possível carregar o painel da clínica.'
+      setLoadError(message)
+      notify.error(message)
+      setResumo(null)
       setAgenda([])
       setGuias([])
     } finally {
@@ -159,9 +160,9 @@ export default function DashboardClinica() {
 
           <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
             {[
-              { label: 'Agenda hoje', value: loading ? '—' : (resumo?.agendaHoje || 0), icon: CalendarDays },
-              { label: 'Em atendimento', value: loading ? '—' : (resumo?.atendimentosAbertos || 0), icon: Stethoscope },
-              { label: 'Guias prontas', value: loading ? '—' : (resumo?.guiasProntas || 0), icon: CheckCircle2 },
+              { label: 'Agenda hoje', value: loading || loadError ? '—' : (resumo?.agendaHoje || 0), icon: CalendarDays },
+              { label: 'Em atendimento', value: loading || loadError ? '—' : (resumo?.atendimentosAbertos || 0), icon: Stethoscope },
+              { label: 'Guias prontas', value: loading || loadError ? '—' : (resumo?.guiasProntas || 0), icon: CheckCircle2 },
             ].map(({ label, value, icon: Icon }) => (
               <div key={label} className="rounded-2xl border border-white/20 bg-white/12 p-4 backdrop-blur-md">
                 <div className="flex items-center justify-between gap-3">
@@ -177,6 +178,13 @@ export default function DashboardClinica() {
 
       {loading ? (
         <ClinicPanel><ClinicLoading label="Carregando indicadores clínicos..." /></ClinicPanel>
+      ) : loadError ? (
+        <ClinicPanel title="Não foi possível carregar o painel clínico">
+          <div className="space-y-3">
+            <p role="alert" className="text-sm text-rose-700">{loadError}</p>
+            <button type="button" onClick={() => void carregar()} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700">Tentar novamente</button>
+          </div>
+        </ClinicPanel>
       ) : (
         <>
           <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
