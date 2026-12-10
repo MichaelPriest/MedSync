@@ -2223,7 +2223,9 @@ export default function ImportarDemonstrativo() {
           if (aplicacao.glosa_divergente) {
             addLog('   Totais de glosa divergentes entre protocolo, guias e itens. Aplicação financeira bloqueada para revisão.', 'warning');
           }
-          if (aplicacao.alteracao_financeira === false || aplicacao.somente_informativo) {
+          if (aplicacao.tipo === 'erro_operadora' || aplicacao.retorno_financeiro_bloqueado_por_transporte) {
+            addLog(`   Erro/falha de transporte da operadora (HTTP ${aplicacao.http_status || 'erro'}). XML preservado; nenhuma alteração financeira aplicada.`, 'warning');
+          } else if (aplicacao.alteracao_financeira === false || aplicacao.somente_informativo) {
             addLog('   Retorno técnico/informativo registrado sem alteração financeira.');
           }
           if (Number(aplicacao.movimentos_ignorados_fora_escopo || 0) > 0) {
