@@ -142,12 +142,18 @@ export default function ProfissionaisClinica() {
 
   const selecionarCbo = (codigo) => {
     const option = cbos.find((row) => row.codigo === codigo)
-    setForm((current) => ({
-      ...current,
-      cbo: codigo,
-      especialidade: option?.display || current.especialidade,
-      especialidadesAdicionais: current.especialidadesAdicionais.filter((item) => item.cbo !== codigo),
-    }))
+    setForm((current) => {
+      const supervisor = lista.find((item) => item.id === current.supervisorId)
+      const supervisorCompativel = !current.supervisorId || supervisor?.cbo === codigo
+        || (supervisor?.especialidades_adicionais || []).some((item) => item.cbo === codigo && item.codigo_conselho_ans && item.numero_conselho && item.uf_conselho)
+      return {
+        ...current,
+        cbo: codigo,
+        especialidade: option?.display || current.especialidade,
+        especialidadesAdicionais: current.especialidadesAdicionais.filter((item) => item.cbo !== codigo),
+        supervisorId: supervisorCompativel ? current.supervisorId : '',
+      }
+    })
   }
 
   const selecionarConselho = (codigo) => {
@@ -484,7 +490,7 @@ export default function ProfissionaisClinica() {
 
   const filtrados = useMemo(
     () => lista.filter((p) =>
-      [p.nome, p.cbo, p.especialidade, p.numero_conselho, p.conselho, ...(p.especialidades_adicionais || []).flatMap((item) => [item.cbo, item.especialidade])]
+      [p.nome, p.cbo, p.especialidade, p.numero_conselho, p.conselho, lista.find((sup) => sup.id === p.supervisor_id)?.nome, ...(p.especialidades_adicionais || []).flatMap((item) => [item.cbo, item.especialidade])]
         .filter(Boolean).join(' ').toLowerCase().includes(busca.toLowerCase())
     ),
     [lista, busca]
@@ -545,7 +551,7 @@ export default function ProfissionaisClinica() {
             { key:'contrato', header:'Contrato / remuneração', sortValue:(p)=>{const contrato=(p.clinica_profissional_contratos||[]).find((item)=>item.status==='ativo')||p.clinica_profissional_contratos?.[0];return contrato?.valor_salario ?? contrato?.percentual_repasse ?? 0}, cell:(p)=>{const contrato=(p.clinica_profissional_contratos||[]).find((item)=>item.status==='ativo')||p.clinica_profissional_contratos?.[0];if(!contrato)return '—';const valor=contrato.forma_remuneracao==='salario'&&contrato.valor_salario!=null?Number(contrato.valor_salario).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):contrato.forma_remuneracao==='repasse_percentual'&&contrato.percentual_repasse!=null?`${Number(contrato.percentual_repasse)}%`:contrato.forma_remuneracao;return <div className="text-xs text-slate-600"><span className="font-semibold text-slate-800">{valor}</span><span className="block text-[10px] text-slate-400">{contrato.vigencia_inicio} a {contrato.vigencia_fim||'vigente'}</span></div>} },
             { key:'codigo_prestador', header:'Código prestador', className:'text-xs text-slate-600', cell:(p)=>p.codigo_prestador||'—' },
             { key:'usuario', header:'Acesso MedSync', sortValue:(p)=>p.auth_user_id?1:0, cell:(p)=><ClinicStatusBadge tone={p.auth_user_id?'violet':'slate'}>{p.auth_user_id?'Usuário vinculado':'Sem vínculo'}</ClinicStatusBadge> },
-            { key:'habilitado_tiss', header:'Status TISS', sortValue:(p)=>p.habilitado_tiss?1:0, cell:(p)=><ClinicStatusBadge tone={p.supervisor_id?'violet':p.habilitado_tiss?'emerald':'amber'}>{p.supervisor_id?'Via supervisor':p.habilitado_tiss?'Pronto TISS':'Não habilitado'}</ClinicStatusBadge> },
+            { key:'habilitado_tiss', header:'Status TISS', sortValue:(p)=>(p.habilitado_tiss||p.supervisor_id)?1:0, cell:(p)=><ClinicStatusBadge tone={p.supervisor_id?'violet':p.habilitado_tiss?'emerald':'amber'}>{p.supervisor_id?'Via supervisor':p.habilitado_tiss?'Pronto TISS':'Não habilitado'}</ClinicStatusBadge> },
             { key:'acoes', header:'Ações', sortable:false, headerClassName:'text-center', className:'text-center', cell:(p)=><div className="flex items-center justify-center gap-1"><button type="button" onClick={()=>abrirEdicao(p)} className="flex min-h-11 min-w-11 touch-manipulation items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-blue-200 hover:bg-blue-50 hover:text-[#0757f2]" title="Editar profissional"><Pencil className="h-4 w-4"/></button><button type="button" onClick={()=>abrirGestaoProfissional(p)} className="flex min-h-11 min-w-11 touch-manipulation items-center justify-center rounded-lg border border-violet-200 bg-violet-50 text-violet-600 transition hover:bg-violet-100" title="Contratos, documentos e agenda"><Briefcase className="h-4 w-4"/></button></div> },
           ]}
         />
