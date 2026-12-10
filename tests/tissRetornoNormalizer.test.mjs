@@ -422,3 +422,16 @@ test('marca divergência quando total do protocolo e detalhamento das guias/iten
   assert.equal(result.payload.analises[0].glosa_divergente, true)
   assert.equal(result.payload.totais.valor_glosa, 100)
 })
+
+
+test('não aceita tipo de fila divergente do tipo real do XML e redetecta tipo desconhecido', () => {
+  const xml = `<mensagemTISS xmlns="http://www.ans.gov.br/padroes/tiss/schemas/tissV4_03_00.xsd">
+    <cabecalho><Padrao>4.03.00</Padrao></cabecalho>
+    <demonstrativosRetorno><demonstrativoAnaliseConta><dadosConta><dadosProtocolo>
+      <numeroLotePrestador>90</numeroLotePrestador><numeroProtocolo>123490</numeroProtocolo>
+      <situacaoProtocolo>8</situacaoProtocolo>
+    </dadosProtocolo></dadosConta></demonstrativoAnaliseConta></demonstrativosRetorno>
+  </mensagemTISS>`
+  assert.throws(() => normalizeTissReturnXml(xml, { type: TISS_RETURN_TYPES.PAGAMENTO }), /Tipo de retorno TISS divergente/)
+  assert.equal(normalizeTissReturnXml(xml, { type: 'DESCONHECIDO' }).tipo_mensagem, TISS_RETURN_TYPES.ANALISE_CONTA)
+})
