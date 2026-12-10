@@ -15,6 +15,38 @@ const item=()=>({tabela:'22',codigo:'',descricao:'',solicitada:'',concedida:'0'}
 const fresh=()=>({beneficiario_id:'',status:'rascunho',numero_guia_operadora:'',senha_autorizacao:'',protocolo:'',solicitado_em:'',retorno_em:'',validade_ate:'',cobertura_inicio:'',cobertura_fim:'',observacoes:'',itens:[item()]})
 async function read(q){const {data,error}=await q;if(error)throw error;return data||[]}
 async function all(q){let rows=[];for(let i=0;;i+=500){const chunk=await read(q.range(i,i+499));rows=rows.concat(chunk);if(chunk.length<500)return rows}}
+const explainPriorAuthError = (error, fallback='Não foi possível concluir a operação.') => {
+ const raw=String(error?.message||error?.details||error||'').trim()
+ const code=String(error?.code||'')
+ const normalized=raw.toLowerCase()
+ let title='Não foi possível concluir'
+ let message=fallback
+ if(code==='23505'||/numero_ja_registrado_conferir|duplicate key|already exists|já cadastrad/.test(normalized)){
+  title='Esta guia já está cadastrada'
+  message='Já existe uma autorização com este número de guia para o beneficiário/plano selecionado. Para evitar duplicidade, localize o cadastro existente na lista, confira os dados e use “Atualizar”. Se for uma nova concessão, confirme com a operadora se o número da guia realmente é diferente.'
+ }else if(code==='42501'||/row-level security|permission denied|not authorized|insufficient privilege/.test(normalized)){
+  title='Acesso não permitido'
+  message='Seu perfil não tem permissão para executar esta alteração neste registro ou unidade. Confira a unidade selecionada e solicite a revisão da permissão ao administrador.'
+ }else if(code==='23514'||/check constraint|violates check/.test(normalized)){
+  title='Dados fora das regras de validação'
+  message='Um ou mais campos não atendem às regras do cadastro. Confira situação, datas, quantidades e vínculo do plano antes de salvar.'
+ }else if(code==='23503'||/foreign key|violates.*constraint/.test(normalized)){
+  title='Vínculo relacionado não encontrado'
+  message='Um dos dados relacionados (paciente, plano, unidade ou autorização TISS) não está mais disponível. Atualize a tela e confira os vínculos selecionados.'
+ }else if(code==='57014'||/statement timeout|timeout|timed out/.test(normalized)){
+  title='A consulta demorou demais'
+  message='O banco não concluiu a operação dentro do tempo limite. Aguarde alguns instantes, atualize a lista e tente novamente. Não repita o cadastro sem antes conferir se ele já foi salvo.'
+ }else if(/failed to fetch|networkerror|fetch failed|network request failed/.test(normalized)){
+  title='Falha de conexão'
+  message='A comunicação com o servidor foi interrompida. Verifique sua conexão, atualize a lista e confira se a operação foi concluída antes de tentar novamente.'
+ }else if(/jwt|token.*expired|session.*expired/.test(normalized)){
+  title='Sua sessão expirou'
+  message='Entre novamente no MedSync e repita a operação. Antes, confira se o registro já foi atualizado.'
+ }
+ return {title,message,detail:[code,raw,error?.details,error?.hint].filter(Boolean).join(' · ')}
+}
+const notifyError=(setMessage,error,fallback)=>setMessage({type:'error',...explainPriorAuthError(error,fallback)})
+
 export default function ClinicPatientPriorAuth({tenantId,pacienteId,unidadeId}){
  const [state,setState]=useState({loading:true,rows:[],beneficios:[],error:''})
  const [refresh,setRefresh]=useState(0)
@@ -84,7 +116,7 @@ export default function ClinicPatientPriorAuth({tenantId,pacienteId,unidadeId}){
    const {error}=await supabase.from('clinica_autorizacoes_previas').insert(payload)
    if(error)throw error
    setForm(null);setAnexoFile(null);setRefresh(x=>x+1);setMessage('Autorização cancelada. O histórico foi preservado em uma nova versão.')
-  }catch(e){setMessage(e.message||'Não foi possível cancelar a autorização.')}
+  }catch(e){notifyError(setMessage,e,'Não foi possível cancelar a autorização.')}
   finally{setSaving(false)}
  }
  const save=async(e)=>{
@@ -104,7 +136,7 @@ export default function ClinicPatientPriorAuth({tenantId,pacienteId,unidadeId}){
    let attachmentWarning=''
    if(anexoFile){try{await uploadAnexoClinica({tenantId,pacienteId,file:anexoFile,categoria:'documento',descricao:'Documento da autorização',metadata:{tipo:'autorizacao_clinica',autorizacao_solicitacao_id:created.solicitacao_id}})}catch(uploadError){attachmentWarning=' O registro foi salvo, mas o anexo não foi enviado: '+(uploadError.message||'falha no upload')+'.'}}
    setForm(null);setAnexoFile(null);setRefresh(x=>x+1);setMessage('Registro salvo. Nenhuma cobrança ou autorização TISS foi criada ou alterada.'+attachmentWarning)
-  }catch(e){setMessage(e.message||'Falha ao salvar.')}finally{setSaving(false)}
+  }catch(e){notifyError(setMessage,e,'Não foi possível salvar a autorização.')}finally{setSaving(false)}
  }
  if(!unidadeId)return <ClinicEmptyState title="Selecione uma unidade" description="As solicitações antecipadas são específicas da unidade." icon={FileText}/>
  if(state.loading)return <ClinicLoading label="Carregando solicitações..."/>
@@ -115,7 +147,7 @@ export default function ClinicPatientPriorAuth({tenantId,pacienteId,unidadeId}){
  return <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4">
   <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="flex items-center gap-2 font-bold text-slate-900"><GuiaAutorizadaIcon className="h-5 w-5 text-teal-700"/>Autorizações antecipadas e renovações</h3><p className="text-xs text-slate-500">Controle administrativo por paciente e plano, antes do atendimento. Não transmite pedidos à operadora nem cria saldo faturável.</p></div><div className="flex gap-2"><button type="button" className={clinicSecondaryButtonClass} disabled={saving} onClick={()=>{setForm(null);setRefresh(x=>x+1)}}><RefreshCw className="h-4 w-4"/>Atualizar</button><button type="button" className={clinicPrimaryButtonClass} disabled={saving} onClick={()=>{setMessage('');setAnexoFile(null);setForm({...fresh(),beneficiario_id:defaultPlan})}}><Plus className="h-4 w-4"/>Nova solicitação</button><button type="button" className={clinicPrimaryButtonClass} disabled={saving} onClick={()=>{setMessage('');setAnexoFile(null);setForm({...fresh(),beneficiario_id:defaultPlan,status:'retorno_registrado',direto:true})}}><Plus className="h-4 w-4"/>Cadastrar autorização</button></div></div>
   <div className="grid gap-2 sm:grid-cols-4">{[['Rascunhos',current.filter(r=>r.status==='rascunho').length],['Aguardando retorno',current.filter(r=>r.status==='solicitada').length],['Retornos a vincular',current.filter(r=>r.status==='retorno_registrado').length],['Vencidas ou até 7 dias',due.length]].map(([l,v])=><div key={l} className="rounded-lg bg-slate-50 p-3"><p className="text-xs text-slate-500">{l}</p><p className="text-xl font-bold">{v}</p></div>)}</div>
-  {message&&<p role="status" className="rounded-lg bg-blue-50 p-3 text-sm break-words">{message}</p>}
+  {message&&<div role={message?.type==='error'?'alert':'status'} aria-live="polite" className={'rounded-xl border p-3 text-sm '+(message?.type==='error'?'border-rose-200 bg-rose-50 text-rose-900':'border-blue-200 bg-blue-50 text-blue-900')}><div className="flex items-start gap-2"><span className="mt-0.5 text-base font-bold">{message?.type==='error'?'!':'✓'}</span><div className="min-w-0 flex-1"><p className="font-semibold">{typeof message==='string'?'Aviso':message.title}</p><p className="mt-1 whitespace-pre-wrap break-words">{typeof message==='string'?message:message.message}</p>{message?.detail&&<details className="mt-2"><summary className="cursor-pointer text-xs font-semibold">Detalhes técnicos para suporte</summary><pre className="mt-1 max-h-28 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-white/70 p-2 text-[11px]">{message.detail}</pre></details>}</div><button type="button" className="rounded px-2 text-lg leading-none opacity-70 hover:opacity-100" aria-label="Fechar aviso" onClick={()=>setMessage('')}>×</button></div></div>}
   {form&&<form onSubmit={save} className="space-y-3 rounded-xl border border-blue-200 p-4">
    {form.direto&&<p className="rounded-lg bg-blue-50 p-3 text-xs text-slate-700">Informe os dados efetivamente concedidos pela operadora, incluindo as datas reais. Este cadastro documenta a autorização; o saldo operacional só aparece após o vínculo TISS.</p>}<h4 className="font-bold">{form.id?'Atualizar solicitação':form.renovacao_de_id?'Renovar autorização':form.direto?'Cadastrar autorização concedida':'Nova solicitação'}</h4>
    <div className="grid gap-3 sm:grid-cols-2">
@@ -162,7 +194,7 @@ export default function ClinicPatientPriorAuth({tenantId,pacienteId,unidadeId}){
    {due.some(v=>v.id===r.id)&&<p className="text-xs text-amber-700">{expiry(r)<0?'Validade vencida':'Validade próxima: '+expiry(r)+' dia(s)'}</p>}
    <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="bg-slate-50 text-left"><th className="p-2">Procedimento</th><th className="p-2">Solicitada</th><th className="p-2">Concedida (registro)</th></tr></thead><tbody>{r.itens.map(i=><tr key={i.tabela+':'+i.codigo} className="border-t"><td className="p-2">{i.tabela} · {i.codigo} — {i.descricao}</td><td className="p-2">{i.solicitada}</td><td className="p-2">{i.concedida}</td></tr>)}</tbody></table></div>
    <ClinicAuthorizationAttachments tenantId={tenantId} pacienteId={pacienteId} metadata={{tipo:'autorizacao_clinica',autorizacao_solicitacao_id:r.solicitacao_id}} title="Anexos da autorização" compact/>
-   <div className="flex flex-wrap gap-2">{next[r.status].length>0&&<button type="button" className={clinicSecondaryButtonClass} disabled={saving} onClick={()=>edit(r)}><Pencil className="h-4 w-4"/>Atualizar</button>}{['retorno_registrado','vinculada'].includes(r.status)&&<button type="button" className={clinicSecondaryButtonClass} disabled={saving} onClick={()=>renew(r)}><CalendarDays className="h-4 w-4"/>Renovar</button>}{next[r.status].includes('cancelada')&&<button type="button" className={clinicSecondaryButtonClass+' text-rose-700'} disabled={saving} onClick={()=>void cancelAuthorization(r)}><Ban className="h-4 w-4"/>Cancelar</button>}}{r.status==='rascunho'&&!state.rows.some(v=>v.anterior_id===r.id)&&!state.rows.some(v=>v.renovacao_de_id===r.id)&&<button type="button" className={clinicSecondaryButtonClass+' text-rose-700'} disabled={saving} onClick={async()=>{const reason=await swalPromptText('Justificativa para excluir este rascunho:',{title:'Excluir rascunho',confirmText:'Continuar',required:true});if(!reason?.trim())return;if(!await swalConfirmText('Excluir definitivamente este rascunho sem vínculos?',{title:'Confirmar exclusão',confirmText:'Excluir',danger:true}))return;setSaving(true);try{const {error}=await supabase.rpc('clinica_excluir_rascunho_autorizacao_previa',{p_tenant_id:tenantId,p_autorizacao_previa_id:r.id,p_justificativa:reason.trim()});if(error)throw error;setRefresh(x=>x+1);setMessage('Rascunho excluído. A operação foi registrada na auditoria.')}catch(e){setMessage(e.message||'Não foi possível excluir o rascunho.')}finally{setSaving(false)}}}><Trash2 className="h-4 w-4"/>Excluir rascunho</button>}</div>
+   <div className="flex flex-wrap gap-2">{next[r.status].length>0&&<button type="button" className={clinicSecondaryButtonClass} disabled={saving} onClick={()=>edit(r)}><Pencil className="h-4 w-4"/>Atualizar</button>}{['retorno_registrado','vinculada'].includes(r.status)&&<button type="button" className={clinicSecondaryButtonClass} disabled={saving} onClick={()=>renew(r)}><CalendarDays className="h-4 w-4"/>Renovar</button>}{next[r.status].includes('cancelada')&&<button type="button" className={clinicSecondaryButtonClass+' text-rose-700'} disabled={saving} onClick={()=>void cancelAuthorization(r)}><Ban className="h-4 w-4"/>Cancelar</button>}}{r.status==='rascunho'&&!state.rows.some(v=>v.anterior_id===r.id)&&!state.rows.some(v=>v.renovacao_de_id===r.id)&&<button type="button" className={clinicSecondaryButtonClass+' text-rose-700'} disabled={saving} onClick={async()=>{const reason=await swalPromptText('Justificativa para excluir este rascunho:',{title:'Excluir rascunho',confirmText:'Continuar',required:true});if(!reason?.trim())return;if(!await swalConfirmText('Excluir definitivamente este rascunho sem vínculos?',{title:'Confirmar exclusão',confirmText:'Excluir',danger:true}))return;setSaving(true);try{const {error}=await supabase.rpc('clinica_excluir_rascunho_autorizacao_previa',{p_tenant_id:tenantId,p_autorizacao_previa_id:r.id,p_justificativa:reason.trim()});if(error)throw error;setRefresh(x=>x+1);setMessage('Rascunho excluído. A operação foi registrada na auditoria.')}catch(e){notifyError(setMessage,e,'Não foi possível excluir o rascunho.')}finally{setSaving(false)}}}><Trash2 className="h-4 w-4"/>Excluir rascunho</button>}</div>
    <details><summary className="cursor-pointer text-xs font-semibold">Histórico de versões</summary>{state.rows.filter(v=>v.solicitacao_id===r.solicitacao_id).map(v=><p key={v.id} className="mt-1 text-xs text-slate-500">v{v.versao} · {labels[v.status]} · {date(v.created_at)} · Cobertura {v.cobertura_inicio?date(v.cobertura_inicio)+' a '+date(v.cobertura_fim):'não informada'} · {v.itens.map(i=>i.codigo+': '+i.solicitada+'/'+i.concedida).join('; ')}</p>)}</details>
   </article>):<ClinicEmptyState title="Nenhuma solicitação neste filtro" icon={FileText}/>}
  </section>
