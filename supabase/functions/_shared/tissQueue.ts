@@ -65,6 +65,17 @@ export const classifyIncomingTissResponse = ({
     }
   }
 
+  if (normalizedType === 'STATUS_PROTOCOLO' || messageType === 'STATUS_PROTOCOLO') {
+    return {
+      code: TISS_RETURN_CLASSIFICATION.TECNICO_INFORMATIVO,
+      // Consulta de situação não é demonstrativo financeiro, mesmo que contenha
+      // valorTotalLote ou dados de guias. Deve ser processada apenas para histórico.
+      queueStatus: 'pendente',
+      actionRequired: false,
+      reason: 'Consulta de situação do protocolo: atualização operacional sem aplicação financeira.',
+    }
+  }
+
   const responseLot = extractXmlTag(source, 'numeroLote') || extractXmlTag(source, 'numeroLotePrestador')
   const hasFinancialValue = /<(?:[A-Za-z0-9_-]+:)?(?:valorInformado|valorProcessado|valorLiberado|valorGlosa|valorPago|valorTotal|valorRecursado|valorDeferido|valorIndeferido)\b/i.test(source)
   const hasResponseIdentity = Boolean(responseProtocol || demonstrative || responseLot)
