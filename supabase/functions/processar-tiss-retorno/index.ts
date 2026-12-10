@@ -178,29 +178,36 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any, opti
   const resolved = resolveConciliation({ candidates, explicitId: queue.conciliacao_id, protocol: normalized.numero_protocolo || payload.numero_protocolo, lot: payload.numero_lote })
   const conciliation = resolved.row
   const metadata = asObject(conciliation.metadata)
-  const totalGlosa = Math.max(0, asNumber(totals.valor_glosa))
+  const reportedGlosa = Math.max(0, asNumber(totals.valor_glosa))
+  const protocolStatus = String(payload.situacao_protocolo || payload.status || '').trim()
+  const pendingStatuses = new Set(['1', '2', '7', '8', '9', '10'])
+  const hasPendingGuide = asArray(payload.guias).some((guide) => pendingStatuses.has(String(asObject(guide).situacao_guia || '').trim()))
+  const analysisPending = statusFallback || pendingStatuses.has(protocolStatus) || hasPendingGuide
+  const totalGlosa = analysisPending ? 0 : reportedGlosa
   const analysisEntry: Record<string, any> = {
     origem: source, tiss_mensagem_id: queue.id, numero_demonstrativo: normalized.numero_demonstrativo || null,
     numero_protocolo: normalized.numero_protocolo || null, numero_lote: payload.numero_lote || conciliation.numero_lote || null,
     versao_tiss: normalized.versao_tiss, data_emissao: payload.data_emissao || null,
     valor_informado: asNumber(totals.valor_informado), valor_processado: asNumber(totals.valor_processado),
-    valor_liberado: asNumber(totals.valor_liberado), valor_glosa: totalGlosa, quantidade_guias: asArray(payload.guias).length,
+    valor_liberado: asNumber(totals.valor_liberado), valor_glosa: reportedGlosa, valor_glosa_aplicavel: totalGlosa,
+    analise_pendente: analysisPending, quantidade_guias: asArray(payload.guias).length,
     storage_path: queue.storage_path,
   }
   analysisEntry.chave_movimento = semanticAnalysisKey(analysisEntry)
   const historyField = statusFallback ? 'status_protocolos_tiss' : 'demonstrativos_analise_tiss'
   const analysisHistory = appendUnique(asArray(metadata[historyField]), [analysisEntry], (item) => semanticAnalysisKey(item))
-  const protocolStatus = String(payload.situacao_protocolo || payload.status || '').trim()
   const paymentConfirmedByStatus = statusFallback && protocolStatus === '6' && analysisEntry.valor_liberado > 0
   const currentPaid = Math.max(0, asNumber(conciliation.valor_pago))
   const nextPaid = paymentConfirmedByStatus ? Math.max(currentPaid, analysisEntry.valor_liberado) : currentPaid
   const hasPayment = nextPaid > 0
   const currentStatus = String(conciliation.status || '')
-  const nextStatus = totalGlosa > 0
-    ? (hasPayment ? 'conciliada_com_glosa' : 'com_glosa')
-    : statusFallback
-      ? (paymentConfirmedByStatus ? 'conciliada' : currentStatus)
-      : (hasPayment ? 'conciliada' : (['com_glosa', 'conciliada_com_glosa'].includes(currentStatus) ? 'pendente' : currentStatus))
+  const nextStatus = analysisPending
+    ? (hasPayment ? currentStatus : (['com_glosa', 'conciliada_com_glosa'].includes(currentStatus) ? 'pendente' : currentStatus))
+    : totalGlosa > 0
+      ? (hasPayment ? 'conciliada_com_glosa' : 'com_glosa')
+      : statusFallback
+        ? (paymentConfirmedByStatus ? 'conciliada' : currentStatus)
+        : (hasPayment ? 'conciliada' : (['com_glosa', 'conciliada_com_glosa'].includes(currentStatus) ? 'pendente' : currentStatus))
   const informed = Math.max(0, asNumber(totals.valor_informado))
   const statusPaymentEntry = paymentConfirmedByStatus ? {
     origem: 'status_protocolo_tiss',
@@ -231,7 +238,9 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any, opti
       ? Math.max(asNumber(conciliation.valor_pago_sem_recurso), analysisEntry.valor_liberado)
       : asNumber(conciliation.valor_pago_sem_recurso),
     valor_glosa: totalGlosa,
-    valor_glosa_original: Math.max(asNumber(conciliation.valor_glosa_original), asNumber(conciliation.valor_glosa), totalGlosa),
+    valor_glosa_original: analysisPending
+      ? asNumber(conciliation.valor_glosa_original)
+      : Math.max(asNumber(conciliation.valor_glosa_original), asNumber(conciliation.valor_glosa), totalGlosa),
     historico_pagamentos: paymentHistory,
     status: nextStatus,
     metadata: {
@@ -265,8 +274,18 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any, opti
         resumo_analise_tiss: {
           valor_informado: analysisEntry.valor_informado, valor_processado: analysisEntry.valor_processado,
           valor_liberado: analysisEntry.valor_liberado, valor_glosa: analysisEntry.valor_glosa,
+          valor_glosa_aplicavel: analysisEntry.valor_glosa_aplicavel,
+          analise_pendente: analysisEntry.analise_pendente,
           quantidade_guias: analysisEntry.quantidade_guias,
         },
+        ...(analysisPending ? {
+          retorno_tiss_pendente: {
+            situacao_protocolo: protocolStatus || null,
+            guias_aguardando_informacao: asArray(payload.guias).filter((guide) => pendingStatuses.has(String(asObject(guide).situacao_guia || '').trim())).length,
+            valor_glosa_informado_operadora: reportedGlosa,
+            aguardando_conclusao_analise: true,
+          },
+        } : { retorno_tiss_pendente: null }),
       }),
       ultimo_retorno_tiss_em: nowIso(),
     },
@@ -286,8 +305,8 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any, opti
     return m.tiss_semantic_key || semanticGlosaKey({ ...m, codigo_glosa: row.codigo_glosa, valor_glosa: row.valor }, m.numero_protocolo || normalized.numero_protocolo)
   }).filter(Boolean))
 
-  let glosaItems = asArray(payload.glosas).filter((item) => asNumber(item?.valor_glosa) > 0)
-  if (!glosaItems.length && totalGlosa > 0) glosaItems = [{ sequencial_item: 'TOTAL', valor_glosa: totalGlosa, sem_detalhamento: true }]
+  let glosaItems = analysisPending ? [] : asArray(payload.glosas).filter((item) => asNumber(item?.valor_glosa) > 0)
+  if (!analysisPending && !glosaItems.length && totalGlosa > 0) glosaItems = [{ sequencial_item: 'TOTAL', valor_glosa: totalGlosa, sem_detalhamento: true }]
   const inserts: any[] = []
   for (const raw of glosaItems) {
     const item = asObject(raw)
@@ -328,7 +347,8 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any, opti
     conciliacoes: [conciliation.id], criterio_vinculo: resolved.criterion,
     demonstrativo_importado_id: demonstrative?.id || null, guias_encontradas: guideResult.total,
     guias_inseridas: guideResult.inserted, guias_atualizadas: guideResult.updated,
-    glosas_inseridas: inserts.length, valor_glosa: totalGlosa, valor_liberado: asNumber(totals.valor_liberado),
+    glosas_inseridas: inserts.length, valor_glosa: totalGlosa, valor_glosa_informado: reportedGlosa,
+    analise_pendente: analysisPending, valor_liberado: asNumber(totals.valor_liberado),
     pagamento_confirmado_status_protocolo: paymentConfirmedByStatus,
     valor_pago_status_protocolo: paymentConfirmedByStatus ? analysisEntry.valor_liberado : 0,
     guias_pagamento_status_atualizadas: statusPaymentGuides.atualizadas,
