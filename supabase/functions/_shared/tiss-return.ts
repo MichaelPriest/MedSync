@@ -249,7 +249,10 @@ const normalizeAnalysisGroup = (xml) => {
   })
   const protocoloGlosaDivergente = protocoloGlosaExplicita !== null && glosas.length > 0 &&
     Math.abs(sumMoney(glosas, 'valor_glosa') - protocoloGlosaExplicita) > 0.01
-  const glosaDivergente = guideGlosaDivergente || protocoloGlosaDivergente
+  const protocoloGuiaGlosaDivergente = protocoloGlosaExplicita !== null &&
+    guias.some((guide) => guide.valor_glosa_explicito) &&
+    Math.abs(glosaGuias - protocoloGlosaExplicita) > 0.01
+  const glosaDivergente = guideGlosaDivergente || protocoloGlosaDivergente || protocoloGuiaGlosaDivergente
   return {
     numero_protocolo: first(protocolScope, ['numeroProtocolo', 'numeroProtocoloPrestador']),
     numero_lote: first(protocolScope, ['numeroLotePrestador', 'numeroLote']),
