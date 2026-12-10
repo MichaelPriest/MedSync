@@ -405,7 +405,7 @@ export default function ConfiguracoesClinica() {
             <div id="clinica-regras-tiss" className="mt-5 scroll-mt-4 space-y-3">
               {[
                 ['validarXsdAntesEnvio','Validar XML pelo XSD oficial antes do envio','Bloqueia transmissão quando a mensagem não respeitar o schema aplicável.'],
-                ['permitirVersoesHistoricas','Permitir versões históricas suportadas','Mantém compatibilidade de 3.05.00 até a versão atual suportada.'],
+                ['permitirVersoesHistoricas','Permitir versões históricas suportadas','Mantém compatibilidade entre 4.01.00 e a versão atual suportada.'],
                 ['exigirAutorizacaoQuandoAplicavel','Exigir autorização quando aplicável','Impede faturamento quando a regra da operadora exigir autorização.'],
                 ['gerarGuiaAoEncerrar','Gerar guia automaticamente ao encerrar atendimento','Cria o rascunho da guia ao finalizar o atendimento clínico.'],
                 ['bloquearEnvioComPendencias','Bloquear envio com pendências','Evita lote com carteirinha, CBO, TUSS ou dados obrigatórios faltando.'],
