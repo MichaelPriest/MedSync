@@ -383,10 +383,23 @@ export const detectTissVersion = (xml: string) => {
 
 export const detectTissMessageType = (xml: string) => {
   const text = String(xml || '').toLowerCase()
+  if (text.includes('<fault') || text.includes(':fault') || (text.includes('mensagemerro') && !text.includes('demonstrativoanaliseconta') && !text.includes('demonstrativopagamento'))) return 'ERRO_NEGOCIO'
+  if (text.includes('demonstrativopagamentoodonto')) return 'DEMONSTRATIVO_PAGAMENTO_ODONTOLOGICO'
   if (text.includes('demonstrativoanaliseconta')) return 'DEMONSTRATIVO_ANALISE_CONTA'
   if (text.includes('demonstrativopagamento')) return 'DEMONSTRATIVO_PAGAMENTO'
-  if (text.includes('respostarecursoglosa') || text.includes('situacaoprotocolorecurso')) return 'RETORNO_RECURSO_GLOSA'
+  if (text.includes('situacaodemonstrativoretorno')) return 'SITUACAO_DEMONSTRATIVO_RETORNO'
+  if (text.includes('reciboglosastatus')) return 'STATUS_RECURSO_GLOSA'
+  if (text.includes('respostarecursoglosa') || text.includes('glosarecibo') || text.includes('reciboglosa')) return 'RETORNO_RECURSO_GLOSA'
   if (text.includes('situacaoprotocolows') || text.includes('situacaodoprotocolo') || text.includes('detalhelote')) return 'STATUS_PROTOCOLO'
+  if (text.includes('mensagemerro') || text.includes('codigoerro') || text.includes('codigofalha')) return 'ERRO_NEGOCIO'
+  if ([
+    'recebimentolote', 'recebimentoanexo', 'recebimentorecursoglosa',
+    'protocolorecebimento', 'protocolorecebimentoanexo', 'recibocancelaguia',
+    'recibocomunicacao', 'recebimentodocumentos', 'recibodocumento',
+    'respostaelegibilidade', 'reciboelegibilidade', 'autorizacaoservicos',
+    'situacaoautorizacao', 'situacaoprotocoloanexo',
+  ].some((tag) => text.includes(tag))) return 'RETORNO_TECNICO_INFORMATIVO'
+  if (text.includes('operadoraparaprestador')) return 'RETORNO_TECNICO_INFORMATIVO'
   if (text.includes('recursoglosa')) return 'RECURSO_GLOSA'
   if (text.includes('demonstrativoretornows') || text.includes('demonstrativosretorno')) return 'DEMONSTRATIVOS_RETORNO'
   return 'DESCONHECIDO'
