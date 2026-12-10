@@ -77,7 +77,7 @@ jobs:
         run: |
           node node_modules/esbuild/bin/esbuild \
             supabase/functions/processar-tiss-retorno/index.ts \
-            --bundle --platform=neutral --format=esm '--external:https://*' \
+            --bundle --platform=neutral --format=esm '--external:https://*' '--external:npm:*' \
             --outfile=/tmp/processar-tiss-retorno.js
           node node_modules/esbuild/bin/esbuild \
             supabase/functions/integracao-convenio/index.ts \

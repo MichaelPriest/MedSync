@@ -1,9 +1,6 @@
 import { assertOrizonVersion, isOrizonProvider } from './tissProviders/orizon.ts'
 
 export const TISS_SUPPORTED_VERSIONS = [
-  '3.05.00',
-  '4.00.00',
-  '4.00.01',
   '4.01.00',
   '4.02.00',
   '4.03.00',
@@ -21,7 +18,7 @@ export const normalizeTissVersion = (value: unknown) => {
 
 export const assertTissVersion = (value: unknown) => {
   const version = normalizeTissVersion(value)
-  if (!version) throw Object.assign(new Error('Versão TISS não suportada. O MedSync aceita versões a partir da 3.05.00 até 4.03.00.'), { status: 400 })
+  if (!version) throw Object.assign(new Error('Versão TISS não suportada. O MedSync aceita as versões 4.01.00, 4.02.00 e 4.03.00.'), { status: 400 })
   return version
 }
 

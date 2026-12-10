@@ -1,9 +1,6 @@
 import { normalizeTissDemonstrativeType, normalizeTissProtocolStatus } from './tissDomains.ts'
 
 export const TISS_RETURN_VERSIONS = Object.freeze([
-  '3.05.00',
-  '4.00.00',
-  '4.00.01',
   '4.01.00',
   '4.02.00',
   '4.03.00',
@@ -41,7 +38,7 @@ const canonicalVersion = (value = '') => {
 
 const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const tagRegex = (tag, global = false) => new RegExp(
-  `<(?:[A-Za-z_][\\w.-]*:)?${escapeRegex(tag)}\b[^>]*>([\\s\\S]*?)<\\/(?:[A-Za-z_][\\w.-]*:)?${escapeRegex(tag)}\\s*>`,
+  `<(?:[A-Za-z_][\\w.-]*:)?${escapeRegex(tag)}\\b[^>]*>([\\s\\S]*?)<\\/(?:[A-Za-z_][\\w.-]*:)?${escapeRegex(tag)}\\s*>`,
   global ? 'gi' : 'i',
 )
 const first = (xml, tags = []) => {
@@ -316,6 +313,7 @@ const normalizeAnalysis = (xml) => {
     guias,
     glosas,
     glosa_divergente: glosaGeralDivergente || analises.some((item) => item.glosa_divergente),
+    glosa_sem_detalhamento: analises.some((item) => item.glosa_sem_detalhamento),
   }
 }
 

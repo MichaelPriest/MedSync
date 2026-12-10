@@ -28,9 +28,9 @@ test('análise de conta não transforma status de protocolo em pagamento', () =>
 test('glosa não é inferida por diferença e não ganha item genérico sem motivo', () => {
   assert.match(parser, /valor_glosa: valorGlosa,/)
   assert.doesNotMatch(parser, /Math\.max\(0, valorInformado - valorLiberado\)/)
-  assert.match(processor, /const glosaBlocked = analysisPending \|\| glosaDivergente/)
+  assert.match(processor, /const glosaBlocked = analysisPending \\|\\| glosaDivergente \\|\\| glosaSemDetalhamento/)
   assert.match(processor, /Nunca inventa uma glosa genérica/)
-  assert.match(readFileSync(new URL('../supabase/functions/_shared/tissAnalysisApplication.ts', import.meta.url), 'utf8'), /const analysisBlocked = analysisPending \|\| Boolean\(payload\.glosa_divergente\)/)
+  assert.match(readFileSync(new URL('../supabase/functions/_shared/tissAnalysisApplication.ts', import.meta.url), 'utf8'), /const analysisBlocked = analysisPending \\|\\| Boolean\\(payload\\.glosa_divergente\\) \\|\\| Boolean\\(payload\\.glosa_sem_detalhamento\\)/)
   assert.doesNotMatch(processor, /sequencial_item:\s*'TOTAL'/)
 })
 
@@ -45,4 +45,16 @@ test('status de protocolo, recibos e erros técnicos não alteram valores financ
   assert.match(processor, /RETORNO_TECNICO_INFORMATIVO, TISS_RETURN_TYPES\.ERRO_NEGOCIO/)
   assert.match(processor, /TISS_RETURN_TYPES\.STATUS_PROTOCOLO/)
   assert.match(processor, /TISS_RETURN_TYPES\.SITUACAO_DEMONSTRATIVO_RETORNO/)
+})
+
+
+test('glosa sem detalhamento fica apenas informativa e bloqueia aplicação financeira', () => {
+  assert.match(parser, /glosa_sem_detalhamento: analises\.some\(\(item\) => item\.glosa_sem_detalhamento\)/)
+  assert.match(processor, /Boolean\(payload\.glosa_sem_detalhamento\)/)
+  assert.match(processor, /const glosaSemDetalhamento = isAnalysis && !analysisPending && !glosaDivergente/)
+  assert.match(processor, /glosa_sem_detalhamento: glosaSemDetalhamento/)
+  assert.match(processor, /glosa_sem_detalhamento: Boolean\(group\.glosa_sem_detalhamento\)/)
+  assert.match(processor, /const glosaBlocked = analysisPending \\|\\| glosaDivergente \\|\\| glosaSemDetalhamento/)
+  assert.match(processor, /valor_glosa: glosaBlocked \? asNumber\(conciliation\.valor_glosa\) : totalGlosa/)
+  assert.match(processor, /valor_glosa_aplicavel: totalGlosa/)
 })

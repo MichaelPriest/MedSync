@@ -7,7 +7,7 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
 test('wrapper genérico de demonstrativos usa somente tipo esperado específico', () => {
   const source = read('supabase/functions/_shared/tissQueue.ts')
   assert.match(source, /detectedType === 'DEMONSTRATIVOS_RETORNO'/)
-  assert.match(source, /EXPECTED_DEMONSTRATIVE_TYPES\.has\(expectedType\)/)
+  assert.match(source, /EXPECTED_DEMONSTRATIVE_TYPES\.has\(normalizedType\)/)
 })
 
 test('auto conciliação recebe o tipo esperado do request e a unidade de origem', () => {

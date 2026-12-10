@@ -145,7 +145,11 @@ async function ensureImportedDemonstrative({ admin, queue, conciliation, normali
     asArray(payload.guias).some((guide) => !isTissAnalysisFinalized(asObject(guide).situacao_guia))
   )
   const glosaDivergente = isAnalysis && Boolean(payload.glosa_divergente)
-  const glosaBlocked = analysisPending || glosaDivergente
+  const glosaSemDetalhamento = isAnalysis && !analysisPending && !glosaDivergente && (
+    Boolean(payload.glosa_sem_detalhamento) ||
+    (asNumber(totals.valor_glosa) > 0 && asArray(payload.glosas).filter((item) => asNumber(item?.valor_glosa) > 0).length === 0)
+  )
+  const glosaBlocked = analysisPending || glosaDivergente || glosaSemDetalhamento
   const auditTotals = isAnalysis ? {
     ...totals,
     valor_glosa: glosaBlocked ? 0 : asNumber(totals.valor_glosa),
@@ -166,6 +170,7 @@ async function ensureImportedDemonstrative({ admin, queue, conciliation, normali
           totais_informados_operadora: totals,
           analise_pendente: analysisPending,
           glosa_divergente: glosaDivergente,
+          glosa_sem_detalhamento: glosaSemDetalhamento,
           glosa_requer_revisao: glosaBlocked,
         } : {}),
       },
@@ -220,10 +225,14 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any, opti
   const guides = asArray(payload.guias)
   const analysisPending = !isTissAnalysisFinalized(protocolStatus) || guides.some((guide) => !isTissAnalysisFinalized(asObject(guide).situacao_guia))
   const glosaDivergente = Boolean(payload.glosa_divergente)
-  const glosaBlocked = analysisPending || glosaDivergente
-  const totalGlosa = glosaBlocked ? 0 : reportedGlosa
   const detailedGlosas = asArray(payload.glosas).filter((item) => asNumber(item?.valor_glosa) > 0)
-  const glosaSemDetalhamento = !glosaBlocked && totalGlosa > 0 && detailedGlosas.length === 0
+  // Uma glosa agregada sem motivo/item identificável é apenas informação da operadora.
+  // Mantemos o valor informado para auditoria, mas bloqueamos sua aplicação financeira.
+  const glosaSemDetalhamento = !analysisPending && !glosaDivergente && (
+    Boolean(payload.glosa_sem_detalhamento) || (reportedGlosa > 0 && detailedGlosas.length === 0)
+  )
+  const glosaBlocked = analysisPending || glosaDivergente || glosaSemDetalhamento
+  const totalGlosa = glosaBlocked ? 0 : reportedGlosa
   const analysisEntry: Record<string, any> = {
     origem: 'webservice_tiss', tiss_mensagem_id: queue.id, numero_demonstrativo: normalized.numero_demonstrativo || null,
     numero_protocolo: normalized.numero_protocolo || null, numero_lote: payload.numero_lote || conciliation.numero_lote || null,
@@ -666,6 +675,7 @@ async function processMessage(admin: any, tenantId: string, messageId: string, a
             guias: asArray(group.guias),
             glosas: asArray(group.glosas),
             glosa_divergente: Boolean(group.glosa_divergente),
+            glosa_sem_detalhamento: Boolean(group.glosa_sem_detalhamento),
             analises: [group],
           }
           const scopedNormalized = { ...normalized, numero_protocolo: group.numero_protocolo || null, payload: scopedPayload }

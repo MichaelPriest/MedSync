@@ -68,7 +68,6 @@ test('serviço da caixa abre em modo operacional por padrão', () => {
   const source = read('src/services/tissMensagensService.js')
   assert.match(source, /modo = 'acao'/)
   assert.match(source, /modo === 'auditoria' \? rows : rows\.filter\(exigeAcaoHumana\)/)
-  assert.match(source, /return rows\.filter\(exigeAcaoHumana\)/)
 })
 
 test('registros explicitamente marcados como teste não aparecem nem na ação nem na auditoria', () => {
@@ -113,9 +112,10 @@ test('retorno de recurso pode reaproveitar protocolo persistido da solicitação
   assert.match(application, /não trouxe detalhamento suficiente para distribuir os valores com segurança/)
 })
 
-test('situação de demonstrativo é processada antes de sair da fila', () => {
+test('situação de demonstrativo é classificada como retorno técnico informativo e fica registrada na fila', () => {
   const source = read('supabase/functions/_shared/tissQueue.ts')
-  assert.match(source, /messageType === 'SITUACAO_DEMONSTRATIVO_RETORNO'[\s\S]*queueStatus:\s*'pendente'/)
+  assert.match(source, /'STATUS_PROTOCOLO', 'SITUACAO_DEMONSTRATIVO_RETORNO', 'STATUS_RECURSO_GLOSA'/)
+  assert.match(source, /if \(TECHNICAL_RETURN_TYPES\.has\(normalizedType\)\)[\s\S]*queueStatus:\s*'pendente'[\s\S]*actionRequired:\s*false/)
 })
 
 test('retorno financeiro manual pendente permanece na visão de ação', () => {

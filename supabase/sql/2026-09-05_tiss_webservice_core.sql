@@ -1,5 +1,5 @@
 -- MedSync — núcleo de integração TISS / Webservice
--- Reproduz e endurece o schema necessário para mensagens TISS 3.05.00+.
+-- Reproduz e endurece o schema necessário para mensagens TISS 4.01.00+.
 -- Não expõe credenciais de operadora ao cliente; configuração e logs ficam
 -- acessíveis apenas ao backend com service_role.
 
@@ -34,7 +34,7 @@ create table if not exists public.convenios_integracao (
   sincronizacao_automatica boolean not null default false,
   intervalo_sincronizacao_minutos integer not null default 60,
   tipos_demonstrativos text[] not null default array['ANALISE_CONTA','PAGAMENTO','RETORNO_RECURSO_GLOSA']::text[],
-  versoes_aceitas text[] not null default array['3.05.00','4.00.00','4.00.01','4.01.00','4.02.00','4.03.00']::text[],
+  versoes_aceitas text[] not null default array['4.01.00','4.02.00','4.03.00']::text[],
   ultima_sincronizacao_em timestamptz,
   ultima_sincronizacao_status text,
   nome_prestador text

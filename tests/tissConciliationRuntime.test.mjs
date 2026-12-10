@@ -58,7 +58,7 @@ test('chave semântica de análise ignora reemissão técnica do mesmo movimento
   assert.deepEqual(guideLookupKeys({ numero_guia_prestador: '000123', numero_guia_operadora: 'ABC-9' }), ['P:123', 'O:ABC-9'])
 })
 
-test('processador materializa guias e só usa STATUS_PROTOCOLO como pagamento quando status 6 confirma liberação', () => {
+test('processador materializa guias sem tratar STATUS_PROTOCOLO como confirmação de pagamento', () => {
   const processor = read('supabase/functions/processar-tiss-retorno/index.ts')
   assert.match(processor, /materializeAnalysisGuides/)
   assert.match(processor, /guias_inseridas/)
@@ -66,8 +66,9 @@ test('processador materializa guias e só usa STATUS_PROTOCOLO como pagamento qu
   assert.match(processor, /async function applyPaymentReturn/)
   assert.match(processor, /valor_pago:\s*nextPaid/)
   const analysisBlock = processor.split('async function applyAnalysisReturn')[1].split('async function applyPaymentGuides')[0]
-  assert.match(analysisBlock, /const paymentConfirmedByStatus = statusFallback && protocolStatus === '6'/)
-  assert.match(analysisBlock, /const nextPaid = paymentConfirmedByStatus \? Math\.max\(currentPaid, analysisEntry\.valor_liberado\) : currentPaid/)
+  assert.match(analysisBlock, /Demonstrativo de análise e status de protocolo nunca comprovam pagamento/)
+  assert.match(analysisBlock, /valor_pago:\s*currentPaid/)
+  assert.doesNotMatch(analysisBlock, /paymentConfirmedByStatus|valor_pago:\s*.*valor_liberado/)
 })
 
 test('worker busca competência de pagamento a partir das conciliações pendentes', () => {
@@ -88,7 +89,7 @@ test('worker busca competência de pagamento a partir das conciliações pendent
 test('rota protegida aguarda restauração do tenant antes de avaliar entitlement', () => {
   const app = read('src/App.jsx')
   assert.match(app, /const tenantRestoring = Boolean/)
-  assert.match(app, /tenantLoading \|\| !tenantAtual/)
+  assert.match(app, /tenantLoading \|\| tenantAtual\?\.id !== profile\.tenant_id/)
   assert.match(app, /if \(\s*loading \|\|\s*tenantRestoring/)
 })
 

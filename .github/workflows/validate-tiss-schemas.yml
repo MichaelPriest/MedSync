@@ -43,3 +43,46 @@ jobs:
           grep -q '4.01.00' tissV4_01_00.xsd
 
           echo 'TISS 4.01.00: schemas e checksums validados.'
+
+  validate-402:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install XML schema validator
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxml2-utils
+
+      - name: Verify TISS 4.02.00 mirror provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd schemas/tiss/4.02.00
+          sha256sum *.xsd
+          python - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+
+          root = Path('.')
+          provenance = json.loads((root / 'provenance.json').read_text(encoding='utf-8'))
+          if provenance.get('version') != '4.02.00':
+              raise SystemExit('Versão inesperada no provenance.json')
+          if 'PadroTISSComunicao202505.zip' not in provenance.get('source', ''):
+              raise SystemExit('Fonte ANS declarada não corresponde ao pacote 2025/05')
+          for name, expected in provenance['files'].items():
+              actual = hashlib.sha256((root / name).read_bytes()).hexdigest()
+              if actual != expected:
+                  raise SystemExit(f'Hash divergente em {name}: {actual} != {expected}')
+          print('Hashes individuais conferem com o provenance.json do espelho.')
+          PY
+
+      - name: Validate 4.02.00 XSD graph and fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd schemas/tiss/4.02.00
+          xmllint --noout --schema tissV4_02_00.xsd fixtures/4.02.00-valido.xml
+          xmllint --noout --schema tissWebServicesV4_02_00.xsd fixtures/4.02.00-valido.xml

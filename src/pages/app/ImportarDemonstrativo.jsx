@@ -909,7 +909,7 @@ const listarPaginasDemonstrativo = async (query) => {
   }
 };
 
-const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLog, _setArquivoProgress) => {
+const _processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLog, _setArquivoProgress) => {
   const demonstrativos = getElementsByLocalName(xmlDoc, 'demonstrativoPagamento');
   const guiasSalvas = [];
   const debitosCreditos = [];

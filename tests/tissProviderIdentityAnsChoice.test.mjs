@@ -86,7 +86,7 @@ test('sem CNPJ ou código global, múltiplos códigos continuam exigindo context
   assert.throws(() => tiss.providerContractXml(config), /múltiplos códigos/i)
 })
 
-test('TISS 3.05 mantém CNPJ no corpo legado e nomeContratado', () => {
+test('TISS 3.05 é rejeitado antes de gerar identidade do prestador', () => {
   const config = {
     integration_provider: 'DIRECT',
     versao_padrao: '3.05.00',
@@ -95,7 +95,5 @@ test('TISS 3.05 mantém CNPJ no corpo legado e nomeContratado', () => {
     codigo_prestador_operadora: cnpj,
     nome_prestador: 'BLOOMY LTDA',
   }
-  const body = tiss.providerContractXml(config).xml
-  assert.match(body, new RegExp(`<tiss:CNPJ>${cnpj}</tiss:CNPJ>`))
-  assert.match(body, /<tiss:nomeContratado>BLOOMY LTDA<\/tiss:nomeContratado>/)
+  assert.throws(() => tiss.providerContractXml(config), /Versão TISS não suportada/)
 })

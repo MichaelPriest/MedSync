@@ -8,47 +8,12 @@ import {
   TISS_RETURN_TYPES,
 } from '../src/utils/tissRetornoNormalizer.js'
 
-test('normaliza demonstrativo de análise de conta TISS 3.05.00', () => {
-  const xml = `<?xml version="1.0" encoding="ISO-8859-1"?>
-  <ans:mensagemTISS xmlns:ans="http://www.ans.gov.br/padroes/tiss/schemas/tissV3_05_00.xsd">
-    <ans:cabecalho><ans:Padrao>3.05.00</ans:Padrao></ans:cabecalho>
-    <ans:demonstrativoAnaliseConta>
-      <ans:numeroDemonstrativoAnaliseConta>DAC-305-1</ans:numeroDemonstrativoAnaliseConta>
-      <ans:numeroProtocolo>000123</ans:numeroProtocolo>
-      <ans:valorInformadoProtocolo>1000.00</ans:valorInformadoProtocolo>
-      <ans:valorLiberadoProtocolo>850.00</ans:valorLiberadoProtocolo>
-      <ans:valorGlosaProtocolo>150.00</ans:valorGlosaProtocolo>
-      <ans:dadosGuia>
-        <ans:numeroGuiaPrestador>GP-1</ans:numeroGuiaPrestador>
-        <ans:numeroGuiaOperadora>GO-9</ans:numeroGuiaOperadora>
-        <ans:valorInformadoGuia>1000.00</ans:valorInformadoGuia>
-        <ans:valorLiberadoGuia>850.00</ans:valorLiberadoGuia>
-        <ans:valorGlosaGuia>150.00</ans:valorGlosaGuia>
-        <ans:procedimentosRealizados>
-          <ans:sequencialItem>1</ans:sequencialItem>
-          <ans:codigoTabela>22</ans:codigoTabela>
-          <ans:codigoProcedimento>10101012</ans:codigoProcedimento>
-          <ans:codigoGlosa>1701</ans:codigoGlosa>
-          <ans:valorGlosa>150.00</ans:valorGlosa>
-        </ans:procedimentosRealizados>
-      </ans:dadosGuia>
-    </ans:demonstrativoAnaliseConta>
-  </ans:mensagemTISS>`
-
+test('rejeita demonstrativo legado TISS 3.05.00 fora da matriz operacional', () => {
+  const xml = `<mensagemTISS xmlns="http://www.ans.gov.br/padroes/tiss/schemas/tissV3_05_00.xsd"><cabecalho><Padrao>3.05.00</Padrao></cabecalho><demonstrativoAnaliseConta><numeroProtocolo>000123</numeroProtocolo></demonstrativoAnaliseConta></mensagemTISS>`
   assert.equal(detectTissReturnVersion(xml), '3.05.00')
   assert.equal(detectTissReturnType(xml), TISS_RETURN_TYPES.ANALISE_CONTA)
-
-  const result = normalizeTissReturnXml(xml)
-  assert.equal(result.numero_demonstrativo, 'DAC-305-1')
-  assert.equal(result.numero_protocolo, '000123')
-  assert.equal(result.payload.totais.valor_informado, 1000)
-  assert.equal(result.payload.totais.valor_liberado, 850)
-  assert.equal(result.payload.totais.valor_glosa, 150)
-  assert.equal(result.payload.guias.length, 1)
-  assert.equal(result.payload.glosas.length, 1)
-  assert.equal(result.payload.glosas[0].codigo_glosa, '1701')
+  assert.throws(() => normalizeTissReturnXml(xml), /Versão TISS não suportada/)
 })
-
 test('normaliza demonstrativo de pagamento TISS 4.03.00', () => {
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
   <ans:mensagemTISS xmlns:ans="http://www.ans.gov.br/padroes/tiss/schemas/tissV4_03_00.xsd">
@@ -196,7 +161,8 @@ test('normaliza status de protocolo com múltiplos protocolos, lotes e guias sem
   assert.equal(result.payload.analises.length, 2)
   assert.equal(result.payload.analises[0].numero_lote, 'AMB81')
   assert.equal(result.payload.analises[0].guias.length, 2)
-  assert.equal(result.payload.analises[0].totais.valor_glosa, 100)
+  assert.equal(result.payload.analises[0].totais.valor_glosa, 0)
+  assert.equal(result.payload.analises[0].valores_lote_informativos.valor_glosa, 100)
   assert.equal(result.payload.analises[1].numero_lote, 'AMB87')
   assert.equal(result.payload.analises[1].situacao_protocolo, '6')
   assert.equal(result.payload.analises[1].guias.length, 1)
@@ -462,4 +428,31 @@ test('normaliza débitos, retenções e líquido conforme os campos do demonstra
   assert.equal(result.payload.totais.valor_tributos, 40)
   assert.equal(result.payload.totais.valor_liquido, 850)
   assert.equal(result.payload.debitos_creditos[0].tipo_debito_credito, '01')
+})
+
+
+test('marca glosa agregada sem motivo ou item como pendente de revisão', () => {
+  const xml = `<mensagemTISS xmlns="http://www.ans.gov.br/padroes/tiss/schemas/tissV4_03_00.xsd">
+    <cabecalho><Padrao>4.03.00</Padrao></cabecalho>
+    <demonstrativoRetorno><demonstrativoAnaliseConta>
+      <cabecalhoDemonstrativo><numeroDemonstrativo>DAC-SEM-DETALHE</numeroDemonstrativo></cabecalhoDemonstrativo>
+      <dadosConta><dadosProtocolo>
+        <numeroLotePrestador>7</numeroLotePrestador>
+        <numeroProtocolo>1200562291</numeroProtocolo>
+        <situacaoProtocolo>6</situacaoProtocolo>
+        <valorInformadoProtocolo>3480.00</valorInformadoProtocolo>
+        <valorProcessadoProtocolo>3480.00</valorProcessadoProtocolo>
+        <valorLiberadoProtocolo>0.00</valorLiberadoProtocolo>
+        <valorGlosaProtocolo>3480.00</valorGlosaProtocolo>
+        <relacaoGuias><dadosGuia>
+          <numeroGuiaPrestador>GUIA-7</numeroGuiaPrestador>
+          <valorInformadoGuia>3480.00</valorInformadoGuia>
+          <valorGlosaGuia>3480.00</valorGlosaGuia>
+        </dadosGuia></relacaoGuias>
+      </dadosProtocolo></dadosConta>
+    </demonstrativoAnaliseConta></demonstrativoRetorno>
+  </mensagemTISS>`
+  const result = normalizeTissReturnXml(xml)
+  assert.equal(result.payload.glosas.length, 0)
+  assert.equal(result.payload.glosa_sem_detalhamento, true)
 })

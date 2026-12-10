@@ -28,30 +28,6 @@ const getElementText = (element, selector) => {
 }
 
 // =============================================
-// FUNÇÃO PARA EXTRAIR TODOS OS ELEMENTOS POR NOME
-// =============================================
-const getElementsByLocalName = (element, name) => {
-  const result = []
-  if (!element) return result
-  
-  const search = (node) => {
-    for (let i = 0; i < node.children.length; i++) {
-      const child = node.children[i]
-      const localName = child.localName || child.tagName
-      if (localName === name || localName === `ans:${name}`) {
-        result.push(child)
-      }
-      if (child.children && child.children.length > 0) {
-        search(child)
-      }
-    }
-  }
-  
-  search(element)
-  return result
-}
-
-// =============================================
 // FUNÇÃO PARA EXTRAIR DADOS DO PRESTADOR
 // =============================================
 const extractPrestadorData = (xmlDoc) => {
@@ -109,92 +85,6 @@ const extractPrestadorData = (xmlDoc) => {
   return codigoPrestador
 }
 
-// =============================================
-// FUNÇÃO PARA EXTRAIR CODIGO_PRESTADOR DO ELEMENTO GUIA
-// =============================================
-const extractCodigoPrestadorFromGuia = (guiaElement) => {
-  // Tentar extrair diretamente do elemento guia
-  let codigo = getElementText(guiaElement, 'codigoPrestador') ||
-               getElementText(guiaElement, 'codigoPrestadorNaOperadora')
-  
-  // Se não encontrou, buscar nos pais
-  if (!codigo) {
-    let parent = guiaElement.parentElement
-    let attempts = 0
-    while (parent && attempts < 5) {
-      const localName = parent.localName || parent.tagName
-      if (localName === 'dadosPrestador' || localName === 'ans:dadosPrestador') {
-        codigo = getElementText(parent, 'codigoPrestador') ||
-                 getElementText(parent, 'codigoPrestadorNaOperadora')
-        if (codigo) break
-      }
-      parent = parent.parentElement
-      attempts++
-    }
-  }
-  
-  return codigo || ''
-}
-
-const parseMoney = (value) => parseFloat(String(value || '0').replace(',', '.')) || 0
-
-const normalizeXmlText = (xmlText) => {
-  const text = String(xmlText || '').trim()
-  const firstRoot = text.search(/<mensagemTISS\b/)
-  if (firstRoot === -1) return text
-
-  const closeTag = '</mensagemTISS>'
-  const firstClose = text.indexOf(closeTag, firstRoot)
-  if (firstClose === -1) return text
-
-  return text.slice(0, firstClose + closeTag.length)
-}
-
-const extractDebitosCreditos = (parent) => getElementsByLocalName(parent, 'debitosCreditos').map((item) => ({
-  indicador: getElementText(item, 'indicador'),
-  tipo_debito_credito: getElementText(item, 'tipoDebitoCredito'),
-  descricao: getElementText(item, 'descricaoDbCr'),
-  valor: parseMoney(getElementText(item, 'valorDbCr'))
-}))
-
-const extrairDadosGlosaGuia = (guia) => {
-  const motivos = [
-    ...getElementsByLocalName(guia, 'motivoGlosaGuia'),
-    ...getElementsByLocalName(guia, 'relacaoGlosa')
-  ]
-
-  const codigos = []
-  const descricoes = []
-
-  motivos.forEach((motivo) => {
-    const codigo = getElementText(motivo, 'codigoGlosa') || getElementText(motivo, 'tipoGlosa')
-    const descricao = getElementText(motivo, 'descricaoGlosa') || getElementText(motivo, 'motivoGlosa')
-    if (codigo) codigos.push(codigo)
-    if (descricao) descricoes.push(descricao)
-  })
-
-  return {
-    codigo: [...new Set(codigos)].join(', ') || 'N/A',
-    descricao: [...new Set(descricoes)].join('; ')
-  }
-}
-
-const calcularTributos = ({ valorLiberadoBruto, valorLiberadoLiquido, totalDebitos, debitosCreditos }) => {
-  const debitosCreditosTotal = debitosCreditos.reduce((sum, item) => sum + (item.valor || 0), 0)
-  const valorTributos = Math.max(0, parseMoney(totalDebitos) - debitosCreditosTotal)
-  const valorRetido = valorTributos || Math.max(0, parseMoney(valorLiberadoBruto) - parseMoney(valorLiberadoLiquido) - debitosCreditosTotal)
-
-  return {
-    valor_total_tributos: Number(valorRetido.toFixed(2)),
-    total_debitos: parseMoney(totalDebitos),
-    total_debitos_creditos: Number(debitosCreditosTotal.toFixed(2)),
-    observacao: valorRetido > 0
-      ? 'Tributos/retencoes calculados pela diferenca entre total de debitos e debitos/creditos discriminados no demonstrativo.'
-      : ''
-  }
-}
-
-
 const parseXML = (xmlText) => {
   const parser = new DOMParser()
   const xmlDoc = parser.parseFromString(String(xmlText || ''), 'text/xml')
@@ -228,7 +118,8 @@ const parseXML = (xmlText) => {
     (payload.guias || []).some((guia) => !isTissAnalysisFinalized(guia.situacao_guia))
   )
   const glosaDivergente = Boolean(payload.glosa_divergente)
-  const glosaBloqueada = analisePendente || glosaDivergente
+  const glosaSemDetalhamento = analiseConta && !analisePendente && !glosaDivergente && Boolean(payload.glosa_sem_detalhamento)
+  const glosaBloqueada = analisePendente || glosaDivergente || glosaSemDetalhamento
   const guias = (payload.guias || []).map((guia) => ({
     numeroGuia: guia.numero_guia_prestador || guia.numero_guia_operadora || '',
     valorTotal: Number(guia.valor_informado || guia.valor_processado || guia.valor_liberado || 0),
@@ -269,6 +160,7 @@ const parseXML = (xmlText) => {
     valorTotalLiquido: Number(totais.valor_liquido ?? totais.valor_recebido ?? 0),
     analisePendente,
     glosaDivergente,
+    glosaSemDetalhamento,
     situacaoProtocolo: payload.situacao_protocolo || '',
     totalGuias: guias.length,
     totalGlosas: glosaBloqueada ? 0 : (payload.glosas || []).length,
@@ -855,6 +747,11 @@ export default function UploadXML() {
                 {xmlPreview.glosaDivergente && (
                   <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900">
                     <strong>Totais divergentes:</strong> o protocolo, as guias e os itens não fecham entre si. A glosa será bloqueada para revisão.
+                  </div>
+                )}
+                {xmlPreview.glosaSemDetalhamento && (
+                  <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                    <strong>Glosa sem detalhamento:</strong> a operadora informou um valor de glosa, mas não enviou motivo ou itens suficientes para fundamentá-la. O valor ficará registrado para auditoria, sem aplicação financeira e sem geração automática de recurso.
                   </div>
                 )}
                 {xmlPreview.valorTotal > 0 && (
