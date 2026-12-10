@@ -2,6 +2,7 @@ import { swalInfo } from '../../lib/swal'
 import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
+import { processarMensagemTiss } from '../../services/tissMensagensService'
 import { X, CheckCircle, ArrowLeft, Loader, AlertCircle, Eye, Hash, Clock, Database, Save, List, Activity, Check, RefreshCw, Info, Sparkles, Shield, Zap, Layers } from 'lucide-react'
 import { ImportarDemonstrativoIcon as Upload, ImportarDemonstrativoIcon as FileUp, UnidadeClinicaIcon as Building2, DocumentoClinicoIcon as FileText, AgendaClinicaIcon as Calendar, NotaFiscalIcon as Receipt, FinanceiroClinicoIcon as DollarSign, RelatorioClinicoIcon as BarChart3 } from '../../components/layout/MedSyncCoreIcons'
 import { GuiaFaturamentoIcon as FileCode, ConvenioCardIcon as CreditCard } from '../../components/layout/MedSyncTissIcons'
@@ -1300,227 +1301,120 @@ export default function UploadXML() {
       void swalInfo('Aviso', 'Selecione um arquivo XML')
       return
     }
+    if (!conciliacao?.id || !conciliacao?.convenio_id) {
+      void swalInfo('Aviso', 'A conciliação/convênio não foi carregada. Recarregue a tela antes de importar.')
+      return
+    }
 
     setSaving(true)
     setUploadProgress(0)
     setProcessingError(null)
     setProcessLogs([])
-    
+
     const addLog = (message, type = 'info') => {
       console.log(message)
-      setProcessLogs(prev => [...prev, { message, type, timestamp: new Date().toLocaleTimeString() }])
+      setProcessLogs((prev) => [...prev, { message, type, timestamp: new Date().toLocaleTimeString() }])
     }
-    
+
     try {
-      addLog('📄 Lendo arquivo XML...')
+      addLog('Lendo XML original...')
       const xmlText = await arquivo.text()
-      
-      addLog('🔍 Parseando XML...')
-      const parser = new DOMParser()
-      const xmlDoc = parser.parseFromString(normalizeXmlText(xmlText), 'text/xml')
-      
-      const parseError = xmlDoc.querySelector('parsererror')
-      if (parseError) {
-        throw new Error('Erro ao parsear XML: ' + parseError.textContent)
-      }
-      
-      // Extrair código do prestador
-      const codigoPrestador = extractPrestadorData(xmlDoc)
-      addLog(`📌 Código do Prestador: ${codigoPrestador || 'Não encontrado'}`)
-      
-      let tipoTransacao = ''
-      const allElements = xmlDoc.getElementsByTagName('*')
-      for (let i = 0; i < allElements.length; i++) {
-        if (allElements[i].localName === 'tipoTransacao' || allElements[i].tagName === 'tipoTransacao') {
-          tipoTransacao = allElements[i].textContent
-          break
-        }
-      }
-      
-      addLog(`📋 Tipo de transação: ${tipoTransacao}`)
-      
-      let resultado
-      
-      if (tipoTransacao === 'DEMONSTRATIVO_ANALISE_CONTA') {
-        addLog('🔄 Processando demonstrativo de análise de conta...')
-        resultado = await processarDemonstrativoAnaliseConta(
-          xmlDoc,
-          id,
-          conciliacao.tenant_id,
-          conciliacao.unidade_id,
-          conciliacao.convenio_id
-        )
-      } else if (tipoTransacao === 'DEMONSTRATIVO_PAGAMENTO') {
-        addLog('🔎 Validando lotes pelo número do protocolo...')
-        const lotesPagamento = await validarLotesPorProtocoloPagamento(xmlDoc, conciliacao)
-        addLog(`✅ ${Object.keys(lotesPagamento).length} protocolo(s) vinculado(s) aos seus lotes`)
-        addLog('🔄 Processando demonstrativo de pagamento...')
-        resultado = await processarDemonstrativoPagamento(xmlDoc, lotesPagamento)
-      } else {
-        addLog(`⚠️ Tipo de transação: ${tipoTransacao} - apenas armazenando arquivo`)
-        const dados = parseXML(xmlText)
-        resultado = {
-          guias: [],
-          glosas: [],
-          totalDemonstrativos: 0,
-          totalGuias: dados.guias.length,
-          totalGlosas: 0,
-          valorTotalInformado: dados.valorTotal,
-          valorTotalGlosa: 0,
-          numeroProtocolo: dados.numeroProtocolo,
-          numeroLote: dados.numeroLote,
-          codigoPrestador: codigoPrestador
-        }
-        
-        // Atualizar conciliação com código do prestador mesmo para outros tipos
-        if (codigoPrestador) {
-          await atualizarConciliacaoCodigoPrestador(id, codigoPrestador)
-          await atualizarRecursosCodigoPrestador(id, codigoPrestador)
-        }
-      }
-      
-      setUploadProgress(100)
-      setGuiasSalvas(resultado.guias || [])
-      setGlosasSalvas(resultado.glosas || [])
-      setDemonstrativosSalvos(resultado.demonstrativos || [])
-      setProcessStats({
-        totalDemonstrativos: resultado.totalDemonstrativos || 0,
-        totalGuias: resultado.totalGuias,
-        totalGlosas: resultado.totalGlosas,
-        valorTotalInformado: resultado.valorTotalInformado || 0,
-        valorTotalGlosa: resultado.valorTotalGlosa || 0,
-        protocolo: resultado.numeroProtocolo || '',
-        lote: resultado.numeroLote || '',
-        codigoPrestador: resultado.codigoPrestador || codigoPrestador || ''
-      })
-      
-      addLog(`✅ Processamento concluído! ${resultado.totalGuias} guias e ${resultado.totalGlosas} glosas salvas.`)
-      
-      const metadata = conciliacao.metadata || {}
-      metadata.xml_processado = {
-        tipo: tipoTransacao,
-        numero_lote: resultado.numeroLote,
-        numero_protocolo: resultado.numeroProtocolo,
-        codigo_prestador_operadora: resultado.codigoPrestador || codigoPrestador || '',
-        total_demonstrativos: resultado.totalDemonstrativos,
-        total_guias: resultado.totalGuias,
-        total_glosas: resultado.totalGlosas,
-        valor_informado: resultado.valorTotalInformado,
-        valor_glosa: resultado.valorTotalGlosa,
-        valor_tributos: resultado.valorTotalTributos || 0,
-        debitos_creditos: resultado.debitosCreditos || [],
-        data_processamento: new Date().toISOString(),
-        status: 'processado'
-      }
-      
-      addLog('💾 Salvando arquivo no storage...')
-      const fileName = `${conciliacao.tenant_id}/xmls/${Date.now()}_${arquivo.name}`
-      
-      const { error: uploadError } = await supabase.storage
-        .from('anexos')
-        .upload(fileName, arquivo, { cacheControl: '3600', upsert: false })
-      
-      if (uploadError) throw uploadError
-      
-      const { data: { publicUrl } } = supabase.storage
-        .from('anexos')
-        .getPublicUrl(fileName)
-      
-      addLog('📝 Atualizando conciliação...')
-      if (tipoTransacao === 'DEMONSTRATIVO_PAGAMENTO' && resultado.conciliacoesProcessadas?.length > 0) {
-        for (const item of resultado.conciliacoesProcessadas) {
-          const conciliacaoLote = item.conciliacao
-          const metadataLote = conciliacaoLote.metadata || {}
-          metadataLote.xml_processado = {
-            ...metadata.xml_processado,
-            numero_lote: item.numeroLote,
-            numero_protocolo: item.numeroProtocolo,
-            codigo_prestador_operadora: item.codigoPrestador || codigoPrestador || '',
-            total_guias: item.totalGuias,
-            valor_informado: item.valorTotalInformado,
-            valor_glosa: item.valorTotalGlosa,
-            valor_tributos: item.valorTotalTributos,
-            debitos_creditos: item.debitosCreditos || []
-          }
+      if (!xmlText.trim()) throw new Error('O arquivo XML está vazio.')
+      setUploadProgress(15)
 
-          await supabase
-            .from('conciliacoes')
-            .update({
-              arquivo_xml_url: publicUrl,
-              metadata: metadataLote,
-              valor_cobrado: item.valorTotalInformado ?? conciliacaoLote.valor_cobrado,
-              valor_glosa: item.valorTotalGlosa ?? conciliacaoLote.valor_glosa,
-              valor_tributos: item.valorTotalTributos ?? conciliacaoLote.valor_tributos ?? 0,
-              data_pagamento_realizada: item.dataPagamentoRealizada || conciliacaoLote.data_pagamento_realizada || null,
-              protocolo: item.numeroProtocolo || conciliacaoLote.protocolo,
-              codigo_prestador_operadora: item.codigoPrestador || codigoPrestador || conciliacaoLote.codigo_prestador_operadora || '',
-              status: item.valorTotalGlosa > 0 ? 'pendente' : (item.totalGuias > 0 ? 'processada' : conciliacaoLote.status),
-              updated_at: new Date().toISOString()
-            })
-            .eq('id', conciliacaoLote.id)
-
-          await supabase.from('anexos').insert({
-            tenant_id: conciliacaoLote.tenant_id,
-            conciliacao_id: conciliacaoLote.id,
-            categoria: 'xml',
-            nome: arquivo.name,
-            descricao: `${tipoTransacao} - ${item.totalGuias} guia(s), tributos R$ ${(item.valorTotalTributos || 0).toFixed(2)}`,
-            url: publicUrl,
-            tipo: arquivo.type,
-            tamanho: arquivo.size
-          })
-        }
-      } else {
-        await supabase
-          .from('conciliacoes')
-          .update({
-            arquivo_xml_url: publicUrl,
-            metadata,
-            valor_cobrado: resultado.valorTotalInformado ?? conciliacao.valor_cobrado,
-            valor_glosa: resultado.valorTotalGlosa ?? conciliacao.valor_glosa,
-            valor_tributos: resultado.valorTotalTributos ?? conciliacao.valor_tributos ?? 0,
-            protocolo: resultado.numeroProtocolo || conciliacao.protocolo,
-            codigo_prestador_operadora: resultado.codigoPrestador || codigoPrestador || conciliacao.codigo_prestador_operadora || '',
-            status: resultado.valorTotalGlosa > 0 ? 'pendente' : (resultado.totalGuias > 0 ? 'processada' : conciliacao.status),
-            updated_at: new Date().toISOString()
-          })
-          .eq('id', id)
-
-        await supabase.from('anexos').insert({
-          tenant_id: conciliacao.tenant_id,
+      addLog('Registrando o XML na Caixa de Retornos TISS...')
+      const { data: queueResponse, error: queueError } = await supabase.functions.invoke('integracao-tiss', {
+        body: {
+          acao: 'registrar_retorno_tiss_manual',
+          convenio_id: conciliacao.convenio_id,
           conciliacao_id: id,
-          categoria: 'xml',
-          nome: arquivo.name,
-          descricao: `${tipoTransacao} - ${resultado.totalGuias} guia(s), ${resultado.totalGlosas} glosa(s)`,
-          url: publicUrl,
-          tipo: arquivo.type,
-          tamanho: arquivo.size
-        })
+          xml: xmlText,
+          file_name: arquivo.name,
+        },
+      })
+      if (queueError) throw queueError
+      if (!queueResponse?.success || !queueResponse?.data?.id) {
+        throw new Error(queueResponse?.error || 'Não foi possível registrar o XML na Caixa de Retornos TISS.')
       }
-      
+
+      const queuedMessage = queueResponse.data
+      const alreadyProcessed = Boolean(queueResponse.duplicate) && queuedMessage.status_processamento === 'processado'
+      let processedMessage = queuedMessage
+      if (!alreadyProcessed) {
+        if (queuedMessage.status_processamento === 'ignorado') {
+          throw new Error('Este XML já foi marcado como ignorado. Reative a mensagem na Caixa de Retornos TISS antes de processar.')
+        }
+        if (queuedMessage.status_processamento === 'processando') {
+          throw new Error('Este XML já está sendo processado. Atualize a Caixa de Retornos TISS para consultar o resultado.')
+        }
+        setUploadProgress(45)
+        addLog('Aplicando as regras centrais de validação XSD e processamento TISS...')
+        processedMessage = await processarMensagemTiss({ mensagemId: queuedMessage.id })
+      } else {
+        addLog('Este XML já havia sido processado. Reutilizando o resultado registrado, sem duplicar lançamentos.', 'warning')
+      }
+
+      const resumo = processedMessage?.metadata?.resumo_normalizado || {}
+      const aplicacao = processedMessage?.metadata?.aplicacao || {}
+      const totais = resumo.totais || {}
+      const tipoTransacao = processedMessage?.tipo_mensagem || resumo.tipo_mensagem || 'DESCONHECIDO'
+      const valorGlosaInformado = Number(totais.valor_glosa_informado_operadora ?? aplicacao.valor_glosa_informado ?? totais_informados_operadora?.valor_glosa ?? 0)
+      const valorGlosaAplicavel = Number(totais.valor_glosa_aplicavel ?? totais.valor_glosa ?? aplicacao.valor_glosa ?? 0)
+      const totalGuias = Number(resumo.quantidade_guias ?? aplicacao.guias_encontradas ?? aplicacao.guias_atualizadas ?? 0)
+      const totalGlosas = Number(resumo.quantidade_glosas ?? aplicacao.glosas_inseridas ?? 0)
+      const valorTotalInformado = Number(totais.valor_informado ?? 0)
+      const valorTotalTributos = Number(totais.valor_debitos ?? totais.valor_tributos ?? 0)
+      const numeroProtocolo = resumo.numero_protocolo || processedMessage.numero_protocolo || ''
+      const numeroLote = resumo.numero_lote || ''
+
+      setUploadProgress(100)
+      setGuiasSalvas([])
+      setGlosasSalvas([])
+      setDemonstrativosSalvos(aplicacao.demonstrativo_importado_id ? [aplicacao.demonstrativo_importado_id] : [])
+      setProcessStats({
+        totalDemonstrativos: resumo.numero_demonstrativo ? 1 : 0,
+        totalGuias,
+        totalGlosas,
+        valorTotalInformado,
+        valorTotalGlosa: valorGlosaAplicavel,
+        protocolo: numeroProtocolo,
+        lote: numeroLote,
+        codigoPrestador: conciliacao.codigo_prestador_operadora || '',
+      })
+
+      if (resumo.validacao_xsd_ans?.validado) {
+        addLog(`XSD oficial ANS validado: TISS ${resumo.validacao_xsd_ans.versao}.`)
+      } else if (resumo.validacao_xsd_ans?.motivo) {
+        addLog(resumo.validacao_xsd_ans.motivo, 'warning')
+      }
+
+      if (aplicacao.analise_pendente) {
+        addLog(
+          `Situação do protocolo ainda não finalizada. Glosa informada pela operadora: R$ ${valorGlosaInformado.toFixed(2)}; glosa financeira aplicada: R$ 0,00.`,
+          'warning',
+        )
+      } else if (aplicacao.glosa_divergente) {
+        addLog('Os totais de glosa do protocolo, guias e itens não conferem. A aplicação financeira foi bloqueada para revisão.', 'warning')
+      } else if (aplicacao.alteracao_financeira === false || aplicacao.somente_informativo) {
+        addLog('Retorno operacional/informativo registrado sem alteração financeira.')
+      }
+
+      addLog(`Retorno ${tipoTransacao} registrado. Status da mensagem: ${processedMessage.status_processamento}.`)
       setUploaded(true)
-      
-      const mensagem = `XML processado com sucesso!\n\n` +
-        `Tipo: ${tipoTransacao}\n` +
-        `Código Prestador: ${resultado.codigoPrestador || codigoPrestador || 'N/A'}\n` +
-        `Demonstrativos: ${resultado.totalDemonstrativos || 1}\n` +
-        `Total de guias: ${resultado.totalGuias}\n` +
-        `Total de glosas: ${resultado.totalGlosas}\n` +
-        `Valor Informado: R$ ${(resultado.valorTotalInformado || 0).toFixed(2)}\n` +
-        `Valor Glosa: R$ ${(resultado.valorTotalGlosa || 0).toFixed(2)}\n` +
-        `Valor Tributos: R$ ${(resultado.valorTotalTributos || 0).toFixed(2)}`
-      
-      void swalInfo('Aviso', mensagem)
-      
-      setTimeout(() => {
-        navigate(`/conciliacao/guias/${id}`)
-      }, 2000)
-      
+
+      const mensagem = aplicacao.analise_pendente
+        ? `Retorno TISS recebido e validado. A operadora ainda não concluiu a análise. Glosa informada: R$ ${valorGlosaInformado.toFixed(2)}. Glosa aplicada no financeiro: R$ 0,00.`
+        : aplicacao.glosa_divergente
+          ? 'Retorno TISS recebido, mas os totais de glosa estão divergentes. Nenhuma glosa nova foi aplicada até a revisão.'
+          : `Retorno TISS processado com segurança. Guias identificadas: ${totalGuias}. Glosa financeira aplicada: R$ ${valorGlosaAplicavel.toFixed(2)}.`
+
+      void swalInfo('Retorno TISS processado', mensagem)
+      setTimeout(() => navigate(`/conciliacao/guias/${id}`), 2000)
     } catch (error) {
-      console.error('❌ Erro ao processar:', error)
-      setProcessingError(error.message)
-      addLog(`❌ ERRO: ${error.message}`, 'error')
-      void swalInfo('Aviso', 'Erro ao processar arquivo XML: ' + error.message)
+      console.error('Erro ao processar XML TISS pelo fluxo central:', error)
+      setProcessingError(error.message || 'Falha ao processar o XML TISS.')
+      addLog(`ERRO: ${error.message || 'Falha inesperada'}`, 'error')
+      void swalInfo('Aviso', 'Erro ao processar arquivo XML: ' + (error.message || 'Falha inesperada'))
     } finally {
       setSaving(false)
     }
