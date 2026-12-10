@@ -754,7 +754,7 @@ export default function UploadXML() {
           </div>
 
           {/* Estatísticas após processamento */}
-          {guiasSalvas.length > 0 && (
+          {uploaded && (
             <div className="mt-6 bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
               <div className="px-6 py-4 border-b border-gray-100 bg-gradient-to-r from-gray-50 to-white">
                 <h3 className="font-semibold text-gray-900 flex items-center gap-2">
@@ -854,6 +854,16 @@ export default function UploadXML() {
                   </div>
                 )}
                 
+                {xmlPreview.analisePendente && (
+                  <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                    <strong>Retorno ainda pendente:</strong> a operadora não concluiu a análise. O valor de glosa mostrado é apenas o informado no XML e não será lançado no financeiro enquanto a situação não for finalizada.
+                  </div>
+                )}
+                {xmlPreview.glosaDivergente && (
+                  <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900">
+                    <strong>Totais divergentes:</strong> o protocolo, as guias e os itens não fecham entre si. A glosa será bloqueada para revisão.
+                  </div>
+                )}
                 {xmlPreview.valorTotal > 0 && (
                   <div className="mt-4 grid grid-cols-2 gap-3">
                     <div className="bg-emerald-50 rounded-xl p-3 text-center">
@@ -893,7 +903,7 @@ export default function UploadXML() {
                             <div className="text-right">
                               <p className="text-sm font-semibold text-emerald-600">R$ {demo.valorInformado?.toFixed(2)}</p>
                               {demo.valorGlosa > 0 && (
-                                <p className="text-xs text-rose-600">Glosa: R$ {demo.valorGlosa.toFixed(2)}</p>
+                                <p className="text-xs text-rose-600">Glosa informada: R$ {demo.valorGlosa.toFixed(2)}</p>
                               )}
                               {demo.valorTributos > 0 && (
                                 <p className="text-xs text-amber-600">Tributos: R$ {demo.valorTributos.toFixed(2)}</p>
