@@ -113,6 +113,12 @@ export async function materializeAnalysisGuides({ admin, queue, conciliation, no
           numero_guia_operadora: guide.numero_guia_operadora || null,
           preservados_identificadores_originais: Boolean(existingRow),
         },
+        ...(payload.glosa_divergente ? {
+          glosa_tiss_requer_revisao: {
+            motivo: 'Os totais de glosa do protocolo, guias e itens não conferem entre si.',
+            aguardando_revisao: true,
+          },
+        } : {}),
         ...(analysisPending ? {
           retorno_tiss_pendente: {
             situacao_protocolo: protocolStatus || null,
