@@ -710,6 +710,7 @@ async function processMessage(admin: any, tenantId: string, messageId: string, a
     const summary = {
       versao_tiss: normalized.versao_tiss, tipo_mensagem: normalized.tipo_mensagem,
       numero_protocolo: normalized.numero_protocolo || null, numero_demonstrativo: normalized.numero_demonstrativo || null,
+      numero_lote: normalized.payload?.numero_lote || null,
       totais: summaryTotals,
       ...(isAnalysisMessage ? {
         totais_informados_operadora: summaryRawTotals,
