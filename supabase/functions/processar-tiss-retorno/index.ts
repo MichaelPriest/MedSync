@@ -618,7 +618,16 @@ async function processMessage(admin: any, tenantId: string, messageId: string, a
     const normalized = normalizeTissReturnXml(xml, { version: queue.versao_tiss || undefined, type: queueType })
     // Nenhum retorno pode alterar valores financeiros sem validação do XSD oficial.
     // O runtime possui os pacotes ANS 4.01.00 e 4.03.00; versões sem bundle ficam em erro/revisão.
-    const schemaValidation = validateTissPayload(xml, normalized.versao_tiss)
+    const isSoapFault = /<(?:[A-Za-z0-9_.-]+:)?Fault\\b/i.test(xml)
+    const schemaValidation = normalized.tipo_mensagem === TISS_RETURN_TYPES.ERRO_NEGOCIO && isSoapFault
+      ? {
+          validated: false,
+          version: normalized.versao_tiss || null,
+          schema: 'SOAP Fault (resposta operacional, sem conteúdo financeiro)',
+          source_manifest_sha256: null,
+          reason: 'SOAP Fault não é uma mensagem financeira TISS e foi preservado apenas como erro operacional.',
+        }
+      : validateTissPayload(xml, normalized.versao_tiss)
     let application: any
     if (normalized.tipo_mensagem === TISS_RETURN_TYPES.ANALISE_CONTA) {
       const payload = asObject(normalized.payload)
@@ -716,7 +725,7 @@ async function processMessage(admin: any, tenantId: string, messageId: string, a
       quantidade_movimentos: asArray(normalized.payload?.movimentos).length,
       quantidade_analises: asArray(normalized.payload?.analises).length,
       quantidade_grupos_recurso: Number(application?.grupos_processados || 0),
-      validacao_xsd_ans: { validado: schemaValidation.validated, versao: schemaValidation.version, schema: schemaValidation.schema, source_manifest_sha256: schemaValidation.source_manifest_sha256 },
+      validacao_xsd_ans: { validado: schemaValidation.validated, versao: schemaValidation.version, schema: schemaValidation.schema, source_manifest_sha256: schemaValidation.source_manifest_sha256, motivo: schemaValidation.reason || null },
       quantidade_itens_recurso: asArray(normalized.payload?.itens).length, status_demonstrativo: normalized.payload?.status || null,
       status_demonstrativo_label: normalized.payload?.status_label || null, tipo_demonstrativo_ans: normalized.payload?.tipo_demonstrativo_ans || null,
     }
