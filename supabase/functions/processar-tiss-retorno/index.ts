@@ -616,6 +616,10 @@ async function processMessage(admin: any, tenantId: string, messageId: string, a
     const supported = Object.values(TISS_RETURN_TYPES)
     const queueType = supported.includes(queue.tipo_mensagem) ? queue.tipo_mensagem : supported.includes(expectedType) ? expectedType : undefined
     const normalized = normalizeTissReturnXml(xml, { version: queue.versao_tiss || undefined, type: queueType })
+    const queueMetadata = asObject(queue.metadata)
+    const transportHttpStatus = Number(queueMetadata.http_status ?? 200)
+    const transportClassification = String(queueMetadata.classificacao_retorno || '').trim().toLowerCase()
+    const transportBlocked = transportHttpStatus >= 400 || transportClassification === 'erro_operadora'
     // Nenhum retorno pode alterar valores financeiros sem validação do XSD oficial.
     // O runtime possui os pacotes ANS 4.01.00 e 4.03.00; versões sem bundle ficam em erro/revisão.
     const isSoapFault = /<(?:[A-Za-z0-9_.-]+:)?Fault\b/i.test(xml)
@@ -629,7 +633,23 @@ async function processMessage(admin: any, tenantId: string, messageId: string, a
         }
       : validateTissPayload(xml, normalized.versao_tiss)
     let application: any
-    if (normalized.tipo_mensagem === TISS_RETURN_TYPES.ANALISE_CONTA) {
+    if (transportBlocked && normalized.tipo_mensagem !== TISS_RETURN_TYPES.ERRO_NEGOCIO) {
+      const payload = asObject(normalized.payload)
+      application = {
+        tipo: 'erro_operadora',
+        alteracao_financeira: false,
+        somente_informativo: false,
+        requer_acao_humana: true,
+        http_status: transportHttpStatus,
+        classificacao_retorno: transportClassification || 'erro_operadora',
+        numero_protocolo: normalized.numero_protocolo || payload.numero_protocolo || null,
+        numero_lote: payload.numero_lote || null,
+        codigo_erro: payload.codigo_erro || null,
+        descricao_erro: payload.descricao_erro || queueMetadata.motivo_classificacao || `Resposta HTTP ${transportHttpStatus}; nenhum valor financeiro foi aplicado.`,
+        conciliacoes: [],
+      }
+    }
+    else if (normalized.tipo_mensagem === TISS_RETURN_TYPES.ANALISE_CONTA) {
       const payload = asObject(normalized.payload)
       const analysisGroups = asArray(payload.analises)
       if (analysisGroups.length > 1) {
@@ -701,27 +721,29 @@ async function processMessage(admin: any, tenantId: string, messageId: string, a
     )
     const summaryGlosaDivergente = isAnalysisMessage && Boolean(summaryPayload.glosa_divergente)
     const summaryGlosaBlocked = summaryAnalysisPending || summaryGlosaDivergente
-    const summaryTotals = isAnalysisMessage ? {
+    const summaryFinancialBlocked = summaryGlosaBlocked || transportBlocked
+    const summaryTotals = (isAnalysisMessage || transportBlocked) ? {
       ...summaryRawTotals,
-      valor_glosa: summaryGlosaBlocked ? 0 : asNumber(summaryRawTotals.valor_glosa),
+      valor_glosa: summaryFinancialBlocked ? 0 : asNumber(summaryRawTotals.valor_glosa),
       valor_glosa_informado_operadora: asNumber(summaryRawTotals.valor_glosa),
-      valor_glosa_aplicavel: summaryGlosaBlocked ? 0 : asNumber(summaryRawTotals.valor_glosa),
+      valor_glosa_aplicavel: summaryFinancialBlocked ? 0 : asNumber(summaryRawTotals.valor_glosa),
     } : summaryRawTotals
     const summary = {
       versao_tiss: normalized.versao_tiss, tipo_mensagem: normalized.tipo_mensagem,
       numero_protocolo: normalized.numero_protocolo || null, numero_demonstrativo: normalized.numero_demonstrativo || null,
       numero_lote: normalized.payload?.numero_lote || null,
       totais: summaryTotals,
-      ...(isAnalysisMessage ? {
+      ...(isAnalysisMessage || transportBlocked ? {
         totais_informados_operadora: summaryRawTotals,
         analise_pendente: summaryAnalysisPending,
         glosa_divergente: summaryGlosaDivergente,
         glosa_requer_revisao: summaryGlosaBlocked,
+        retorno_financeiro_bloqueado_por_transporte: transportBlocked,
       } : {}),
       debitos_creditos: asArray(normalized.payload?.debitos_creditos),
       data_pagamento: normalized.payload?.data_pagamento || null,
       quantidade_guias: asArray(normalized.payload?.guias).length,
-      quantidade_glosas: summaryGlosaBlocked ? 0 : asArray(normalized.payload?.glosas).length,
+      quantidade_glosas: summaryFinancialBlocked ? 0 : asArray(normalized.payload?.glosas).length,
       quantidade_glosas_informadas_operadora: asArray(normalized.payload?.glosas).length,
       quantidade_movimentos: asArray(normalized.payload?.movimentos).length,
       quantidade_analises: asArray(normalized.payload?.analises).length,
