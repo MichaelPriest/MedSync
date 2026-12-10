@@ -60,7 +60,13 @@ const bytesForSchema = (name: string) => {
   if (bundle402) {
     const raw = TISS_XSD_402_RAW_SCHEMAS[file as TissXsd402Filename]
     if (!raw) return null
-    const bytes = new TextEncoder().encode(raw)
+    const bytes = /encoding=["']ISO-8859-1["']/i.test(raw)
+      ? Uint8Array.from(Array.from(raw, (character) => {
+        const codePoint = character.codePointAt(0) ?? 0
+        if (codePoint > 0xff) throw new Error(`Schema TISS 4.02.00 contém caractere fora de ISO-8859-1: ${JSON.stringify(character)}.`)
+        return codePoint
+      }))
+      : new TextEncoder().encode(raw)
     schemaBytes.set(cacheKey, bytes)
     return bytes
   }
