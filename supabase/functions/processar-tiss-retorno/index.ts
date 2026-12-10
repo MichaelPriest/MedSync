@@ -202,7 +202,7 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any, opti
   const hasPayment = currentPaid > 0
   const currentStatus = String(conciliation.status || '')
   const nextStatus = analysisPending
-    ? (hasPayment ? currentStatus : (['com_glosa', 'conciliada_com_glosa'].includes(currentStatus) ? 'pendente' : currentStatus))
+    ? currentStatus
     : totalGlosa > 0
       ? (hasPayment ? 'conciliada_com_glosa' : 'com_glosa')
       : (hasPayment ? 'conciliada' : (['com_glosa', 'conciliada_com_glosa'].includes(currentStatus) ? 'pendente' : currentStatus))
@@ -212,7 +212,7 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any, opti
     // Demonstrativo de análise e status de protocolo nunca comprovam pagamento.
     valor_pago: currentPaid,
     valor_pago_sem_recurso: asNumber(conciliation.valor_pago_sem_recurso),
-    valor_glosa: totalGlosa,
+    valor_glosa: analysisPending ? asNumber(conciliation.valor_glosa) : totalGlosa,
     valor_glosa_original: analysisPending
       ? asNumber(conciliation.valor_glosa_original)
       : Math.max(asNumber(conciliation.valor_glosa_original), asNumber(conciliation.valor_glosa), totalGlosa),
