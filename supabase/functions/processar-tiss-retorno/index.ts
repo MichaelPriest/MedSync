@@ -675,6 +675,7 @@ async function processMessage(admin: any, tenantId: string, messageId: string, a
             guias: asArray(group.guias),
             glosas: asArray(group.glosas),
             glosa_divergente: Boolean(group.glosa_divergente),
+            glosa_sem_detalhamento: Boolean(group.glosa_sem_detalhamento),
             analises: [group],
           }
           const scopedNormalized = { ...normalized, numero_protocolo: group.numero_protocolo || null, payload: scopedPayload }
