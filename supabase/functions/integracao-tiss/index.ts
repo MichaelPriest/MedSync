@@ -974,7 +974,7 @@ Deno.serve(async (req: Request) => {
     }
     if (action === 'reprocessar_mensagem_tiss') return jsonResponse({ success: true, data: await reprocessMessage(admin, profile, user.id, convenioId, trim(body?.mensagem_id)) }, 200, req)
     if (action === 'ignorar_mensagem_tiss') return jsonResponse({ success: true, data: await ignoreMessage(admin, profile, user.id, convenioId, trim(body?.mensagem_id)) }, 200, req)
-    if (action === 'capacidades') return jsonResponse({ success: true, data: { versoes: TISS_SUPPORTED_VERSIONS, schemas: publicTissSchemaCatalog(), validacao_xsd_empacotada: false, compatibilidade_schema: true, oauth2: true, mtls: true, status_autorizacao: true, elegibilidade: true, recurso_glosa: true, pagamento_odontologico: true, sincronizacao_automatica: true, multiplos_codigos_prestador: true, credenciais_por_unidade: true } }, 200, req)
+    if (action === 'capacidades') return jsonResponse({ success: true, data: { versoes: TISS_SUPPORTED_VERSIONS, schemas: publicTissSchemaCatalog(), validacao_xsd_empacotada: true, compatibilidade_schema: true, oauth2: true, mtls: true, status_autorizacao: true, elegibilidade: true, recurso_glosa: true, pagamento_odontologico: true, sincronizacao_automatica: true, multiplos_codigos_prestador: true, credenciais_por_unidade: true } }, 200, req)
     if (action === 'obter_parametros_tiss') {
       const publicConfig = await loadConfig(admin, profile.tenant_id, convenioId, unidadeId)
       return jsonResponse({ success: true, data: { versao_padrao: publicConfig.versao_padrao || TISS_DEFAULT_VERSION, versoes_aceitas: publicConfig.versoes_aceitas || TISS_SUPPORTED_VERSIONS, ativo: publicConfig.ativo !== false, prestador_codigos: configuredProviderCodes(publicConfig), ...unitMetadata(publicConfig) } }, 200, req)
@@ -1030,7 +1030,10 @@ Deno.serve(async (req: Request) => {
         guides: generationData.guides,
       })
       const compatibility = assertXmlTissCompatibility(generated.xml, config)
-      const xsdValidation = channel.tiss_exigir_validacao_xml
+      const requiresConsolidatedXsd = generationData.guides.some((guide: any) =>
+        Boolean(guide?.campos_tiss?.consolidacaoAutorizacao),
+      )
+      const xsdValidation = channel.tiss_exigir_validacao_xml || requiresConsolidatedXsd
         ? assertTissPayloadBeforeTransport(config, generated.xml)
         : {
             validated: false,
@@ -1104,14 +1107,42 @@ Deno.serve(async (req: Request) => {
       const schema = schemaDefinitionForVersion(xmlVersion)
       if (!schema) throw new HttpError(400, `Não existe mapeamento de schema para TISS ${xmlVersion}.`)
       const channel = await loadClinicTransmissionConfig(admin, profile.tenant_id, convenioId)
-      await persistClinicalLotXmlVersion({ admin, tenantId: profile.tenant_id, userId: user.id, lote, xml, versaoTiss: xmlVersion, origem: 'registro_manual', validacaoXsd: false })
+      const { data: linksRegistro, error: linksRegistroError } = await admin
+        .from('clinica_lote_guias')
+        .select('guia_id')
+        .eq('tenant_id', profile.tenant_id)
+        .eq('lote_id', lote.id)
+      if (linksRegistroError) throw linksRegistroError
+      const guideIdsRegistro = [...new Set((linksRegistro || []).map((row: any) => trim(row.guia_id)).filter(Boolean))]
+      const { data: guidesRegistro, error: guidesRegistroError } = guideIdsRegistro.length
+        ? await admin.from('clinica_guias_tiss').select('id,campos_tiss').eq('tenant_id', profile.tenant_id).in('id', guideIdsRegistro)
+        : { data: [], error: null }
+      if (guidesRegistroError) throw guidesRegistroError
+      const requiresConsolidatedXsd = (guidesRegistro || []).some((guide: any) => Boolean(guide?.campos_tiss?.consolidacaoAutorizacao))
+      const xsdConfig = await loadOperationalConfig(admin, profile.tenant_id, convenioId, trim(lote.unidade_id), 'Validação XSD do lote clínico')
+      const xsdValidation = channel.tiss_exigir_validacao_xml || requiresConsolidatedXsd
+        ? assertTissPayloadBeforeTransport(xsdConfig, xml)
+        : { validated: false, version: xmlVersion, schema: null, source_manifest_sha256: null, root: null }
+      await persistClinicalLotXmlVersion({ admin, tenantId: profile.tenant_id, userId: user.id, lote, xml, versaoTiss: xmlVersion, origem: 'registro_manual', validacaoXsd: xsdValidation.validated === true })
 
+      const metadata = {
+        ...(lote.metadata || {}),
+        xml_tiss: {
+          ...(lote.metadata?.xml_tiss || {}),
+          gerado_em: nowIso(),
+          versao_tiss: xmlVersion,
+          validacao_xsd: xsdValidation.validated === true,
+          schema_validado: xsdValidation.schema || null,
+          schema_manifest_sha256: xsdValidation.source_manifest_sha256 || null,
+        },
+      }
       const { data: updated, error: updateError } = await admin
         .from('clinica_lotes_tiss')
         .update({
           xml_enviado: xml,
           xml_gerado_em: nowIso(),
           modo_envio: channel.tiss_modo_envio,
+          metadata,
           updated_at: nowIso(),
         })
         .eq('id', lote.id)
@@ -1126,7 +1157,7 @@ Deno.serve(async (req: Request) => {
           ...updated,
           schema,
           portal_tiss_url: channel.portal_tiss_url || null,
-          validacao_xsd: channel.tiss_exigir_validacao_xml ? 'compatibilidade_de_schema' : 'nao_exigida',
+          validacao_xsd: xsdValidation.validated ? 'validado' : 'compatibilidade_de_schema',
         },
       }, 200, req)
     }
@@ -1211,6 +1242,13 @@ Deno.serve(async (req: Request) => {
       const compatibility = assertXmlTissCompatibility(xml, config)
       if (compatibility.version !== assertTissVersion(lote.versao_tiss)) {
         throw new HttpError(409, `O XML está na versão ${compatibility.version}, mas o lote está na versão ${lote.versao_tiss}.`)
+      }
+      const hasConsolidatedGuides = (guiasEnvio || []).some((guide: any) => Boolean(guide?.campos_tiss?.consolidacaoAutorizacao))
+      const xsdValidation = channel.tiss_exigir_validacao_xml || hasConsolidatedGuides
+        ? assertTissPayloadBeforeTransport(config, xml)
+        : { validated: false, version: compatibility.version, schema: null, source_manifest_sha256: null, root: null }
+      if (hasConsolidatedGuides && !xsdValidation.validated) {
+        throw new HttpError(409, 'Guia SP/SADT consolidada sem validação XSD oficial. Gere ou registre novamente o XML antes de transmitir.')
       }
 
       const endpoint = endpointFor(config, 'lote_guias')
