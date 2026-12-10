@@ -618,7 +618,7 @@ async function processMessage(admin: any, tenantId: string, messageId: string, a
     const normalized = normalizeTissReturnXml(xml, { version: queue.versao_tiss || undefined, type: queueType })
     // Nenhum retorno pode alterar valores financeiros sem validação do XSD oficial.
     // O runtime possui os pacotes ANS 4.01.00 e 4.03.00; versões sem bundle ficam em erro/revisão.
-    const isSoapFault = /<(?:[A-Za-z0-9_.-]+:)?Fault\\b/i.test(xml)
+    const isSoapFault = /<(?:[A-Za-z0-9_.-]+:)?Fault\b/i.test(xml)
     const schemaValidation = normalized.tipo_mensagem === TISS_RETURN_TYPES.ERRO_NEGOCIO && isSoapFault
       ? {
           validated: false,
