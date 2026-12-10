@@ -15,7 +15,7 @@ test('telas de importação usam exclusivamente a fila e o processador central T
   const importerComponent = importer.slice(importer.indexOf('export default function ImportarDemonstrativo'))
   assert.match(importerComponent, /registrar_retorno_tiss_manual/)
   assert.match(importerComponent, /processarMensagemTiss/)
-  assert.doesNotMatch(importerComponent, /processarDemonstrativoPagamento\\s*\\(/)
+  assert.doesNotMatch(importerComponent, /processarDemonstrativoPagamento\s*\(/)
 })
 
 test('ingestão manual valida tenant, convênio, conciliação e idempotência do XML', () => {
