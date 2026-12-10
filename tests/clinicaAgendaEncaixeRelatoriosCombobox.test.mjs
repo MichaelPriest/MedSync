@@ -59,6 +59,9 @@ test('relatório de contas usa somente estruturas oficiais e pagamento com evid�
   assert.match(reports, /data_pagamento_realizada/)
   assert.match(reports, /pagamentoEvidenciado \? Number\(conciliacao\?\.valor_pago/)
   assert.match(reports, /\.in\('conciliacao_id', conciliacaoIds\)/)
+  assert.match(reports, /loteEntraNoRelatorio/)
+  assert.match(reports, /'cancelado'.*'cancelada'.*'excluido'.*'excluida'/s)
+  assert.match(reports, /filter\(loteEntraNoRelatorio\)/)
 })
 
 test('relatórios possuem filtro por período, convênio e status', () => {
