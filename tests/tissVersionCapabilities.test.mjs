@@ -23,7 +23,7 @@ test('4.02.00 cataloga os três webservices financeiros exigidos', () => {
     'tissRecursoGlosaV4_02_00.wsdl',
   )
   assert.equal(
-    obterWsdlTiss('3.05.00', TISS_SERVICOS_WEBSERVICE.SOLICITACAO_DEMONSTRATIVO_RETORNO),
+    obterWsdlTiss('4.02.00', TISS_SERVICOS_WEBSERVICE.SOLICITACAO_DEMONSTRATIVO_RETORNO),
     'tissSolicitacaoDemonstrativoRetornoV4_02_00.wsdl',
   )
   assert.equal(
