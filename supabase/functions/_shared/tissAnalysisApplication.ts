@@ -55,7 +55,7 @@ export async function materializeAnalysisGuides({ admin, queue, conciliation, no
   const analysisPending = isPendingTissStatus(protocolStatus) || guides.some((guide) => isPendingTissStatus(asObject(guide).situacao_guia))
 
   const { data: existing, error: existingError } = await admin.from('guias_tiss')
-    .select('id, numero_guia_prestador, numero_guia_operadora, metadata')
+    .select('id, numero_guia_prestador, numero_guia_operadora, metadata, valor_glosa_guia, valor_glosa_protocolo, valor_glosa_geral, status_conciliacao')
     .eq('tenant_id', queue.tenant_id).eq('conciliacao_id', conciliation.id).limit(5000)
   if (existingError) throw existingError
   const rows = [...(existing || [])]
