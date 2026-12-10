@@ -71,29 +71,29 @@ begin
  v_new:=$new$select * into v_profissional
       from public.clinica_profissional_tiss_efetivo(p_tenant_id,v_atendimento.profissional_id,coalesce(nullif(v_atendimento.metadata #>> '{especialidade_atendimento,cbo}',''),nullif(v_atendimento.metadata->>'cbo_atendimento','')));$new$;
  v_def:=pg_get_functiondef('public.clinica_prontidao_antiglosa_ambulatorial(uuid,uuid)'::regprocedure);
- if position(v_old in v_def)=0 then raise exception 'Não foi possível atualizar a resolução de supervisor na prontidão TISS.'; end if;
- execute replace(v_def,v_old,v_new);
+ if position(v_old in v_def)>0 then execute replace(v_def,v_old,v_new); elsif position('clinica_profissional_tiss_efetivo' in v_def)=0 then raise exception 'Não foi possível atualizar a resolução de supervisor na prontidão TISS.'; end if;
  v_old:=$old$select * into v_profissional
       from public.clinica_profissionais
      where id = new.profissional_id and tenant_id = new.tenant_id;$old$;
  v_new:=$new$select * into v_profissional
       from public.clinica_profissional_tiss_efetivo(new.tenant_id,new.profissional_id,coalesce(nullif(v_atendimento.metadata #>> '{especialidade_atendimento,cbo}',''),nullif(v_atendimento.metadata->>'cbo_atendimento','')));$new$;
  v_def:=pg_get_functiondef('public.clinica_capturar_snapshot_regulatorio_guia()'::regprocedure);
- if position(v_old in v_def)=0 then raise exception 'Não foi possível atualizar o snapshot regulatório do supervisor.'; end if;
- execute replace(v_def,v_old,v_new);
+ if position(v_old in v_def)>0 then execute replace(v_def,v_old,v_new); elsif position('clinica_profissional_tiss_efetivo' in v_def)=0 then raise exception 'Não foi possível atualizar o snapshot regulatório do supervisor.'; end if;
 end $$;
 
 do $$ declare v_def text;
 begin
  v_def:=pg_get_viewdef('public.clinica_tiss_prontidao_cadastros'::regclass,true);
- v_def:=replace(v_def,'p.habilitado_tiss','coalesce(ep.habilitado_tiss,p.habilitado_tiss)');
- v_def:=replace(v_def,'p.cbo','coalesce(ep.cbo,p.cbo)');
- v_def:=replace(v_def,'p.codigo_conselho_ans','coalesce(ep.codigo_conselho_ans,p.codigo_conselho_ans)');
- v_def:=replace(v_def,'p.numero_conselho','coalesce(ep.numero_conselho,p.numero_conselho)');
- v_def:=replace(v_def,'p.uf_conselho','coalesce(ep.uf_conselho,p.uf_conselho)');
- v_def:=replace(v_def,'FROM clinica_profissionais p;','FROM clinica_profissionais p LEFT JOIN LATERAL (SELECT (public.clinica_profissional_tiss_efetivo(p.tenant_id,p.id,p.cbo)).*) ep ON true;');
- if position('clinica_profissional_tiss_efetivo' in v_def)=0 then raise exception 'Não foi possível atualizar a visão de prontidão TISS.'; end if;
- execute 'create or replace view public.clinica_tiss_prontidao_cadastros as '||v_def;
+ if position('clinica_profissional_tiss_efetivo' in v_def)=0 then
+  v_def:=replace(v_def,'p.habilitado_tiss','coalesce(ep.habilitado_tiss,p.habilitado_tiss)');
+  v_def:=replace(v_def,'p.cbo','coalesce(ep.cbo,p.cbo)');
+  v_def:=replace(v_def,'p.codigo_conselho_ans','coalesce(ep.codigo_conselho_ans,p.codigo_conselho_ans)');
+  v_def:=replace(v_def,'p.numero_conselho','coalesce(ep.numero_conselho,p.numero_conselho)');
+  v_def:=replace(v_def,'p.uf_conselho','coalesce(ep.uf_conselho,p.uf_conselho)');
+  v_def:=replace(v_def,'FROM clinica_profissionais p;','FROM clinica_profissionais p LEFT JOIN LATERAL (SELECT (public.clinica_profissional_tiss_efetivo(p.tenant_id,p.id,p.cbo)).*) ep ON true;');
+  if position('clinica_profissional_tiss_efetivo' in v_def)=0 then raise exception 'Não foi possível atualizar a visão de prontidão TISS.'; end if;
+  execute 'create or replace view public.clinica_tiss_prontidao_cadastros as '||v_def;
+ end if;
 end $$;
 
 comment on column public.clinica_profissionais.supervisor_id is 'Supervisor profissional habilitado vinculado ao cadastro de estagiário. O executor permanece identificado nos registros clínicos; o supervisor fornece a identificação regulatória TISS.';
