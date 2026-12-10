@@ -8,47 +8,12 @@ import {
   TISS_RETURN_TYPES,
 } from '../src/utils/tissRetornoNormalizer.js'
 
-test('normaliza demonstrativo de análise de conta TISS 3.05.00', () => {
-  const xml = `<?xml version="1.0" encoding="ISO-8859-1"?>
-  <ans:mensagemTISS xmlns:ans="http://www.ans.gov.br/padroes/tiss/schemas/tissV3_05_00.xsd">
-    <ans:cabecalho><ans:Padrao>3.05.00</ans:Padrao></ans:cabecalho>
-    <ans:demonstrativoAnaliseConta>
-      <ans:numeroDemonstrativoAnaliseConta>DAC-305-1</ans:numeroDemonstrativoAnaliseConta>
-      <ans:numeroProtocolo>000123</ans:numeroProtocolo>
-      <ans:valorInformadoProtocolo>1000.00</ans:valorInformadoProtocolo>
-      <ans:valorLiberadoProtocolo>850.00</ans:valorLiberadoProtocolo>
-      <ans:valorGlosaProtocolo>150.00</ans:valorGlosaProtocolo>
-      <ans:dadosGuia>
-        <ans:numeroGuiaPrestador>GP-1</ans:numeroGuiaPrestador>
-        <ans:numeroGuiaOperadora>GO-9</ans:numeroGuiaOperadora>
-        <ans:valorInformadoGuia>1000.00</ans:valorInformadoGuia>
-        <ans:valorLiberadoGuia>850.00</ans:valorLiberadoGuia>
-        <ans:valorGlosaGuia>150.00</ans:valorGlosaGuia>
-        <ans:procedimentosRealizados>
-          <ans:sequencialItem>1</ans:sequencialItem>
-          <ans:codigoTabela>22</ans:codigoTabela>
-          <ans:codigoProcedimento>10101012</ans:codigoProcedimento>
-          <ans:codigoGlosa>1701</ans:codigoGlosa>
-          <ans:valorGlosa>150.00</ans:valorGlosa>
-        </ans:procedimentosRealizados>
-      </ans:dadosGuia>
-    </ans:demonstrativoAnaliseConta>
-  </ans:mensagemTISS>`
-
-  assert.equal(detectTissReturnVersion(xml), '3.05.00')
+test('rejeita demonstrativo legado TISS 3.05.00 fora da matriz operacional', () => {
+  const xml = `<mensagemTISS xmlns="http://www.ans.gov.br/padroes/tiss/schemas/tissV3_05_00.xsd"><cabecalho><Padrao>3.05.00</Padrao></cabecalho><demonstrativoAnaliseConta><numeroProtocolo>000123</numeroProtocolo></demonstrativoAnaliseConta></mensagemTISS>`
+  assert.equal(detectTissReturnVersion(xml), null)
   assert.equal(detectTissReturnType(xml), TISS_RETURN_TYPES.ANALISE_CONTA)
-
-  const result = normalizeTissReturnXml(xml)
-  assert.equal(result.numero_demonstrativo, 'DAC-305-1')
-  assert.equal(result.numero_protocolo, '000123')
-  assert.equal(result.payload.totais.valor_informado, 1000)
-  assert.equal(result.payload.totais.valor_liberado, 850)
-  assert.equal(result.payload.totais.valor_glosa, 150)
-  assert.equal(result.payload.guias.length, 1)
-  assert.equal(result.payload.glosas.length, 1)
-  assert.equal(result.payload.glosas[0].codigo_glosa, '1701')
+  assert.throws(() => normalizeTissReturnXml(xml), /Versão TISS não suportada/)
 })
-
 test('normaliza demonstrativo de pagamento TISS 4.03.00', () => {
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
   <ans:mensagemTISS xmlns:ans="http://www.ans.gov.br/padroes/tiss/schemas/tissV4_03_00.xsd">
