@@ -48,16 +48,34 @@ const basename = (value: string) => {
   try { return decodeURIComponent(encoded) } catch { return encoded }
 }
 
-const bytesForSchema = (name: string) => {
+const versionFromSchemaPath = (value: string) => (
+  String(value || '').match(/(?:^|\\/)(4\\.0[123]\\.00)(?:\\/|$)/)?.[1] || ''
+)
+
+const bytesForSchema = (name: string, requestedVersion = '') => {
   const file = basename(name)
   if (!schemaNames.has(file)) return null
-  const bundle403 = Object.prototype.hasOwnProperty.call(TISS_XSD_403_GZIP_BASE64_CHUNKS, file)
-  const bundle402 = Object.prototype.hasOwnProperty.call(TISS_XSD_402_RAW_SCHEMAS, file)
-  const bundleVersion = bundle403 ? TISS_XSD_403_VERSION : bundle402 ? TISS_XSD_402_VERSION : TISS_XSD_401_VERSION
-  const cacheKey = `${bundleVersion}:${file}`
+  const version = requestedVersion || versionFromSchemaPath(name)
+  const selectedVersion = version || (() => {
+    const candidates = [
+      TISS_XSD_401_VERSION,
+      TISS_XSD_402_VERSION,
+      TISS_XSD_403_VERSION,
+    ].filter((candidate) => (
+      candidate === TISS_XSD_401_VERSION
+        ? Object.prototype.hasOwnProperty.call(TISS_XSD_401_GZIP_BASE64_CHUNKS, file)
+        : candidate === TISS_XSD_402_VERSION
+          ? Object.prototype.hasOwnProperty.call(TISS_XSD_402_RAW_SCHEMAS, file)
+          : Object.prototype.hasOwnProperty.call(TISS_XSD_403_GZIP_BASE64_CHUNKS, file)
+    ))
+    return candidates.length === 1 ? candidates[0] : ''
+  })()
+  if (![TISS_XSD_401_VERSION, TISS_XSD_402_VERSION, TISS_XSD_403_VERSION].includes(selectedVersion as any)) return null
+  const cacheKey = `${selectedVersion}:${file}`
   const cached = schemaBytes.get(cacheKey)
   if (cached) return cached
-  if (bundle402) {
+
+  if (selectedVersion === TISS_XSD_402_VERSION) {
     const raw = TISS_XSD_402_RAW_SCHEMAS[file as TissXsd402Filename]
     if (!raw) return null
     const bytes = /encoding=["']ISO-8859-1["']/i.test(raw)
@@ -70,8 +88,9 @@ const bytesForSchema = (name: string) => {
     schemaBytes.set(cacheKey, bytes)
     return bytes
   }
-  const encoded = bundle403
-    ? TISS_XSD_403_GZIP_BASE64_CHUNKS[file as TissXsd403Filename].join('')
+
+  const encoded = selectedVersion === TISS_XSD_403_VERSION
+    ? TISS_XSD_403_GZIP_BASE64_CHUNKS[file as TissXsd403Filename]?.join('')
     : TISS_XSD_401_GZIP_BASE64_CHUNKS[file as TissXsd401Filename]?.join('')
   if (!encoded) return null
   const bytes = ungzip(decodeBase64(encoded))
@@ -112,7 +131,7 @@ const getValidator = (version: string, mainSchema: string) => {
   const cached = validators.get(cacheKey)
   if (cached) return cached
   ensureInputProvider()
-  const main = bytesForSchema(mainSchema)
+  const main = bytesForSchema(mainSchema, version)
   if (!main) throw new Error(`Schema principal TISS ${version} não disponível no bundle runtime: ${mainSchema}.`)
   const schemaDocument = XmlDocument.fromBuffer(main, {
     url: `tiss://medsync/${version}/${mainSchema}`,
