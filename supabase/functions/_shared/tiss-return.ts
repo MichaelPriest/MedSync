@@ -41,7 +41,7 @@ const canonicalVersion = (value = '') => {
 
 const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const tagRegex = (tag, global = false) => new RegExp(
-  `<(?:[A-Za-z_][\\w.-]*:)?${escapeRegex(tag)}\\b[^>]*>([\\s\\S]*?)<\\/(?:[A-Za-z_][\\w.-]*:)?${escapeRegex(tag)}\\s*>`,
+  `<(?:[A-Za-z_][\\w.-]*:)?${escapeRegex(tag)}\b[^>]*>([\\s\\S]*?)<\\/(?:[A-Za-z_][\\w.-]*:)?${escapeRegex(tag)}\\s*>`,
   global ? 'gi' : 'i',
 )
 const first = (xml, tags = []) => {
@@ -88,16 +88,18 @@ export const detectTissReturnVersion = (xml) => {
 
 export const detectTissReturnType = (xml) => {
   const source = String(xml || '')
-  if (/(?:<|:)demonstrativoAnaliseConta\\b/i.test(source)) return TISS_RETURN_TYPES.ANALISE_CONTA
-  if (/(?:<|:)demonstrativoPagamentoOdonto\\b/i.test(source)) return TISS_RETURN_TYPES.PAGAMENTO_ODONTOLOGICO
-  if (/(?:<|:)demonstrativoPagamento\\b/i.test(source)) return TISS_RETURN_TYPES.PAGAMENTO
-  if (/(?:<|:)situacaoDemonstrativoRetorno\\b/i.test(source)) return TISS_RETURN_TYPES.SITUACAO_DEMONSTRATIVO_RETORNO
-  if (/(?:<|:)(?:situacaoProtocoloWS|situacaoDoProtocolo|detalheLote)\\b/i.test(source)) return TISS_RETURN_TYPES.STATUS_PROTOCOLO
-  if (/(?:<|:)(?:respostaRecursoGlosa|glosaRecibo|glosaReciboOdonto|reciboGlosa|reciboGlosaOdonto)\\b/i.test(source)) return TISS_RETURN_TYPES.RETORNO_RECURSO_GLOSA
-  if (/(?:<|:)(?:situacaoProtocoloRecurso|situacaoRecursoGlosa|statusRecursoGlosa|reciboGlosaStatus)\\b/i.test(source)) return TISS_RETURN_TYPES.STATUS_RECURSO_GLOSA
-  if (/(?:<|:)mensagemErro\\b/i.test(source)) return TISS_RETURN_TYPES.ERRO_NEGOCIO
-  if (/(?:<|:)(?:recebimentoLote|recebimentoAnexo|recebimentoRecursoGlosa|protocoloRecebimento|protocoloRecebimentoAnexo|reciboCancelaGuia|reciboComunicacao|recebimentoDocumentos|reciboDocumento|respostaElegibilidade|reciboElegibilidade|autorizacaoServicos|situacaoAutorizacao|situacaoProtocoloAnexo)\\b/i.test(source)) return TISS_RETURN_TYPES.RETORNO_TECNICO_INFORMATIVO
-  if (/(?:<|:)operadoraParaPrestador\\b/i.test(source)) return TISS_RETURN_TYPES.RETORNO_TECNICO_INFORMATIVO
+  if (/(?:<|:)demonstrativoAnaliseConta\b/i.test(source)) return TISS_RETURN_TYPES.ANALISE_CONTA
+  if (/(?:<|:)demonstrativoPagamentoOdonto\b/i.test(source)) return TISS_RETURN_TYPES.PAGAMENTO_ODONTOLOGICO
+  if (/(?:<|:)demonstrativoPagamento\b/i.test(source)) return TISS_RETURN_TYPES.PAGAMENTO
+  if (/(?:<|:)situacaoDemonstrativoRetorno\b/i.test(source)) return TISS_RETURN_TYPES.SITUACAO_DEMONSTRATIVO_RETORNO
+  if (/(?:<|:)(?:situacaoProtocoloWS|situacaoDoProtocolo|detalheLote)\b/i.test(source)) return TISS_RETURN_TYPES.STATUS_PROTOCOLO
+  if (/(?:<|:)reciboGlosaStatus\b/i.test(source)) return TISS_RETURN_TYPES.STATUS_RECURSO_GLOSA
+  if (/(?:<|:)respostaRecursoGlosa\b/i.test(source) && /(?:<|:)mensagemErro\b/i.test(source) && !/(?:<|:)(?:reciboGlosa|reciboGlosaOdonto)\b/i.test(source)) return TISS_RETURN_TYPES.ERRO_NEGOCIO
+  if (/(?:<|:)(?:respostaRecursoGlosa|glosaRecibo|glosaReciboOdonto|reciboGlosa|reciboGlosaOdonto)\b/i.test(source)) return TISS_RETURN_TYPES.RETORNO_RECURSO_GLOSA
+  if (/(?:<|:)(?:situacaoProtocoloRecurso|situacaoRecursoGlosa|statusRecursoGlosa)\b/i.test(source)) return TISS_RETURN_TYPES.STATUS_RECURSO_GLOSA
+  if (/(?:<|:)mensagemErro\b/i.test(source)) return TISS_RETURN_TYPES.ERRO_NEGOCIO
+  if (/(?:<|:)(?:recebimentoLote|recebimentoAnexo|recebimentoRecursoGlosa|protocoloRecebimento|protocoloRecebimentoAnexo|reciboCancelaGuia|reciboComunicacao|recebimentoDocumentos|reciboDocumento|respostaElegibilidade|reciboElegibilidade|autorizacaoServicos|situacaoAutorizacao|situacaoProtocoloAnexo)\b/i.test(source)) return TISS_RETURN_TYPES.RETORNO_TECNICO_INFORMATIVO
+  if (/(?:<|:)operadoraParaPrestador\b/i.test(source)) return TISS_RETURN_TYPES.RETORNO_TECNICO_INFORMATIVO
   return null
 }
 
@@ -268,10 +270,10 @@ const normalizeAnalysis = (xml) => {
   const valorProcessadoSomado = analises.reduce((sum, item) => sum + money(item.totais.valor_processado), 0)
   const valorLiberadoSomado = analises.reduce((sum, item) => sum + money(item.totais.valor_liberado), 0)
   const valorGlosaSomado = analises.reduce((sum, item) => sum + money(item.totais.valor_glosa), 0)
-  const valorInformado = firstMoney(scope, ['valorInformadoGeral']) || valorInformadoSomado
-  const valorProcessado = firstMoney(scope, ['valorProcessadoGeral']) || valorProcessadoSomado
-  const valorLiberado = firstMoney(scope, ['valorLiberadoGeral']) || valorLiberadoSomado
-  const valorGlosa = firstMoney(scope, ['valorGlosaGeral']) || valorGlosaSomado
+  const valorInformado = firstPresentMoney(scope, ['valorInformadoGeral']) ?? valorInformadoSomado
+  const valorProcessado = firstPresentMoney(scope, ['valorProcessadoGeral']) ?? valorProcessadoSomado
+  const valorLiberado = firstPresentMoney(scope, ['valorLiberadoGeral']) ?? valorLiberadoSomado
+  const valorGlosa = firstPresentMoney(scope, ['valorGlosaGeral']) ?? valorGlosaSomado
   const firstGroup = analises[0] || {}
 
   return {
@@ -286,7 +288,7 @@ const normalizeAnalysis = (xml) => {
       valor_informado: valorInformado,
       valor_processado: valorProcessado,
       valor_liberado: valorLiberado,
-      valor_glosa: valorGlosa || Math.max(0, valorInformado - valorLiberado),
+      valor_glosa: valorGlosa,
     },
     analises,
     guias,
