@@ -28,7 +28,9 @@ test('análise de conta não transforma status de protocolo em pagamento', () =>
 test('glosa não é inferida por diferença e não ganha item genérico sem motivo', () => {
   assert.match(parser, /valor_glosa: valorGlosa,/)
   assert.doesNotMatch(parser, /Math\.max\(0, valorInformado - valorLiberado\)/)
+  assert.match(processor, /const glosaBlocked = analysisPending \|\| glosaDivergente/)
   assert.match(processor, /Nunca inventa uma glosa genérica/)
+  assert.match(readFileSync(new URL('../supabase/functions/_shared/tissAnalysisApplication.ts', import.meta.url), 'utf8'), /const analysisBlocked = analysisPending \|\| Boolean\(payload\.glosa_divergente\)/)
   assert.doesNotMatch(processor, /sequencial_item:\s*'TOTAL'/)
 })
 
