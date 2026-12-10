@@ -197,6 +197,7 @@ const normalizeAnalysis = (xml) => {
   return {
     tipo_demonstrativo_ans: '2',
     numero_protocolo: firstGroup.numero_protocolo || first(scope, ['numeroProtocolo', 'numeroProtocoloPrestador']),
+    situacao_protocolo: firstGroup.situacao_protocolo || first(scope, ['situacaoProtocolo']),
     numero_demonstrativo: first(scope, ['numeroDemonstrativoAnaliseConta', 'numeroDemonstrativo']),
     numero_lote: firstGroup.numero_lote || first(scope, ['numeroLote', 'numeroLotePrestador']),
     data_emissao: first(scope, ['dataEmissao', 'dataEmissaoDemonstrativo']),
