@@ -36,17 +36,21 @@ begin
  return v_supervisor;
 end $$;
 revoke all on function public.clinica_profissional_tiss_efetivo(uuid,uuid,text) from public,anon;
-grant execute on function public.clinica_profissional_tiss_efetivo(uuid,uuid,text) to authenticated;
+grant execute on function public.clinica_profissional_tiss_efetivo(uuid,uuid,text) to authenticated,service_role;
 
 create or replace function public.validar_supervisor_estagiario_clinica() returns trigger language plpgsql security definer set search_path='' as $$
 declare v_supervisor public.clinica_profissionais%rowtype; v_tem_cbo boolean;
 begin
+ if tg_op='UPDATE'
+    and (new.tenant_id is distinct from old.tenant_id or new.ativo is distinct from old.ativo or new.habilitado_tiss is distinct from old.habilitado_tiss)
+    and exists(select 1 from public.clinica_profissionais e where e.tenant_id=old.tenant_id and e.supervisor_id=old.id)
+    and (new.tenant_id is distinct from old.tenant_id or new.ativo=false or new.habilitado_tiss=false) then
+  raise exception 'SUPERVISOR_VINCULADO_A_ESTAGIARIOS' using errcode='23514',hint='Reatribua os estagiários antes de inativar, desabilitar TISS ou transferir o supervisor.';
+ end if;
  if new.supervisor_id is null then return new; end if;
  if new.supervisor_id=new.id then raise exception 'ESTAGIARIO_NAO_PODE_SER_PROPRIO_SUPERVISOR' using errcode='23514'; end if;
  select * into v_supervisor from public.clinica_profissionais where id=new.supervisor_id and tenant_id=new.tenant_id and ativo=true and supervisor_id is null and habilitado_tiss=true;
- if not found or nullif(btrim(coalesce(v_supervisor.codigo_conselho_ans,'')),'') is null or nullif(btrim(coalesce(v_supervisor.numero_conselho,'')),'') is null or nullif(btrim(coalesce(v_supervisor.uf_conselho,'')),'') is null then
-  raise exception 'SUPERVISOR_INVALIDO_OU_SEM_HABILITACAO_TISS' using errcode='23514';
- end if;
+ if not found or nullif(btrim(coalesce(v_supervisor.codigo_conselho_ans,'')),'') is null or nullif(btrim(coalesce(v_supervisor.numero_conselho,'')),'') is null or nullif(btrim(coalesce(v_supervisor.uf_conselho,'')),'') is null then raise exception 'SUPERVISOR_INVALIDO_OU_SEM_HABILITACAO_TISS' using errcode='23514'; end if;
  if nullif(btrim(coalesce(new.cbo,'')),'') is not null then
   v_tem_cbo:=v_supervisor.cbo=new.cbo or exists(select 1 from jsonb_array_elements(coalesce(v_supervisor.especialidades_adicionais,'[]'::jsonb)) e where e->>'cbo'=new.cbo and nullif(btrim(coalesce(e->>'codigo_conselho_ans','')),'') is not null and nullif(btrim(coalesce(e->>'numero_conselho','')),'') is not null and nullif(btrim(coalesce(e->>'uf_conselho','')),'') is not null);
   if not coalesce(v_tem_cbo,false) then raise exception 'SUPERVISOR_SEM_CBO_COMPATIVEL' using errcode='23514',hint='Cadastre no supervisor a CBO e o conselho correspondentes ao atendimento do estagiário.'; end if;
@@ -55,7 +59,7 @@ begin
 end $$;
 revoke all on function public.validar_supervisor_estagiario_clinica() from public,anon,authenticated;
 drop trigger if exists trg_clinica_profissional_supervisor_estagiario on public.clinica_profissionais;
-create trigger trg_clinica_profissional_supervisor_estagiario before insert or update of tenant_id,supervisor_id,cbo on public.clinica_profissionais for each row execute function public.validar_supervisor_estagiario_clinica();
+create trigger trg_clinica_profissional_supervisor_estagiario before insert or update of tenant_id,supervisor_id,cbo,ativo,habilitado_tiss on public.clinica_profissionais for each row execute function public.validar_supervisor_estagiario_clinica();
 
 do $$ declare v_def text; v_old text; v_new text;
 begin
