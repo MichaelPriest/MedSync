@@ -22,7 +22,7 @@ test('análise de conta não transforma status de protocolo em pagamento', () =>
   const body = processor.slice(start, end)
   assert.match(body, /valor_pago: currentPaid/)
   assert.match(body, /valor_pago_alterado: false/)
-  assert.doesNotMatch(body, /paymentConfirmedByStatus|statusFallback|valor_pago:\\s*asNumber\\(totals/)
+  assert.doesNotMatch(body, /paymentConfirmedByStatus|statusFallback|valor_pago: asNumber\(totals/)
 })
 
 test('glosa não é inferida por diferença e não ganha item genérico sem motivo', () => {
