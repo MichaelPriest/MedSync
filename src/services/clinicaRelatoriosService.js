@@ -4,10 +4,10 @@ const withUnit = (query, unidadeId) => unidadeId ? query.eq('unidade_id', unidad
 
 const statusLoteNormalizado = (status) => String(status || '')
   .normalize('NFD')
-  .replace(/[\\u0300-\\u036f]/g, '')
+  .replace(/[\u0300-\u036f]/g, '')
   .trim()
   .toLowerCase()
-  .replace(/[\\s-]+/g, '_')
+  .replace(/[\s-]+/g, '_')
 
 const loteEntraNoRelatorio = (lote) => {
   const status = statusLoteNormalizado(lote?.status)
