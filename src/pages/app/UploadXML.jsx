@@ -3,6 +3,8 @@ import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { processarMensagemTiss } from '../../services/tissMensagensService'
+import { normalizeTissReturnXml } from '../../utils/tissRetornoNormalizer.js'
+import { isTissAnalysisFinalized } from '../../utils/tissDomains.js'
 import { X, CheckCircle, ArrowLeft, Loader, AlertCircle, Eye, Hash, Clock, Database, Save, List, Activity, Check, RefreshCw, Info, Sparkles, Shield, Zap, Layers } from 'lucide-react'
 import { ImportarDemonstrativoIcon as Upload, ImportarDemonstrativoIcon as FileUp, UnidadeClinicaIcon as Building2, DocumentoClinicoIcon as FileText, AgendaClinicaIcon as Calendar, NotaFiscalIcon as Receipt, FinanceiroClinicoIcon as DollarSign, RelatorioClinicoIcon as BarChart3 } from '../../components/layout/MedSyncCoreIcons'
 import { GuiaFaturamentoIcon as FileCode, ConvenioCardIcon as CreditCard } from '../../components/layout/MedSyncTissIcons'
@@ -195,202 +197,88 @@ const calcularTributos = ({ valorLiberadoBruto, valorLiberadoLiquido, totalDebit
 
 const parseXML = (xmlText) => {
   const parser = new DOMParser()
-  const xmlDoc = parser.parseFromString(normalizeXmlText(xmlText), 'text/xml')
-  
+  const xmlDoc = parser.parseFromString(String(xmlText || ''), 'text/xml')
   const parseError = xmlDoc.querySelector('parsererror')
-  if (parseError) {
-    throw new Error('Erro ao parsear XML: ' + parseError.textContent)
-  }
-  
-  // Extrair código do prestador
+  if (parseError) throw new Error('XML malformado: ' + parseError.textContent)
+
   const codigoPrestador = extractPrestadorData(xmlDoc)
-  
-  let tipoTransacao = ''
-  const allElements = xmlDoc.getElementsByTagName('*')
-  for (let i = 0; i < allElements.length; i++) {
-    if (allElements[i].localName === 'tipoTransacao' || allElements[i].tagName === 'tipoTransacao') {
-      tipoTransacao = allElements[i].textContent
-      break
+  let normalized
+  try {
+    normalized = normalizeTissReturnXml(xmlText)
+  } catch (error) {
+    return {
+      tipo: 'DESCONHECIDO',
+      aviso: error.message || 'Tipo TISS ainda não reconhecido no preview. O arquivo será validado novamente no processador central.',
+      numeroLote: '',
+      numeroProtocolo: '',
+      valorTotal: 0,
+      valorTotalGlosa: 0,
+      valorTotalGlosaAplicavel: 0,
+      guias: [],
+      demonstrativos: [],
+      codigoPrestador: codigoPrestador || '',
     }
   }
-  
-  let dados = {
-    tipo: tipoTransacao,
-    numeroLote: '',
-    numeroProtocolo: '',
-    dataEnvio: '',
-    valorTotal: 0,
-    valorTotalGlosa: 0,
-    guias: [],
-    demonstrativos: [],
-    codigoPrestador: codigoPrestador || '' // ADICIONADO
+
+  const payload = normalized.payload || {}
+  const totais = payload.totais || {}
+  const analiseConta = normalized.tipo_mensagem === 'DEMONSTRATIVO_ANALISE_CONTA'
+  const analisePendente = analiseConta && (
+    !isTissAnalysisFinalized(payload.situacao_protocolo) ||
+    (payload.guias || []).some((guia) => !isTissAnalysisFinalized(guia.situacao_guia))
+  )
+  const glosaDivergente = Boolean(payload.glosa_divergente)
+  const glosaBloqueada = analisePendente || glosaDivergente
+  const guias = (payload.guias || []).map((guia) => ({
+    numeroGuia: guia.numero_guia_prestador || guia.numero_guia_operadora || '',
+    valorTotal: Number(guia.valor_informado || guia.valor_processado || guia.valor_liberado || 0),
+    valorGlosa: Number(guia.valor_glosa || 0),
+    beneficiario: guia.nome_beneficiario || '',
+    carteira: guia.numero_carteira || '',
+    senha: guia.senha || '',
+    codigoPrestador: codigoPrestador || '',
+    situacaoGuia: guia.situacao_guia || '',
+  }))
+  const grupos = payload.analises?.length ? payload.analises : (payload.movimentos || [])
+  const demonstrativos = grupos.map((grupo) => ({
+    nomeOperadora: getElementText(xmlDoc, 'nomeOperadora'),
+    numeroDemonstrativo: normalized.numero_demonstrativo || '',
+    numeroProtocolo: grupo.numero_protocolo || '',
+    numeroLote: grupo.numero_lote || '',
+    valorInformado: Number(grupo.valor_informado || 0),
+    valorGlosa: Number(grupo.valor_glosa || 0),
+    valorGlosaAplicavel: glosaBloqueada ? 0 : Number(grupo.valor_glosa || 0),
+    totalGuias: (grupo.guias || []).length,
+    guias: grupo.guias || [],
+    codigoPrestador: codigoPrestador || '',
+  }))
+
+  return {
+    tipo: normalized.tipo_mensagem,
+    numeroLote: payload.numero_lote || grupos[0]?.numero_lote || '',
+    numeroProtocolo: normalized.numero_protocolo || payload.numero_protocolo || '',
+    numeroDemonstrativo: normalized.numero_demonstrativo || '',
+    dataEnvio: getElementText(xmlDoc, 'dataEmissao') || '',
+    registroANS: getElementText(xmlDoc, 'registroANS') || '',
+    nomeOperadora: getElementText(xmlDoc, 'nomeOperadora') || '',
+    valorTotal: Number(totais.valor_informado || 0),
+    valorTotalGlosa: Number(totais.valor_glosa || 0),
+    valorTotalGlosaAplicavel: glosaBloqueada ? 0 : Number(totais.valor_glosa || 0),
+    valorTotalGlosaInformada: Number(totais.valor_glosa || 0),
+    valorTotalTributos: Number(totais.valor_debitos || 0),
+    valorTotalLiquido: Number(totais.valor_liquido ?? totais.valor_recebido ?? 0),
+    analisePendente,
+    glosaDivergente,
+    situacaoProtocolo: payload.situacao_protocolo || '',
+    totalGuias: guias.length,
+    totalGlosas: glosaBloqueada ? 0 : (payload.glosas || []).length,
+    guias,
+    demonstrativos,
+    debitosCreditos: payload.debitos_creditos || [],
+    codigoPrestador: codigoPrestador || '',
   }
-  
-  if (tipoTransacao === 'DEMONSTRATIVO_ANALISE_CONTA') {
-    // Buscar todos os demonstrativos
-    const demonstrativos = []
-    for (let i = 0; i < allElements.length; i++) {
-      const el = allElements[i]
-      const localName = el.localName || el.tagName
-      if (localName === 'demonstrativoAnaliseConta' || localName === 'ans:demonstrativoAnaliseConta') {
-        demonstrativos.push(el)
-      }
-    }
-    
-    if (demonstrativos.length === 0) {
-      const demonstrativosRetorno = xmlDoc.querySelector('*|demonstrativosRetorno, ans\\:demonstrativosRetorno')
-      if (demonstrativosRetorno) {
-        for (let i = 0; i < demonstrativosRetorno.children.length; i++) {
-          const child = demonstrativosRetorno.children[i]
-          if (child.localName === 'demonstrativoAnaliseConta' || child.localName === 'ans:demonstrativoAnaliseConta') {
-            demonstrativos.push(child)
-          }
-        }
-      }
-    }
-    
-    let totalGeralInformado = 0
-    let totalGeralGlosa = 0
-    
-    for (let idx = 0; idx < demonstrativos.length; idx++) {
-      const demo = demonstrativos[idx]
-      
-      let registroANS = ''
-      let nomeOperadora = ''
-      let numeroDemonstrativo = ''
-      let dataEmissao = ''
-      
-      const cabecalho = demo.querySelector('*|cabecalhoDemonstrativo, ans\\:cabecalhoDemonstrativo')
-      if (cabecalho) {
-        registroANS = getElementText(cabecalho, 'registroANS')
-        nomeOperadora = getElementText(cabecalho, 'nomeOperadora')
-        numeroDemonstrativo = getElementText(cabecalho, 'numeroDemonstrativo')
-        dataEmissao = getElementText(cabecalho, 'dataEmissao')
-      }
-      
-      let valorInformadoGeral = parseFloat(getElementText(demo, 'valorInformadoGeral') || '0')
-      let valorGlosaGeral = parseFloat(getElementText(demo, 'valorGlosaGeral') || '0')
-      
-      const guiasDoDemo = []
-      const relacaoGuiasNodes = getElementsByLocalName(demo, 'relacaoGuias')
-      
-      for (const guiaEl of relacaoGuiasNodes) {
-        const guiaNumero = getElementText(guiaEl, 'numeroGuiaPrestador')
-        const guiaValor = parseFloat(getElementText(guiaEl, 'valorInformadoGuia') || '0')
-        const guiaGlosa = parseFloat(getElementText(guiaEl, 'valorGlosaGuia') || '0')
-        
-        if (guiaNumero) {
-          guiasDoDemo.push({
-            numeroGuia: guiaNumero,
-            valorTotal: guiaValor,
-            valorGlosa: guiaGlosa,
-            beneficiario: getElementText(guiaEl, 'nomeBeneficiario'),
-            carteira: getElementText(guiaEl, 'numeroCarteira'),
-            senha: getElementText(guiaEl, 'senha'),
-            codigoPrestador: codigoPrestador || ''
-          })
-          totalGeralInformado += guiaValor
-          totalGeralGlosa += guiaGlosa
-        }
-      }
-      
-      dados.demonstrativos.push({
-        registroANS,
-        nomeOperadora,
-        numeroDemonstrativo,
-        dataEmissao,
-        valorInformado: valorInformadoGeral,
-        valorGlosa: valorGlosaGeral,
-        totalGuias: guiasDoDemo.length,
-        guias: guiasDoDemo,
-        codigoPrestador: codigoPrestador || ''
-      })
-      
-      if (idx === 0) {
-        dados.registroANS = registroANS
-        dados.nomeOperadora = nomeOperadora
-        dados.numeroDemonstrativo = numeroDemonstrativo
-        dados.dataEnvio = dataEmissao
-        dados.guias = guiasDoDemo
-      }
-    }
-    
-    dados.valorTotal = totalGeralInformado
-    dados.valorTotalGlosa = totalGeralGlosa
-    
-    const primeiroDemonstrativo = demonstrativos[0]
-    if (primeiroDemonstrativo) {
-      const dadosConta = primeiroDemonstrativo.querySelector('*|dadosConta, ans\\:dadosConta')
-      if (dadosConta) {
-        const dadosProtocolo = dadosConta.querySelector('*|dadosProtocolo, ans\\:dadosProtocolo')
-        if (dadosProtocolo) {
-          dados.numeroLote = getElementText(dadosProtocolo, 'numeroLotePrestador')
-          dados.numeroProtocolo = getElementText(dadosProtocolo, 'numeroProtocolo')
-        }
-      }
-    }
-  } else if (tipoTransacao === 'DEMONSTRATIVO_PAGAMENTO') {
-    const demonstrativos = getElementsByLocalName(xmlDoc, 'demonstrativoPagamento')
-    let totalGuias = 0
-    let totalInformado = 0
-    let totalGlosa = 0
-    let totalTributos = 0
-
-    for (const demo of demonstrativos) {
-      const cabecalho = demo.querySelector('*|cabecalhoDemonstrativo, ans\\:cabecalhoDemonstrativo')
-      const totaisBrutos = demo.querySelector('*|totaisBrutosDemonstrativo, ans\\:totaisBrutosDemonstrativo')
-      const totaisLiquidos = demo.querySelector('*|totaisLiquidosDemonstrativo, ans\\:totaisLiquidosDemonstrativo')
-      const debitosDemo = extractDebitosCreditos(demo.querySelector('*|totaisDemonstrativo, ans\\:totaisDemonstrativo') || demo)
-      const tributos = calcularTributos({
-        valorLiberadoBruto: parseMoney(getElementText(totaisBrutos, 'valorLiberadoBruto')),
-        valorLiberadoLiquido: parseMoney(getElementText(totaisLiquidos, 'valorLiberadoDemonstrativo')),
-        totalDebitos: parseMoney(getElementText(totaisLiquidos, 'totalDebitosDemonstrativo')),
-        debitosCreditos: debitosDemo
-      })
-      totalTributos += tributos.valor_total_tributos
-      totalInformado += parseMoney(getElementText(totaisBrutos, 'valorInformadoBruto'))
-      const guiasDoDemo = getElementsByLocalName(demo, 'guiasDoLote').map((guiaEl) => ({
-        numeroGuia: getElementText(guiaEl, 'numeroGuiaPrestador').trim(),
-        valorTotal: parseMoney(getElementText(guiaEl, 'valorProcessadoGuia')),
-        valorGlosa: parseMoney(getElementText(guiaEl, 'valorGlosaGuia')),
-        senha: getElementText(guiaEl, 'senha'),
-        codigoPrestador: codigoPrestador || ''
-      }))
-      totalGuias += guiasDoDemo.length
-      const valorGlosaGuiasDemo = guiasDoDemo.reduce((sum, guia) => sum + guia.valorGlosa, 0)
-      totalGlosa += guiasDoDemo.length > 0 ? valorGlosaGuiasDemo : parseMoney(getElementText(totaisBrutos, 'valorGlosaBruto'))
-
-      dados.demonstrativos.push({
-        registroANS: getElementText(cabecalho, 'registroANS'),
-        nomeOperadora: getElementText(cabecalho, 'nomeOperadora'),
-        numeroDemonstrativo: getElementText(cabecalho, 'numeroDemonstrativo'),
-        dataEmissao: getElementText(cabecalho, 'dataEmissao'),
-        valorInformado: parseMoney(getElementText(totaisBrutos, 'valorInformadoBruto')),
-        valorGlosa: guiasDoDemo.length > 0 ? valorGlosaGuiasDemo : parseMoney(getElementText(totaisBrutos, 'valorGlosaBruto')),
-        valorTributos: tributos.valor_total_tributos,
-        totalGuias: guiasDoDemo.length,
-        guias: guiasDoDemo,
-        codigoPrestador: codigoPrestador || ''
-      })
-
-      if (dados.guias.length === 0) dados.guias = guiasDoDemo
-    }
-
-    const primeiroProtocolo = getElementsByLocalName(xmlDoc, 'relacaoProtocolos')[0]
-    dados.numeroProtocolo = getElementText(primeiroProtocolo, 'numeroProtocolo')
-    dados.numeroLote = getElementText(primeiroProtocolo, 'numeroLote')
-    dados.valorTotal = totalInformado
-    dados.valorTotalGlosa = totalGlosa
-    dados.valorTotalTributos = Number(totalTributos.toFixed(2))
-    dados.totalGuias = totalGuias
-  }
-  
-  return dados
 }
 
-// =============================================
-// COMPONENTE PRINCIPAL
-// =============================================
 export default function UploadXML() {
   const { id } = useParams()
   const navigate = useNavigate()
@@ -894,7 +782,7 @@ export default function UploadXML() {
                   <div className="bg-rose-50 rounded-xl p-4 text-center border border-rose-100">
                     <DollarSign className="w-6 h-6 text-rose-600 mx-auto mb-2" />
                     <p className="text-xl font-bold text-rose-700">R$ {processStats.valorTotalGlosa.toFixed(2)}</p>
-                    <p className="text-xs text-gray-600">Valor Total Glosa</p>
+                    <p className="text-xs text-gray-600">Glosa financeira aplicada</p>
                   </div>
                   <div className="bg-purple-50 rounded-xl p-4 text-center border border-purple-100">
                     <Shield className="w-6 h-6 text-purple-600 mx-auto mb-2" />
@@ -974,7 +862,7 @@ export default function UploadXML() {
                     </div>
                     {xmlPreview.valorTotalGlosa > 0 && (
                       <div className="bg-rose-50 rounded-xl p-3 text-center">
-                        <p className="text-xs text-gray-500">Valor Total Glosa</p>
+                        <p className="text-xs text-gray-500">Glosa informada pela operadora (prévia)</p>
                         <p className="text-xl font-bold text-rose-700">R$ {xmlPreview.valorTotalGlosa.toFixed(2)}</p>
                       </div>
                     )}
