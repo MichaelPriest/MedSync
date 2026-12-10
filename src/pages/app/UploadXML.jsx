@@ -28,30 +28,6 @@ const getElementText = (element, selector) => {
 }
 
 // =============================================
-// FUNÇÃO PARA EXTRAIR TODOS OS ELEMENTOS POR NOME
-// =============================================
-const getElementsByLocalName = (element, name) => {
-  const result = []
-  if (!element) return result
-  
-  const search = (node) => {
-    for (let i = 0; i < node.children.length; i++) {
-      const child = node.children[i]
-      const localName = child.localName || child.tagName
-      if (localName === name || localName === `ans:${name}`) {
-        result.push(child)
-      }
-      if (child.children && child.children.length > 0) {
-        search(child)
-      }
-    }
-  }
-  
-  search(element)
-  return result
-}
-
-// =============================================
 // FUNÇÃO PARA EXTRAIR DADOS DO PRESTADOR
 // =============================================
 const extractPrestadorData = (xmlDoc) => {
@@ -108,92 +84,6 @@ const extractPrestadorData = (xmlDoc) => {
   
   return codigoPrestador
 }
-
-// =============================================
-// FUNÇÃO PARA EXTRAIR CODIGO_PRESTADOR DO ELEMENTO GUIA
-// =============================================
-const extractCodigoPrestadorFromGuia = (guiaElement) => {
-  // Tentar extrair diretamente do elemento guia
-  let codigo = getElementText(guiaElement, 'codigoPrestador') ||
-               getElementText(guiaElement, 'codigoPrestadorNaOperadora')
-  
-  // Se não encontrou, buscar nos pais
-  if (!codigo) {
-    let parent = guiaElement.parentElement
-    let attempts = 0
-    while (parent && attempts < 5) {
-      const localName = parent.localName || parent.tagName
-      if (localName === 'dadosPrestador' || localName === 'ans:dadosPrestador') {
-        codigo = getElementText(parent, 'codigoPrestador') ||
-                 getElementText(parent, 'codigoPrestadorNaOperadora')
-        if (codigo) break
-      }
-      parent = parent.parentElement
-      attempts++
-    }
-  }
-  
-  return codigo || ''
-}
-
-const parseMoney = (value) => parseFloat(String(value || '0').replace(',', '.')) || 0
-
-const normalizeXmlText = (xmlText) => {
-  const text = String(xmlText || '').trim()
-  const firstRoot = text.search(/<mensagemTISS\b/)
-  if (firstRoot === -1) return text
-
-  const closeTag = '</mensagemTISS>'
-  const firstClose = text.indexOf(closeTag, firstRoot)
-  if (firstClose === -1) return text
-
-  return text.slice(0, firstClose + closeTag.length)
-}
-
-const extractDebitosCreditos = (parent) => getElementsByLocalName(parent, 'debitosCreditos').map((item) => ({
-  indicador: getElementText(item, 'indicador'),
-  tipo_debito_credito: getElementText(item, 'tipoDebitoCredito'),
-  descricao: getElementText(item, 'descricaoDbCr'),
-  valor: parseMoney(getElementText(item, 'valorDbCr'))
-}))
-
-const extrairDadosGlosaGuia = (guia) => {
-  const motivos = [
-    ...getElementsByLocalName(guia, 'motivoGlosaGuia'),
-    ...getElementsByLocalName(guia, 'relacaoGlosa')
-  ]
-
-  const codigos = []
-  const descricoes = []
-
-  motivos.forEach((motivo) => {
-    const codigo = getElementText(motivo, 'codigoGlosa') || getElementText(motivo, 'tipoGlosa')
-    const descricao = getElementText(motivo, 'descricaoGlosa') || getElementText(motivo, 'motivoGlosa')
-    if (codigo) codigos.push(codigo)
-    if (descricao) descricoes.push(descricao)
-  })
-
-  return {
-    codigo: [...new Set(codigos)].join(', ') || 'N/A',
-    descricao: [...new Set(descricoes)].join('; ')
-  }
-}
-
-const calcularTributos = ({ valorLiberadoBruto, valorLiberadoLiquido, totalDebitos, debitosCreditos }) => {
-  const debitosCreditosTotal = debitosCreditos.reduce((sum, item) => sum + (item.valor || 0), 0)
-  const valorTributos = Math.max(0, parseMoney(totalDebitos) - debitosCreditosTotal)
-  const valorRetido = valorTributos || Math.max(0, parseMoney(valorLiberadoBruto) - parseMoney(valorLiberadoLiquido) - debitosCreditosTotal)
-
-  return {
-    valor_total_tributos: Number(valorRetido.toFixed(2)),
-    total_debitos: parseMoney(totalDebitos),
-    total_debitos_creditos: Number(debitosCreditosTotal.toFixed(2)),
-    observacao: valorRetido > 0
-      ? 'Tributos/retencoes calculados pela diferenca entre total de debitos e debitos/creditos discriminados no demonstrativo.'
-      : ''
-  }
-}
-
 
 const parseXML = (xmlText) => {
   const parser = new DOMParser()
