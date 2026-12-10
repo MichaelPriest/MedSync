@@ -144,6 +144,19 @@ async function ensureImportedDemonstrative({ admin, queue, conciliation, normali
   if (byMessage) return { id: byMessage.id, duplicate: true }
   const payload = asObject(normalized.payload)
   const totals = asObject(payload.totais)
+  const isAnalysis = normalized.tipo_mensagem === TISS_RETURN_TYPES.ANALISE_CONTA
+  const analysisPending = isAnalysis && (
+    !isTissAnalysisFinalized(payload.situacao_protocolo) ||
+    asArray(payload.guias).some((guide) => !isTissAnalysisFinalized(asObject(guide).situacao_guia))
+  )
+  const glosaDivergente = isAnalysis && Boolean(payload.glosa_divergente)
+  const glosaBlocked = analysisPending || glosaDivergente
+  const auditTotals = isAnalysis ? {
+    ...totals,
+    valor_glosa: glosaBlocked ? 0 : asNumber(totals.valor_glosa),
+    valor_glosa_informado_operadora: asNumber(totals.valor_glosa),
+    valor_glosa_aplicavel: glosaBlocked ? 0 : asNumber(totals.valor_glosa),
+  } : totals
   const { data, error } = await admin.from('demonstrativos_importados').insert({
     tenant_id: queue.tenant_id,
     conciliacao_id: conciliation.id,
@@ -159,7 +172,14 @@ async function ensureImportedDemonstrative({ admin, queue, conciliation, normali
       tiss_storage_path: queue.storage_path, versao_tiss: normalized.versao_tiss,
       tipo_mensagem: normalized.tipo_mensagem, tipo_demonstrativo_ans: payload.tipo_demonstrativo_ans || null,
       numero_protocolo: normalized.numero_protocolo || null, numero_lote: payload.numero_lote || null,
-      totais: totals, xml_preservado_storage_privado: true,
+      totais: auditTotals,
+      ...(isAnalysis ? {
+        totais_informados_operadora: totals,
+        analise_pendente: analysisPending,
+        glosa_divergente: glosaDivergente,
+        glosa_requer_revisao: glosaBlocked,
+      } : {}),
+      xml_preservado_storage_privado: true,
     },
   }).select('id').single()
   if (error) throw error
