@@ -21,6 +21,8 @@ export const TISS_TIPO_LABELS = Object.freeze({
   STATUS_PROTOCOLO: 'Consulta de Situação do Protocolo',
   RETORNO_RECURSO_GLOSA: 'Retorno de Recurso de Glosa',
   STATUS_RECURSO_GLOSA: 'Status de Recurso de Glosa',
+  RETORNO_TECNICO_INFORMATIVO: 'Recibo / retorno operacional TISS',
+  ERRO_NEGOCIO: 'Erro de negócio da operadora',
   RECURSO_GLOSA: 'Recurso de Glosa',
   DEMONSTRATIVOS_RETORNO: 'Demonstrativos de Retorno',
   DESCONHECIDO: 'Mensagem não classificada',
