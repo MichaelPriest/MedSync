@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="ISO-8859-1"?>
 <!-- edited with XMLSpy v2011 sp1 (http://www.altova.com) by End User (free.org) -->
 <schema xmlns="http://www.w3.org/2001/XMLSchema" xmlns:ans="http://www.ans.gov.br/padroes/tiss/schemas" xmlns:ds="http://www.w3.org/2000/09/xmldsig#" targetNamespace="http://www.ans.gov.br/padroes/tiss/schemas" elementFormDefault="qualified">
-	<!--VERSÃƒO TISS 4.02.00 - Mensagens do PadrÃ£o TISS-->
+	<!--VERSÃO TISS 4.02.00 - Mensagens do Padrão TISS-->
 	<import namespace="http://www.w3.org/2000/09/xmldsig#" schemaLocation="xmldsig-core-schema.xsd"/>
 	<include schemaLocation="tissSimpleTypesV4_02_00.xsd"/>
 	<include schemaLocation="tissComplexTypesV4_02_00.xsd"/>
@@ -53,7 +53,7 @@
 			<element name="destino">
 				<complexType>
 					<choice>
-						<!--  destino de mensagens de operadoras para prestadores: informar cÃ³digo prestador na operadora -->
+						<!--  destino de mensagens de operadoras para prestadores: informar código prestador na operadora -->
 						<element name="identificacaoPrestador" type="ans:ct_prestadorIdentificacao"/>
 						<!-- destino de mensagens de prestadores para as operadoras: informar registro ANS da operadora -->
 						<element name="registroANS" type="ans:st_registroANS"/>
@@ -79,7 +79,7 @@
 			<element name="recebimentoRecursoGlosa" type="ans:ct_recebimentoRecurso" minOccurs="0"/>
 			<element name="demonstrativosRetorno" type="ans:ct_demonstrativoRetorno" minOccurs="0"/>
 			<element name="situacaoProtocolo" type="ans:ct_situacaoProtocolo" minOccurs="0"/>
-			<!-- Estrutura para responder a solicitaÃ§Ã£o de procedimento (ctm_solicitcaoLote) -->
+			<!-- Estrutura para responder a solicitação de procedimento (ctm_solicitcaoLote) -->
 			<element name="autorizacaoServicos" type="ans:ct_situacaoAutorizacao" minOccurs="0"/>
 			<element name="situacaoAutorizacao" type="ans:ct_situacaoAutorizacao" minOccurs="0"/>
 			<element name="respostaElegibilidade" minOccurs="0">
@@ -93,7 +93,7 @@
 			<element name="reciboCancelaGuia" type="ans:ct_reciboCancelaGuia" minOccurs="0"/>
 			<element name="reciboComunicacao" type="ans:ct_reciboComunicacao" minOccurs="0"/>
 			<element name="respostaRecursoGlosa" type="ans:ct_respostaGlosa" minOccurs="0"/>
-			<!-- incluido na versÃ£o 4.00.00 -->
+			<!-- incluido na versão 4.00.00 -->
 			<element name="recebimentoDocumentos" minOccurs="0">
 				<complexType>
 					<choice>
@@ -118,7 +118,7 @@
 			<element name="comunicacaoInternacao" type="ans:ctm_beneficiarioComunicacao" minOccurs="0"/>
 			<element name="recursoGlosa" type="ans:ct_guiaRecursoLote" minOccurs="0"/>
 			<element name="solicitacaoStatusRecursoGlosa" type="ans:ct_protocoloSolicitacaoStatus" minOccurs="0"/>
-			<!-- incluido na versÃ£o 4.00.00 -->
+			<!-- incluido na versão 4.00.00 -->
 			<element name="envioDocumentos" type="ans:ct_envioDocumentos" minOccurs="0"/>
 		</choice>
 	</complexType>

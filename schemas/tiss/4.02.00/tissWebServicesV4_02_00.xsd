@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="ISO-8859-1"?>
-<!-- TISS versÃ£o 4.02.00 - Mensagens utilizadas nos Web Services -->
+<!-- TISS versão 4.02.00 - Mensagens utilizadas nos Web Services -->
 <schema xmlns="http://www.w3.org/2001/XMLSchema" xmlns:ans="http://www.ans.gov.br/padroes/tiss/schemas" targetNamespace="http://www.ans.gov.br/padroes/tiss/schemas" elementFormDefault="qualified">
 	<include schemaLocation="tissComplexTypesV4_02_00.xsd"/>
 	<include schemaLocation="tissGuiasV4_02_00.xsd"/>
@@ -21,7 +21,7 @@
 	</element>
 	<element name="reciboCancelaGuiaWS">
 		<annotation>
-			<documentation>Operadora responde a solicitaÃ§Ã£o de cancelamento de guia</documentation>
+			<documentation>Operadora responde a solicitação de cancelamento de guia</documentation>
 		</annotation>
 		<complexType>
 			<sequence>
@@ -35,7 +35,7 @@
 	</element>
 	<element name="comunicacaoBeneficiarioWS">
 		<annotation>
-			<documentation>Prestador envia informaÃ§Ã£o sobre internaÃ§Ã£o/alta de beneficiÃ¡rio</documentation>
+			<documentation>Prestador envia informação sobre internação/alta de beneficiário</documentation>
 		</annotation>
 		<complexType>
 			<sequence>
@@ -49,7 +49,7 @@
 	</element>
 	<element name="reciboComunicacaoWS">
 		<annotation>
-			<documentation>Operadora responde a informaÃ§Ã£o de internaÃ§Ã£o/alta de beneficiÃ¡rio</documentation>
+			<documentation>Operadora responde a informação de internação/alta de beneficiário</documentation>
 		</annotation>
 		<complexType>
 			<sequence>
@@ -133,7 +133,7 @@
 	</element>
 	<element name="demonstrativoRetornoWS">
 		<annotation>
-			<documentation>Operadora envia demonstrativos de pagamento (atÃ© 30)</documentation>
+			<documentation>Operadora envia demonstrativos de pagamento (até 30)</documentation>
 		</annotation>
 		<complexType>
 			<sequence>
@@ -147,7 +147,7 @@
 	</element>
 	<element name="solicitacaoProcedimentoWS">
 		<annotation>
-			<documentation>Prestador solicita autorizaÃ§Ã£o de procedimento (SpSADT, InternaÃ§Ã£o ou prorrogaÃ§Ã£o de internaÃ§Ã£o)</documentation>
+			<documentation>Prestador solicita autorização de procedimento (SpSADT, Internação ou prorrogação de internação)</documentation>
 		</annotation>
 		<complexType>
 			<sequence>
@@ -161,7 +161,7 @@
 	</element>
 	<element name="autorizacaoProcedimentoWS">
 		<annotation>
-			<documentation>Operadora responde a autorizaÃ§Ã£o de procedimento(SpSadt, internaÃ§Ã£o ou prorrogaÃ§Ã£o)</documentation>
+			<documentation>Operadora responde a autorização de procedimento(SpSadt, internação ou prorrogação)</documentation>
 		</annotation>
 		<complexType>
 			<sequence>
@@ -175,7 +175,7 @@
 	</element>
 	<element name="solicitacaoStatusAutorizacaoWS">
 		<annotation>
-			<documentation>Prestador solicita status de pedido de autorizaÃ§Ã£o</documentation>
+			<documentation>Prestador solicita status de pedido de autorização</documentation>
 		</annotation>
 		<complexType>
 			<sequence>
@@ -189,7 +189,7 @@
 	</element>
 	<element name="situacaoAutorizacaoWS">
 		<annotation>
-			<documentation>Operadora responde status de autorizaÃ§Ã£o</documentation>
+			<documentation>Operadora responde status de autorização</documentation>
 		</annotation>
 		<complexType>
 			<sequence>
@@ -217,7 +217,7 @@
 	</element>
 	<element name="situacaoProtocoloWS">
 		<annotation>
-			<documentation>Operadora responde situaÃ§Ã£o do(s) protocolo(s)</documentation>
+			<documentation>Operadora responde situação do(s) protocolo(s)</documentation>
 		</annotation>
 		<complexType>
 			<sequence>
@@ -259,7 +259,7 @@
 	</element>
 	<element name="loteAnexoWS">
 		<annotation>
-			<documentation>Prestador envia solicitaÃ§Ã£o de quimio, radio e opme</documentation>
+			<documentation>Prestador envia solicitação de quimio, radio e opme</documentation>
 		</annotation>
 		<complexType>
 			<sequence>
@@ -308,7 +308,7 @@
 	</element>
 	<element name="situacaoProtocoloRecursoWS">
 		<annotation>
-			<documentation>Operadora responde situaÃ§Ã£o do protocolo de recurso de glosa</documentation>
+			<documentation>Operadora responde situação do protocolo de recurso de glosa</documentation>
 		</annotation>
 		<complexType>
 			<sequence>
@@ -320,7 +320,7 @@
 			</sequence>
 		</complexType>
 	</element>
-	<!-- incluido na versÃ£o 4.00.00 -->
+	<!-- incluido na versão 4.00.00 -->
 	<element name="envioDocumentoWS">
 		<complexType>
 			<sequence>
@@ -332,7 +332,7 @@
 			</sequence>
 		</complexType>
 	</element>
-	<!-- incluido na versÃ£o 4.00.00 -->
+	<!-- incluido na versão 4.00.00 -->
 	<element name="reciboDocumentosWS">
 		<complexType>
 			<sequence>

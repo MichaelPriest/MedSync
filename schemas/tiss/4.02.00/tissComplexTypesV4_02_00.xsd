@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="ISO-8859-1"?>
 <!-- edited with XMLSpy v2011 sp1 (http://www.altova.com) by End User (free.org) -->
-<!-- DefiniÃ§Ã£o dos tipos complexos - PadrÃ£o TISS -->
+<!-- Definição dos tipos complexos - Padrão TISS -->
 <schema xmlns="http://www.w3.org/2001/XMLSchema" xmlns:ans="http://www.ans.gov.br/padroes/tiss/schemas" targetNamespace="http://www.ans.gov.br/padroes/tiss/schemas" elementFormDefault="qualified">
-	<!--VERSÃƒO TISS 4.01.00 - TissComplexTypesV4_02_00-->
+	<!--VERSÃO TISS 4.01.00 - TissComplexTypesV4_02_00-->
 	<include schemaLocation="tissSimpleTypesV4_02_00.xsd"/>
 	<include schemaLocation="tissGuiasV4_02_00.xsd"/>
 	<complexType name="ct_anexoCabecalho">
@@ -97,7 +97,7 @@
 			<element name="atendimentoRN" type="ans:dm_simNao"/>
 			<element name="tipoIdent" type="ans:dm_tipoIdent" minOccurs="0"/>
 			<element name="identificadorBeneficiario" type="base64Binary" minOccurs="0"/>
-			<!-- retirados na versÃ£o 4.00.00
+			<!-- retirados na versão 4.00.00
 			<element name="nomeBeneficiario" type="ans:st_texto70"/>
 			<element name="numeroCNS" type="ans:st_texto15" minOccurs="0"/>
 			<element name="templateBiometrico" type="base64Binary" minOccurs="0"/>
@@ -106,7 +106,7 @@
 	</complexType>
 	<complexType name="ct_contaMedicaResumo">
 		<annotation>
-			<documentation>utilizado no demonstrativo de anÃ¡lise de conta</documentation>
+			<documentation>utilizado no demonstrativo de análise de conta</documentation>
 		</annotation>
 		<sequence>
 			<element name="numeroLotePrestador" type="ans:st_texto12"/>
@@ -120,7 +120,7 @@
 						<element name="numeroGuiaPrestador" type="ans:st_texto20"/>
 						<element name="numeroGuiaOperadora" type="ans:st_texto20" minOccurs="0"/>
 						<element name="senha" type="ans:st_texto20" minOccurs="0"/>
-						<!-- retirado na versÃ£o 4.00.00
+						<!-- retirado na versão 4.00.00
 						<element name="nomeBeneficiario" type="ans:st_texto70"/>
 						-->
 						<element name="numeroCarteira" type="ans:st_texto20"/>
@@ -174,7 +174,7 @@
 			<element name="cnpjContratado" type="ans:st_CNPJ"/>
 		</choice>
 		<!--<sequence>-->
-		<!-- retirado na versÃ£o 4.00.00
+		<!-- retirado na versão 4.00.00
 			<element name="nomeContratado" type="ans:st_texto70"/>
 			-->
 		<!--</sequence>-->
@@ -275,7 +275,7 @@
 	</complexType>
 	<complexType name="ct_demonstrativoSolicitacao">
 		<annotation>
-			<documentation>estrutura para solicitaÃ§Ã£o de demonstrativo de pagamento</documentation>
+			<documentation>estrutura para solicitação de demonstrativo de pagamento</documentation>
 		</annotation>
 		<choice>
 			<element name="demonstrativoPagamento">
@@ -356,7 +356,7 @@
 			<element name="codValidacao" type="ans:st_texto10" minOccurs="0"/>
 			<element name="validadeCarteira" type="ans:st_data" minOccurs="0"/>
 			<element name="nomeBeneficiario" type="ans:st_texto70"/>
-			<!-- retirado na versÃ£o 4.00.00
+			<!-- retirado na versão 4.00.00
 			<element name="numeroCNS" type="ans:st_texto15" minOccurs="0"/>
 			-->
 			<element name="nomeSocialBeneficiario" type="ans:st_texto70" minOccurs="0"/>
@@ -462,10 +462,10 @@
 		<sequence>
 			<element name="dadosPrestador" type="ans:ct_contratadoDados"/>
 			<element name="numeroCarteira" type="ans:st_texto20"/>
-			<!-- retirado na versÃ£o 4.00.00
+			<!-- retirado na versão 4.00.00
 			<element name="nomeBeneficiario" type="ans:st_texto70"/>
 			-->
-			<!-- retirado na versÃ£o 4.00.00
+			<!-- retirado na versão 4.00.00
 			<element name="numeroCNS" type="ans:st_texto15" minOccurs="0"/>
 			-->
 			<element name="tipoIdent" type="ans:dm_tipoIdent" minOccurs="0"/>
@@ -653,15 +653,15 @@
 			<element name="codValidacao" type="ans:st_texto10" minOccurs="0"/>
 			<element name="numeroCarteira" type="ans:st_texto20"/>
 			<element name="atendimentoRN" type="ans:dm_simNao"/>
-			<!-- retirado na versÃ£o 4.00.00
+			<!-- retirado na versão 4.00.00
 			<element name="nomeBeneficiario" type="ans:st_texto70"/>
 			-->
-			<!-- retirado na versÃ£o 4.00.00
+			<!-- retirado na versão 4.00.00
 			<element name="numeroCNS" type="ans:st_texto15" minOccurs="0"/>
 			-->
 			<element name="tipoIdent" type="ans:dm_tipoIdent" minOccurs="0"/>
 			<element name="identificadorBeneficiario" type="base64Binary" minOccurs="0"/>
-			<!-- retirado na versÃ£o 4.00.00
+			<!-- retirado na versão 4.00.00
 			<element name="templateBiometrico" type="base64Binary" minOccurs="0"/>
 			-->
 			<element name="vlInformadoGuia" type="ans:ct_valorTotal" minOccurs="0"/>
@@ -792,7 +792,7 @@
 	</complexType>
 	<complexType name="ct_loteStatus">
 		<annotation>
-			<documentation>resposta a uma solicitaÃ§Ã£o de situaÃ§Ã£o de protocolo</documentation>
+			<documentation>resposta a uma solicitação de situação de protocolo</documentation>
 		</annotation>
 		<sequence>
 			<element name="statusProtocolo" type="ans:dm_statusProtocolo"/>
@@ -824,7 +824,7 @@
 	</complexType>
 	<complexType name="ct_loteAnexoStatus">
 		<annotation>
-			<documentation>resposta a uma solicitaÃ§Ã£o de situaÃ§Ã£o de protocolo</documentation>
+			<documentation>resposta a uma solicitação de situação de protocolo</documentation>
 		</annotation>
 		<sequence>
 			<element name="statusProtocolo" type="ans:dm_statusProtocolo"/>
@@ -1193,7 +1193,7 @@
 	</complexType>
 	<complexType name="ct_protocoloStatus">
 		<annotation>
-			<documentation> estrutura utilizada na resposta da operadora sobre a situaÃ§Ã£o do protocolo</documentation>
+			<documentation> estrutura utilizada na resposta da operadora sobre a situação do protocolo</documentation>
 		</annotation>
 		<sequence>
 			<element name="identificacaoOperadora" type="ans:st_registroANS"/>
@@ -1212,7 +1212,7 @@
 	</complexType>
 	<complexType name="ct_protocoloAnexoStatus">
 		<annotation>
-			<documentation> estrutura utilizada na resposta da operadora sobre a situaÃ§Ã£o do protocolo</documentation>
+			<documentation> estrutura utilizada na resposta da operadora sobre a situação do protocolo</documentation>
 		</annotation>
 		<sequence>
 			<element name="identificacaoOperadora" type="ans:st_registroANS"/>
@@ -1316,7 +1316,7 @@
 	</complexType>
 	<complexType name="ct_reciboComunicacao">
 		<choice>
-			<!-- retirado na versÃ£o 4.00.00
+			<!-- retirado na versão 4.00.00
 			<element name="mensagemErro" type="ans:ct_motivoGlosa"/>
 			-->
 			<element name="mensagemErro" type="ans:ct_motivoGlosa"/>
@@ -1326,7 +1326,7 @@
 	<complexType name="ct_respostaElegibilidade">
 		<choice>
 			<element name="codigoGlosa" type="ans:ct_motivoGlosa"/>
-			<!-- retirado na versÃ£o 4.00.00
+			<!-- retirado na versão 4.00.00
 			<element name="mensagemErro" type="ans:ct_motivoGlosa"/>
 			-->
 			<element name="reciboElegibilidade" type="ans:ct_elegibilidadeRecibo"/>
@@ -1481,7 +1481,7 @@
 			<element name="valorLiberado" type="ans:st_decimal10-2"/>
 		</sequence>
 	</complexType>
-	<!-- incluido na versÃ£o 4.00.00-->
+	<!-- incluido na versão 4.00.00-->
 	<complexType name="ct_envioDocumentos">
 		<sequence>
 			<element name="numeroLote" type="ans:st_texto12" minOccurs="0"/>
@@ -1497,7 +1497,7 @@
 			<element name="observacao" type="ans:st_texto500" minOccurs="0"/>
 		</sequence>
 	</complexType>
-	<!-- incluido na versÃ£o 4.00.00-->
+	<!-- incluido na versão 4.00.00-->
 	<complexType name="ct_reciboDocumentos">
 		<sequence>
 			<element name="numeroLote" type="ans:st_texto12" minOccurs="0"/>

@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="ISO-8859-1"?>
 <!-- edited with XMLSpy v2011 sp1 (http://www.altova.com) by End User (free.org) -->
 <schema xmlns:ds="http://www.w3.org/2000/09/xmldsig#" xmlns="http://www.w3.org/2001/XMLSchema" xmlns:ans="http://www.ans.gov.br/padroes/tiss/schemas" targetNamespace="http://www.ans.gov.br/padroes/tiss/schemas" elementFormDefault="qualified">
-	<!--VERSÃƒO TISS 4.01.00 - TissGuiasv4_02_00-->
+	<!--VERSÃO TISS 4.01.00 - TissGuiasv4_02_00-->
 	<include schemaLocation="tissAssinaturaDigital_v1.01.xsd"/>
 	<include schemaLocation="tissSimpleTypesV4_02_00.xsd"/>
 	<include schemaLocation="tissComplexTypesV4_02_00.xsd"/>
-	<!--************************************************ OPME SOLICITAÃ‡ÃƒO  ************************************ -->
+	<!--************************************************ OPME SOLICITAÇÃO  ************************************ -->
 	<complexType name="ctm_anexoSolicitacaoOPME">
 		<sequence>
 			<element name="cabecalhoAnexo" type="ans:ct_anexoCabecalho"/>
@@ -119,7 +119,7 @@
 			<element name="emailProfissional" type="ans:st_texto60" minOccurs="0"/>
 		</sequence>
 	</complexType>
-	<!-- Utilizado na resposta da operadora na autorizaÃ§Ã£o de solic prorrogaÃ§Ã£o de internaÃ§Ã£o -->
+	<!-- Utilizado na resposta da operadora na autorização de solic prorrogação de internação -->
 	<complexType name="ctm_autorizacaoProrrogacao">
 		<sequence>
 			<element name="autorizacaoDosServicos" type="ans:ctm_autorizacaoServico"/>
@@ -129,7 +129,7 @@
 			<element name="justificativaOperadora" type="ans:st_texto500" minOccurs="0"/>
 		</sequence>
 	</complexType>
-	<!--  Utilizado na resposta da operadora na autorizaÃ§Ã£o de solicitacao de internaÃ§Ã£o  -->
+	<!--  Utilizado na resposta da operadora na autorização de solicitacao de internação  -->
 	<complexType name="ctm_autorizacaoInternacao">
 		<sequence>
 			<element name="autorizacaoDosServicos" type="ans:ctm_autorizacaoServico"/>
@@ -138,7 +138,7 @@
 			<element name="tipoAcomodacaoAutorizada" type="ans:dm_tipoAcomodacao" minOccurs="0"/>
 		</sequence>
 	</complexType>
-	<!-- Utilizado na resposta da operadora ao recebimento dos anexo de soliccitaÃ§Ã£o de OPME -->
+	<!-- Utilizado na resposta da operadora ao recebimento dos anexo de soliccitação de OPME -->
 	<complexType name="ctm_autorizacaoOPME">
 		<sequence>
 			<element name="dadosAutorizacao" type="ans:ct_autorizacaoDados"/>
@@ -168,7 +168,7 @@
 			<element name="dadosAutorizacao" type="ans:ct_autorizacaoDados"/>
 			<element name="numeroCarteira" type="ans:st_texto20"/>
 			<element name="nomeBeneficiario" type="ans:st_texto70"/>
-			<!--removido da versÃ£o 4.00.00
+			<!--removido da versão 4.00.00
 			<element name="numeroCNS" type="ans:st_texto15" minOccurs="0"/>
 			-->
 			<element name="nomeSocialBeneficiario" type="ans:st_texto70" minOccurs="0"/>
@@ -213,7 +213,7 @@
 			<element name="numeroCarteira" type="ans:st_texto20"/>
 			<element name="statusSolicitacao" type="ans:dm_statusSolicitacao"/>
 			<element name="nomeBeneficiario" type="ans:st_texto70"/>
-			<!--retirado na versÃ£o 4.00.00
+			<!--retirado na versão 4.00.00
 			<element name="numeroCNS" type="ans:st_texto15" minOccurs="0"/>
 			-->
 			<element name="nomeSocialBeneficiario" type="ans:st_texto70" minOccurs="0"/>
@@ -261,7 +261,7 @@
 			</element>
 		</sequence>
 	</complexType>
-	<!-- Utilizado na resposta da operadora na autorizaÃ§Ã£o de solic de internaÃ§Ã£o e de prorrogaÃ§Ã£o de internaÃ§Ã£o -->
+	<!-- Utilizado na resposta da operadora na autorização de solic de internação e de prorrogação de internação -->
 	<complexType name="ctm_autorizacaoServico">
 		<sequence>
 			<element name="dadosAutorizacao" type="ans:ct_autorizacaoDados"/>
@@ -282,10 +282,10 @@
 			<element name="motivosNegativa" minOccurs="0">
 				<complexType>
 					<sequence>
-						<!-- alterado na versÃ£o 4.00.00
+						<!-- alterado na versão 4.00.00
 						<element name="motivoNegativa" type="ans:ct_motivoGlosa" maxOccurs="unbounded"/>
 						-->
-						<!-- alterado na versÃ£o 4.00.00 -->
+						<!-- alterado na versão 4.00.00 -->
 						<element name="codigoGlosa" type="ans:dm_tipoGlosa" maxOccurs="unbounded"/>
 					</sequence>
 				</complexType>
@@ -337,7 +337,7 @@
 	<complexType name="ctm_beneficiarioComunicacaoRecibo">
 		<sequence>
 			<element name="statusComunicacao" type="ans:dm_simNao"/>
-			<!-- alterado na versÃ£o 4.00.00
+			<!-- alterado na versão 4.00.00
 			<element name="beneficiarioComunicacao" type="ans:ctm_beneficiarioComunicacao"/>
 			-->
 			<element name="beneficiarioComunicacaoRet" type="ans:ctm_beneficiarioComunicacaoRet"/>
@@ -537,7 +537,7 @@
 				<complexType>
 					<sequence>
 						<element name="numeroCarteira" type="ans:st_texto20"/>
-						<!-- retirado na versÃ£o 4.00.00
+						<!-- retirado na versão 4.00.00
 						<element name="nomeBeneficiario" type="ans:st_texto70"/>
 						-->
 						<element name="atendimentoRN" type="ans:dm_simNao"/>
@@ -565,7 +565,7 @@
 				<complexType>
 					<sequence>
 						<element name="codigonaOperadora" type="ans:st_texto14"/>
-						<!-- retirado na versÃ£o 4.00.00
+						<!-- retirado na versão 4.00.00
 						<element name="nomeContratadoExecutante" type="ans:st_texto70"/>
 						-->
 						<element name="cnesContratadoExecutante" type="ans:st_texto7"/>
@@ -732,8 +732,8 @@
 			</element>
 		</sequence>
 	</complexType>
-	<!-- Fim da solicitaÃ§Ã£o de internaÃ§Ã£o -->
-	<!--============================= GUIA DE SOLICITACAO DE PRORROGAÃ‡ÃƒO DE INTERNACAO ===========================-->
+	<!-- Fim da solicitação de internação -->
+	<!--============================= GUIA DE SOLICITACAO DE PRORROGAÇÃO DE INTERNACAO ===========================-->
 	<complexType name="ctm_prorrogacaoSolicitacaoGuia">
 		<sequence>
 			<element name="registroANS" type="ans:st_registroANS"/>
@@ -743,12 +743,12 @@
 				<complexType>
 					<sequence>
 						<element name="numeroCarteira" type="ans:st_texto20"/>
-						<!-- retirado na versÃ£o 4.00.00
+						<!-- retirado na versão 4.00.00
 						<element name="nomeBeneficiario" type="ans:st_texto70"/>
 						-->
 						<element name="tipoIdent" type="ans:dm_tipoIdent" minOccurs="0"/>
 						<element name="identificadorBeneficiario" type="base64Binary" minOccurs="0"/>
-						<!-- retirado na versÃ£o 4.00.00
+						<!-- retirado na versão 4.00.00
 						<element name="templateBiometrico" type="base64Binary" minOccurs="0"/>
 						-->
 					</sequence>
@@ -788,7 +788,7 @@
 			<element name="dataSolicitacao" type="ans:st_data"/>
 		</sequence>
 	</complexType>
-	<!-- Fim da solicitaÃ§Ã£o de prorrogaÃ§Ã£o de internaÃ§Ã£o -->
+	<!-- Fim da solicitação de prorrogação de internação -->
 	<complexType name="ctm_sp-sadtAtendimento">
 		<sequence>
 			<element name="tipoAtendimento" type="ans:dm_tipoAtendimento"/>
@@ -799,7 +799,7 @@
 			<element name="saudeOcupacional" type="ans:dm_saudeOcupacional" minOccurs="0"/>
 		</sequence>
 	</complexType>
-	<!-- estrutura das solicitaÃ§Ãµes de autorizaÃ§Ã£o do prestador para a operadora  de sp_sadt, internaÃ§Ã£o e prorrogaÃ§Ã£o -->
+	<!-- estrutura das solicitações de autorização do prestador para a operadora  de sp_sadt, internação e prorrogação -->
 	<complexType name="ctm_solicitacaoLote">
 		<choice>
 			<element name="solicitacaoSP-SADT" type="ans:ctm_sp-sadtSolicitacaoGuia"/>
@@ -808,7 +808,7 @@
 			<element name="solicitacaoOdontologia" type="ans:cto_odontoSolicitacaoGuia"/>
 		</choice>
 	</complexType>
-	<!--============================= GUIA DE SOLICITACAO DE SP E SADT (execuÃ§Ã£o) ==============-->
+	<!--============================= GUIA DE SOLICITACAO DE SP E SADT (execução) ==============-->
 	<complexType name="ctm_sp-sadtGuia">
 		<sequence>
 			<element name="cabecalhoGuia">
@@ -839,7 +839,7 @@
 						<element name="dataSolicitacao" type="ans:st_data" minOccurs="0"/>
 						<element name="caraterAtendimento" type="ans:dm_caraterAtendimento"/>
 						<element name="indicacaoClinica" type="ans:st_texto500" minOccurs="0"/>
-						<!-- incluido na versÃ£o 4.00.00 -->
+						<!-- incluido na versão 4.00.00 -->
 						<element name="indCobEspecial" type="ans:dm_cobEsp" minOccurs="0"/>
 					</sequence>
 				</complexType>
@@ -902,7 +902,7 @@
 				<complexType>
 					<sequence>
 						<element name="codigonaOperadora" type="ans:st_texto14"/>
-						<!-- retirado na versÃ£o  4.00.00
+						<!-- retirado na versão  4.00.00
 						<element name="nomeContratado" type="ans:st_texto70"/>
 						-->
 						<element name="CNES" type="ans:st_texto7"/>
@@ -940,7 +940,7 @@
 							<complexType>
 								<sequence>
 									<element name="codigoGlosaProtocolo" type="ans:dm_tipoGlosa"/>
-									<!-- alterado na versÃ£o 4.00.00 -->
+									<!-- alterado na versão 4.00.00 -->
 									<element name="justificativaProtocolo" type="ans:st_texto500"/>
 								</sequence>
 							</complexType>
@@ -958,7 +958,7 @@
 													<complexType>
 														<sequence>
 															<element name="codGlosaGuia" type="ans:dm_tipoGlosa"/>
-															<!-- alterado na versÃ£o 4.00.00 -->
+															<!-- alterado na versão 4.00.00 -->
 															<element name="justificativaGuia" type="ans:st_texto500"/>
 														</sequence>
 													</complexType>
@@ -973,7 +973,7 @@
 															<element name="grauParticipacao" type="ans:dm_grauPart" minOccurs="0"/>
 															<element name="codGlosaItem" type="ans:dm_tipoGlosa"/>
 															<element name="valorRecursado" type="ans:st_decimal10-2"/>
-															<!--alterado na versÃ£o 4.00.00 -->
+															<!--alterado na versão 4.00.00 -->
 															<element name="justificativaItem" type="ans:st_texto500"/>
 														</sequence>
 													</complexType>
@@ -991,19 +991,19 @@
 			<element name="dataRecurso" type="ans:st_data"/>
 		</sequence>
 	</complexType>
-	<!-- Utilizado na resposta da operadora na autorizaÃ§Ã£o de serviÃ§os da odontologia -->
+	<!-- Utilizado na resposta da operadora na autorização de serviços da odontologia -->
 	<complexType name="cto_autorizacaoServico">
 		<sequence>
 			<element name="dadosAutorizacao" type="ans:ct_autorizacaoDados"/>
 			<element name="numeroCarteira" type="ans:st_texto20"/>
 			<element name="nomeBeneficiario" type="ans:st_texto70"/>
-			<!-- retirado na versÃ£o 4.00.00
+			<!-- retirado na versão 4.00.00
 			<element name="numeroCNS" type="ans:st_texto15" minOccurs="0"/>
 			-->
 			<element name="nomeSocialBeneficiario" type="ans:st_texto70" minOccurs="0"/>
 			<element name="tipoIdent" type="ans:dm_tipoIdent" minOccurs="0"/>
 			<element name="identificadorBeneficiario" type="base64Binary" minOccurs="0"/>
-			<!-- retirado na versÃ£o 4.00.00
+			<!-- retirado na versão 4.00.00
 			<element name="templateBiometrico" type="base64Binary" minOccurs="0"/>
 			-->
 			<element name="statusSolicitacao" type="ans:dm_statusSolicitacao"/>
@@ -1040,7 +1040,7 @@
 			<element name="motivosNegativa" minOccurs="0">
 				<complexType>
 					<sequence>
-						<!-- alterado na versÃ£o 4.00.00		
+						<!-- alterado na versão 4.00.00		
 						<element name="motivoNegativa" type="ans:ct_motivoGlosa" maxOccurs="unbounded"/>
 						-->
 						<element name="codigoGlosa" type="ans:dm_tipoGlosa" maxOccurs="unbounded"/>
@@ -1049,14 +1049,14 @@
 			</element>
 		</sequence>
 	</complexType>
-	<!-- ========================= ANEXO ODONTOLOGIA SITUAÃ‡ÃƒO INICIAL ======================= -->
+	<!-- ========================= ANEXO ODONTOLOGIA SITUAÇÃO INICIAL ======================= -->
 	<complexType name="cto_anexoSituacaoInicial">
 		<sequence>
 			<element name="registroANS" type="ans:st_registroANS"/>
 			<element name="numeroGuiaAnexo" type="ans:st_texto20"/>
 			<element name="numeroGuiaReferenciada" type="ans:st_texto20"/>
 			<element name="numeroGuiaOperadora" type="ans:st_texto20" minOccurs="0"/>
-			<!-- reitrado na versÃ£o 4.00.00
+			<!-- reitrado na versão 4.00.00
 			<element name="nomeBeneficiario" type="ans:st_texto70"/>
 			-->
 			<element name="numeroCarteira" type="ans:st_texto20"/>
@@ -1152,7 +1152,7 @@
 												<element name="recurso" type="ans:dm_simNao"/>
 												<element name="nomeExecutante" type="ans:st_texto70"/>
 												<element name="carteiraBeneficiario" type="ans:st_texto20"/>
-												<!-- retirado na versÃ£o 4.00.00
+												<!-- retirado na versão 4.00.00
 												<element name="nomeBeneficiario" type="ans:st_texto70"/>
 												-->
 												<!-- PROCEDIMENTOS DA GUIA====================================================-->
@@ -1259,7 +1259,7 @@
 			<element name="observacao" type="ans:st_texto500" minOccurs="0"/>
 		</sequence>
 	</complexType>
-	<!--============== GUIA DE TRATAMENTO ODONTOLOGICO - COBRANÃ‡A ===========-->
+	<!--============== GUIA DE TRATAMENTO ODONTOLOGICO - COBRANÇA ===========-->
 	<complexType name="cto_guiaOdontologia">
 		<sequence>
 			<element name="registroANS" type="ans:st_registroANS"/>
@@ -1274,7 +1274,7 @@
 			<element name="dadosBeneficiario" type="ans:ct_beneficiarioDados"/>
 			<element name="planoBeneficiario" type="ans:st_texto40"/>
 			<element name="nomeEmpresa" type="ans:st_texto40" minOccurs="0"/>
-			<!-- retirado na versÃ£o 4.00.00
+			<!-- retirado na versão 4.00.00
 			<element name="numeroTelefone" type="ans:st_texto11" minOccurs="0"/>
 			<element name="nomeTitular" type="ans:st_texto70" minOccurs="0"/>
 			-->
@@ -1286,7 +1286,7 @@
 						<element name="ufSolic" type="ans:dm_UF" minOccurs="0"/>
 						<element name="cbosSolic" type="ans:dm_CBOS" minOccurs="0"/>
 						<element name="codigoProfExec" type="ans:st_texto14"/>
-						<!-- retirado na versÃ£o 4.00.00
+						<!-- retirado na versão 4.00.00
 						<element name="nomeProfExec" type="ans:st_texto70"/>
 						-->
 						<element name="croExec" type="ans:st_texto15"/>
@@ -1334,7 +1334,7 @@
 			<!--<element name="assinaturaDigitalGuia" type="ans:assinaturaDigital" minOccurs="0"/>-->
 		</sequence>
 	</complexType>
-	<!--============== GUIA DE TRATAMENTO ODONTOLOGICO - SOLICITAÃ‡ÃƒO===========-->
+	<!--============== GUIA DE TRATAMENTO ODONTOLOGICO - SOLICITAÇÃO===========-->
 	<complexType name="cto_odontoSolicitacaoGuia">
 		<sequence>
 			<element name="registroANS" type="ans:st_registroANS"/>
@@ -1345,12 +1345,12 @@
 			<element name="codValidacao" type="ans:st_texto10" minOccurs="0"/>
 			<element name="numeroCarteira" type="ans:st_texto20"/>
 			<element name="atendimentoRN" type="ans:dm_simNao"/>
-			<!-- retirado na versÃ£o 4.00.00
+			<!-- retirado na versão 4.00.00
 			<element name="numeroCNS" type="ans:st_texto15" minOccurs="0"/>
 			-->
 			<element name="tipoIdent" type="ans:dm_tipoIdent" minOccurs="0"/>
 			<element name="identificadorBeneficiario" type="base64Binary" minOccurs="0"/>
-			<!-- retirado na versÃ£o 4.00.00
+			<!-- retirado na versão 4.00.00
 			<element name="templateBiometrico" type="base64Binary" minOccurs="0"/>
 			-->
 			<element name="planoBeneficiario" type="ans:st_texto40"/>
