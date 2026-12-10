@@ -220,10 +220,14 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any, opti
   const guides = asArray(payload.guias)
   const analysisPending = !isTissAnalysisFinalized(protocolStatus) || guides.some((guide) => !isTissAnalysisFinalized(asObject(guide).situacao_guia))
   const glosaDivergente = Boolean(payload.glosa_divergente)
-  const glosaBlocked = analysisPending || glosaDivergente
-  const totalGlosa = glosaBlocked ? 0 : reportedGlosa
   const detailedGlosas = asArray(payload.glosas).filter((item) => asNumber(item?.valor_glosa) > 0)
-  const glosaSemDetalhamento = !glosaBlocked && totalGlosa > 0 && detailedGlosas.length === 0
+  // Uma glosa agregada sem motivo/item identificável é apenas informação da operadora.
+  // Mantemos o valor informado para auditoria, mas bloqueamos sua aplicação financeira.
+  const glosaSemDetalhamento = !analysisPending && !glosaDivergente && (
+    Boolean(payload.glosa_sem_detalhamento) || (reportedGlosa > 0 && detailedGlosas.length === 0)
+  )
+  const glosaBlocked = analysisPending || glosaDivergente || glosaSemDetalhamento
+  const totalGlosa = glosaBlocked ? 0 : reportedGlosa
   const analysisEntry: Record<string, any> = {
     origem: 'webservice_tiss', tiss_mensagem_id: queue.id, numero_demonstrativo: normalized.numero_demonstrativo || null,
     numero_protocolo: normalized.numero_protocolo || null, numero_lote: payload.numero_lote || conciliation.numero_lote || null,
