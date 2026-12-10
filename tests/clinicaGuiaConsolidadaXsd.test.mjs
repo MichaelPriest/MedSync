@@ -12,6 +12,9 @@ const edge = read('supabase/functions/integracao-tiss/index.ts')
 const registry = read('src/utils/tissVersionRegistry.js')
 const professionals = read('src/pages/app/clinica/ProfissionaisClinica.jsx')
 const supervisionMigration = read('supabase/migrations/20261210160000_clinica_estagiarios_supervisao_tiss.sql')
+const schemaValidation = read('supabase/functions/_shared/tissSchemaValidation.ts')
+const schema403 = read('supabase/functions/_shared/tissSchemas403.generated.ts')
+const schema403Main = read('schemas/tiss/4.03.00/tissWebServicesV4_03_00.xsd')
 
 test('consolidação exige beneficiário, senha, autorização e versão TISS idênticos', () => {
   assert.match(worker, /security definer/)
@@ -58,10 +61,15 @@ test('XML inclui equipeSadt por item e data concedida de autorização', () => {
   assert.match(edge, /profissional_execucao/)
 })
 
-test('guia consolidada não pode ser transmitida sem XSD validado', () => {
-  assert.match(edge, /guia\?\.campos_tiss\?\.consolidacaoAutorizacao/)
-  assert.match(edge, /xml_tiss\?\.validacao_xsd !== true/)
-  assert.match(edge, /valide o XML com o XSD oficial/)
+test('guia consolidada é validada no XSD oficial 4.03 antes de qualquer transmissão', () => {
+  assert.match(edge, /requiresConsolidatedXsd/)
+  assert.match(edge, /hasConsolidatedGuides/)
+  assert.match(edge, /assertTissPayloadBeforeTransport\(config, xml\)/)
+  assert.match(edge, /validacao_xsd_empacotada: true/)
+  assert.match(schemaValidation, /TISS_XSD_403_GZIP_BASE64_CHUNKS/)
+  assert.match(schemaValidation, /validateTissPayload\(xml, effectiveVersion\)/)
+  assert.match(schema403, /TISS_XSD_403_VERSION = '4.03.00'/)
+  assert.match(schema403Main, /<element name="loteGuiasWS">/)
   assert.match(registry, /version: '4\.03\.00'/)
   assert.match(registry.slice(registry.indexOf("version: '4.03.00'")), /wsdlToken: 'V4_03_00'/)
 })
