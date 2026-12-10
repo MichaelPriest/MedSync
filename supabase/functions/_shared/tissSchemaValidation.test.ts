@@ -333,9 +333,9 @@ Deno.test('TISS 4.02: fixture de referência valida com os schemas locais', asyn
 })
 
 Deno.test('TISS: versões anteriores a 4.01.00 são bloqueadas antes do transporte', () => {
-  const legacy = requestStatusProtocol({ ...portoConfig, versao_padrao: '3.05.00' }, '000582', '1234567890')
   let rejected = false
   try {
+    const legacy = '<mensagemTISS><cabecalho><Padrao>3.05.00</Padrao></cabecalho></mensagemTISS>'
     assertTissPayloadBeforeTransport({ ...portoConfig, versao_padrao: '3.05.00' }, legacy)
   } catch (error) {
     rejected = /Versão TISS 3.05.00 não suportada/i.test(String((error as Error)?.message || ''))
