@@ -48,7 +48,7 @@ const vazio = {
   complemento: '', bairro: '', cidade: '', uf: '', chavePix: '', banco: '',
   agencia: '', conta: '', tipoConta: '', conselho: '', codigoConselhoAns: '',
   numeroConselho: '', ufConselho: '', cbo: '', especialidade: '', especialidadesAdicionais: [],
-  codigoPrestador: '', usuarioId: '', habilitadoTiss: false, ativo: true,
+  codigoPrestador: '', usuarioId: '', supervisorId: '', habilitadoTiss: false, ativo: true,
 }
 
 const contratoVazio = {
@@ -206,6 +206,7 @@ export default function ProfissionaisClinica() {
       especialidadesAdicionais: Array.isArray(profissional.especialidades_adicionais) ? profissional.especialidades_adicionais : [],
       codigoPrestador: profissional.codigo_prestador || '',
       usuarioId: profissional.auth_user_id || '',
+      supervisorId: profissional.supervisor_id || '',
       habilitadoTiss: profissional.habilitado_tiss === true,
       ativo: profissional.ativo !== false,
     })
@@ -487,6 +488,7 @@ export default function ProfissionaisClinica() {
     [lista, busca]
   )
 
+  const supervisoresDisponiveis = useMemo(() => lista.filter((p) => p.id !== editandoId && p.ativo !== false && !p.supervisor_id && p.habilitado_tiss === true && p.codigo_conselho_ans && p.numero_conselho && p.uf_conselho && (!form.cbo || p.cbo === form.cbo || (p.especialidades_adicionais || []).some((item) => item.cbo === form.cbo && item.codigo_conselho_ans && item.numero_conselho && item.uf_conselho))), [lista, editandoId, form.cbo])
   const habilitados = useMemo(() => lista.filter((p) => p.habilitado_tiss).length, [lista])
   const pendentesTiss = useMemo(() => lista.filter((p) => !p.habilitado_tiss).length, [lista])
   const vinculadosUsuario = useMemo(() => lista.filter((p) => Boolean(p.auth_user_id)).length, [lista])
@@ -621,6 +623,13 @@ export default function ProfissionaisClinica() {
             </ClinicFormField>
           </ClinicFormSection>
 
+          <ClinicFormSection title="Vínculo de estágio e supervisão" description="O estagiário permanece como executor nos registros internos; o supervisor habilitado fornece a identificação profissional exigida no TISS." icon={ShieldCheck} tone="violet">
+            <ClinicFormField label="Supervisor responsável" hint="Deixe vazio para um profissional regular. Ao selecionar um supervisor, este cadastro será tratado como estagiário e não exigirá conselho próprio para o XML.">
+              <ClinicCombobox value={form.supervisorId} onChange={(value) => setForm((current) => ({ ...current, supervisorId: value, habilitadoTiss: value ? false : current.habilitadoTiss }))} placeholder="Sem supervisor (profissional regular)" searchPlaceholder="Buscar supervisor habilitado..." options={supervisoresDisponiveis.map((p) => ({ value: p.id, label: p.nome, description: `${p.cbo || 'CBO não informado'} · ${p.conselho || 'Conselho'} ${p.numero_conselho || ''}/${p.uf_conselho || ''}` }))} />
+            </ClinicFormField>
+            {form.supervisorId ? <p className="rounded-lg border border-violet-200 bg-violet-50 p-3 text-xs leading-5 text-violet-900">Cadastro configurado como estagiário. O nome do estagiário continuará na agenda e no prontuário; o XML utilizará o supervisor e o registro profissional correspondente à CBO do atendimento.</p> : null}
+          </ClinicFormSection>
+
           <ClinicFormSection title="Habilitação profissional TISS" description="Ative apenas quando os dados de conselho e CBO forem reais e completos." icon={ShieldCheck}>
             <label className={`mb-4 flex cursor-pointer items-start justify-between gap-4 rounded-xl border p-4 ${form.habilitadoTiss ? 'border-emerald-200 bg-emerald-50/50' : 'border-slate-200 bg-slate-50/50'}`}>
               <div className="flex gap-3">
@@ -630,7 +639,7 @@ export default function ProfissionaisClinica() {
                   <p className="mt-1 text-xs leading-5 text-slate-500">Ao ativar, CBO, conselho, número e UF passam a ser obrigatórios.</p>
                 </div>
               </div>
-              <input type="checkbox" checked={form.habilitadoTiss} onChange={(e) => setForm({ ...form, habilitadoTiss: e.target.checked })} className="mt-1 h-5 w-5 rounded border-slate-300 text-emerald-600" />
+              <input type="checkbox" disabled={Boolean(form.supervisorId)} checked={form.habilitadoTiss} onChange={(e) => setForm({ ...form, habilitadoTiss: e.target.checked })} className="mt-1 h-5 w-5 rounded border-slate-300 text-emerald-600" />
             </label>
             <ClinicFormGrid>
               <ClinicFormField label="CBO principal — TUSS 24" required={form.habilitadoTiss}>
