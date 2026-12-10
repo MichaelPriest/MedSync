@@ -7,6 +7,11 @@ const common = {
   cancelButtonColor: '#64748b',
   reverseButtons: true,
   focusCancel: true,
+  // SweetAlert2 is rendered in a portal on document.body; keep it above patient drawers/modals.
+  didOpen: (popup) => {
+    const container = popup?.closest('.swal2-container')
+    if (container) container.style.zIndex = '20000'
+  },
 }
 
 const escapeHtml = (value = '') => String(value)
