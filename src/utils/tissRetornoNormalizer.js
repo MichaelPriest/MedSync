@@ -316,6 +316,7 @@ const normalizeAnalysis = (xml) => {
     guias,
     glosas,
     glosa_divergente: glosaGeralDivergente || analises.some((item) => item.glosa_divergente),
+    glosa_sem_detalhamento: analises.some((item) => item.glosa_sem_detalhamento),
   }
 }
 
