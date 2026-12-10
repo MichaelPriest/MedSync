@@ -105,6 +105,9 @@ const normalizeGuide = (xml) => ({
   numero_guia_prestador: first(xml, ['numeroGuiaPrestador', 'numeroGuiaOrigem']),
   numero_guia_operadora: first(xml, ['numeroGuiaOperadora']),
   numero_carteira: first(xml, ['numeroCarteira', 'carteiraBeneficiario']),
+  situacao_guia: first(xml, ['situacaoGuia']),
+  codigo_glosa: first(xml, ['codigoGlosaGuia', 'codigoGlosa']),
+  descricao_glosa: first(xml, ['descricaoGlosaGuia', 'descricaoGlosa']),
   valor_informado: firstMoney(xml, ['valorInformadoGuia', 'valorTotalInformadoGuia', 'valorInformado']),
   valor_processado: firstMoney(xml, ['valorProcessadoGuia', 'valorTotalProcessadoGuia', 'valorProcessado']),
   valor_liberado: firstMoney(xml, ['valorLiberadoGuia', 'valorTotalLiberadoGuia', 'valorLiberado']),
@@ -142,6 +145,7 @@ const normalizeAnalysis = (xml) => {
   return {
     tipo_demonstrativo_ans: '2',
     numero_protocolo: first(scope, ['numeroProtocolo', 'numeroProtocoloPrestador']),
+    situacao_protocolo: first(scope, ['situacaoProtocolo']),
     numero_demonstrativo: first(scope, ['numeroDemonstrativoAnaliseConta', 'numeroDemonstrativo']),
     numero_lote: first(scope, ['numeroLote', 'numeroLotePrestador']),
     data_emissao: first(scope, ['dataEmissao', 'dataEmissaoDemonstrativo']),
