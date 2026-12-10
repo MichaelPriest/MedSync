@@ -1,59 +1,5 @@
 const VERSION_DEFINITIONS = [
   {
-    version: '3.05.00',
-    aliases: ['03.05.00', '3.05.00', '3_05_00', '03_05_00'],
-    ansCommunicationCode: '030500',
-    schemaToken: 'V3_05_00',
-    schemaVersion: '3.05.00',
-    xsdFiles: [
-      'tissSimpleTypesV3_04_02.xsd',
-      'tissComplexTypesV3_04_02.xsd',
-      'tissGuiasV3_05_00.xsd',
-      'tissV3_05_00.xsd',
-      'tissWebServicesV3_05_00.xsd',
-      'tissAssinaturaDigital_v1.01.xsd',
-      'xmldsig-core-schema.xsd',
-    ],
-    wsdlToken: 'V3_05_00',
-    generation: 3,
-  },
-  {
-    version: '4.00.00',
-    aliases: ['04.00.00', '4.00.00', '4_00_00', '04_00_00'],
-    ansCommunicationCode: '040000',
-    schemaToken: 'V4_00_00',
-    schemaVersion: '4.00.00',
-    xsdFiles: [
-      'tissSimpleTypesV4_00_00.xsd',
-      'tissComplexTypesV4_00_00.xsd',
-      'tissGuiasV4_00_00.xsd',
-      'tissV4_00_00.xsd',
-      'tissWebServicesV4_00_00.xsd',
-      'tissAssinaturaDigital_v1.01.xsd',
-      'xmldsig-core-schema.xsd',
-    ],
-    wsdlToken: 'V4_00_00',
-    generation: 4,
-  },
-  {
-    version: '4.00.01',
-    aliases: ['04.00.01', '4.00.01', '4_00_01', '04_00_01'],
-    ansCommunicationCode: '040001',
-    schemaToken: 'V4_00_01',
-    schemaVersion: '4.00.01',
-    xsdFiles: [
-      'tissSimpleTypesV4_00_01.xsd',
-      'tissComplexTypesV4_00_01.xsd',
-      'tissGuiasV4_00_01.xsd',
-      'tissV4_00_01.xsd',
-      'tissWebServicesV4_00_01.xsd',
-      'tissAssinaturaDigital_v1.01.xsd',
-      'xmldsig-core-schema.xsd',
-    ],
-    wsdlToken: 'V4_00_01',
-    generation: 4,
-  },
-  {
     version: '4.01.00',
     aliases: ['04.01.00', '4.01.00', '4_01_00', '04_01_00'],
     ansCommunicationCode: '040100',
@@ -110,7 +56,7 @@ const VERSION_DEFINITIONS = [
 ]
 
 export const TISS_VERSOES_SUPORTADAS = Object.freeze(VERSION_DEFINITIONS.map((item) => item.version))
-export const TISS_VERSAO_MINIMA = '3.05.00'
+export const TISS_VERSAO_MINIMA = '4.01.00'
 export const TISS_VERSAO_PREFERENCIAL_ATUAL = '4.03.00'
 export const TISS_VERSION_DEFINITIONS = Object.freeze(VERSION_DEFINITIONS.map((item) => Object.freeze({ ...item, xsdFiles: Object.freeze([...item.xsdFiles]) })))
 
