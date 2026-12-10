@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 const processor = read('supabase/functions/processar-tiss-retorno/index.ts')
-const analysis = read('supabase/functions/_shared/tissAnalysisApplication.ts')
 const resource = read('supabase/functions/_shared/tissResourceApplication.ts')
 const resourceParser = read('supabase/functions/_shared/tissResourceReturn.ts')
 const schema = read('supabase/functions/_shared/tissSchemaValidation.ts')
@@ -30,7 +29,7 @@ test('glosa não é inferida por diferença e não ganha item genérico sem moti
   assert.match(parser, /valor_glosa: valorGlosa,/)
   assert.doesNotMatch(parser, /Math\.max\(0, valorInformado - valorLiberado\)/)
   assert.match(processor, /Nunca inventa uma glosa genérica/)
-  assert.doesNotMatch(processor, /sequencial_item:\\s*'TOTAL'/)
+  assert.doesNotMatch(processor, /sequencial_item:\s*'TOTAL'/)
 })
 
 test('status de recurso usa dm_statusProtocolo sem deferir ou indeferir valores', () => {
