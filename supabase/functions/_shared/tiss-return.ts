@@ -1,4 +1,4 @@
-import { isTissAnalysisFinalized, normalizeTissDemonstrativeType, normalizeTissProtocolStatus } from './tissDomains.ts'
+import { normalizeTissDemonstrativeType, normalizeTissProtocolStatus } from './tissDomains.ts'
 
 export const TISS_RETURN_VERSIONS = Object.freeze([
   '3.05.00',
