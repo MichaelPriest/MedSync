@@ -1,5 +1,14 @@
 # Histórico das documentações
 
+## 10/12/2026 — Gestão de autorizações na Central do Paciente
+
+- Implementada gestão de autorizações TISS com atualização de dados e itens, cancelamento com justificativa e exclusão estritamente condicionada à ausência de vínculos.
+- Implementada exclusão controlada de rascunhos de autorizações antecipadas; edição e cancelamento preservam o versionamento.
+- Criada trilha de auditoria com snapshots, responsável, data e justificativa, protegida por tenant e perfil administrativo.
+- Documentadas as regras em [gestão de autorizações na Central do Paciente](clinica/GESTAO_AUTORIZACOES_CENTRAL_PACIENTE.md).
+- Incluídos testes estáticos de regressão. A aplicação da migration, CI e homologação visual permanecem etapas de validação separadas.
+
+
 ## 24/11/2026 — Clínica integrada
 
 - Criado [manual operacional da Clínica](clinica/MANUAL_OPERACIONAL_CLINICA.md) e [manual de autorizações e baixa sequencial](clinica/BAIXA_SEQUENCIAL_AUTORIZACOES.md).
