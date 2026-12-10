@@ -1,9 +1,6 @@
 import { normalizeTissDemonstrativeType, normalizeTissProtocolStatus } from './tissDomains.ts'
 
 export const TISS_RETURN_VERSIONS = Object.freeze([
-  '3.05.00',
-  '4.00.00',
-  '4.00.01',
   '4.01.00',
   '4.02.00',
   '4.03.00',
