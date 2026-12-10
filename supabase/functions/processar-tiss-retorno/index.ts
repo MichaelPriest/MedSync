@@ -191,7 +191,8 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any, opti
     versao_tiss: normalized.versao_tiss, data_emissao: payload.data_emissao || null,
     situacao_protocolo: protocolStatus || null,
     valor_informado: asNumber(totals.valor_informado), valor_processado: asNumber(totals.valor_processado),
-    valor_liberado: asNumber(totals.valor_liberado), valor_glosa: reportedGlosa, valor_glosa_aplicavel: totalGlosa,
+    valor_liberado: asNumber(totals.valor_liberado), valor_glosa: totalGlosa,
+    valor_glosa_informado_operadora: reportedGlosa, valor_glosa_aplicavel: totalGlosa,
     analise_pendente: analysisPending, glosa_sem_detalhamento: glosaSemDetalhamento,
     quantidade_guias: guides.length, storage_path: queue.storage_path,
   }
@@ -226,6 +227,7 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any, opti
         valor_processado: analysisEntry.valor_processado,
         valor_liberado: analysisEntry.valor_liberado,
         valor_glosa: analysisEntry.valor_glosa,
+        valor_glosa_informado_operadora: analysisEntry.valor_glosa_informado_operadora,
         valor_glosa_aplicavel: analysisEntry.valor_glosa_aplicavel,
         analise_pendente: analysisEntry.analise_pendente,
         glosa_sem_detalhamento: analysisEntry.glosa_sem_detalhamento,
