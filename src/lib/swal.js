@@ -10,7 +10,13 @@ const common = {
   // SweetAlert2 is rendered in a portal on document.body; keep it above patient drawers/modals.
   didOpen: (popup) => {
     const container = popup?.closest('.swal2-container')
-    if (container) container.style.zIndex = '20000'
+    if (container) {
+      // Radix modal dialogs disable pointer events on document.body while open.
+      // SweetAlert2 portals to body, so explicitly re-enable interaction on its layer.
+      container.style.zIndex = '20000'
+      container.style.pointerEvents = 'auto'
+      popup.style.pointerEvents = 'auto'
+    }
   },
 }
 
