@@ -683,14 +683,37 @@ async function processMessage(admin: any, tenantId: string, messageId: string, a
     else throw new Error(`Tipo TISS ainda não aplicável pelo processador: ${normalized.tipo_mensagem}.`)
 
     const completedAt = nowIso()
+    const summaryPayload = asObject(normalized.payload)
+    const summaryRawTotals = asObject(summaryPayload.totais)
+    const isAnalysisMessage = normalized.tipo_mensagem === TISS_RETURN_TYPES.ANALISE_CONTA
+    const summaryAnalysisPending = isAnalysisMessage && (
+      !isTissAnalysisFinalized(summaryPayload.situacao_protocolo) ||
+      asArray(summaryPayload.guias).some((guide) => !isTissAnalysisFinalized(asObject(guide).situacao_guia))
+    )
+    const summaryGlosaDivergente = isAnalysisMessage && Boolean(summaryPayload.glosa_divergente)
+    const summaryGlosaBlocked = summaryAnalysisPending || summaryGlosaDivergente
+    const summaryTotals = isAnalysisMessage ? {
+      ...summaryRawTotals,
+      valor_glosa: summaryGlosaBlocked ? 0 : asNumber(summaryRawTotals.valor_glosa),
+      valor_glosa_informado_operadora: asNumber(summaryRawTotals.valor_glosa),
+      valor_glosa_aplicavel: summaryGlosaBlocked ? 0 : asNumber(summaryRawTotals.valor_glosa),
+    } : summaryRawTotals
     const summary = {
       versao_tiss: normalized.versao_tiss, tipo_mensagem: normalized.tipo_mensagem,
       numero_protocolo: normalized.numero_protocolo || null, numero_demonstrativo: normalized.numero_demonstrativo || null,
-      totais: asObject(normalized.payload?.totais),
+      totais: summaryTotals,
+      ...(isAnalysisMessage ? {
+        totais_informados_operadora: summaryRawTotals,
+        analise_pendente: summaryAnalysisPending,
+        glosa_divergente: summaryGlosaDivergente,
+        glosa_requer_revisao: summaryGlosaBlocked,
+      } : {}),
       debitos_creditos: asArray(normalized.payload?.debitos_creditos),
       data_pagamento: normalized.payload?.data_pagamento || null,
       quantidade_guias: asArray(normalized.payload?.guias).length,
-      quantidade_glosas: asArray(normalized.payload?.glosas).length, quantidade_movimentos: asArray(normalized.payload?.movimentos).length,
+      quantidade_glosas: summaryGlosaBlocked ? 0 : asArray(normalized.payload?.glosas).length,
+      quantidade_glosas_informadas_operadora: asArray(normalized.payload?.glosas).length,
+      quantidade_movimentos: asArray(normalized.payload?.movimentos).length,
       quantidade_analises: asArray(normalized.payload?.analises).length,
       quantidade_grupos_recurso: Number(application?.grupos_processados || 0),
       validacao_xsd_ans: { validado: schemaValidation.validated, versao: schemaValidation.version, schema: schemaValidation.schema, source_manifest_sha256: schemaValidation.source_manifest_sha256 },
