@@ -31,7 +31,11 @@ export const guideLookupKeys = (guide: Record<string, any>) => {
   return keys
 }
 
-const statusForGuide = (guide: Record<string, any>) => {
+const PENDING_TISS_STATUSES = new Set(['1', '2', '7', '8', '9', '10'])
+const isPendingTissStatus = (value: unknown) => PENDING_TISS_STATUSES.has(String(value ?? '').trim())
+
+const statusForGuide = (guide: Record<string, any>, protocolStatus = '') => {
+  if (isPendingTissStatus(protocolStatus) || isPendingTissStatus(guide?.situacao_guia)) return 'pendente'
   const informed = Math.max(0, asNumber(guide?.valor_informado))
   const released = Math.max(0, asNumber(guide?.valor_liberado))
   const glosa = Math.max(0, asNumber(guide?.valor_glosa))
@@ -46,6 +50,8 @@ export async function materializeAnalysisGuides({ admin, queue, conciliation, no
   const totals = asObject(payload?.totais)
   const guides = asArray(payload?.guias).filter((guide) => guideLookupKeys(asObject(guide)).length > 0)
   if (!guides.length) return { total: 0, inserted: 0, updated: 0, idsByKey: {} as Record<string, string> }
+  const protocolStatus = String(payload?.situacao_protocolo ?? '').trim()
+  const analysisPending = isPendingTissStatus(protocolStatus) || guides.some((guide) => isPendingTissStatus(asObject(guide).situacao_guia))
 
   const { data: existing, error: existingError } = await admin.from('guias_tiss')
     .select('id, numero_guia_prestador, numero_guia_operadora, metadata')
@@ -81,16 +87,16 @@ export async function materializeAnalysisGuides({ admin, queue, conciliation, no
       valor_informado_guia: Math.max(0, asNumber(guide.valor_informado)),
       valor_processado_guia: Math.max(0, asNumber(guide.valor_processado)),
       valor_liberado_guia: Math.max(0, asNumber(guide.valor_liberado)),
-      valor_glosa_guia: Math.max(0, asNumber(guide.valor_glosa)),
+      valor_glosa_guia: analysisPending ? 0 : Math.max(0, asNumber(guide.valor_glosa)),
       valor_informado_protocolo: Math.max(0, asNumber(totals.valor_informado)),
       valor_processado_protocolo: Math.max(0, asNumber(totals.valor_processado)),
       valor_liberado_protocolo: Math.max(0, asNumber(totals.valor_liberado)),
-      valor_glosa_protocolo: Math.max(0, asNumber(totals.valor_glosa)),
+      valor_glosa_protocolo: analysisPending ? 0 : Math.max(0, asNumber(totals.valor_glosa)),
       valor_informado_geral: Math.max(0, asNumber(totals.valor_informado)),
       valor_processado_geral: Math.max(0, asNumber(totals.valor_processado)),
       valor_liberado_geral: Math.max(0, asNumber(totals.valor_liberado)),
-      valor_glosa_geral: Math.max(0, asNumber(totals.valor_glosa)),
-      status_conciliacao: statusForGuide(guide),
+      valor_glosa_geral: analysisPending ? 0 : Math.max(0, asNumber(totals.valor_glosa)),
+      status_conciliacao: statusForGuide(guide, protocolStatus),
       data_emissao: validDate(payload.data_emissao),
       metadata: {
         ...metadata,
@@ -103,6 +109,14 @@ export async function materializeAnalysisGuides({ admin, queue, conciliation, no
           numero_guia_operadora: guide.numero_guia_operadora || null,
           preservados_identificadores_originais: Boolean(existingRow),
         },
+        ...(analysisPending ? {
+          retorno_tiss_pendente: {
+            situacao_protocolo: protocolStatus || null,
+            situacao_guia: guide.situacao_guia || null,
+            valor_glosa_informado_operadora: Math.max(0, asNumber(guide.valor_glosa)),
+            aguardando_conclusao_analise: true,
+          },
+        } : { retorno_tiss_pendente: null }),
         analise_atualizada_em: nowIso(),
       },
       updated_at: nowIso(),
