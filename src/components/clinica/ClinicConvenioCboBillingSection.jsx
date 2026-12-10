@@ -84,7 +84,7 @@ export default function ClinicConvenioCboBillingSection({
   }
 
   const desativar = async (codigo) => {
-    if (!podeEditar || !window.confirm('Desativar esta regra de cobrança por CBO?')) return
+    if (!podeEditar || !await swalConfirmText('Desativar esta regra de cobrança por CBO?', { title: 'Desativar regra', confirmText: 'Desativar', danger: true })) return
     setSalvando(true)
     try {
       await desativarCodigoCboConvenioClinica({ tenantId, convenioId, codigoId: codigo.id })
