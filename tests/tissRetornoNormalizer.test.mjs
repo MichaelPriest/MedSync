@@ -237,3 +237,32 @@ test('rejeita versão fora da faixa suportada', () => {
     /Versão TISS não suportada/,
   )
 })
+test('preserva situação pendente do protocolo e das guias em análise de conta TISS 4.03.00', () => {
+  const xml = `<mensagemTISS xmlns="http://www.ans.gov.br/padroes/tiss/schemas/tissV4_03_00.xsd">
+    <cabecalho><Padrao>4.03.00</Padrao></cabecalho>
+    <demonstrativoRetorno><demonstrativoAnaliseConta>
+      <cabecalhoDemonstrativo><numeroDemonstrativo>442406</numeroDemonstrativo></cabecalhoDemonstrativo>
+      <dadosConta><dadosProtocolo>
+        <numeroLotePrestador>7</numeroLotePrestador>
+        <numeroProtocolo>1200562291</numeroProtocolo>
+        <situacaoProtocolo>1</situacaoProtocolo>
+        <valorInformadoProtocolo>3480</valorInformadoProtocolo>
+        <valorProcessadoProtocolo>0</valorProcessadoProtocolo>
+        <valorLiberadoProtocolo>0</valorLiberadoProtocolo>
+        <valorGlosaProtocolo>3480</valorGlosaProtocolo>
+        <relacaoGuias>
+          <numeroGuiaPrestador>101</numeroGuiaPrestador>
+          <situacaoGuia>8</situacaoGuia>
+          <valorInformadoGuia>535</valorInformadoGuia>
+          <valorProcessadoGuia>0</valorProcessadoGuia>
+          <valorLiberadoGuia>0</valorLiberadoGuia>
+          <valorGlosaGuia>535</valorGlosaGuia>
+        </relacaoGuias>
+      </dadosProtocolo></dadosConta>
+    </demonstrativoAnaliseConta></demonstrativoRetorno>
+  </mensagemTISS>`
+  const result = normalizeTissReturnXml(xml)
+  assert.equal(result.payload.situacao_protocolo, '1')
+  assert.equal(result.payload.guias[0].situacao_guia, '8')
+  assert.equal(result.payload.guias[0].valor_glosa, 535)
+})
