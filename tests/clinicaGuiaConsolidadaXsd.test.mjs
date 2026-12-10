@@ -10,6 +10,8 @@ const billing = read('src/pages/app/clinica/FaturamentoClinicaTiss.jsx')
 const xml = read('supabase/functions/_shared/tissClinicalLotRequest.ts')
 const edge = read('supabase/functions/integracao-tiss/index.ts')
 const registry = read('src/utils/tissVersionRegistry.js')
+const professionals = read('src/pages/app/clinica/ProfissionaisClinica.jsx')
+const supervisionMigration = read('supabase/migrations/20261210160000_clinica_estagiarios_supervisao_tiss.sql')
 
 test('consolidação exige beneficiário, senha, autorização e versão TISS idênticos', () => {
   assert.match(worker, /security definer/)
@@ -71,4 +73,18 @@ test('fluxo sequencial consolida automaticamente, interface permite agrupar guia
   assert.match(service, /export async function consolidarGuiasSadtClinica/)
   assert.match(billing, /Consolidar SP\/SADT/)
   assert.match(billing, /dataAutorizacaoConsolidacao/)
+})
+
+test('estagiário permanece como executor interno e supervisor fornece identidade TISS', () => {
+  assert.match(professionals, /supervisorId/)
+  assert.match(professionals, /Supervisor responsável/)
+  assert.match(service, /supervisor_id: clean\(profissional\.supervisorId\)/)
+  assert.match(supervisionMigration, /clinica_profissional_tiss_efetivo/)
+  assert.match(supervisionMigration, /SUPERVISOR_SEM_CBO_COMPATIVEL/)
+  assert.match(xml, /const resolverProfissionalTiss =/)
+  assert.match(xml, /professional\.supervisor/)
+  assert.match(xml, /supervisor\.habilitado_tiss !== true/)
+  assert.match(xml, /supervisor\.nome/)
+  assert.match(edge, /const supervisorIds =/)
+  assert.match(edge, /professional\.supervisor = professionalById/)
 })
