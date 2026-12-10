@@ -182,9 +182,11 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any, opti
   const protocolStatus = String(payload.situacao_protocolo || '').trim()
   const guides = asArray(payload.guias)
   const analysisPending = !isTissAnalysisFinalized(protocolStatus) || guides.some((guide) => !isTissAnalysisFinalized(asObject(guide).situacao_guia))
-  const totalGlosa = analysisPending ? 0 : reportedGlosa
+  const glosaDivergente = Boolean(payload.glosa_divergente)
+  const glosaBlocked = analysisPending || glosaDivergente
+  const totalGlosa = glosaBlocked ? 0 : reportedGlosa
   const detailedGlosas = asArray(payload.glosas).filter((item) => asNumber(item?.valor_glosa) > 0)
-  const glosaSemDetalhamento = !analysisPending && totalGlosa > 0 && detailedGlosas.length === 0
+  const glosaSemDetalhamento = !glosaBlocked && totalGlosa > 0 && detailedGlosas.length === 0
   const analysisEntry: Record<string, any> = {
     origem: 'webservice_tiss', tiss_mensagem_id: queue.id, numero_demonstrativo: normalized.numero_demonstrativo || null,
     numero_protocolo: normalized.numero_protocolo || null, numero_lote: payload.numero_lote || conciliation.numero_lote || null,
@@ -193,7 +195,8 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any, opti
     valor_informado: asNumber(totals.valor_informado), valor_processado: asNumber(totals.valor_processado),
     valor_liberado: asNumber(totals.valor_liberado), valor_glosa: totalGlosa,
     valor_glosa_informado_operadora: reportedGlosa, valor_glosa_aplicavel: totalGlosa,
-    analise_pendente: analysisPending, glosa_sem_detalhamento: glosaSemDetalhamento,
+    analise_pendente: analysisPending, glosa_divergente: glosaDivergente,
+    glosa_sem_detalhamento: glosaSemDetalhamento,
     quantidade_guias: guides.length, storage_path: queue.storage_path,
   }
   analysisEntry.chave_movimento = semanticAnalysisKey(analysisEntry)
@@ -201,7 +204,7 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any, opti
   const currentPaid = Math.max(0, asNumber(conciliation.valor_pago))
   const hasPayment = currentPaid > 0
   const currentStatus = String(conciliation.status || '')
-  const nextStatus = analysisPending
+  const nextStatus = glosaBlocked
     ? currentStatus
     : totalGlosa > 0
       ? (hasPayment ? 'conciliada_com_glosa' : 'com_glosa')
@@ -212,8 +215,8 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any, opti
     // Demonstrativo de análise e status de protocolo nunca comprovam pagamento.
     valor_pago: currentPaid,
     valor_pago_sem_recurso: asNumber(conciliation.valor_pago_sem_recurso),
-    valor_glosa: analysisPending ? asNumber(conciliation.valor_glosa) : totalGlosa,
-    valor_glosa_original: analysisPending
+    valor_glosa: glosaBlocked ? asNumber(conciliation.valor_glosa) : totalGlosa,
+    valor_glosa_original: glosaBlocked
       ? asNumber(conciliation.valor_glosa_original)
       : Math.max(asNumber(conciliation.valor_glosa_original), asNumber(conciliation.valor_glosa), totalGlosa),
     historico_pagamentos: asArray(conciliation.historico_pagamentos),
@@ -230,6 +233,7 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any, opti
         valor_glosa_informado_operadora: analysisEntry.valor_glosa_informado_operadora,
         valor_glosa_aplicavel: analysisEntry.valor_glosa_aplicavel,
         analise_pendente: analysisEntry.analise_pendente,
+        glosa_divergente: analysisEntry.glosa_divergente,
         glosa_sem_detalhamento: analysisEntry.glosa_sem_detalhamento,
         quantidade_guias: analysisEntry.quantidade_guias,
       },
@@ -243,11 +247,14 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any, opti
           aguardando_conclusao_analise: true,
         },
       } : { retorno_tiss_pendente: null }),
-      ...(glosaSemDetalhamento ? {
+      ...(glosaSemDetalhamento || glosaDivergente ? {
         glosa_tiss_requer_revisao: {
-          valor: totalGlosa,
-          motivo: 'O demonstrativo informa valor de glosa, mas não contém motivo/código ou detalhamento suficiente para criar itens de recurso.',
-          aguardando_detalhamento: true,
+          valor_informado_operadora: reportedGlosa,
+          valor_aplicavel: 0,
+          motivo: glosaDivergente
+            ? 'Os totais de glosa do protocolo, guias e itens não conferem entre si.'
+            : 'O demonstrativo informa valor de glosa, mas não contém motivo/código ou detalhamento suficiente para criar itens de recurso.',
+          aguardando_revisao: true,
         },
       } : {}),
       ultimo_retorno_tiss_em: nowIso(),
@@ -267,7 +274,7 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any, opti
 
   // Nunca inventa uma glosa genérica pelo saldo entre informado e liberado.
   // Só materializa itens que tenham valor e origem/código identificável no XML.
-  const glosaItems = analysisPending ? [] : detailedGlosas
+  const glosaItems = glosaBlocked ? [] : detailedGlosas
   const inserts: any[] = []
   for (const raw of glosaItems) {
     const item = asObject(raw)
@@ -312,7 +319,8 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any, opti
     guias_inseridas: guideResult.inserted, guias_atualizadas: guideResult.updated,
     glosas_inseridas: inserts.length, valor_glosa: totalGlosa, valor_glosa_informado: reportedGlosa,
     glosa_sem_detalhamento: glosaSemDetalhamento,
-    analise_pendente: analysisPending, valor_liberado: asNumber(totals.valor_liberado),
+    analise_pendente: analysisPending, glosa_divergente: glosaDivergente,
+    valor_liberado: asNumber(totals.valor_liberado),
     valor_pago_alterado: false,
   }
 }
@@ -591,6 +599,7 @@ async function processMessage(admin: any, tenantId: string, messageId: string, a
             totais: asObject(group.totais),
             guias: asArray(group.guias),
             glosas: asArray(group.glosas),
+            glosa_divergente: Boolean(group.glosa_divergente),
             analises: [group],
           }
           const scopedNormalized = { ...normalized, numero_protocolo: group.numero_protocolo || null, payload: scopedPayload }
