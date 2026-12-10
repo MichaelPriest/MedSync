@@ -47,7 +47,7 @@ export default function TabelasClinica() {
     <ClinicPageHeader title="Tabelas e Padrões TISS" description="Catálogo técnico da Clínica para versões de Comunicação, schemas XSD e tabelas auxiliares ANS." icon={Table2} eyebrow="Clínica › Tabelas TISS"/>
 
     <section className="grid gap-3 sm:grid-cols-3">
-      <ClinicMetricCard label="Versões suportadas" value={TISS_VERSION_DEFINITIONS.length} hint="3.05.00 até 4.03.00" icon={FileCode2} tone="sky"/>
+      <ClinicMetricCard label="Versões suportadas" value={TISS_VERSION_DEFINITIONS.length} hint="4.01.00 até 4.03.00" icon={FileCode2} tone="sky"/>
       <ClinicMetricCard label="XSDs catalogados" value={xsdCount} hint="artefatos efetivos por pacote" icon={ShieldCheck} tone="emerald"/>
       <ClinicMetricCard label="Versão preferencial" value={TISS_VERSAO_PREFERENCIAL_ATUAL} hint="Comunicação prestador-operadora" icon={BookOpen} tone="violet"/>
     </section>
