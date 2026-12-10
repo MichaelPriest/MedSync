@@ -463,3 +463,31 @@ test('normaliza débitos, retenções e líquido conforme os campos do demonstra
   assert.equal(result.payload.totais.valor_liquido, 850)
   assert.equal(result.payload.debitos_creditos[0].tipo_debito_credito, '01')
 })
+
+
+test('marca glosa agregada sem motivo ou item como pendente de revisão', () => {
+  const xml = `<mensagemTISS xmlns="http://www.ans.gov.br/padroes/tiss/schemas/tissV4_03_00.xsd">
+    <cabecalho><Padrao>4.03.00</Padrao></cabecalho>
+    <demonstrativoRetorno><demonstrativoAnaliseConta>
+      <cabecalhoDemonstrativo><numeroDemonstrativo>DAC-SEM-DETALHE</numeroDemonstrativo></cabecalhoDemonstrativo>
+      <dadosConta><dadosProtocolo>
+        <numeroLotePrestador>7</numeroLotePrestador>
+        <numeroProtocolo>1200562291</numeroProtocolo>
+        <situacaoProtocolo>6</situacaoProtocolo>
+        <valorInformadoProtocolo>3480.00</valorInformadoProtocolo>
+        <valorProcessadoProtocolo>3480.00</valorProcessadoProtocolo>
+        <valorLiberadoProtocolo>0.00</valorLiberadoProtocolo>
+        <valorGlosaProtocolo>3480.00</valorGlosaProtocolo>
+        <relacaoGuias><dadosGuia>
+          <numeroGuiaPrestador>GUIA-7</numeroGuiaPrestador>
+          <valorInformadoGuia>3480.00</valorInformadoGuia>
+          <valorGlosaGuia>3480.00</valorGlosaGuia>
+        </dadosGuia></relacaoGuias>
+      </dadosProtocolo></dadosConta>
+    </demonstrativoAnaliseConta></demonstrativoRetorno>
+  </mensagemTISS>`
+  const result = normalizeTissReturnXml(xml)
+  assert.equal(result.payload.totais.valor_glosa, 3480)
+  assert.equal(result.payload.glosas.length, 0)
+  assert.equal(result.payload.glosa_sem_detalhamento, true)
+})
