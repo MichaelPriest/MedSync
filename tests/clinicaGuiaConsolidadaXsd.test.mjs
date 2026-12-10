@@ -5,7 +5,6 @@ import { readFileSync } from 'node:fs'
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 const worker = read('supabase/migrations/20261119205000_clinica_consolidacao_worker_privado.sql')
 const service = read('src/services/clinicaTissRuntimeService.js')
-const batch = read('src/services/clinicaBaixaSequencialService.js')
 const billing = read('src/pages/app/clinica/FaturamentoClinicaTiss.jsx')
 const xml = read('supabase/functions/_shared/tissClinicalLotRequest.ts')
 const edge = read('supabase/functions/integracao-tiss/index.ts')
