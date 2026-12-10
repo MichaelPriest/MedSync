@@ -53,7 +53,7 @@ export async function materializeAnalysisGuides({ admin, queue, conciliation, no
   if (!guides.length) return { total: 0, inserted: 0, updated: 0, idsByKey: {} as Record<string, string> }
   const protocolStatus = String(payload?.situacao_protocolo ?? '').trim()
   const analysisPending = isPendingTissStatus(protocolStatus) || guides.some((guide) => isPendingTissStatus(asObject(guide).situacao_guia))
-  const analysisBlocked = analysisPending || Boolean(payload.glosa_divergente)
+  const analysisBlocked = analysisPending || Boolean(payload.glosa_divergente) || Boolean(payload.glosa_sem_detalhamento)
 
   const { data: existing, error: existingError } = await admin.from('guias_tiss')
     .select('id, numero_guia_prestador, numero_guia_operadora, metadata, valor_informado_guia, valor_processado_guia, valor_liberado_guia, valor_glosa_guia, valor_informado_protocolo, valor_processado_protocolo, valor_liberado_protocolo, valor_glosa_protocolo, valor_informado_geral, valor_processado_geral, valor_liberado_geral, valor_glosa_geral, status_conciliacao')
