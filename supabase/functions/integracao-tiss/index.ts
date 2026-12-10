@@ -1119,7 +1119,12 @@ Deno.serve(async (req: Request) => {
         : { data: [], error: null }
       if (guidesRegistroError) throw guidesRegistroError
       const requiresConsolidatedXsd = (guidesRegistro || []).some((guide: any) => Boolean(guide?.campos_tiss?.consolidacaoAutorizacao))
-      const xsdConfig = await loadOperationalConfig(admin, profile.tenant_id, convenioId, trim(lote.unidade_id), 'Validação XSD do lote clínico')
+      const loadedXsdConfig = assertConfigActive(await loadOperationalConfig(
+        admin, profile.tenant_id, convenioId, trim(lote.unidade_id), 'Validação XSD do lote clínico',
+      ))
+      const xsdConfig = await applyClinicalTissVersion(admin, profile.tenant_id, convenioId, loadedXsdConfig, {
+        ...body, contexto: 'clinica', clinica_lote_id: lote.id,
+      })
       const xsdValidation = channel.tiss_exigir_validacao_xml || requiresConsolidatedXsd
         ? assertTissPayloadBeforeTransport(xsdConfig, xml)
         : { validated: false, version: xmlVersion, schema: null, source_manifest_sha256: null, root: null }
@@ -1189,11 +1194,8 @@ Deno.serve(async (req: Request) => {
       if ((guiasEnvio || []).length !== idsGuiasEnvio.length) {
         throw new HttpError(409, 'Há guias indisponíveis no lote TISS.')
       }
-      if ((guiasEnvio || []).some((guia: any) => guia?.campos_tiss?.consolidacaoAutorizacao)
-        && lote?.metadata?.xml_tiss?.validacao_xsd !== true) {
-        throw new HttpError(409,
-          `Lote com guia SP/SADT consolidada: valide o XML com o XSD oficial da versão ${lote.versao_tiss} antes de transmitir à operadora.`)
-      }
+      // A validação XSD é executada abaixo sobre o XML exato que será transmitido.
+      // Não confiar apenas no marcador salvo durante uma geração anterior.
       const atendimentosEnvio = [...new Set(
         (guiasEnvio || []).map((guia: any) => trim(guia.atendimento_id)).filter(Boolean),
       )]
