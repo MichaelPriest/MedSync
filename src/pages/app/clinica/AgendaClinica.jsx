@@ -238,7 +238,7 @@ export default function AgendaClinica() {
   const baixaElegiveis=sessoesVisiveis.filter(sessaoElegivelBaixa)
   const todasBaixaSelecionadas=baixaElegiveis.length>0&&baixaElegiveis.every(s=>baixaSelecionadas.includes(s.id))
   const baixaSelecaoKey=baixaSelecionadasAtuais.map(s=>s.id).sort().join(',')
-  const baixaLotes=agruparSessoesBaixaClinica(baixaSelecionadasAtuais).flatMap(g=>Array.from({length:Math.ceil(g.sessoes.length/100)},(_,i)=>({...g,id:g.id+':'+i,sessoes:g.sessoes.slice(i*100,(i+1)*100)})))
+  const baixaLotes=agruparSessoesBaixaClinica(baixaSelecionadasAtuais).flatMap(g=>g.sessoes.map(sessao=>({...g,id:g.id+':'+sessao.id,sessoes:[sessao],sessao})))
   const baixaPlano=baixaLotes.map(g=>({...g,opcoes:baixaAuthOptions.find(o=>o.id===g.id)?.opcoes||[],escolha:baixaAuthId[g.id]||''})).map(g=>({...g,autorizacao:g.opcoes.find(a=>a.opcao_id===g.escolha),podePendente:!g.sessoes.some(s=>s.autorizacao_guia_compartilhada_id)}))
   const baixaPodeProcessar=baixaPlano.length>0&&baixaAuthKey===baixaSelecaoKey&&baixaPlano.every(g=>g.autorizacao||g.escolha==='pendente'&&g.podePendente)
   const baixaPodeVincular=baixaPodeProcessar&&baixaPlano.every(g=>g.autorizacao?.guia_id&&g.autorizacao?.item_id&&g.sessoes.every(s=>['agendado','confirmado'].includes(s.status)&&!s.checkin_em))
@@ -822,8 +822,8 @@ export default function AgendaClinica() {
             </tr>)}</tbody></table>{!sessoesVisiveis.length&&<p className="p-4 text-xs text-slate-500">Nenhum agendamento neste filtro.</p>}</div>}
           </section>
           <section className="space-y-3 rounded-xl border border-blue-200 bg-blue-50/40 p-3">
-            <div className="flex flex-wrap justify-between gap-2"><h3 className="flex items-center gap-2 text-sm font-bold"><VinculoAutorizacaoIcon className="h-5 w-5 text-teal-700"/>Autorizações por grupo selecionado</h3>{grupoBaixaAtual&&<Link className={clinicSecondaryButtonClass} to={clinicPatientLink('/clinica/pacientes',grupoBaixaAtual.id,{secao:'autorizacoes'})}>Consultar autorizações do paciente</Link>}</div>
-            {baixaAuthLoading?<p className="text-xs">Consultando datas, procedimentos e saldo...</p>:baixaAuthError?<p role="alert" className="text-xs text-rose-700">{baixaAuthError}</p>:!baixaPlano.length?<p className="text-xs text-slate-500">Selecione os atendimentos para escolher as autorizações.</p>:baixaPlano.map(g=><div key={g.id} className="space-y-2 rounded-xl border bg-white p-3"><div className="flex flex-wrap justify-between gap-2"><div><p className="font-bold text-sm">{g.tabela}/{g.codigo} · {g.descricao||'Procedimento'}</p><p className="text-xs text-slate-500">{g.convenio} · {g.unidade} · {g.sessoes.length} sessão(ões) · {g.sessoes.map(s=>new Date(s.inicio).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})).join(', ')}</p></div></div>
+            <div className="flex flex-wrap justify-between gap-2"><h3 className="flex items-center gap-2 text-sm font-bold"><VinculoAutorizacaoIcon className="h-5 w-5 text-teal-700"/>Autorizações por sessão selecionada</h3>{grupoBaixaAtual&&<Link className={clinicSecondaryButtonClass} to={clinicPatientLink('/clinica/pacientes',grupoBaixaAtual.id,{secao:'autorizacoes'})}>Consultar autorizações do paciente</Link>}</div>
+            {baixaAuthLoading?<p className="text-xs">Consultando datas, procedimentos e saldo...</p>:baixaAuthError?<p role="alert" className="text-xs text-rose-700">{baixaAuthError}</p>:!baixaPlano.length?<p className="text-xs text-slate-500">Cada sessão é conferida separadamente. Assim, sessões do mesmo procedimento podem usar guias diferentes, conforme a data, o saldo e a cobertura.</p>:baixaPlano.map(g=><div key={g.id} className="space-y-2 rounded-xl border bg-white p-3"><div className="flex flex-wrap justify-between gap-2"><div><p className="font-bold text-sm">Sessão {new Date(g.sessao.inicio).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})} · {g.tabela}/{g.codigo} · {g.descricao||'Procedimento'}</p><p className="text-xs text-slate-500">{g.convenio} · {g.unidade} · {g.sessao.clinica_profissionais?.nome||'Profissional não informado'} · {hhmm(g.sessao.inicio)}</p></div></div>
               <div className="overflow-hidden rounded-lg border border-slate-300 bg-white shadow-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-300 bg-slate-100 px-3 py-2">
                   <p className="text-[11px] font-bold uppercase tracking-wide text-slate-700">Planilha de autorizações · selecione uma linha</p>
@@ -847,7 +847,7 @@ export default function AgendaClinica() {
                         <td className="border border-slate-200 px-2 py-2 text-center"><input type="radio" name={`autorizacao-${g.id}`} aria-label="Encaminhar para conferência de cobertura" checked={g.escolha==='pendente'} disabled={baixaProcessando} onChange={()=>{setBaixaAuthId(old=>({...old,[g.id]:'pendente'}));setBaixaDeclaracao(false)}} className="h-4 w-4 accent-amber-600"/></td>
                         <td colSpan={8} className="border border-slate-200 px-2.5 py-2 font-semibold text-amber-900">Sem vínculo — encaminhar para conferência da cobertura no faturamento</td>
                       </tr>}
-                      {!g.opcoes.length&&!g.podePendente&&<tr><td colSpan={9} className="border border-slate-200 px-3 py-4 text-center text-slate-500">Nenhuma autorização compatível com toda a seleção deste grupo.</td></tr>}
+                      {!g.opcoes.length&&!g.podePendente&&<tr><td colSpan={9} className="border border-slate-200 px-3 py-4 text-center text-slate-500">Nenhuma autorização compatível com esta sessão.</td></tr>}
                     </tbody>
                   </table>
                 </div>
@@ -856,9 +856,9 @@ export default function AgendaClinica() {
                   <span>Saldo livre = autorizadas − utilizadas − reservadas</span>
                 </div>
               </div>
-              {g.autorizacao?.previa_id&&<p className="text-xs text-blue-800">Autorização antecipada: o vínculo operacional será ativado na baixa da primeira sessão real. Não cria atendimento fictício.</p>}{!g.opcoes.length&&<p className="text-xs text-amber-800">Nenhuma autorização compatível com toda a seleção deste grupo. Confira o período de cobertura, validade e saldo, ou reduza a seleção.</p>}
+              {g.autorizacao?.previa_id&&<p className="text-xs text-blue-800">Autorização antecipada: o vínculo operacional será ativado na baixa da primeira sessão real. Não cria atendimento fictício.</p>}{!g.opcoes.length&&<p className="text-xs text-amber-800">Nenhuma autorização compatível com esta sessão. Confira o período de cobertura, validade e saldo, ou reduza a seleção.</p>}
             </div>)}
-            <p className="text-xs text-slate-500">Vincular sem baixa exige autorização TISS existente e sessões sem check-in. Autorizações antecipadas são ativadas durante a baixa. Cada grupo é validado novamente no servidor.</p>
+            <p className="text-xs text-slate-500">A autorização é escolhida individualmente por sessão. É permitido combinar guias diferentes no mesmo paciente e procedimento; cada baixa revalida no servidor a cobertura, a validade e o saldo. Vincular sem baixa exige autorização TISS existente e sessões sem check-in.</p>
           </section>
           <label className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
             <input type="checkbox" checked={baixaDeclaracao} disabled={baixaProcessando}
