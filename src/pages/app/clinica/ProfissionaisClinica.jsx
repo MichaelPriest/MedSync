@@ -490,7 +490,7 @@ export default function ProfissionaisClinica() {
     [lista, busca]
   )
 
-  const supervisoresDisponiveis = useMemo(() => lista.filter((p) => p.id !== editandoId && p.ativo !== false && !p.supervisor_id && p.habilitado_tiss === true && p.codigo_conselho_ans && p.numero_conselho && p.uf_conselho && (!form.cbo || p.cbo === form.cbo || (p.especialidades_adicionais || []).some((item) => item.cbo === form.cbo && item.codigo_conselho_ans && item.numero_conselho && item.uf_conselho))), [lista, editandoId, form.cbo])
+  const supervisoresDisponiveis = useMemo(() => lista.filter((p) => p.id !== editandoId && p.ativo !== false && !p.supervisor_id && p.habilitado_tiss === true && p.codigo_conselho_ans && p.numero_conselho && p.uf_conselho && (p.codigo_prestador || String(p.cpf || '').replace(/\\D/g, '').length === 11) && (!form.cbo || p.cbo === form.cbo || (p.especialidades_adicionais || []).some((item) => item.cbo === form.cbo && item.codigo_conselho_ans && item.numero_conselho && item.uf_conselho))), [lista, editandoId, form.cbo])
   const habilitados = useMemo(() => lista.filter((p) => p.habilitado_tiss || p.supervisor_id).length, [lista])
   const pendentesTiss = useMemo(() => lista.filter((p) => !p.habilitado_tiss && !p.supervisor_id).length, [lista])
   const vinculadosUsuario = useMemo(() => lista.filter((p) => Boolean(p.auth_user_id)).length, [lista])
