@@ -88,16 +88,18 @@ export async function materializeAnalysisGuides({ admin, queue, conciliation, no
       valor_informado_guia: Math.max(0, asNumber(guide.valor_informado)),
       valor_processado_guia: Math.max(0, asNumber(guide.valor_processado)),
       valor_liberado_guia: Math.max(0, asNumber(guide.valor_liberado)),
-      valor_glosa_guia: analysisPending ? 0 : Math.max(0, asNumber(guide.valor_glosa)),
+      valor_glosa_guia: analysisPending ? Math.max(0, asNumber(existingRow?.valor_glosa_guia)) : Math.max(0, asNumber(guide.valor_glosa)),
       valor_informado_protocolo: Math.max(0, asNumber(totals.valor_informado)),
       valor_processado_protocolo: Math.max(0, asNumber(totals.valor_processado)),
       valor_liberado_protocolo: Math.max(0, asNumber(totals.valor_liberado)),
-      valor_glosa_protocolo: analysisPending ? 0 : Math.max(0, asNumber(totals.valor_glosa)),
+      valor_glosa_protocolo: analysisPending ? Math.max(0, asNumber(existingRow?.valor_glosa_protocolo)) : Math.max(0, asNumber(totals.valor_glosa)),
       valor_informado_geral: Math.max(0, asNumber(totals.valor_informado)),
       valor_processado_geral: Math.max(0, asNumber(totals.valor_processado)),
       valor_liberado_geral: Math.max(0, asNumber(totals.valor_liberado)),
-      valor_glosa_geral: analysisPending ? 0 : Math.max(0, asNumber(totals.valor_glosa)),
-      status_conciliacao: statusForGuide(guide, protocolStatus),
+      valor_glosa_geral: analysisPending ? Math.max(0, asNumber(existingRow?.valor_glosa_geral)) : Math.max(0, asNumber(totals.valor_glosa)),
+      status_conciliacao: isPendingTissStatus(protocolStatus) || isPendingTissStatus(guide?.situacao_guia)
+        ? (existingRow?.status_conciliacao || 'pendente')
+        : statusForGuide(guide, protocolStatus),
       data_emissao: validDate(payload.data_emissao),
       metadata: {
         ...metadata,
