@@ -3,6 +3,7 @@ import { requestDemonstrative, requestStatusProtocol } from './tissRequests.ts'
 import {
   assertTissPayloadBeforeTransport,
   validateTiss401Payload,
+  validateTiss402Payload,
 } from './tissSchemaValidation.ts'
 
 const assert = (condition: unknown, message: string) => {
@@ -91,7 +92,7 @@ Deno.test('TISS 4.01: XML estruturalmente inválido é bloqueado antes do transp
   try {
     assertTissPayloadBeforeTransport(portoConfig, invalid)
   } catch (error) {
-    rejected = /inválido conforme o XSD oficial da ANS/i.test(String((error as Error)?.message || ''))
+    rejected = /inválido conforme o XSD de referência da ANS/i.test(String((error as Error)?.message || ''))
   }
   assert(rejected, 'XML inválido deveria ser rejeitado antes do transporte.')
 })
@@ -320,4 +321,24 @@ Deno.test('Orizon/Fature: modo Certificado Digital não é substituído por NONE
   const generated = buildClinicalLotTissXml(orizonClinicalFixture('CERTIFICATE'))
   assert(generated.xml.includes('<ans:cabecalho>'), 'XML de portal Orizon deve ser gerado no modo certificado.')
   assert(!generated.xml.includes('<ans:loginSenhaPrestador>'), 'Modo certificado não deve serializar login/chave em duplicidade.')
+})
+
+Deno.test('TISS 4.02: fixture de referência valida com os schemas locais', async () => {
+  const fixture = await Deno.readTextFile(new URL('../../../schemas/tiss/4.02.00/fixtures/4.02.00-valido.xml', import.meta.url))
+  const result = validateTiss402Payload(fixture)
+  assert(result.validated, 'Fixture deveria validar no XSD 4.02.00.')
+  assert(result.version === '4.02.00', 'Versão validada deveria ser 4.02.00.')
+  assert(result.schema === 'tissV4_02_00.xsd', 'Schema principal 4.02.00 deveria ser usado.')
+  assert(result.source_archive_sha256 === '54b60ff72381941336cff787d0c32ef8c16b08c139ebae090030edc5dda3299d', 'Hash do pacote de origem deve permanecer rastreável.')
+})
+
+Deno.test('TISS: versões anteriores a 4.01.00 são bloqueadas antes do transporte', () => {
+  const legacy = requestStatusProtocol({ ...portoConfig, versao_padrao: '3.05.00' }, '000582', '1234567890')
+  let rejected = false
+  try {
+    assertTissPayloadBeforeTransport({ ...portoConfig, versao_padrao: '3.05.00' }, legacy)
+  } catch (error) {
+    rejected = /Versão TISS 3.05.00 não suportada/i.test(String((error as Error)?.message || ''))
+  }
+  assert(rejected, 'Versão anterior a 4.01.00 deve ser bloqueada.')
 })
