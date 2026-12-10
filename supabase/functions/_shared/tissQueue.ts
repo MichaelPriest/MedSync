@@ -26,9 +26,7 @@ export const classifyDemonstrativeResponse = (xml: string, detectedType: string,
   const source = String(xml || '').toLowerCase()
   if (source.includes('demonstrativopagamentoodonto')) return 'DEMONSTRATIVO_PAGAMENTO_ODONTOLOGICO'
   if (source.includes('situacaodemonstrativoretorno')) return 'SITUACAO_DEMONSTRATIVO_RETORNO'
-  if (detectedType === 'DESCONHECIDO' || detectedType === 'DEMONSTRATIVOS_RETORNO') {
-    return EXPECTED_DEMONSTRATIVE_TYPES.has(expectedType) ? expectedType : detectedType
-  }
+  if (detectedType === 'DESCONHECIDO' || detectedType === 'DEMONSTRATIVOS_RETORNO') return detectedType
   return detectedType
 }
 
@@ -43,7 +41,9 @@ export const classifyIncomingTissResponse = ({
   metadataExtra = {},
 }: any) => {
   const source = String(xml || '')
-  const normalizedType = String(expectedType || messageType || '')
+  // O tipo detectado no XML de resposta prevalece sobre o tipo da solicitação enviada.
+  // A operadora pode responder com recibo, status ou erro em vez do demonstrativo esperado.
+  const normalizedType = String(messageType || expectedType || '')
 
   if (metadataExtra?.registro_teste === true) {
     return {
