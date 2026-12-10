@@ -2244,8 +2244,8 @@ export default function ImportarDemonstrativo() {
         `📄 Guias: ${totalGuias}\n` +
         `💰 Valor Informado: R$ ${totalInformado.toFixed(2)}\n` +
         `🔴 Valor Glosa: R$ ${totalGlosa.toFixed(2)}\n` +
-        `🧾 Tributos: R$ ${totalTributos.toFixed(2)}\n` +
-        `💵 Valor Líquido: R$ ${(totalInformado - totalGlosa - totalTributos).toFixed(2)}`;
+        `🧾 Débitos/Retenções: R$ ${totalTributos.toFixed(2)}\n` +
+        `💵 Valor Líquido informado pela operadora: R$ ${totalLiquido.toFixed(2)}`;
       
       const alertasUnicos = [...new Map(
         alertasOperacao.map((alerta) => [
