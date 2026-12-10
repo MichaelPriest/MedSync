@@ -98,7 +98,7 @@ const normalizeGroup = (xml, type) => {
   const deferido = firstMoney(xml, ['valorTotalAcatado', 'valorTotalDeferido', 'valorAcatadado', 'valorAcatado', 'valorDeferido']) || deferidoItens
   const indeferidoExplicito = firstMoney(xml, ['valorTotalIndeferido', 'valorIndeferido'])
   const indeferido = indeferidoExplicito || indeferidoItens || (recursado > 0 ? Math.max(0, recursado - deferido) : 0)
-  const status = acceptedStatus(first(xml, ['situacaoRecurso', 'statusRecurso', 'recursoAcatado']))
+  const status = acceptedStatus(first(xml, ['situacaoRecurso', 'statusRecurso', 'recursoAcatado', 'situacaoProtocolo']))
   return {
     tipo: type,
     numero_protocolo: first(xml, [
@@ -109,7 +109,7 @@ const normalizeGroup = (xml, type) => {
     ]),
     numero_protocolo_recursado: first(xml, ['nrProtocoloRecursado', 'numeroProtocoloRecursado']),
     numero_lote: first(xml, ['numeroLote', 'numeroLotePrestador']),
-    data_resposta: first(xml, ['dataRecebimentoRecurso', 'dataResposta', 'dataProcessamento', 'dataRegistroTransacao', 'dataRecurso']),
+    data_resposta: first(xml, ['dataRecebimentoRecurso', 'dataResposta', 'dataProcessamento', 'dataRegistroTransacao', 'dataRecurso', 'dataSituacao']),
     status,
     valor_recursado: recursado,
     valor_deferido: deferido,
