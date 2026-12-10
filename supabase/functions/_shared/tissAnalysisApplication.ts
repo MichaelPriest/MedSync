@@ -70,8 +70,11 @@ export async function materializeAnalysisGuides({ admin, queue, conciliation, no
       numero_demonstrativo: normalized.numero_demonstrativo || null,
       numero_protocolo: normalized.numero_protocolo || payload.numero_protocolo || null,
       numero_lote: conciliation.numero_lote || payload.numero_lote || null,
-      numero_guia_prestador: guide.numero_guia_prestador || null,
-      numero_guia_operadora: guide.numero_guia_operadora || null,
+      // Identificadores regulatórios de guias já emitidas são imutáveis.
+      // O retorno da operadora pode trazer identificadores divergentes; preservamos
+      // o cadastro original e guardamos o valor recebido para auditoria.
+      numero_guia_prestador: existingRow?.numero_guia_prestador || guide.numero_guia_prestador || null,
+      numero_guia_operadora: existingRow?.numero_guia_operadora || guide.numero_guia_operadora || null,
       numero_carteira: guide.numero_carteira || null,
       nome_beneficiario: guide.nome_beneficiario || null,
       codigo_prestador_operadora: conciliation.codigo_prestador_operadora || null,
@@ -95,6 +98,11 @@ export async function materializeAnalysisGuides({ admin, queue, conciliation, no
         ultimo_tiss_mensagem_id: queue.id,
         ultimo_demonstrativo_analise: normalized.numero_demonstrativo || null,
         versao_tiss: normalized.versao_tiss || null,
+        retorno_identificadores_tiss: {
+          numero_guia_prestador: guide.numero_guia_prestador || null,
+          numero_guia_operadora: guide.numero_guia_operadora || null,
+          preservados_identificadores_originais: Boolean(existingRow),
+        },
         analise_atualizada_em: nowIso(),
       },
       updated_at: nowIso(),
