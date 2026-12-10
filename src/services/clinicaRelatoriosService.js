@@ -2,6 +2,28 @@ import { supabase } from '../lib/supabase/client'
 
 const withUnit = (query, unidadeId) => unidadeId ? query.eq('unidade_id', unidadeId) : query
 
+const statusLoteNormalizado = (status) => String(status || '')
+  .normalize('NFD')
+  .replace(/[\\u0300-\\u036f]/g, '')
+  .trim()
+  .toLowerCase()
+  .replace(/[\\s-]+/g, '_')
+
+const loteEntraNoRelatorio = (lote) => {
+  const status = statusLoteNormalizado(lote?.status)
+  const statusExcluidos = new Set([
+    'cancelado', 'cancelada', 'excluido', 'excluida',
+    'excluido_logicamente', 'excluida_logicamente', 'removido', 'removida',
+    'deleted', 'deleted_at',
+  ])
+  const metadata = lote?.metadata || {}
+  const marcadoComoExcluido = metadata.excluido === true
+    || metadata.deleted === true
+    || metadata.removido === true
+    || metadata.status_registro === 'excluido'
+  return !statusExcluidos.has(status) && !marcadoComoExcluido
+}
+
 const dateRange = (query, column, inicio, fim) => {
   let next = query
   if (inicio) next = next.gte(column, inicio)
@@ -84,7 +106,7 @@ export async function carregarRelatoriosClinica({
   return {
     agenda: agenda.data || [],
     guias: guias.data || [],
-    lotes: lotes.data || [],
+    lotes: (lotes.data || []).filter(loteEntraNoRelatorio),
     conciliacoes: conciliacoes.data || [],
     glosas: glosas.data || [],
     recursos: recursos.data || [],
@@ -102,7 +124,7 @@ export function montarContasLotesClinica(dados = {}) {
     if (conciliacao.numero_lote) porNumero.set(String(conciliacao.numero_lote), conciliacao)
   }
 
-  return (dados.lotes || []).map((lote) => {
+  return (dados.lotes || []).filter(loteEntraNoRelatorio).map((lote) => {
     const conciliacao = porLoteId.get(String(lote.id))
       || porNumero.get(String(lote.numero_lote || ''))
       || null
