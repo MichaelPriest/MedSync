@@ -612,7 +612,11 @@ export const normalizeTissReturnXml = (xml, options = {}) => {
   const version = canonicalVersion(options.version || detectTissReturnVersion(source) || '')
   if (!version || !TISS_RETURN_VERSIONS.includes(version)) throw new Error(`Versão TISS não suportada para retorno: ${version || 'não identificada'}.`)
   const detectedType = detectTissReturnType(source)
-  const requestedType = options.type
+  const requestedTypeRaw = String(options.type || '').trim()
+  const requestedType = Object.values(TISS_RETURN_TYPES).includes(requestedTypeRaw) ? requestedTypeRaw : ''
+  if (requestedType && detectedType && requestedType !== detectedType) {
+    throw new Error(`Tipo de retorno TISS divergente: fila=${requestedType}; XML=${detectedType}. A mensagem foi mantida para revisão.`)
+  }
   const type = detectedType || requestedType
   if (!type || !Object.values(TISS_RETURN_TYPES).includes(type)) throw new Error('Tipo de retorno TISS não reconhecido.')
 
