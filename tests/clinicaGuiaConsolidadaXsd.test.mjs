@@ -74,11 +74,9 @@ test('guia consolidada é validada no XSD oficial 4.03 antes de qualquer transmi
   assert.match(registry.slice(registry.indexOf("version: '4.03.00'")), /wsdlToken: 'V4_03_00'/)
 })
 
-test('fluxo sequencial consolida automaticamente, interface permite agrupar guias', () => {
-  assert.match(batch, /const elegiveis =/)
-  assert.match(batch, /await consolidarGuiasSadtClinica\(/)
-  assert.match(batch, /consolidacaoErro/)
+test('fluxo de faturamento permite consolidar guias SP/SADT com data da autorização', () => {
   assert.match(service, /export async function consolidarGuiasSadtClinica/)
+  assert.match(billing, /await consolidarGuiasSadtClinica\(/)
   assert.match(billing, /Consolidar SP\/SADT/)
   assert.match(billing, /dataAutorizacaoConsolidacao/)
 })
