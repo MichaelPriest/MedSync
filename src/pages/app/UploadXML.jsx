@@ -1357,8 +1357,9 @@ export default function UploadXML() {
       const resumo = processedMessage?.metadata?.resumo_normalizado || {}
       const aplicacao = processedMessage?.metadata?.aplicacao || {}
       const totais = resumo.totais || {}
+      const totaisInformados = resumo.totais_informados_operadora || {}
       const tipoTransacao = processedMessage?.tipo_mensagem || resumo.tipo_mensagem || 'DESCONHECIDO'
-      const valorGlosaInformado = Number(totais.valor_glosa_informado_operadora ?? aplicacao.valor_glosa_informado ?? totais_informados_operadora?.valor_glosa ?? 0)
+      const valorGlosaInformado = Number(totais.valor_glosa_informado_operadora ?? aplicacao.valor_glosa_informado ?? totaisInformados.valor_glosa ?? totais.valor_glosa ?? 0)
       const valorGlosaAplicavel = Number(totais.valor_glosa_aplicavel ?? totais.valor_glosa ?? aplicacao.valor_glosa ?? 0)
       const totalGuias = Number(resumo.quantidade_guias ?? aplicacao.guias_encontradas ?? aplicacao.guias_atualizadas ?? 0)
       const totalGlosas = Number(resumo.quantidade_glosas ?? aplicacao.glosas_inseridas ?? 0)
