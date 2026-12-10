@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { isTissAnalysisFinalized } from '../src/utils/tissDomains.js'
 import {
   detectTissReturnType,
   detectTissReturnVersion,
@@ -265,4 +266,123 @@ test('preserva situação pendente do protocolo e das guias em análise de conta
   assert.equal(result.payload.situacao_protocolo, '1')
   assert.equal(result.payload.guias[0].situacao_guia, '8')
   assert.equal(result.payload.guias[0].valor_glosa, 535)
+})
+
+
+test('domínio TISS distingue análise final de protocolo recebido, pendente, cancelado ou bloqueado', () => {
+  for (const code of ['1', '2', '7', '8', '9', '10']) assert.equal(isTissAnalysisFinalized(code), false, `status ${code}`)
+  for (const code of ['3', '4', '5', '6']) assert.equal(isTissAnalysisFinalized(code), true, `status ${code}`)
+})
+
+test('lê glosa no formato oficial 4.03: motivo da guia e relação de glosa do item', () => {
+  const xml = `<mensagemTISS xmlns="http://www.ans.gov.br/padroes/tiss/schemas/tissV4_03_00.xsd">
+    <cabecalho><Padrao>4.03.00</Padrao></cabecalho>
+    <demonstrativosRetorno><demonstrativoAnaliseConta>
+      <cabecalhoDemonstrativo><numeroDemonstrativo>DAC-403-7</numeroDemonstrativo></cabecalhoDemonstrativo>
+      <dadosConta><dadosProtocolo>
+        <numeroLotePrestador>7</numeroLotePrestador>
+        <numeroProtocolo>1200562291</numeroProtocolo>
+        <situacaoProtocolo>8</situacaoProtocolo>
+        <valorInformadoProtocolo>3480.00</valorInformadoProtocolo>
+        <valorProcessadoProtocolo>0.00</valorProcessadoProtocolo>
+        <valorLiberadoProtocolo>0.00</valorLiberadoProtocolo>
+        <valorGlosaProtocolo>3480.00</valorGlosaProtocolo>
+        <relacaoGuias>
+          <numeroGuiaPrestador>GUIA-101</numeroGuiaPrestador>
+          <numeroCarteira>CARTEIRA-1</numeroCarteira>
+          <dataInicioFat>2026-12-01</dataInicioFat>
+          <motivoGlosaGuia><codigoGlosa>1701</codigoGlosa><descricaoGlosa>Em análise</descricaoGlosa></motivoGlosaGuia>
+          <situacaoGuia>8</situacaoGuia>
+          <detalhesGuia>
+            <sequencialItem>1</sequencialItem>
+            <dataRealizacao>2026-12-01</dataRealizacao>
+            <procedimento><codigoTabela>22</codigoTabela><codigoProcedimento>10101012</codigoProcedimento></procedimento>
+            <valorInformado>435.00</valorInformado>
+            <qtdExecutada>1</qtdExecutada>
+            <valorProcessado>0.00</valorProcessado>
+            <valorLiberado>0.00</valorLiberado>
+            <relacaoGlosa><valorGlosa>435.00</valorGlosa><tipoGlosa>1701</tipoGlosa></relacaoGlosa>
+          </detalhesGuia>
+          <valorInformadoGuia>435.00</valorInformadoGuia>
+          <valorProcessadoGuia>0.00</valorProcessadoGuia>
+          <valorLiberadoGuia>0.00</valorLiberadoGuia>
+          <valorGlosaGuia>435.00</valorGlosaGuia>
+        </relacaoGuias>
+      </dadosProtocolo></dadosConta>
+    </demonstrativoAnaliseConta></demonstrativosRetorno>
+  </mensagemTISS>`
+  const result = normalizeTissReturnXml(xml)
+  assert.equal(result.payload.situacao_protocolo, '8')
+  assert.equal(result.payload.guias[0].situacao_guia, '8')
+  assert.equal(result.payload.guias[0].motivos_glosa[0].codigo_glosa, '1701')
+  assert.equal(result.payload.glosas[0].codigo_glosa, '1701')
+  assert.equal(result.payload.glosas[0].codigo_procedimento, '10101012')
+  assert.equal(result.payload.glosas[0].valor_glosa, 435)
+})
+
+test('não inventa glosa pela diferença entre informado e liberado quando o XSD não traz valor de glosa', () => {
+  const xml = `<mensagemTISS xmlns="http://www.ans.gov.br/padroes/tiss/schemas/tissV4_03_00.xsd">
+    <cabecalho><Padrao>4.03.00</Padrao></cabecalho>
+    <demonstrativosRetorno><demonstrativoAnaliseConta>
+      <cabecalhoDemonstrativo><numeroDemonstrativo>DAC-SEM-GLOSA</numeroDemonstrativo></cabecalhoDemonstrativo>
+      <dadosConta><dadosProtocolo>
+        <numeroLotePrestador>88</numeroLotePrestador><numeroProtocolo>123456</numeroProtocolo>
+        <situacaoProtocolo>5</situacaoProtocolo>
+        <valorInformadoProtocolo>1000.00</valorInformadoProtocolo>
+        <valorProcessadoProtocolo>900.00</valorProcessadoProtocolo>
+        <valorLiberadoProtocolo>850.00</valorLiberadoProtocolo>
+        <relacaoGuias>
+          <numeroGuiaPrestador>G-88</numeroGuiaPrestador><numeroCarteira>C-88</numeroCarteira>
+          <dataInicioFat>2026-12-01</dataInicioFat><situacaoGuia>5</situacaoGuia>
+          <valorInformadoGuia>1000.00</valorInformadoGuia>
+          <valorProcessadoGuia>900.00</valorProcessadoGuia>
+          <valorLiberadoGuia>850.00</valorLiberadoGuia>
+        </relacaoGuias>
+      </dadosProtocolo></dadosConta>
+    </demonstrativoAnaliseConta></demonstrativosRetorno>
+  </mensagemTISS>`
+  const result = normalizeTissReturnXml(xml)
+  assert.equal(result.payload.totais.valor_glosa, 0)
+  assert.equal(result.payload.guias[0].valor_glosa, 0)
+  assert.equal(result.payload.glosas.length, 0)
+})
+
+test('classifica recibo de lote e erro de negócio como retornos sem efeito financeiro', () => {
+  const receipt = `<mensagemTISS xmlns="http://www.ans.gov.br/padroes/tiss/schemas/tissV4_03_00.xsd">
+    <cabecalho><Padrao>4.03.00</Padrao><identificacaoTransacao><tipoTransacao>PROTOCOLO_RECEBIMENTO</tipoTransacao></identificacaoTransacao></cabecalho>
+    <operadoraParaPrestador><recebimentoLote><protocoloRecebimento>
+      <numeroProtocolo>PROTO-1</numeroProtocolo><numeroLote>LOTE-1</numeroLote>
+    </protocoloRecebimento></recebimentoLote></operadoraParaPrestador>
+  </mensagemTISS>`
+  const error = `<mensagemTISS xmlns="http://www.ans.gov.br/padroes/tiss/schemas/tissV4_03_00.xsd">
+    <cabecalho><Padrao>4.03.00</Padrao></cabecalho>
+    <operadoraParaPrestador><recebimentoLote><mensagemErro>
+      <codigoGlosa>1001</codigoGlosa><descricaoGlosa>Lote rejeitado</descricaoGlosa>
+    </mensagemErro></recebimentoLote></operadoraParaPrestador>
+  </mensagemTISS>`
+  const receiptResult = normalizeTissReturnXml(receipt)
+  const errorResult = normalizeTissReturnXml(error)
+  assert.equal(receiptResult.tipo_mensagem, TISS_RETURN_TYPES.RETORNO_TECNICO_INFORMATIVO)
+  assert.equal(receiptResult.payload.numero_protocolo, 'PROTO-1')
+  assert.equal(receiptResult.payload.alteracao_financeira, false)
+  assert.equal(errorResult.tipo_mensagem, TISS_RETURN_TYPES.ERRO_NEGOCIO)
+  assert.equal(errorResult.payload.codigo_erro, '1001')
+  assert.equal(errorResult.payload.alteracao_financeira, false)
+})
+
+test('identifica recibo de situação de recurso sem tratá-lo como decisão de deferimento', () => {
+  const xml = `<mensagemTISS xmlns="http://www.ans.gov.br/padroes/tiss/schemas/tissV4_03_00.xsd">
+    <cabecalho><Padrao>4.03.00</Padrao></cabecalho>
+    <operadoraParaPrestador><respostaRecursoGlosa><reciboGlosaStatus>
+      <nrProtocoloRecursoGlosa>RG-88</nrProtocoloRecursoGlosa>
+      <dataEnvioRecurso>2026-12-01</dataEnvioRecurso>
+      <dataRecebimentoRecurso>2026-12-02</dataRecebimentoRecurso>
+      <numeroLote>88</numeroLote><registroANS>123456</registroANS>
+      <dadosPrestador><codigoPrestadorNaOperadora>PREST-1</codigoPrestadorNaOperadora></dadosPrestador>
+      <nrProtocoloSituacaoRecursoGlosa>RG-STATUS-88</nrProtocoloSituacaoRecursoGlosa>
+      <dataSituacao>2026-12-03</dataSituacao><situacaoProtocolo>8</situacaoProtocolo>
+    </reciboGlosaStatus></respostaRecursoGlosa></operadoraParaPrestador>
+  </mensagemTISS>`
+  const result = normalizeTissReturnXml(xml)
+  assert.equal(result.tipo_mensagem, TISS_RETURN_TYPES.STATUS_RECURSO_GLOSA)
 })
