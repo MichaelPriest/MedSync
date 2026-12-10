@@ -1094,13 +1094,28 @@ export async function listarAgendaClinica({ tenantId, unidadeId = null, inicio =
   if (!tenantId) return []
   let query = supabase
     .from('clinica_agenda')
-    .select('*,clinica_pacientes(nome,cpf),clinica_profissionais(nome),convenios(nome),unidades(nome),clinica_salas(nome,codigo)')
+    .select('*,clinica_pacientes(nome,cpf),clinica_profissionais(id,nome,supervisor_id),convenios(nome),unidades(nome),clinica_salas(nome,codigo)')
     .eq('tenant_id', tenantId)
     .order('inicio', { ascending: true })
   if (unidadeId) query = query.eq('unidade_id', unidadeId)
   if (inicio) query = query.gte('inicio', inicio)
   if (fim) query = query.lt('inicio', fim)
-  return listarPaginasClinica(query)
+  const rows = await listarPaginasClinica(query)
+  const supervisorIds = [...new Set(rows.map((row) => row.clinica_profissionais?.supervisor_id).filter(Boolean))]
+  if (!supervisorIds.length) return rows
+  const { data: supervisors, error: supervisorError } = await supabase
+    .from('clinica_profissionais')
+    .select('id,nome')
+    .eq('tenant_id', tenantId)
+    .in('id', supervisorIds)
+  if (supervisorError) throw clinicRuntimeError(supervisorError)
+  const supervisorById = new Map((supervisors || []).map((item) => [item.id, item]))
+  return rows.map((row) => ({
+    ...row,
+    clinica_profissionais: row.clinica_profissionais
+      ? { ...row.clinica_profissionais, supervisor: supervisorById.get(row.clinica_profissionais.supervisor_id) || null }
+      : row.clinica_profissionais,
+  }))
 }
 
 
