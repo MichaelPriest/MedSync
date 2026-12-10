@@ -55,7 +55,7 @@ export async function materializeAnalysisGuides({ admin, queue, conciliation, no
   const analysisPending = isPendingTissStatus(protocolStatus) || guides.some((guide) => isPendingTissStatus(asObject(guide).situacao_guia))
 
   const { data: existing, error: existingError } = await admin.from('guias_tiss')
-    .select('id, numero_guia_prestador, numero_guia_operadora, metadata, valor_glosa_guia, valor_glosa_protocolo, valor_glosa_geral, status_conciliacao')
+    .select('id, numero_guia_prestador, numero_guia_operadora, metadata, valor_informado_guia, valor_processado_guia, valor_liberado_guia, valor_glosa_guia, valor_informado_protocolo, valor_processado_protocolo, valor_liberado_protocolo, valor_glosa_protocolo, valor_informado_geral, valor_processado_geral, valor_liberado_geral, valor_glosa_geral, status_conciliacao')
     .eq('tenant_id', queue.tenant_id).eq('conciliacao_id', conciliation.id).limit(5000)
   if (existingError) throw existingError
   const rows = [...(existing || [])]
@@ -85,17 +85,17 @@ export async function materializeAnalysisGuides({ admin, queue, conciliation, no
       numero_carteira: guide.numero_carteira || null,
       nome_beneficiario: guide.nome_beneficiario || null,
       codigo_prestador_operadora: conciliation.codigo_prestador_operadora || null,
-      valor_informado_guia: Math.max(0, asNumber(guide.valor_informado)),
-      valor_processado_guia: Math.max(0, asNumber(guide.valor_processado)),
-      valor_liberado_guia: Math.max(0, asNumber(guide.valor_liberado)),
+      valor_informado_guia: analysisPending ? Math.max(0, asNumber(existingRow?.valor_informado_guia ?? guide.valor_informado)) : Math.max(0, asNumber(guide.valor_informado)),
+      valor_processado_guia: analysisPending ? Math.max(0, asNumber(existingRow?.valor_processado_guia)) : Math.max(0, asNumber(guide.valor_processado)),
+      valor_liberado_guia: analysisPending ? Math.max(0, asNumber(existingRow?.valor_liberado_guia)) : Math.max(0, asNumber(guide.valor_liberado)),
       valor_glosa_guia: analysisPending ? Math.max(0, asNumber(existingRow?.valor_glosa_guia)) : Math.max(0, asNumber(guide.valor_glosa)),
-      valor_informado_protocolo: Math.max(0, asNumber(totals.valor_informado)),
-      valor_processado_protocolo: Math.max(0, asNumber(totals.valor_processado)),
-      valor_liberado_protocolo: Math.max(0, asNumber(totals.valor_liberado)),
+      valor_informado_protocolo: analysisPending ? Math.max(0, asNumber(existingRow?.valor_informado_protocolo ?? totals.valor_informado)) : Math.max(0, asNumber(totals.valor_informado)),
+      valor_processado_protocolo: analysisPending ? Math.max(0, asNumber(existingRow?.valor_processado_protocolo)) : Math.max(0, asNumber(totals.valor_processado)),
+      valor_liberado_protocolo: analysisPending ? Math.max(0, asNumber(existingRow?.valor_liberado_protocolo)) : Math.max(0, asNumber(totals.valor_liberado)),
       valor_glosa_protocolo: analysisPending ? Math.max(0, asNumber(existingRow?.valor_glosa_protocolo)) : Math.max(0, asNumber(totals.valor_glosa)),
-      valor_informado_geral: Math.max(0, asNumber(totals.valor_informado)),
-      valor_processado_geral: Math.max(0, asNumber(totals.valor_processado)),
-      valor_liberado_geral: Math.max(0, asNumber(totals.valor_liberado)),
+      valor_informado_geral: analysisPending ? Math.max(0, asNumber(existingRow?.valor_informado_geral ?? totals.valor_informado)) : Math.max(0, asNumber(totals.valor_informado)),
+      valor_processado_geral: analysisPending ? Math.max(0, asNumber(existingRow?.valor_processado_geral)) : Math.max(0, asNumber(totals.valor_processado)),
+      valor_liberado_geral: analysisPending ? Math.max(0, asNumber(existingRow?.valor_liberado_geral)) : Math.max(0, asNumber(totals.valor_liberado)),
       valor_glosa_geral: analysisPending ? Math.max(0, asNumber(existingRow?.valor_glosa_geral)) : Math.max(0, asNumber(totals.valor_glosa)),
       status_conciliacao: isPendingTissStatus(protocolStatus) || isPendingTissStatus(guide?.situacao_guia)
         ? (existingRow?.status_conciliacao || 'pendente')
