@@ -265,7 +265,7 @@ const parseXML = (xmlText) => {
     valorTotalGlosa: Number(totais.valor_glosa || 0),
     valorTotalGlosaAplicavel: glosaBloqueada ? 0 : Number(totais.valor_glosa || 0),
     valorTotalGlosaInformada: Number(totais.valor_glosa || 0),
-    valorTotalTributos: Number(totais.valor_debitos || 0),
+    valorTotalTributos: Number(totais.valor_tributos || 0),
     valorTotalLiquido: Number(totais.valor_liquido ?? totais.valor_recebido ?? 0),
     analisePendente,
     glosaDivergente,
@@ -377,15 +377,9 @@ export default function UploadXML() {
       if (!xmlText.trim()) throw new Error('O arquivo XML está vazio.')
       setUploadProgress(15)
 
-      addLog('Registrando o XML na Caixa de Retornos TISS...')
+      addLog('Registrando XML na Caixa de Retornos TISS...')
       const { data: queueResponse, error: queueError } = await supabase.functions.invoke('integracao-tiss', {
-        body: {
-          acao: 'registrar_retorno_tiss_manual',
-          convenio_id: conciliacao.convenio_id,
-          conciliacao_id: id,
-          xml: xmlText,
-          file_name: arquivo.name,
-        },
+        body: { acao: 'registrar_retorno_tiss_manual', convenio_id: conciliacao.convenio_id, conciliacao_id: id, xml: xmlText, file_name: arquivo.name },
       })
       if (queueError) throw queueError
       if (!queueResponse?.success || !queueResponse?.data?.id) {
@@ -419,7 +413,6 @@ export default function UploadXML() {
       const totalGuias = Number(resumo.quantidade_guias ?? aplicacao.guias_encontradas ?? aplicacao.guias_atualizadas ?? 0)
       const totalGlosas = Number(resumo.quantidade_glosas ?? aplicacao.glosas_inseridas ?? 0)
       const valorTotalInformado = Number(totais.valor_informado ?? 0)
-      const valorTotalTributos = Number(totais.valor_tributos ?? 0)
       const numeroProtocolo = resumo.numero_protocolo || processedMessage.numero_protocolo || ''
       const numeroLote = resumo.numero_lote || ''
 
@@ -443,12 +436,8 @@ export default function UploadXML() {
       } else if (resumo.validacao_xsd_ans?.motivo) {
         addLog(resumo.validacao_xsd_ans.motivo, 'warning')
       }
-
       if (aplicacao.analise_pendente) {
-        addLog(
-          `Situação do protocolo ainda não finalizada. Glosa informada pela operadora: R$ ${valorGlosaInformado.toFixed(2)}; glosa financeira aplicada: R$ 0,00.`,
-          'warning',
-        )
+        addLog(`Situação do protocolo ainda não finalizada. Glosa informada pela operadora: R$ ${valorGlosaInformado.toFixed(2)}; glosa financeira aplicada: R$ 0,00.`, 'warning')
       } else if (aplicacao.glosa_divergente) {
         addLog('Os totais de glosa do protocolo, guias e itens não conferem. A aplicação financeira foi bloqueada para revisão.', 'warning')
       } else if (aplicacao.alteracao_financeira === false || aplicacao.somente_informativo) {
@@ -872,7 +861,7 @@ export default function UploadXML() {
                     </div>
                     {xmlPreview.valorTotalGlosa > 0 && (
                       <div className="bg-rose-50 rounded-xl p-3 text-center">
-                        <p className="text-xs text-gray-500">Glosa informada pela operadora (prévia)</p>
+                        <p className="text-xs text-gray-500">Valor Total Glosa</p>
                         <p className="text-xl font-bold text-rose-700">R$ {xmlPreview.valorTotalGlosa.toFixed(2)}</p>
                       </div>
                     )}
