@@ -468,9 +468,11 @@ export default function ProfissionaisClinica() {
       if (erroFoto) { notify.error('Cadastro salvo, mas a foto não foi atualizada. Abra a edição e tente novamente: ' + erroFoto.message); return }
       await clinicSuccess(
         editandoId ? 'Profissional atualizado!' : 'Profissional cadastrado!',
-        form.habilitadoTiss
-          ? 'O cadastro passou pela validação regulatória TISS de CBO, conselho e UF.'
-          : 'O profissional foi cadastrado sem habilitação TISS; ela pode ser configurada quando houver dados regulatórios completos.',
+        form.supervisorId
+          ? 'Estagiário vinculado ao supervisor. A identidade do supervisor será utilizada nos campos profissionais do XML TISS; o executor permanece identificado no prontuário e na agenda.'
+          : form.habilitadoTiss
+            ? 'O cadastro passou pela validação regulatória TISS de CBO, conselho e UF.'
+            : 'O profissional foi cadastrado sem habilitação TISS; ela pode ser configurada quando houver dados regulatórios completos.',
       )
     } catch (error) {
       notify.error(error.message || (editandoId ? 'Falha ao atualizar profissional.' : 'Falha ao cadastrar profissional.'))
