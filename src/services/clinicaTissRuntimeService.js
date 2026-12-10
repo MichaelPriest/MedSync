@@ -752,7 +752,8 @@ export async function criarProfissionalClinica({
       especialidade: clean(profissional.especialidade),
       ...(Array.isArray(profissional.especialidadesAdicionais) ? { especialidades_adicionais: profissional.especialidadesAdicionais } : {}),
       codigo_prestador: clean(profissional.codigoPrestador),
-      habilitado_tiss: profissional.habilitadoTiss === true,
+      habilitado_tiss: profissional.supervisorId ? false : profissional.habilitadoTiss === true,
+      supervisor_id: clean(profissional.supervisorId) || null,
       auth_user_id: clean(profissional.usuarioId) || null,
     })
     .select('*')
