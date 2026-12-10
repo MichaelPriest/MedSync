@@ -1,6 +1,8 @@
 const asNumber = (value: unknown) => Number.isFinite(Number(value)) ? Number(value) : 0
 const asObject = (value: unknown): Record<string, any> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, any> : {}
 const asArray = (value: unknown): any[] => Array.isArray(value) ? value : []
+import { isTissAnalysisFinalized } from './tissDomains.ts'
+
 const nowIso = () => new Date().toISOString()
 const normalizeIdentifier = (value: unknown) => {
   const text = String(value ?? '').trim().toUpperCase()
@@ -31,8 +33,7 @@ export const guideLookupKeys = (guide: Record<string, any>) => {
   return keys
 }
 
-const PENDING_TISS_STATUSES = new Set(['1', '2', '7', '8', '9', '10'])
-const isPendingTissStatus = (value: unknown) => PENDING_TISS_STATUSES.has(String(value ?? '').trim())
+const isPendingTissStatus = (value: unknown) => !isTissAnalysisFinalized(value)
 
 const statusForGuide = (guide: Record<string, any>, protocolStatus = '') => {
   if (isPendingTissStatus(protocolStatus) || isPendingTissStatus(guide?.situacao_guia)) return 'pendente'
