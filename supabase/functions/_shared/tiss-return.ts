@@ -551,24 +551,33 @@ const normalizeTechnicalReturn = (xml, type) => {
 }
 
 const normalizeResource = (xml, type) => {
-  const scope = blocks(xml, ['respostaRecursoGlosa', 'retornoRecursoGlosa', 'situacaoRecursoGlosa', 'statusRecursoGlosa'])[0] || xml
-  const itens = blocks(scope, ['itensGuia', 'itemRecurso', 'procedimento']).map((item) => ({
+  const scope = blocks(xml, [
+    'respostaRecursoGlosa', 'retornoRecursoGlosa', 'situacaoRecursoGlosa',
+    'statusRecursoGlosa', 'reciboGlosa', 'reciboGlosaOdonto', 'reciboGlosaStatus',
+  ])[0] || xml
+  const itens = blocks(scope, [
+    'respostaGuiaItens', 'respostaGuia', 'respostaRecursoItemOdonto',
+    'respostaRecursoGuiaOdonto', 'recursoProcedimento', 'itensGuia', 'itemRecurso', 'procedimento',
+  ]).map((item) => ({
+    numero_guia_prestador: first(item, ['numeroGuiaPrestador']),
+    numero_guia_operadora: first(item, ['numeroGuiaOperadora']),
     sequencial_item: first(item, ['sequencialItem']),
-    codigo_glosa: first(item, ['codGlosaItem', 'codigoGlosa', 'codGlosa']),
+    codigo_glosa: first(item, ['codGlosaItem', 'codGlosaProc', 'codGlosaGuia', 'codGlosa', 'codigoGlosa']),
     valor_recursado: firstMoney(item, ['valorRecursado', 'valorRecurso']),
-    valor_deferido: firstMoney(item, ['valorDeferido']),
+    valor_deferido: firstMoney(item, ['valorAcatadado', 'valorAcatado', 'valorDeferido']),
     valor_indeferido: firstMoney(item, ['valorIndeferido']),
-    justificativa: first(item, ['justificativaOperadora', 'justificativaItem', 'parecer']),
-    status: first(item, ['situacao', 'statusRecurso', 'situacaoRecurso']),
-  })).filter((item) => item.sequencial_item || item.codigo_glosa || item.valor_recursado || item.status)
+    justificativa: first(item, ['justificativaOperadora', 'justificativaOPSnaoAcatadoGuia', 'justificativaItem', 'parecer']),
+    status: first(item, ['recursoAcatado', 'recursoGuiaAcatado', 'recursoAcatadoGuia', 'situacao', 'statusRecurso', 'situacaoRecurso']),
+  })).filter((item) => item.numero_guia_prestador || item.numero_guia_operadora || item.sequencial_item || item.codigo_glosa || item.valor_recursado || item.status)
   return {
     tipo: type,
-    numero_protocolo: first(scope, ['numeroProtocoloRecurso', 'numeroProtocolo', 'protocoloRecursoGlosa']),
-    numero_lote: first(scope, ['numeroLote']),
-    data_resposta: first(scope, ['dataResposta', 'dataProcessamento', 'dataProtocolo']),
-    status: first(scope, ['situacaoRecurso', 'statusRecurso', 'situacao']),
+    numero_protocolo: first(scope, ['nrProtocoloRecursoGlosa', 'nrProtocoloSituacaoRecursoGlosa', 'numeroProtocoloRecurso', 'numeroProtocolo', 'protocoloRecursoGlosa']),
+    numero_protocolo_recursado: first(scope, ['nrProtocoloRecursado', 'numeroProtocoloRecursado']),
+    numero_lote: first(scope, ['numeroLote', 'numeroLotePrestador']),
+    data_resposta: first(scope, ['dataRecebimentoRecurso', 'dataResposta', 'dataProcessamento', 'dataProtocolo', 'dataRecurso', 'dataSituacao']),
+    status: first(scope, ['situacaoRecurso', 'statusRecurso', 'situacao', 'situacaoProtocolo']),
     valor_recursado: firstMoney(scope, ['valorTotalRecursado', 'valorRecursado']),
-    valor_deferido: firstMoney(scope, ['valorTotalDeferido', 'valorDeferido']),
+    valor_deferido: firstMoney(scope, ['valorTotalAcatado', 'valorTotalDeferido', 'valorAcatadado', 'valorAcatado', 'valorDeferido']),
     valor_indeferido: firstMoney(scope, ['valorTotalIndeferido', 'valorIndeferido']),
     itens,
   }
@@ -600,7 +609,7 @@ export const normalizeTissReturnXml = (xml, options = {}) => {
 
   const protocolos = [...new Set([
     payload.numero_protocolo,
-    ...blocks(source, ['numeroProtocolo']).map((value) => decodeXml(value.replace(/<[^>]+>/g, ''))),
+    ...blocks(source, ['numeroProtocolo', 'nrProtocoloRecursoGlosa', 'nrProtocoloRecursado', 'nrProtocoloSituacaoRecursoGlosa']).map((value) => decodeXml(value.replace(/<[^>]+>/g, ''))),
   ].filter(Boolean))]
 
   return {
