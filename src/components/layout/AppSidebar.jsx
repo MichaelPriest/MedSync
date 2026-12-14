@@ -195,7 +195,6 @@ export default function AppSidebar() {
         { href: '/clinica/compras-estoque', label: 'Compras e Estoque', icon: Boxes, color: 'text-amber-700', description: 'Fornecedores, materiais, compras e transferências', feature: 'clinica_faturamento_tiss' },
         { href: '/clinica/catalogo-itens', label: 'Cadastro de Itens', icon: Package, color: 'text-sky-700', description: 'Materiais, medicamentos, procedimentos, taxas e honorários', feature: 'clinica_faturamento_tiss' },
         { href: '/clinica/estrutura-fisica', label: 'Estrutura Física', icon: DoorOpen, color: 'text-sky-700', description: 'Prédios, andares, setores e salas', feature: 'clinica_agenda' },
-        { href: '/clinica/regras-xml', label: 'Regras XML por operadora', icon: FileCode2, color: 'text-blue-700', description: 'Códigos TUSS, prestadores e regras de montagem', feature: 'clinica_configuracoes', roles: ['admin_grupo'] }
       ]
     },
     {
@@ -294,6 +293,7 @@ export default function AppSidebar() {
     { group: 'Cadastros e administração', href: '/clinica/tabelas', label: 'Tabelas TISS', icon: FileSpreadsheet, feature: 'clinica_tabelas' },
     { group: 'Cadastros e administração', href: '/clinica/contratos', label: 'Contratos e tabelas', icon: FileText, feature: 'clinica_tabelas' },
     { group: 'Cadastros e administração', href: '/clinica/configuracoes', label: 'Configurações da clínica', icon: Settings, feature: 'clinica_configuracoes' },
+    { group: 'Cadastros e administração', href: '/clinica/regras-xml', label: 'Regras XML por operadora', icon: FileCode2, feature: 'clinica_configuracoes', roles: ['admin_grupo'] },
 
     { group: 'Relatórios e integração', href: '/clinica/relatorios', label: 'Relatórios da clínica', icon: BarChart3, feature: 'relatorios' },
     { group: 'Relatórios e integração', href: '/integracoes/tiss/retornos', label: 'Retornos TISS', icon: Inbox, feature: 'tiss_retornos' },
@@ -348,7 +348,7 @@ export default function AppSidebar() {
       <ProductSwitcher collapsed={collapsed} onNavigate={() => isMobile && setMobileOpen(false)} />
       <nav className={`scrollbar-thin scrollbar-thumb-slate-200 scrollbar-track-transparent flex-1 overflow-y-auto overflow-x-hidden py-4 ${collapsed ? 'px-2' : 'px-3'}`}>
         <div className="space-y-1">
-          {clinicMenuItems.filter((item) => !item.feature || hasFeature(item.feature)).map((item, index, visibleItems) => {
+          {clinicMenuItems.filter((item) => (!item.feature || hasFeature(item.feature)) && (!item.roles || item.roles.includes(profile?.role))).map((item, index, visibleItems) => {
             const Icon = item.icon
             const active = isActive(item.href)
             const showGroup = !collapsed && (index === 0 || visibleItems[index - 1]?.group !== item.group)
