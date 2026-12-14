@@ -79,7 +79,8 @@ export default function RegrasXmlOperadorasClinica() {
   const salvarConfiguracao = async (event) => {
     event.preventDefault(); let parsed
     try { parsed = JSON.parse(configJson) } catch (error) { setConfigJsonError('JSON inválido: ' + error.message); return }
-    if (!parsed || Array.isArray(parsed) || typeof parsed !== 'object') { setConfigJsonError('A configuração precisa ser um objeto JSON.'); return }\n    if (configForm.vigencia_inicio && configForm.vigencia_fim && configForm.vigencia_fim < configForm.vigencia_inicio) { notify.error('O fim da vigência não pode ser anterior ao início.'); return }
+    if (!parsed || Array.isArray(parsed) || typeof parsed !== 'object') { setConfigJsonError('A configuração precisa ser um objeto JSON.'); return }
+    if (configForm.vigencia_inicio && configForm.vigencia_fim && configForm.vigencia_fim < configForm.vigencia_inicio) { notify.error('O fim da vigência não pode ser anterior ao início.'); return }
     setConfigSaving(true)
     try { await salvarConfiguracaoXmlTiss({ ...configForm, configuracao: parsed }); notify.success('Perfil salvo e registrado no histórico.'); setConfigModal(false); await carregar() }
     catch (error) { notify.error(error.message || 'Não foi possível salvar a configuração.') } finally { setConfigSaving(false) }
