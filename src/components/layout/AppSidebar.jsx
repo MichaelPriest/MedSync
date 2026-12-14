@@ -441,7 +441,7 @@ export default function AppSidebar() {
 
       <nav className={`scrollbar-thin flex-1 overflow-y-auto overflow-x-hidden py-4 ${collapsed ? 'px-2' : 'px-3'} ${isClinicRoute ? 'scrollbar-thumb-slate-700 scrollbar-track-transparent' : 'scrollbar-thumb-gray-200 scrollbar-track-transparent'}`}>
         {displayMenuGroups.map((group) => {
-          const visibleItems = group.items.filter((item) => !item.feature || hasFeature(item.feature))
+          const visibleItems = group.items.filter((item) => (!item.feature || hasFeature(item.feature)) && (!item.roles || item.roles.includes(profile?.role)))
           if (!visibleItems.length) return null
 
           const groupIsActive = visibleItems.some((item) => isActive(item.href))
