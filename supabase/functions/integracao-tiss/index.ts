@@ -1147,6 +1147,8 @@ Deno.serve(async (req: Request) => {
         p_unidade_id: generationData.effectiveUnitId || lote.unidade_id || null,
         p_versao_tiss: String(lote.versao_tiss),
         p_tipo_guia: guideType,
+        p_data: rulesDate,
+        p_canal: channel.tiss_modo_envio === 'webservice' ? 'WEBSERVICE' : 'PORTAL_XML',
       })
       if (xmlConfigurationError) throw xmlConfigurationError
 
