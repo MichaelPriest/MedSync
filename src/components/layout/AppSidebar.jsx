@@ -20,6 +20,7 @@ import {
   Layers3,
   FileSpreadsheet,
   FileText,
+  FileCode2,
   FileWarning,
   Heart,
   Inbox,
@@ -193,7 +194,8 @@ export default function AppSidebar() {
         { href: '/clinica/financeiro', label: 'Financeiro da Clínica', icon: WalletCards, color: 'text-emerald-700', description: 'Receitas TISS, despesas e fluxo financeiro', feature: 'clinica_faturamento_tiss' },
         { href: '/clinica/compras-estoque', label: 'Compras e Estoque', icon: Boxes, color: 'text-amber-700', description: 'Fornecedores, materiais, compras e transferências', feature: 'clinica_faturamento_tiss' },
         { href: '/clinica/catalogo-itens', label: 'Cadastro de Itens', icon: Package, color: 'text-sky-700', description: 'Materiais, medicamentos, procedimentos, taxas e honorários', feature: 'clinica_faturamento_tiss' },
-        { href: '/clinica/estrutura-fisica', label: 'Estrutura Física', icon: DoorOpen, color: 'text-sky-700', description: 'Prédios, andares, setores e salas', feature: 'clinica_agenda' }
+        { href: '/clinica/estrutura-fisica', label: 'Estrutura Física', icon: DoorOpen, color: 'text-sky-700', description: 'Prédios, andares, setores e salas', feature: 'clinica_agenda' },
+        { href: '/clinica/regras-xml', label: 'Regras XML por operadora', icon: FileCode2, color: 'text-blue-700', description: 'Códigos TUSS, prestadores e regras de montagem', feature: 'clinica_configuracoes', roles: ['admin_grupo'] }
       ]
     },
     {
