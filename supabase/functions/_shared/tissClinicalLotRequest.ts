@@ -6,6 +6,8 @@ import {
   escapeXml,
   md5,
   providerContractXml,
+  resolveProviderCodeByScope,
+  withProviderCode,
 } from './tiss.ts'
 import { isOrizonProvider } from './tissProviders/orizon.ts'
 
@@ -606,13 +608,26 @@ export const buildClinicalLotTissXml = (input: ClinicalLotBuildInput) => {
   const types = [...new Set(guides.map((row) => trim(row.guide?.tipo_guia)))]
   if (types.length !== 1) throw new HttpError(409, 'O lote TISS deve conter apenas um tipo de guia.')
 
+  // Os códigos Orizon são selecionados pelo escopo assistencial do lote.
+  // A geração já bloqueia lotes com tipos de guia misturados; portanto, esta
+  // resolução é única e determinística para todas as guias do arquivo.
+  // Bradesco: CONSULTA usa 56509; SP/SADT de TERAPIA usa 975249.
+  const providerScope = types[0] === 'CONSULTA'
+    ? 'CONSULTA'
+    : types[0] === 'SP_SADT'
+      ? 'TERAPIA'
+      : ''
+  const scopedProviderConfig = isOrizonProvider(config) && providerScope
+    ? withProviderCode(config, resolveProviderCodeByScope(config, providerScope))
+    : config
+
   // Arquivo de portal de operadoras diretas não leva credenciais de WebService.
   // Orizon/Fature, porém, exige a autenticação declarada no cabeçalho TISS:
   // Login + Chave de Transmissão (BASIC) ou o modo por certificado homologado.
   // Forçar NONE aqui fazia a geração do XML clínico Orizon falhar antes de salvar.
-  const headerConfig = channel === 'portal_xml' && !isOrizonProvider(config)
-    ? { ...config, auth_type: 'NONE' }
-    : config
+  const headerConfig = channel === 'portal_xml' && !isOrizonProvider(scopedProviderConfig)
+    ? { ...scopedProviderConfig, auth_type: 'NONE' }
+    : scopedProviderConfig
   const header = buildTissHeader(headerConfig, operatorAns, 'ENVIO_LOTE_GUIAS')
   const values: unknown[] = [required(lot?.numero_lote, 'número do lote')]
 
