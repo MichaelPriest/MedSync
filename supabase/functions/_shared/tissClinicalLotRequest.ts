@@ -608,11 +608,20 @@ export const buildClinicalLotTissXml = (input: ClinicalLotBuildInput) => {
   const types = [...new Set(guides.map((row) => trim(row.guide?.tipo_guia)))]
   if (types.length !== 1) throw new HttpError(409, 'O lote TISS deve conter apenas um tipo de guia.')
 
-  // Os códigos Orizon são selecionados pelo escopo assistencial do lote.
-  // A geração já bloqueia lotes com tipos de guia misturados; portanto, esta
-  // resolução é única e determinística para todas as guias do arquivo.
-  // Bradesco: CONSULTA usa 56509; SP/SADT de TERAPIA usa 975249.
-  const providerScope = types[0] === 'CONSULTA'
+  // Na Bradesco, o escopo não depende apenas do tipo TISS da guia:
+  // estes três códigos de sessão são tratados comercialmente como CONSULTA,
+  // mesmo quando trafegam em guia SP/SADT. Os demais itens SP/SADT seguem TERAPIA.
+  const bradescoConsultationCodes = new Set(['84250895', '84250909', '84005793'])
+  const procedureCodes = [...new Set(guides.flatMap((row) =>
+    (row.items || []).map((item: any) => digits(item?.codigo_procedimento)).filter(Boolean)
+  ))]
+  const hasBradescoConsultation = procedureCodes.some((code) => bradescoConsultationCodes.has(code))
+  const hasTherapyProcedure = procedureCodes.some((code) => !bradescoConsultationCodes.has(code))
+  if (isOrizonProvider(config) && hasBradescoConsultation && hasTherapyProcedure) {
+    throw new HttpError(409,
+      'O lote Bradesco mistura sessões classificadas como consulta (84250895, 84250909, 84005793) com terapias. Separe os procedimentos em lotes distintos para não misturar os códigos de prestador.')
+  }
+  const providerScope = types[0] === 'CONSULTA' || hasBradescoConsultation
     ? 'CONSULTA'
     : types[0] === 'SP_SADT'
       ? 'TERAPIA'
