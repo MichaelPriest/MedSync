@@ -584,7 +584,7 @@ export type ClinicalLotBuildInput = {
   operatorAns: string
   lot: any
   channel: 'webservice' | 'portal_xml'
-  providerRules?: Array<{
+  xmlConfiguration?: Record<string, any>\n  providerRules?: Array<{
     codigo_procedimento: string
     papel: string
     codigo_prestador: string
@@ -602,7 +602,7 @@ export type ClinicalLotBuildInput = {
 }
 
 export const buildClinicalLotTissXml = (input: ClinicalLotBuildInput) => {
-  const { config, lot, guides, channel } = input
+  const { config, lot, guides, channel } = input\n  const xmlConfiguration = input.xmlConfiguration || {}
   const operatorAns = requiredNumericTiss(digits(input.operatorAns), 'registro ANS da operadora', 6)
   if (operatorAns.length !== 6) throw new HttpError(409, 'Pendência TISS: registro ANS da operadora deve conter 6 dígitos.')
   const version = required(lot?.versao_tiss, 'versão TISS do lote')
