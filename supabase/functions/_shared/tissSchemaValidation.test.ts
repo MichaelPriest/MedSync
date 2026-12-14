@@ -356,6 +356,6 @@ Deno.test('Regras por operadora: lote com escopos diferentes é bloqueado', () =
         { codigo_procedimento: '20202020', papel: 'ORIGEM', codigo_prestador: '975249', escopo: 'TERAPIA' },
       ],
     })
-  } catch (error) { message = String(error?.message || error) }
+  } catch (error) { message = error instanceof Error ? error.message : String(error) }
   assert(message.includes('classificações TISS diferentes'), 'Lote misto deveria ser bloqueado pela regra da operadora.')
 })
