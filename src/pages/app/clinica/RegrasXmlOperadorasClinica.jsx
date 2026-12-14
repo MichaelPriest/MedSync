@@ -135,6 +135,18 @@ export default function RegrasXmlOperadorasClinica() {
     }
   }
 
+  const lerParametro = (grupo, chave) => {
+    try { return JSON.parse(configJson)?.[grupo]?.[chave] ?? '' } catch { return '' }
+  }
+  const atualizarParametro = (grupo, chave, value) => {
+    try {
+      const current = JSON.parse(configJson)
+      current[grupo] = { ...(current[grupo] || {}), [chave]: value }
+      setConfigJson(JSON.stringify(current, null, 2))
+      setConfigJsonError('')
+    } catch { setConfigJsonError('Corrija o JSON antes de editar os campos assistidos.') }
+  }
+
   const formatDate = (value) => value ? new Date(`${value}T12:00:00`).toLocaleDateString('pt-BR') : 'Sem limite'
   const activeCount = regras.filter((row) => row.ativo).length
 
@@ -208,7 +220,21 @@ export default function RegrasXmlOperadorasClinica() {
             <label><span className={labelClass}>Versão TISS *</span><select className={fieldClass} value={configForm.versao_tiss} onChange={(e) => setConfigForm((v) => ({ ...v, versao_tiss: e.target.value }))}><option value="4.01.00">4.01.00</option><option value="4.02.00">4.02.00</option><option value="4.03.00">4.03.00</option></select></label>
             <label><span className={labelClass}>Tipo de guia *</span><select className={fieldClass} value={configForm.tipo_guia} onChange={(e) => setConfigForm((v) => ({ ...v, tipo_guia: e.target.value }))}><option value="TODAS">Todas (regras compatíveis)</option><option value="CONSULTA">Consulta</option><option value="SP_SADT">SP/SADT</option><option value="HONORARIO_INDIVIDUAL">Honorário individual</option></select></label>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto p-5"><div className="mb-3"><h3 className="text-sm font-bold">Editor de parâmetros por grupo TISS</h3><p className="text-xs text-slate-500">O objeto JSON mantém os grupos de cabeçalho, prestador, beneficiário, autorização, atendimento, procedimentos, equipe, valores e regras condicionais.</p></div>
+          <div className="min-h-0 flex-1 overflow-y-auto p-5"><div className="mb-3"><h3 className="text-sm font-bold">Editor de parâmetros por grupo TISS</h3><p className="text-xs text-slate-500">O objeto JSON mantém os grupos de cabeçalho, prestador, beneficiário, autorização, atendimento, procedimentos, equipe, valores e regras condicionais. Campos não reconhecidos são preservados, mas não alteram a geração até serem implementados e validados no motor.</p></div>
+            <div className="mb-4 rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+              <h4 className="mb-1 text-sm font-bold">Parâmetros com aplicação no gerador</h4>
+              <p className="mb-4 text-xs text-slate-500">Os valores abaixo são usados como padrão somente quando o cadastro ou atendimento não fornece o dado. A validação XSD continua obrigatória.</p>
+              <div className="grid gap-3 md:grid-cols-2">
+                <label><span className={labelClass}>Código do prestador na operadora</span><input className={fieldClass} value={lerParametro('prestador','codigo_prestador_operadora')} onChange={(e) => atualizarParametro('prestador','codigo_prestador_operadora',e.target.value)} placeholder="Código de até 14 caracteres" /></label>
+                <label><span className={labelClass}>Nome do prestador no XML</span><input className={fieldClass} value={lerParametro('prestador','nome_prestador')} onChange={(e) => atualizarParametro('prestador','nome_prestador',e.target.value)} placeholder="Nome contratado" /></label>
+                <label><span className={labelClass}>Indicador de acidente padrão</span><input className={fieldClass} value={lerParametro('atendimento','indicador_acidente_padrao')} onChange={(e) => atualizarParametro('atendimento','indicador_acidente_padrao',e.target.value)} placeholder="Código previsto no XSD" /></label>
+                <label><span className={labelClass}>Regime de atendimento padrão</span><input className={fieldClass} value={lerParametro('atendimento','regime_atendimento_padrao')} onChange={(e) => atualizarParametro('atendimento','regime_atendimento_padrao',e.target.value)} placeholder="Código TISS" /></label>
+                <label><span className={labelClass}>Tipo de consulta padrão</span><input className={fieldClass} value={lerParametro('atendimento','tipo_consulta_padrao')} onChange={(e) => atualizarParametro('atendimento','tipo_consulta_padrao',e.target.value)} placeholder="Código TISS" /></label>
+                <label><span className={labelClass}>Tabela TISS padrão</span><input className={fieldClass} value={lerParametro('procedimentos','tabela_padrao')} onChange={(e) => atualizarParametro('procedimentos','tabela_padrao',e.target.value)} placeholder="Código da tabela" /></label>
+                <label><span className={labelClass}>Fator redução/acréscimo padrão</span><input type="number" min="0" step="0.01" className={fieldClass} value={lerParametro('valores','fator_reducao_acrescimo_padrao')} onChange={(e) => atualizarParametro('valores','fator_reducao_acrescimo_padrao',e.target.value === '' ? null : Number(e.target.value))} placeholder="1.00" /></label>
+                <label><span className={labelClass}>Grau de participação padrão</span><input className={fieldClass} value={lerParametro('equipe','grau_participacao_padrao')} onChange={(e) => atualizarParametro('equipe','grau_participacao_padrao',e.target.value)} placeholder="Código TISS" /></label>
+              </div>
+            </div>
             <div className="mb-3 grid gap-2 md:grid-cols-3">{["cabecalho","prestador","identificacao_beneficiario","autorizacao","atendimento","procedimentos","equipe","valores","regras_condicionais"].map((key) => <div key={key} className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300">{key}</div>)}</div>
             <textarea spellCheck="false" className="min-h-[360px] w-full resize-y rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-mono text-xs leading-5 text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100" value={configJson} onChange={(e) => { setConfigJson(e.target.value); setConfigJsonError("") }} />{configJsonError && <p className="mt-2 text-sm text-rose-600">{configJsonError}</p>}<p className="mt-2 text-xs text-slate-500">Limite de 256 KB. Não aceite tags XML livres: a estrutura final é sempre controlada pelo XSD oficial.</p>
           </div>
