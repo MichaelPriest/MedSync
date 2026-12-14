@@ -47,8 +47,10 @@ export default function ClinicProcedurePicker({tenantId,unidadeId,convenioId,val
       .eq('tipo_agendamento','terapia')
       .eq('ativo',true)
      if(sessionCodesError)throw sessionCodesError
+     const search=term.trim().toLocaleLowerCase('pt-BR')
      const configured=(sessionCodes||[])
       .filter(i=>i.codigo_tuss&&i.descricao&&tables.includes(tableCode(i.codigo_tabela)))
+      .filter(i=>!search||String(i.codigo_tuss).toLocaleLowerCase('pt-BR').includes(search)||String(i.descricao).toLocaleLowerCase('pt-BR').includes(search)||String(i.cbo||'').includes(search))
       .map(i=>({codigo:String(i.codigo_tuss),descricao:i.descricao,tabela:tableCode(i.codigo_tabela),tabelaNome:'Código de sessão · CBO '+i.cbo}))
      rows=[...responses.flat(),...configured]
     }
