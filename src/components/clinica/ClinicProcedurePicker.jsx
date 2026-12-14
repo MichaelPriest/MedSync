@@ -6,7 +6,7 @@ import { buscarProcedimentosTuss } from '../../services/clinicaTissRuntimeServic
 
 const tableLabel=t=>t==='00'?'00 · Própria da operadora':t==='22'?'22 · TUSS':t
 const tableCode=v=>String(v??'22').padStart(2,'0')
-const keyOf=r=>tableCode(r.tabela)+':'+r.codigo
+const keyOf=r=>tableCode(r.tabela)+':'+r.codigo+':'+String(r.descricao||'').trim().toLowerCase()
 export default function ClinicProcedurePicker({tenantId,unidadeId,convenioId,value,onChange,disabled=false}){
  const [term,setTerm]=useState('')
  const [source,setSource]=useState('contrato')
@@ -35,7 +35,24 @@ export default function ClinicProcedurePicker({tenantId,unidadeId,convenioId,val
       if(error)throw error
       return (data||[]).filter(i=>tableCode(i.tabela_tuss)===t).map(i=>({codigo:String(i.codigo),descricao:i.descricao,tabela:t,tabelaNome:i.tabela_nome}))
      }))
-     rows=responses.flat()
+     // Os códigos operacionais de sessões são cadastrados por convênio/CBO,
+     // fora do catálogo comercial de precificação. Incluí-los na mesma busca
+     // permite registrar a autorização sem duplicar o de-para comercial.
+     const {data:sessionCodes,error:sessionCodesError}=await supabase
+      .from('clinica_convenio_cbo_codigos')
+      .select('cbo,tipo_agendamento,codigo_tabela,codigo_tuss,descricao')
+      .eq('tenant_id',tenantId)
+      .eq('convenio_id',convenioId)
+      .or(`unidade_id.is.null,unidade_id.eq.${unidadeId}`)
+      .eq('tipo_agendamento','terapia')
+      .eq('ativo',true)
+     if(sessionCodesError)throw sessionCodesError
+     const search=term.trim().toLocaleLowerCase('pt-BR')
+     const configured=(sessionCodes||[])
+      .filter(i=>i.codigo_tuss&&i.descricao&&tables.includes(tableCode(i.codigo_tabela)))
+      .filter(i=>!search||String(i.codigo_tuss).toLocaleLowerCase('pt-BR').includes(search)||String(i.descricao).toLocaleLowerCase('pt-BR').includes(search)||String(i.cbo||'').includes(search))
+      .map(i=>({codigo:String(i.codigo_tuss),descricao:i.descricao,tabela:tableCode(i.codigo_tabela),tabelaNome:'Código de sessão · CBO '+i.cbo}))
+     rows=[...responses.flat(),...configured]
     }
     if(active)setResult({rows:[...new Map(rows.filter(i=>i.codigo&&i.descricao).map(i=>[keyOf(i),i])).values()],loading:false,error:''})
    }catch(e){if(active)setResult({rows:[],loading:false,error:e.message||'Falha ao consultar o catálogo.'})}
