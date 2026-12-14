@@ -195,7 +195,7 @@ export const validateTissPayload = (xml: string, version: string): TissSchemaVal
   const root = payload.match(/^\\s*(?:<\\?xml[^>]*>\\s*)?<((?:[\\w.-]+:)?[\\w.-]+)/i)?.[1] || null
   const localRoot = String(root || '').split(':').pop() || ''
   const messageSchema = is403 ? TISS_XSD_403_MESSAGE_MAIN : TISS_XSD_401_MESSAGE_MAIN
-  const mainSchema = localRoot === 'mensagemTISS' ? messageSchema : (is403 ? TISS_XSD_403_MAIN : TISS_XSD_401_MAIN)
+  const mainSchema = (localRoot === 'mensagemTISS' || localRoot.endsWith('WS')) ? messageSchema : (is403 ? TISS_XSD_403_MAIN : TISS_XSD_401_MAIN)
   const document = XmlDocument.fromString(payload)
   try {
     getValidator(supportedVersion, mainSchema).validate(document)
