@@ -31,3 +31,51 @@ export async function desativarRegraPrestadorTiss(id) {
   if (error) throw error
   return data
 }
+
+
+const emptyXmlConfiguration = {
+  cabecalho: {},
+  prestador: {},
+  identificacao_beneficiario: {},
+  autorizacao: {},
+  atendimento: {},
+  procedimentos: {},
+  equipe: {},
+  valores: {},
+  regras_condicionais: [],
+  observacoes: '',
+}
+
+export async function listarConfiguracoesXmlTiss({ convenioId = null, unidadeId = null } = {}) {
+  const { data, error } = await supabase.rpc('listar_configuracoes_xml_tiss', {
+    p_convenio_id: convenioId || null,
+    p_unidade_id: unidadeId || null,
+  })
+  if (error) throw error
+  return Array.isArray(data) ? data : []
+}
+
+export async function salvarConfiguracaoXmlTiss(configuracao) {
+  const { data, error } = await supabase.rpc('salvar_configuracao_xml_tiss', {
+    p_convenio_id: configuracao.convenio_id,
+    p_unidade_id: configuracao.unidade_id || null,
+    p_versao_tiss: configuracao.versao_tiss,
+    p_tipo_guia: configuracao.tipo_guia,
+    p_nome: String(configuracao.nome || '').trim(),
+    p_configuracao: configuracao.configuracao || emptyXmlConfiguration,
+    p_id: configuracao.id || null,
+    p_canal: configuracao.canal || 'TODOS',
+    p_vigencia_inicio: configuracao.vigencia_inicio || null,
+    p_vigencia_fim: configuracao.vigencia_fim || null,
+  })
+  if (error) throw error
+  return data
+}
+
+export async function desativarConfiguracaoXmlTiss(id) {
+  const { data, error } = await supabase.rpc('desativar_configuracao_xml_tiss', { p_id: id })
+  if (error) throw error
+  return data
+}
+
+export { emptyXmlConfiguration }

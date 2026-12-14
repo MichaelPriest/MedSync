@@ -26,7 +26,7 @@ Deno.test('TISS 4.01: status de protocolo gerado pelo MedSync valida no XSD ANS'
   assert(result.validated, 'XML deveria ser validado pelo XSD 4.01.00.')
   assert(result.version === '4.01.00', 'Versão validada deveria ser 4.01.00.')
   assert(result.schema === 'tissWebServicesV4_01_00.xsd', 'Schema de WebServices 4.01.00 deveria ser usado.')
-  assert(result.root?.endsWith('solicitacaoStatusProtocoloWS'), 'Wrapper TISS inesperado.')
+  assert(result.root?.endsWith('solicitacaoStatusProtocoloWS'), `Wrapper TISS inesperado: ${String(result.root)}.`)
 })
 
 Deno.test('TISS Porto: separa identidade do cabeçalho e dadosPrestador financeiro', () => {
@@ -55,7 +55,7 @@ Deno.test('TISS 4.01: solicitação de análise de conta valida no XSD ANS', () 
   })
   const result = validateTiss401Payload(request.xml)
   assert(result.validated, 'Solicitação de análise deveria validar no XSD 4.01.00.')
-  assert(result.root?.endsWith('solicitacaoDemonstrativoRetornoWS'), 'Wrapper de demonstrativo inesperado.')
+  assert(result.root?.endsWith('solicitacaoDemonstrativoRetornoWS'), `Wrapper de demonstrativo inesperado: ${String(result.root)}.`)
 })
 
 Deno.test('TISS 4.01: solicitação de pagamento por competência valida no XSD ANS', () => {
@@ -254,13 +254,17 @@ Deno.test('TISS 4.01: SP/SADT separa procedimento e outra despesa e valida no XS
   assert(validation.validated, 'SP/SADT com outras despesas deveria validar no XSD TISS 4.01.00.')
 })
 
-Deno.test('outras versões TISS continuam sem bloqueio por schema 4.01', () => {
-  const result = assertTissPayloadBeforeTransport(
-    { versao_padrao: '4.03.00' },
-    '<root><Padrao>4.03.00</Padrao></root>',
-  )
-  assert(!result.validated, 'Versões diferentes de 4.01.00 não devem usar o XSD 4.01.00.')
-  assert(result.version === '4.03.00', 'Versão deveria ser preservada.')
+Deno.test('TISS 4.02 sem bundle XSD oficial é bloqueada sem fallback para 4.01', () => {
+  let rejected = false
+  try {
+    assertTissPayloadBeforeTransport(
+      { versao_padrao: '4.02.00' },
+      '<root><Padrao>4.02.00</Padrao></root>',
+    )
+  } catch (error) {
+    rejected = /XSD oficial indisponível/i.test(String((error as Error)?.message || ''))
+  }
+  assert(rejected, 'TISS 4.02.00 não deve usar o XSD 4.01.00 nem ser liberada sem o schema próprio.')
 })
 
 
@@ -274,6 +278,7 @@ const orizonClinicalFixture = (authType: 'BASIC' | 'CERTIFICATE') => ({
     senha: 'chave-transmissao-teste',
     cnpj_prestador: '20384928000124',
     nome_prestador: 'Clínica Teste',
+    prestador_codigos: [{ codigo: '777777', escopo: 'CONSULTA', ativo: true }],
   },
   operatorAns: '333689',
   lot: { numero_lote: '000000000123', versao_tiss: '4.03.00' },
@@ -325,6 +330,7 @@ Deno.test('Orizon/Fature: modo Certificado Digital não é substituído por NONE
 Deno.test('Regras por operadora: classificação e código do prestador vêm do TUSS cadastrado', () => {
   const fixture = orizonClinicalFixture('BASIC')
   fixture.guides[0].items[0].codigo_procedimento = '10101012'
+  fixture.config.prestador_codigos = [{ codigo: '12345', escopo: 'CONSULTA', ativo: true }]
   const generated = buildClinicalLotTissXml({
     ...fixture,
     providerRules: [{
@@ -358,4 +364,41 @@ Deno.test('Regras por operadora: lote com escopos diferentes é bloqueado', () =
     })
   } catch (error) { message = error instanceof Error ? error.message : String(error) }
   assert(message.includes('classificações TISS diferentes'), 'Lote misto deveria ser bloqueado pela regra da operadora.')
+})
+
+Deno.test('Perfil XML: aplica defaults sem substituir valores já cadastrados no atendimento', () => {
+  const fixture = orizonClinicalFixture('BASIC')
+  fixture.guides[0].attendance.tiss_regime_atendimento = ''
+  fixture.guides[0].attendance.tiss_tipo_consulta = ''
+  fixture.guides[0].attendance.tiss_indicador_acidente = ''
+  fixture.guides[0].items[0].codigo_tabela = ''
+  const generated = buildClinicalLotTissXml({
+    ...fixture,
+    xmlConfiguration: {
+      atendimento: { regime_atendimento_padrao: '01', tipo_consulta_padrao: '1', indicador_acidente_padrao: '9' },
+      procedimentos: { tabela_padrao: '22' },
+    },
+  })
+  assert(generated.xml.includes('<ans:regimeAtendimento>01</ans:regimeAtendimento>'), 'Regime padrão configurado deve preencher o campo ausente.')
+  assert(generated.xml.includes('<ans:tipoConsulta>1</ans:tipoConsulta>'), 'Tipo de consulta padrão deve preencher o campo ausente.')
+  assert(generated.xml.includes('<ans:codigoTabela>22</ans:codigoTabela>'), 'Tabela padrão deve preencher o campo ausente.')
+})
+
+Deno.test('Perfil XML: código de prestador configurado é aplicado quando não existe regra TUSS de origem', () => {
+  const fixture = orizonClinicalFixture('BASIC')
+  const generated = buildClinicalLotTissXml({
+    ...fixture,
+    xmlConfiguration: { prestador: { codigo_prestador_operadora: '777777', nome_prestador: 'Clínica Perfil' } },
+  })
+  assert(generated.xml.includes('<ans:codigoPrestadorNaOperadora>777777</ans:codigoPrestadorNaOperadora>'), 'Código de prestador do perfil deve ser aplicado ao contratado.')
+})
+
+Deno.test('TISS: versão sem XSD oficial incorporado é bloqueada', () => {
+  let rejected = false
+  try {
+    assertTissPayloadBeforeTransport({ versao_padrao: '4.02.00' }, '<root><Padrao>4.02.00</Padrao></root>')
+  } catch (error) {
+    rejected = /XSD oficial indisponível/i.test(String((error as Error)?.message || ''))
+  }
+  assert(rejected, 'TISS 4.02.00 não pode ser liberada enquanto o XSD oficial não estiver incorporado.')
 })

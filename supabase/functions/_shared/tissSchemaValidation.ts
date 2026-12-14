@@ -192,7 +192,7 @@ export const validateTissPayload = (xml: string, version: string): TissSchemaVal
   const raw = trim(xml)
   if (!raw.startsWith('<')) throw new HttpError(400, 'Payload TISS não é um XML válido para validação XSD.')
   const payload = extractSoapPayload(raw)
-  const root = payload.match(/^\\s*(?:<\\?xml[^>]*>\\s*)?<((?:[\\w.-]+:)?[\\w.-]+)/i)?.[1] || null
+  const root = payload.match(/^\s*(?:<\?xml[^>]*>\s*)?<((?:[\w.-]+:)?[\w.-]+)/i)?.[1] || null
   const localRoot = String(root || '').split(':').pop() || ''
   const messageSchema = is403 ? TISS_XSD_403_MESSAGE_MAIN : TISS_XSD_401_MESSAGE_MAIN
   const mainSchema = localRoot === 'mensagemTISS' ? messageSchema : (is403 ? TISS_XSD_403_MAIN : TISS_XSD_401_MAIN)
@@ -233,13 +233,7 @@ export const assertTissPayloadBeforeTransport = (config: any, xml: string): Tiss
   }
   const effectiveVersion = detectedVersion || configuredVersion
   if (effectiveVersion !== TISS_XSD_401_VERSION && effectiveVersion !== TISS_XSD_403_VERSION) {
-    return {
-      validated: false,
-      version: effectiveVersion,
-      schema: null,
-      source_manifest_sha256: null,
-      root: null,
-    }
+    throw new HttpError(400, `Validação XSD oficial indisponível para TISS ${effectiveVersion || 'não identificada'}. O XML não pode ser liberado nem transmitido sem o schema exato da ANS.`)
   }
   return validateTissPayload(xml, effectiveVersion)
 }
