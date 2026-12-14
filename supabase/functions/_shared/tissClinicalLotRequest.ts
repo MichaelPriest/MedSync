@@ -660,7 +660,7 @@ export const buildClinicalLotTissXml = (input: ClinicalLotBuildInput) => {
   const providerScope = configuredScope || (types[0] === 'CONSULTA' ? 'CONSULTA' : types[0] === 'SP_SADT' ? 'TERAPIA' : '')
   const configuredOriginCode = originCodes[0] || ''
   const profileProviderCode = trim(xmlConfiguration?.prestador?.codigo_prestador_operadora)
-  if (profileProviderCode && (Array.from(profileProviderCode).length > 14 || /[\\u0000-\\u001F<>]/.test(profileProviderCode))) throw new HttpError(409, 'Configuração XML inválida: código do prestador deve respeitar o limite de 14 caracteres e não pode conter caracteres de controle ou marcação.')
+  if (profileProviderCode && (Array.from(profileProviderCode).length > 14 || /[\u0000-\u001F<>]/.test(profileProviderCode))) throw new HttpError(409, 'Configuração XML inválida: código do prestador deve respeitar o limite de 14 caracteres e não pode conter caracteres de controle ou marcação.')
   const scopedProviderConfig = configuredOriginCode
     ? withProviderCode(config, configuredOriginCode)
     : profileProviderCode
