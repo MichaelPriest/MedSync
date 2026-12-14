@@ -584,6 +584,12 @@ export type ClinicalLotBuildInput = {
   operatorAns: string
   lot: any
   channel: 'webservice' | 'portal_xml'
+  providerRules?: Array<{
+    codigo_procedimento: string
+    papel: string
+    codigo_prestador: string
+    escopo?: string | null
+  }>
   guides: Array<{
     guide: any
     attendance: any
@@ -608,27 +614,54 @@ export const buildClinicalLotTissXml = (input: ClinicalLotBuildInput) => {
   const types = [...new Set(guides.map((row) => trim(row.guide?.tipo_guia)))]
   if (types.length !== 1) throw new HttpError(409, 'O lote TISS deve conter apenas um tipo de guia.')
 
-  // Na Bradesco, o escopo não depende apenas do tipo TISS da guia:
-  // estes três códigos de sessão são tratados comercialmente como CONSULTA,
-  // mesmo quando trafegam em guia SP/SADT. Os demais itens SP/SADT seguem TERAPIA.
-  const bradescoConsultationCodes = new Set(['84250895', '84250909', '84005793'])
+  // A classificação e o código do prestador são resolvidos pelas regras
+  // cadastradas para a operadora, procedimento, unidade e vigência.
   const procedureCodes = [...new Set(guides.flatMap((row) =>
     (row.items || []).map((item: any) => digits(item?.codigo_procedimento)).filter(Boolean)
   ))]
-  const hasBradescoConsultation = procedureCodes.some((code) => bradescoConsultationCodes.has(code))
-  const hasTherapyProcedure = procedureCodes.some((code) => !bradescoConsultationCodes.has(code))
-  if (isOrizonProvider(config) && hasBradescoConsultation && hasTherapyProcedure) {
-    throw new HttpError(409,
-      'O lote Bradesco mistura sessões classificadas como consulta (84250895, 84250909, 84005793) com terapias. Separe os procedimentos em lotes distintos para não misturar os códigos de prestador.')
+  const activeRules = Array.isArray(input.providerRules) ? input.providerRules : []
+  const rulesByCode = new Map<string, typeof activeRules>()
+  for (const rule of activeRules) {
+    const code = digits(rule?.codigo_procedimento)
+    if (!code || !procedureCodes.includes(code)) continue
+    const rows = rulesByCode.get(code) || []
+    rows.push(rule)
+    rulesByCode.set(code, rows)
   }
-  const providerScope = types[0] === 'CONSULTA' || hasBradescoConsultation
-    ? 'CONSULTA'
-    : types[0] === 'SP_SADT'
-      ? 'TERAPIA'
-      : ''
-  const scopedProviderConfig = isOrizonProvider(config) && providerScope
-    ? withProviderCode(config, resolveProviderCodeByScope(config, providerScope))
-    : config
+  const configuredScopes = new Set<string>()
+  for (const [code, rows] of rulesByCode) {
+    const scopes = [...new Set(rows.map((rule) => trim(rule?.escopo).toUpperCase()).filter(Boolean))]
+    if (scopes.length > 1) {
+      throw new HttpError(409, `Regras TISS conflitantes para o procedimento ${code}: ${scopes.join(', ')}.`)
+    }
+    if (scopes[0]) configuredScopes.add(scopes[0])
+  }
+  if (configuredScopes.size > 1) {
+    throw new HttpError(409,
+      'O lote mistura procedimentos com classificações TISS diferentes conforme as regras da operadora. Separe consultas e terapias em lotes distintos.')
+  }
+  const configuredScope = [...configuredScopes][0] || ''
+  const originRules = [...rulesByCode.values()].flat().filter((rule) => rule.papel === 'ORIGEM')
+  const originCodes = [...new Set(originRules.map((rule) => trim(rule.codigo_prestador)).filter(Boolean))]
+  if (originCodes.length > 1) {
+    throw new HttpError(409,
+      'O lote contém procedimentos que exigem códigos de prestador diferentes na origem do XML. Separe os procedimentos em lotes distintos.')
+  }
+  const mappedOriginProcedures = new Set(
+    [...rulesByCode.entries()].filter(([, rows]) => rows.some((rule) => rule.papel === 'ORIGEM' && trim(rule.codigo_prestador))).map(([code]) => code)
+  )
+  if (mappedOriginProcedures.size > 0 && mappedOriginProcedures.size !== procedureCodes.length) {
+    const missing = procedureCodes.filter((code) => !mappedOriginProcedures.has(code))
+    throw new HttpError(409,
+      `Não há regra de código do prestador na origem para todos os procedimentos do lote. Sem regra para: ${missing.join(', ')}.`)
+  }
+  const providerScope = configuredScope || (types[0] === 'CONSULTA' ? 'CONSULTA' : types[0] === 'SP_SADT' ? 'TERAPIA' : '')
+  const configuredOriginCode = originCodes[0] || ''
+  const scopedProviderConfig = configuredOriginCode
+    ? withProviderCode(config, configuredOriginCode)
+    : isOrizonProvider(config) && providerScope
+      ? withProviderCode(config, resolveProviderCodeByScope(config, providerScope))
+      : config
 
   // Arquivo de portal de operadoras diretas não leva credenciais de WebService.
   // Orizon/Fature, porém, exige a autenticação declarada no cabeçalho TISS:
