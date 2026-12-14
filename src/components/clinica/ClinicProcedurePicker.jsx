@@ -43,7 +43,7 @@ export default function ClinicProcedurePicker({tenantId,unidadeId,convenioId,val
       .select('cbo,tipo_agendamento,codigo_tabela,codigo_tuss,descricao')
       .eq('tenant_id',tenantId)
       .eq('convenio_id',convenioId)
-      .eq('unidade_id',unidadeId)
+      .or(`unidade_id.is.null,unidade_id.eq.${unidadeId}`)
       .eq('tipo_agendamento','terapia')
       .eq('ativo',true)
      if(sessionCodesError)throw sessionCodesError
