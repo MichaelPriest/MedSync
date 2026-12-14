@@ -1140,12 +1140,23 @@ Deno.serve(async (req: Request) => {
       })
       if (providerRulesError) throw providerRulesError
 
+      const guideType = String(generationData.guides[0]?.guide?.tipo_guia || 'TODAS')
+      const { data: xmlConfiguration, error: xmlConfigurationError } = await admin.rpc('obter_configuracao_xml_tiss_runtime', {
+        p_tenant_id: profile.tenant_id,
+        p_convenio_id: convenioId,
+        p_unidade_id: generationData.effectiveUnitId || lote.unidade_id || null,
+        p_versao_tiss: String(lote.versao_tiss),
+        p_tipo_guia: guideType,
+      })
+      if (xmlConfigurationError) throw xmlConfigurationError
+
       const generated = buildClinicalLotTissXml({
         config,
         operatorAns,
         lot: lote,
         channel: channel.tiss_modo_envio,
         providerRules: Array.isArray(providerRules) ? providerRules : [],
+        xmlConfiguration: xmlConfiguration && typeof xmlConfiguration === 'object' ? xmlConfiguration : {},
         guides: generationData.guides,
       })
       const compatibility = assertXmlTissCompatibility(generated.xml, config)
