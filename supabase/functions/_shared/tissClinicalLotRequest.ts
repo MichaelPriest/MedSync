@@ -584,7 +584,8 @@ export type ClinicalLotBuildInput = {
   operatorAns: string
   lot: any
   channel: 'webservice' | 'portal_xml'
-  xmlConfiguration?: Record<string, any>\n  providerRules?: Array<{
+  xmlConfiguration?: Record<string, any>
+  providerRules?: Array<{
     codigo_procedimento: string
     papel: string
     codigo_prestador: string
@@ -602,7 +603,8 @@ export type ClinicalLotBuildInput = {
 }
 
 export const buildClinicalLotTissXml = (input: ClinicalLotBuildInput) => {
-  const { config, lot, guides, channel } = input\n  const xmlConfiguration = input.xmlConfiguration || {}
+  const { config, lot, guides, channel } = input
+  const xmlConfiguration = input.xmlConfiguration || {}\n  const xmlConfiguration = input.xmlConfiguration || {}
   const operatorAns = requiredNumericTiss(digits(input.operatorAns), 'registro ANS da operadora', 6)
   if (operatorAns.length !== 6) throw new HttpError(409, 'Pendência TISS: registro ANS da operadora deve conter 6 dígitos.')
   const version = required(lot?.versao_tiss, 'versão TISS do lote')
@@ -657,8 +659,12 @@ export const buildClinicalLotTissXml = (input: ClinicalLotBuildInput) => {
   }
   const providerScope = configuredScope || (types[0] === 'CONSULTA' ? 'CONSULTA' : types[0] === 'SP_SADT' ? 'TERAPIA' : '')
   const configuredOriginCode = originCodes[0] || ''
+  const profileProviderCode = trim(xmlConfiguration?.prestador?.codigo_prestador_operadora)
+  if (profileProviderCode && !/^\d{1,14}$/.test(profileProviderCode)) throw new HttpError(409, 'Configuração XML inválida: código do prestador deve conter até 14 dígitos.')
   const scopedProviderConfig = configuredOriginCode
     ? withProviderCode(config, configuredOriginCode)
+    : profileProviderCode
+      ? withProviderCode(config, profileProviderCode)
     : isOrizonProvider(config) && providerScope
       ? withProviderCode(config, resolveProviderCodeByScope(config, providerScope))
       : config
@@ -667,9 +673,10 @@ export const buildClinicalLotTissXml = (input: ClinicalLotBuildInput) => {
   // Orizon/Fature, porém, exige a autenticação declarada no cabeçalho TISS:
   // Login + Chave de Transmissão (BASIC) ou o modo por certificado homologado.
   // Forçar NONE aqui fazia a geração do XML clínico Orizon falhar antes de salvar.
-  const headerConfig = channel === 'portal_xml' && !isOrizonProvider(scopedProviderConfig)
-    ? { ...scopedProviderConfig, auth_type: 'NONE' }
-    : scopedProviderConfig
+  const headerConfigBase = { ...scopedProviderConfig, ...(trim(xmlConfiguration?.prestador?.nome_prestador) ? { nome_prestador: trim(xmlConfiguration.prestador.nome_prestador) } : {}) }
+  const headerConfig = channel === 'portal_xml' && !isOrizonProvider(headerConfigBase)
+    ? { ...headerConfigBase, auth_type: 'NONE' }
+    : headerConfigBase
   const header = buildTissHeader(headerConfig, operatorAns, 'ENVIO_LOTE_GUIAS')
   const values: unknown[] = [required(lot?.numero_lote, 'número do lote')]
 
@@ -724,11 +731,20 @@ export const buildClinicalLotTissXml = (input: ClinicalLotBuildInput) => {
     const sameProfessional = original.attendance?.profissional_id && String(original.attendance.profissional_id) === String(original.guide?.profissional_id)
     const row = {
       ...original,
+      attendance: {
+        ...original.attendance,
+        tiss_indicador_acidente: original.attendance?.tiss_indicador_acidente || xmlConfiguration?.atendimento?.indicador_acidente_padrao || original.attendance?.indicador_acidente,
+        tiss_regime_atendimento: original.attendance?.tiss_regime_atendimento || xmlConfiguration?.atendimento?.regime_atendimento_padrao,
+        tiss_tipo_consulta: original.attendance?.tiss_tipo_consulta || xmlConfiguration?.atendimento?.tipo_consulta_padrao,
+      },
       professional: sameProfessional && specialty?.cbo
         ? resolverProfissionalTiss(original.professional, original.guide?.snapshot_regulatorio?.profissional || specialty)
         : resolverProfissionalTiss(original.professional, specialty),
       items: original.items.map((item: any) => ({
         ...item,
+        codigo_tabela: item?.codigo_tabela || xmlConfiguration?.procedimentos?.tabela_padrao,
+        reducao_acrescimo: item?.reducao_acrescimo ?? xmlConfiguration?.valores?.fator_reducao_acrescimo_padrao,
+        metadata: { ...item?.metadata, grau_participacao: item?.metadata?.grau_participacao || xmlConfiguration?.equipe?.grau_participacao_padrao },
         profissional_execucao: resolverProfissionalTiss(item.profissional_execucao, item.metadata?.especialidade_execucao),
       })),
     }
