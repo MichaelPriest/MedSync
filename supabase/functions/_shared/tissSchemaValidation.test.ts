@@ -254,13 +254,17 @@ Deno.test('TISS 4.01: SP/SADT separa procedimento e outra despesa e valida no XS
   assert(validation.validated, 'SP/SADT com outras despesas deveria validar no XSD TISS 4.01.00.')
 })
 
-Deno.test('outras versões TISS continuam sem bloqueio por schema 4.01', () => {
-  const result = assertTissPayloadBeforeTransport(
-    { versao_padrao: '4.03.00' },
-    '<root><Padrao>4.03.00</Padrao></root>',
-  )
-  assert(!result.validated, 'Versões diferentes de 4.01.00 não devem usar o XSD 4.01.00.')
-  assert(result.version === '4.03.00', 'Versão deveria ser preservada.')
+Deno.test('TISS 4.02 sem bundle XSD oficial é bloqueada sem fallback para 4.01', () => {
+  let rejected = false
+  try {
+    assertTissPayloadBeforeTransport(
+      { versao_padrao: '4.02.00' },
+      '<root><Padrao>4.02.00</Padrao></root>',
+    )
+  } catch (error) {
+    rejected = /XSD oficial indisponível/i.test(String((error as Error)?.message || ''))
+  }
+  assert(rejected, 'TISS 4.02.00 não deve usar o XSD 4.01.00 nem ser liberada sem o schema próprio.')
 })
 
 
@@ -274,6 +278,7 @@ const orizonClinicalFixture = (authType: 'BASIC' | 'CERTIFICATE') => ({
     senha: 'chave-transmissao-teste',
     cnpj_prestador: '20384928000124',
     nome_prestador: 'Clínica Teste',
+    prestador_codigos: [{ codigo: '777777', escopo: 'CONSULTA', ativo: true }],
   },
   operatorAns: '333689',
   lot: { numero_lote: '000000000123', versao_tiss: '4.03.00' },
@@ -325,6 +330,7 @@ Deno.test('Orizon/Fature: modo Certificado Digital não é substituído por NONE
 Deno.test('Regras por operadora: classificação e código do prestador vêm do TUSS cadastrado', () => {
   const fixture = orizonClinicalFixture('BASIC')
   fixture.guides[0].items[0].codigo_procedimento = '10101012'
+  fixture.config.prestador_codigos = [{ codigo: '12345', escopo: 'CONSULTA', ativo: true }]
   const generated = buildClinicalLotTissXml({
     ...fixture,
     providerRules: [{
