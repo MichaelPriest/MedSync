@@ -321,3 +321,41 @@ Deno.test('Orizon/Fature: modo Certificado Digital não é substituído por NONE
   assert(generated.xml.includes('<ans:cabecalho>'), 'XML de portal Orizon deve ser gerado no modo certificado.')
   assert(!generated.xml.includes('<ans:loginSenhaPrestador>'), 'Modo certificado não deve serializar login/chave em duplicidade.')
 })
+
+Deno.test('Regras por operadora: classificação e código do prestador vêm do TUSS cadastrado', () => {
+  const fixture = orizonClinicalFixture('BASIC')
+  fixture.guides[0].items[0].codigo_procedimento = '10101012'
+  const generated = buildClinicalLotTissXml({
+    ...fixture,
+    providerRules: [{
+      codigo_procedimento: '10101012',
+      papel: 'ORIGEM',
+      codigo_prestador: '12345',
+      escopo: 'CONSULTA',
+    }],
+  })
+  assert(generated.xml.includes('<ans:codigoPrestadorNaOperadora>12345</ans:codigoPrestadorNaOperadora>'),
+    'Código do prestador deve ser resolvido pela regra cadastrada para o TUSS.')
+})
+
+Deno.test('Regras por operadora: lote com escopos diferentes é bloqueado', () => {
+  const fixture = orizonClinicalFixture('BASIC')
+  fixture.guides[0].items[0].codigo_procedimento = '10101012'
+  const secondGuide = {
+    ...fixture.guides[0],
+    guide: { ...fixture.guides[0].guide, numero_guia_prestador: 'GUIA-124' },
+    items: [{ ...fixture.guides[0].items[0], codigo_procedimento: '20202020' }],
+  }
+  let message = ''
+  try {
+    buildClinicalLotTissXml({
+      ...fixture,
+      guides: [fixture.guides[0], secondGuide],
+      providerRules: [
+        { codigo_procedimento: '10101012', papel: 'ORIGEM', codigo_prestador: '56509', escopo: 'CONSULTA' },
+        { codigo_procedimento: '20202020', papel: 'ORIGEM', codigo_prestador: '975249', escopo: 'TERAPIA' },
+      ],
+    })
+  } catch (error) { message = String(error?.message || error) }
+  assert(message.includes('classificações TISS diferentes'), 'Lote misto deveria ser bloqueado pela regra da operadora.')
+})
