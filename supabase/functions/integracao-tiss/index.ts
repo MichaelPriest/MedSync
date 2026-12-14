@@ -1141,16 +1141,25 @@ Deno.serve(async (req: Request) => {
       if (providerRulesError) throw providerRulesError
 
       const guideType = String(generationData.guides[0]?.guide?.tipo_guia || 'TODAS')
-      const { data: xmlConfiguration, error: xmlConfigurationError } = await admin.rpc('obter_configuracao_xml_tiss_runtime', {
-        p_tenant_id: profile.tenant_id,
-        p_convenio_id: convenioId,
-        p_unidade_id: generationData.effectiveUnitId || lote.unidade_id || null,
-        p_versao_tiss: String(lote.versao_tiss),
-        p_tipo_guia: guideType,
-        p_data: rulesDate,
-        p_canal: channel.tiss_modo_envio === 'webservice' ? 'WEBSERVICE' : 'PORTAL_XML',
-      })
-      if (xmlConfigurationError) throw xmlConfigurationError
+      const configDates = [...new Set(serviceDates.length ? serviceDates : [rulesDate])]
+      const resolvedConfigs = await Promise.all(configDates.map(async (date) => {
+        const result = await admin.rpc('obter_configuracao_xml_tiss_runtime', {
+          p_tenant_id: profile.tenant_id,
+          p_convenio_id: convenioId,
+          p_unidade_id: generationData.effectiveUnitId || lote.unidade_id || null,
+          p_versao_tiss: String(lote.versao_tiss),
+          p_tipo_guia: guideType,
+          p_data: date,
+          p_canal: channel.tiss_modo_envio === 'webservice' ? 'WEBSERVICE' : 'PORTAL_XML',
+        })
+        if (result.error) throw result.error
+        return { date, configuration: result.data && typeof result.data === 'object' ? result.data : {} }
+      }))
+      const distinctProfiles = new Set(resolvedConfigs.map((entry) => JSON.stringify(entry.configuration)))
+      if (distinctProfiles.size > 1) {
+        throw new HttpError(409, 'O lote abrange datas com configurações XML diferentes por vigência. Separe o lote por período para garantir que cada guia use a regra vigente.')
+      }
+      const xmlConfiguration = resolvedConfigs[0]?.configuration || {}
 
       const generated = buildClinicalLotTissXml({
         config,
