@@ -233,13 +233,7 @@ export const assertTissPayloadBeforeTransport = (config: any, xml: string): Tiss
   }
   const effectiveVersion = detectedVersion || configuredVersion
   if (effectiveVersion !== TISS_XSD_401_VERSION && effectiveVersion !== TISS_XSD_403_VERSION) {
-    return {
-      validated: false,
-      version: effectiveVersion,
-      schema: null,
-      source_manifest_sha256: null,
-      root: null,
-    }
+    throw new HttpError(400, `Validação XSD oficial indisponível para TISS ${effectiveVersion || 'não identificada'}. O XML não pode ser liberado nem transmitido sem o schema exato da ANS.`)
   }
   return validateTissPayload(xml, effectiveVersion)
 }
