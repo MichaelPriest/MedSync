@@ -1128,11 +1128,24 @@ Deno.serve(async (req: Request) => {
         channel,
       )
 
+      const serviceDates = generationData.guides.flatMap((guide: any) =>
+        (guide.items || []).map((item: any) => trim(item?.data_execucao).slice(0, 10)).filter(Boolean)
+      ).sort()
+      const rulesDate = serviceDates[0] || nowIso().slice(0, 10)
+      const { data: providerRules, error: providerRulesError } = await admin.rpc('obter_regras_prestador_tiss_runtime', {
+        p_tenant_id: profile.tenant_id,
+        p_convenio_id: convenioId,
+        p_unidade_id: generationData.effectiveUnitId || lote.unidade_id || null,
+        p_data: rulesDate,
+      })
+      if (providerRulesError) throw providerRulesError
+
       const generated = buildClinicalLotTissXml({
         config,
         operatorAns,
         lot: lote,
         channel: channel.tiss_modo_envio,
+        providerRules: Array.isArray(providerRules) ? providerRules : [],
         guides: generationData.guides,
       })
       const compatibility = assertXmlTissCompatibility(generated.xml, config)
