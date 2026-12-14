@@ -386,3 +386,13 @@ Deno.test('Perfil XML: código de prestador configurado é aplicado quando não 
   })
   assert(generated.xml.includes('<ans:codigoPrestadorNaOperadora>777777</ans:codigoPrestadorNaOperadora>'), 'Código de prestador do perfil deve ser aplicado ao contratado.')
 })
+
+Deno.test('TISS: versão sem XSD oficial incorporado é bloqueada', () => {
+  let rejected = false
+  try {
+    assertTissPayloadBeforeTransport({ versao_padrao: '4.02.00' }, '<root><Padrao>4.02.00</Padrao></root>')
+  } catch (error) {
+    rejected = /XSD oficial indisponível/i.test(String((error as Error)?.message || ''))
+  }
+  assert(rejected, 'TISS 4.02.00 não pode ser liberada enquanto o XSD oficial não estiver incorporado.')
+})
