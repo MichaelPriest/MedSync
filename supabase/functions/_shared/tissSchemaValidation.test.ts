@@ -26,7 +26,7 @@ Deno.test('TISS 4.01: status de protocolo gerado pelo MedSync valida no XSD ANS'
   assert(result.validated, 'XML deveria ser validado pelo XSD 4.01.00.')
   assert(result.version === '4.01.00', 'Versão validada deveria ser 4.01.00.')
   assert(result.schema === 'tissWebServicesV4_01_00.xsd', 'Schema de WebServices 4.01.00 deveria ser usado.')
-  assert(result.root?.endsWith('solicitacaoStatusProtocoloWS'), 'Wrapper TISS inesperado.')
+  assert(result.root?.endsWith('solicitacaoStatusProtocoloWS'), `Wrapper TISS inesperado: ${String(result.root)}.`)
 })
 
 Deno.test('TISS Porto: separa identidade do cabeçalho e dadosPrestador financeiro', () => {
@@ -55,7 +55,7 @@ Deno.test('TISS 4.01: solicitação de análise de conta valida no XSD ANS', () 
   })
   const result = validateTiss401Payload(request.xml)
   assert(result.validated, 'Solicitação de análise deveria validar no XSD 4.01.00.')
-  assert(result.root?.endsWith('solicitacaoDemonstrativoRetornoWS'), 'Wrapper de demonstrativo inesperado.')
+  assert(result.root?.endsWith('solicitacaoDemonstrativoRetornoWS'), `Wrapper de demonstrativo inesperado: ${String(result.root)}.`)
 })
 
 Deno.test('TISS 4.01: solicitação de pagamento por competência valida no XSD ANS', () => {
