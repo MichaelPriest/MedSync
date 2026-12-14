@@ -1160,18 +1160,9 @@ Deno.serve(async (req: Request) => {
         guides: generationData.guides,
       })
       const compatibility = assertXmlTissCompatibility(generated.xml, config)
-      const requiresConsolidatedXsd = generationData.guides.some((guide: any) =>
-        Boolean(guide?.campos_tiss?.consolidacaoAutorizacao),
-      )
-      const xsdValidation = channel.tiss_exigir_validacao_xml || requiresConsolidatedXsd
-        ? assertTissPayloadBeforeTransport(config, generated.xml)
-        : {
-            validated: false,
-            version: compatibility.version,
-            schema: null,
-            source_manifest_sha256: null,
-            root: null,
-          }
+      // A montagem só é liberada após validação do XSD oficial da versão exata.
+      // Não há fallback silencioso para versões sem schema homologado no runtime.
+      const xsdValidation = assertTissPayloadBeforeTransport(config, generated.xml)
 
       const schema = schemaDefinitionForVersion(compatibility.version)
       const generatedAt = nowIso()
