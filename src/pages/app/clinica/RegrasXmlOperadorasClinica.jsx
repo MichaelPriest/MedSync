@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AlertCircle, CheckCircle2, ClipboardList, Edit3, FileCode2, Plus, RefreshCw, Save, Search, ShieldCheck, ToggleLeft, Trash2, X } from 'lucide-react'
+import { AlertCircle, CheckCircle2, ClipboardList, Edit3, FileCode2, Plus, RefreshCw, Save, Search, ShieldCheck, ToggleLeft, X } from 'lucide-react'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
 import { listarConveniosClinica, listarUnidadesClinica } from '../../../services/clinicaCadastrosService'
