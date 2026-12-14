@@ -359,3 +359,30 @@ Deno.test('Regras por operadora: lote com escopos diferentes é bloqueado', () =
   } catch (error) { message = error instanceof Error ? error.message : String(error) }
   assert(message.includes('classificações TISS diferentes'), 'Lote misto deveria ser bloqueado pela regra da operadora.')
 })
+
+Deno.test('Perfil XML: aplica defaults sem substituir valores já cadastrados no atendimento', () => {
+  const fixture = orizonClinicalFixture('BASIC')
+  fixture.guides[0].attendance.tiss_regime_atendimento = ''
+  fixture.guides[0].attendance.tiss_tipo_consulta = ''
+  fixture.guides[0].attendance.tiss_indicador_acidente = ''
+  fixture.guides[0].items[0].codigo_tabela = ''
+  const generated = buildClinicalLotTissXml({
+    ...fixture,
+    xmlConfiguration: {
+      atendimento: { regime_atendimento_padrao: '01', tipo_consulta_padrao: '1', indicador_acidente_padrao: '9' },
+      procedimentos: { tabela_padrao: '22' },
+    },
+  })
+  assert(generated.xml.includes('<ans:regimeAtendimento>01</ans:regimeAtendimento>'), 'Regime padrão configurado deve preencher o campo ausente.')
+  assert(generated.xml.includes('<ans:tipoConsulta>1</ans:tipoConsulta>'), 'Tipo de consulta padrão deve preencher o campo ausente.')
+  assert(generated.xml.includes('<ans:codigoTabela>22</ans:codigoTabela>'), 'Tabela padrão deve preencher o campo ausente.')
+})
+
+Deno.test('Perfil XML: código de prestador configurado é aplicado quando não existe regra TUSS de origem', () => {
+  const fixture = orizonClinicalFixture('BASIC')
+  const generated = buildClinicalLotTissXml({
+    ...fixture,
+    xmlConfiguration: { prestador: { codigo_prestador_operadora: '777777', nome_prestador: 'Clínica Perfil' } },
+  })
+  assert(generated.xml.includes('<ans:codigoPrestadorNaOperadora>777777</ans:codigoPrestadorNaOperadora>'), 'Código de prestador do perfil deve ser aplicado ao contratado.')
+})
