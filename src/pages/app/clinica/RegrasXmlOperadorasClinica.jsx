@@ -5,7 +5,10 @@ import { notify } from '../../../lib/notify'
 import { listarConveniosClinica, listarUnidadesClinica } from '../../../services/clinicaCadastrosService'
 import { desativarRegraPrestadorTiss, listarRegrasPrestadorTiss, salvarRegraPrestadorTiss, listarConfiguracoesXmlTiss, salvarConfiguracaoXmlTiss, desativarConfiguracaoXmlTiss } from '../../../services/clinicaTissRulesService'
 
-const emptyXmlConfig = { id: null, convenio_id: '', unidade_id: '', versao_tiss: '4.03.00', tipo_guia: 'TODAS', nome: 'Configuração padrão', configuracao: { cabecalho: {}, prestador: {}, identificacao_beneficiario: {}, autorizacao: {}, atendimento: {}, procedimentos: {}, equipe: {}, valores: {}, regras_condicionais: [], observacoes: '' } }\nconst jsonTemplate = JSON.stringify(emptyXmlConfig.configuracao, null, 2)\n\nconst emptyForm = {
+const emptyXmlConfig = { id: null, convenio_id: '', unidade_id: '', versao_tiss: '4.03.00', tipo_guia: 'TODAS', nome: 'Configuração padrão', configuracao: { cabecalho: {}, prestador: {}, identificacao_beneficiario: {}, autorizacao: {}, atendimento: {}, procedimentos: {}, equipe: {}, valores: {}, regras_condicionais: [], observacoes: '' } }
+const jsonTemplate = JSON.stringify(emptyXmlConfig.configuracao, null, 2)
+
+const emptyForm = {
   id: null, convenio_id: '', unidade_id: '', codigo_procedimento: '',
   papel: 'ORIGEM', codigo_prestador: '', escopo: 'TERAPIA',
   vigencia_inicio: '', vigencia_fim: '', evidencia: '',
@@ -19,7 +22,13 @@ export default function RegrasXmlOperadorasClinica() {
   const { tenantAtual } = useTenant()
   const [convenios, setConvenios] = useState([])
   const [unidades, setUnidades] = useState([])
-  const [regras, setRegras] = useState([])\n  const [configuracoesXml, setConfiguracoesXml] = useState([])\n  const [configForm, setConfigForm] = useState(emptyXmlConfig)\n  const [configJson, setConfigJson] = useState(jsonTemplate)\n  const [configModal, setConfigModal] = useState(false)\n  const [configSaving, setConfigSaving] = useState(false)\n  const [configJsonError, setConfigJsonError] = useState('')
+  const [regras, setRegras] = useState([])
+  const [configuracoesXml, setConfiguracoesXml] = useState([])
+  const [configForm, setConfigForm] = useState(emptyXmlConfig)
+  const [configJson, setConfigJson] = useState(jsonTemplate)
+  const [configModal, setConfigModal] = useState(false)
+  const [configSaving, setConfigSaving] = useState(false)
+  const [configJsonError, setConfigJsonError] = useState('')
   const [convenioFiltro, setConvenioFiltro] = useState('')
   const [unidadeFiltro, setUnidadeFiltro] = useState('')
   const [busca, setBusca] = useState('')
@@ -35,11 +44,13 @@ export default function RegrasXmlOperadorasClinica() {
       const [convenioRows, unidadeRows, ruleRows, xmlConfigRows] = await Promise.all([
         listarConveniosClinica({ tenantId: tenantAtual.id }),
         listarUnidadesClinica({ tenantId: tenantAtual.id }),
-        listarRegrasPrestadorTiss({ convenioId: convenioFiltro || null, unidadeId: unidadeFiltro || null }),\n        listarConfiguracoesXmlTiss({ convenioId: convenioFiltro || null, unidadeId: unidadeFiltro || null }),
+        listarRegrasPrestadorTiss({ convenioId: convenioFiltro || null, unidadeId: unidadeFiltro || null }),
+        listarConfiguracoesXmlTiss({ convenioId: convenioFiltro || null, unidadeId: unidadeFiltro || null }),
       ])
       setConvenios(convenioRows || [])
       setUnidades(unidadeRows || [])
-      setRegras(ruleRows)\n      setConfiguracoesXml(xmlConfigRows || [])
+      setRegras(ruleRows)
+      setConfiguracoesXml(xmlConfigRows || [])
     } catch (error) {
       notify.error(error.message || 'Não foi possível carregar as regras de XML.')
     } finally {
