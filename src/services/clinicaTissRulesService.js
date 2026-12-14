@@ -64,6 +64,9 @@ export async function salvarConfiguracaoXmlTiss(configuracao) {
     p_nome: String(configuracao.nome || '').trim(),
     p_configuracao: configuracao.configuracao || emptyXmlConfiguration,
     p_id: configuracao.id || null,
+    p_canal: configuracao.canal || 'TODOS',
+    p_vigencia_inicio: configuracao.vigencia_inicio || null,
+    p_vigencia_fim: configuracao.vigencia_fim || null,
   })
   if (error) throw error
   return data
