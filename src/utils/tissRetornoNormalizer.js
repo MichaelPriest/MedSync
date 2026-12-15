@@ -378,15 +378,21 @@ const normalizePayment = (xml) => {
   const valorProcessadoMovimentos = movimentos.reduce((sum, item) => sum + money(item.valor_processado), 0)
   const valorLiberadoMovimentos = movimentos.reduce((sum, item) => sum + money(item.valor_liberado), 0)
   const valorGlosaMovimentos = movimentos.reduce((sum, item) => sum + money(item.valor_glosa), 0)
-  const debitos_creditos = blocks(scope, ['debitosCreditos', 'debitosCreditosContratado', 'debitosCreditosDemonstrativo']).map((item) => ({
+  const normalizeDebitCredit = (item, paymentDate = '') => ({
     indicador: first(item, ['indicador']),
     tipo: first(item, ['tipoDebitoCredito']),
     tipo_debito_credito: first(item, ['tipoDebitoCredito']),
     codigo: first(item, ['codigoDbCr', 'codigoDebitoCredito', 'codigoTributo', 'codigo']),
     descricao: first(item, ['descricaoDbCr', 'descricaoDebitoCredito', 'descricao']),
     valor: firstMoney(item, ['valorDbCr', 'valorDebitoCredito', 'valor']),
-    data: first(item, ['dataPagamento', 'data']),
-  }))
+    data: first(item, ['dataPagamento', 'data']) || paymentDate,
+  })
+  // Prefer per-date itemization to the repeated aggregate disclosure.
+  const datedDebitCredits = paymentGroups.flatMap(group => {
+    const date = first(blocks(group, ['dadosPagamento'])[0] || group, ['dataPagamento'])
+    return blocks(group, ['debitosCreditosPorData']).flatMap(block => blocks(block, ['debitosCreditos', 'debitosCreditosContratado', 'debitosCreditosDemonstrativo']).map(item => normalizeDebitCredit(item, date)))
+  })
+  const debitos_creditos = datedDebitCredits.length ? datedDebitCredits : blocks(scope, ['debitosCreditos', 'debitosCreditosContratado', 'debitosCreditosDemonstrativo']).map(item => normalizeDebitCredit(item))
   const valorTributos = debitos_creditos
     .filter((item) => ['D', '1', 'DEBITO', 'DÉBITO'].includes(String(item.indicador || '').trim().toUpperCase()) &&
       ['01', '02', '03', '04', '05', '06'].includes(String(item.tipo_debito_credito || '').trim()))
@@ -410,6 +416,13 @@ const normalizePayment = (xml) => {
       valor_creditos: firstMoney(liquidTotalsScope, ['totalCreditosdemonstrativo', 'totalCreditosDemonstrativo']),
       valor_liquido: firstMoney(liquidTotalsScope, ['valorLiberadoDemonstrativo', 'valorLiquidoDemonstrativo', 'valorRecebidoDemonstrativo']),
     },
+    // Operational reporting uses protocol-level values, without changing the declared financial totals.
+    totais_operacionais: movimentos.length ? {
+      valor_informado: Number(valorInformadoMovimentos.toFixed(2)),
+      valor_processado: Number(valorProcessadoMovimentos.toFixed(2)),
+      valor_liberado: Number(valorLiberadoMovimentos.toFixed(2)),
+      valor_glosa: Number(valorGlosaMovimentos.toFixed(2)),
+    } : null,
     movimentos,
     guias,
     debitos_creditos,
