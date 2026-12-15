@@ -42,7 +42,7 @@ test('retornos posteriores permitem pendência sem reabrir decisão conclusiva o
  const source=readFileSync(new URL('../supabase/functions/integracao-tiss/index.ts',import.meta.url),'utf8')
  const block=source.split("if (['listar_solicitacao_previa_tiss'")[1].split('    // Recovery uses the immutable operation references')[0]
  const finalizer=block.split('const finalize=')[1].split("if(action==='recuperar_solicitacao_previa_tiss')")[0]
- const recovery=block.split("if(action==='recuperar_solicitacao_previa_tiss')")[1].split("if(action==='listar_solicitacao_previa_tiss')")[0]
+ const recovery=block.split("if(action==='recuperar_solicitacao_previa_tiss')")[1].split("if(action==='consultar_solicitacao_previa_tiss')")[0]
  assert.ok(finalizer.includes("['resultado_incerto','solicitada'].includes(previousState)"))
  assert.ok(finalizer.includes(".eq('estado',previousState)"))
  assert.ok(finalizer.includes("claim.eq('mensagem_id',op.mensagem_id)"))
@@ -55,4 +55,15 @@ test('retornos posteriores permitem pendência sem reabrir decisão conclusiva o
  const ui=readFileSync(new URL('../src/components/clinica/ClinicPriorAuthElectronic.jsx',import.meta.url),'utf8')
  assert.ok(ui.includes("confirmar_retorno_posterior:op.estado==='solicitada'"))
  assert.ok(ui.includes('Importar retorno posterior da operadora'))
+})
+
+test('consulta de solicitação prévia preserva escopo histórico e usa operação exclusiva de status',()=>{
+ const source=readFileSync(new URL('../supabase/functions/integracao-tiss/index.ts',import.meta.url),'utf8')
+ const status=source.split("if(action==='consultar_solicitacao_previa_tiss')")[1].split("if(action==='listar_solicitacao_previa_tiss')")[0]
+ for(const guard of ["['resultado_incerto','solicitada'].includes(op.estado)","body?.ambiente!==op.ambiente","body?.confirmar_consulta!==true","config.versao_padrao!==op.versao_tiss","operatorAns!==op.referencia.ans","config.url_status_autorizacao","withProviderCode(config,op.codigo_prestador)","priorAuthEndpoint(config.url_base,configuredUrl.pathname)","endpointFor(scoped,'status_autorizacao')","requestStatusAuthorization(scoped,op.referencia.ans","numero_guia_prestador:op.numero_guia_prestador","numero_carteira:op.referencia.carteira","assertTissPayloadBeforeTransport({versao_padrao:op.versao_tiss},statusXml)","preventRedirect:true","finalize(op,text,'webservice'"])assert.ok(status.includes(guard),guard)
+ assert.doesNotMatch(status,/clinica_iniciar_solicitacao_previa_tiss|requestClinicalAuthorizationSadt/)
+ const ui=readFileSync(new URL('../src/components/clinica/ClinicPriorAuthElectronic.jsx',import.meta.url),'utf8')
+ assert.ok(ui.includes('Consultar status na operadora'))
+ assert.ok(ui.includes('cfg.ambiente===op.ambiente&&cfg.versao_tiss===op.versao_tiss'))
+ assert.ok(ui.includes('confirmar_consulta:true'))
 })
