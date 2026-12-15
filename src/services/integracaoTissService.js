@@ -44,6 +44,9 @@ class IntegracaoTissService {
     return invoke({ acao: 'preparar_cancelamento_clinica', convenio_id: guia.convenio_id, unidade_id: guia.unidade_id || undefined, clinica_guia_id: guia.id, natureza_guia: naturezaGuia, codigo_prestador_operadora: codigoPrestador || undefined })
   }
 
+  async solicitacaoPreviaTiss(acao,previa,extras={}) {
+    return invoke({acao,previa_id:previa.id,convenio_id:previa.convenio_id,unidade_id:previa.unidade_id,...extras})
+  }
   async listarOperacoesClinica(guia) {
     return invoke({acao:'listar_operacoes_clinica',convenio_id:guia.convenio_id,clinica_guia_id:guia.id,unidade_id:guia.unidade_id})
   }

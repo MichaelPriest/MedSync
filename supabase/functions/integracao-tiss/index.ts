@@ -44,7 +44,8 @@ import { publicTissWebserviceCatalog, TISS_PACKAGED_XSD_VERSIONS } from '../_sha
 import { tissServiceMetadata } from '../_shared/tissWebserviceCatalog.mjs'
 import { simulateClinicalWebservice } from '../_shared/tissClinicalServicePreview.ts'
 import { parseClinicalAuthorization, parseClinicalEligibility, parseClinicalProtocol, parseClinicalLotReceipt, assertClinicalLotRequest, parseClinicalCancellationReceipt, parseClinicalDocumentReceipt } from '../_shared/tissClinicalResponse.ts'
-import { requestClinicalCancellation, requestClinicalDocument } from '../_shared/tissClinicalServiceRequests.ts'
+import { priorAuthEndpoint, validatePriorAuthItems, validatePriorAuthResponse } from '../_shared/tissClinicalPriorAuthorization.mjs'
+import { requestClinicalCancellation, requestClinicalDocument, requestClinicalAuthorizationSadt } from '../_shared/tissClinicalServiceRequests.ts'
 import { clinicalAttachmentMatchesGuide, privateClinicalAttachmentPath, detectTissDocumentFormat, encodeTissDocumentBase64, TISS_DOCUMENT_MAX_BYTES } from '../_shared/tissClinicalDocuments.mjs'
 import { buildClinicalLotTissXml } from '../_shared/tissClinicalLotRequest.ts'
 import { isOrizonProvider } from '../_shared/tissProviders/orizon.ts'
@@ -1095,6 +1096,108 @@ Deno.serve(async (req: Request) => {
 
     const convenio = await loadConvenio(admin, profile.tenant_id, convenioId)
     const operatorAns = digits(convenio.registro_ans || convenio.codigo_ans)
+
+    if (['listar_solicitacao_previa_tiss','configurar_solicitacao_previa_tiss','preparar_solicitacao_previa_tiss','enviar_solicitacao_previa_tiss','recuperar_solicitacao_previa_tiss'].includes(action)) {
+      requireRole(profile,ADMIN_ROLES)
+      const {data:prior,error:priorError}=await admin.from('clinica_autorizacoes_previas').select('*').eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('id',trim(body?.previa_id)).maybeSingle()
+      if(priorError)throw priorError
+      if(!prior || !prior.unidade_id || (unidadeId && unidadeId!==prior.unidade_id))throw new HttpError(404,'Solicitação prévia fora do escopo.')
+      const history=()=>admin.from('clinica_tiss_autorizacao_envios').select('id,ambiente,versao_tiss,numero_guia_prestador,estado,retorno,iniciado_em,confirmado_em,referencia,mensagem_id').eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('unidade_id',prior.unidade_id).eq('solicitacao_id',prior.solicitacao_id)
+      const finalize=async(op:any,text:string,origin:string,httpStatus:number,endpoint:string)=>{
+        const receipt=validatePriorAuthResponse(parseClinicalAuthorization(text,op.versao_tiss,{guide:op.numero_guia_prestador,card:op.referencia.carteira,ans:op.referencia.ans}),op.referencia.itens)
+        const queued=await persistIncomingXml({admin,userId:user.id,tenantId:profile.tenant_id,convenioId,expectedType:'RETORNO_TECNICO_INFORMATIVO',endpoint,httpStatus,requestedVersion:op.versao_tiss,xml:text,origem:origin,metadataExtra:{contexto:'clinica',autorizacao_previa_envio_id:op.id,unidade_id:prior.unidade_id,ambiente:op.ambiente}})
+        if(queued.convenio_id!==convenioId||queued.tipo_mensagem!=='RETORNO_TECNICO_INFORMATIVO'||queued.metadata?.autorizacao_previa_envio_id!==op.id)throw new HttpError(409,'Recibo arquivado com vínculo divergente.')
+        const {data:updated,error:saveError}=await admin.from('clinica_tiss_autorizacao_envios').update({estado:receipt.status,retorno:receipt,mensagem_id:queued.id,confirmado_em:nowIso()}).eq('tenant_id',profile.tenant_id).eq('id',op.id).eq('estado','resultado_incerto').select('id').maybeSingle()
+        if(saveError||!updated)throw new HttpError(409,'Retorno arquivado; confirmação local pendente.')
+        return {id:op.id,estado:receipt.status,retorno:receipt,alteracao_financeira:false,alteracao_saldo:false}
+      }
+      if(action==='recuperar_solicitacao_previa_tiss'){
+        const {data:op,error:opError}=await history().eq('id',trim(body?.envio_id)).maybeSingle()
+        if(opError)throw opError
+        if(!op||op.estado!=='resultado_incerto'||body?.ambiente!==op.ambiente||body?.confirmar_recuperacao!==true)throw new HttpError(409,'Confirme o ambiente original de uma tentativa incerta.')
+        const xml=trim(body?.xml_content)
+        if(!xml)throw new HttpError(400,'Informe o XML original.')
+        return jsonResponse({success:true,data:await finalize(op,xml,'upload_manual',200,'recuperacao_autorizacao_previa')},200,req)
+      }
+      if(action==='listar_solicitacao_previa_tiss'){
+        const {data:rows,error:historyError}=await history().order('iniciado_em',{ascending:false})
+        if(historyError)throw historyError
+        // History remains readable even if the integration is unavailable.
+        let settings:any=null,configError=''
+        try{
+          const config=await applyClinicalTissVersion(admin,profile.tenant_id,convenioId,assertConfigActive(await loadOperationalConfig(admin,profile.tenant_id,convenioId,prior.unidade_id,'Solicitação prévia')),{contexto:'clinica'})
+          const environment=String(config.integration_environment||'PRODUCTION').toUpperCase()
+          const {data:row,error}=await admin.from('clinica_tiss_autorizacao_endpoints').select('endpoint,habilitado').eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('unidade_id',prior.unidade_id).eq('ambiente',environment).eq('versao_tiss',config.versao_padrao).maybeSingle()
+          if(error)throw error
+          settings={ambiente:environment,versao_tiss:config.versao_padrao,codigos:configuredProviderCodes(config),endpoint:row?.endpoint||'',habilitado:row?.habilitado===true}
+        }catch{configError='Configuração técnica indisponível; histórico preservado.'}
+        return jsonResponse({success:true,data:{historico:rows||[],config:settings,config_error:configError}},200,req)
+      }
+      const config=await applyClinicalTissVersion(admin,profile.tenant_id,convenioId,assertConfigActive(await loadOperationalConfig(admin,profile.tenant_id,convenioId,prior.unidade_id,'Solicitação prévia')),{contexto:'clinica'})
+      const version=assertTissVersion(config.versao_padrao)
+      const environment=String(config.integration_environment||'PRODUCTION').toUpperCase()
+      if(!['HOMOLOG','PRODUCTION'].includes(environment)||!TISS_PACKAGED_XSD_VERSIONS.includes(version))throw new HttpError(409,'Ambiente ou versão TISS incompatível.')
+      const channel=await loadClinicTransmissionConfig(admin,profile.tenant_id,convenioId)
+      if(channel.tiss_modo_envio!=='webservice')throw new HttpError(409,'Convênio configurado para portal/XML.')
+      const settings=()=>admin.from('clinica_tiss_autorizacao_endpoints').select('endpoint,habilitado').eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('unidade_id',prior.unidade_id).eq('ambiente',environment).eq('versao_tiss',version)
+      if(action==='configurar_solicitacao_previa_tiss'){
+        if(body?.ambiente!==environment||typeof body?.habilitado!=='boolean')throw new HttpError(400,'Confirme o ambiente e a liberação.')
+        const endpoint=priorAuthEndpoint(config.url_base,trim(body?.caminho_endpoint))
+        const {error}=await admin.from('clinica_tiss_autorizacao_endpoints').upsert({tenant_id:profile.tenant_id,convenio_id:convenioId,unidade_id:prior.unidade_id,ambiente:environment,versao_tiss:version,endpoint,habilitado:body.habilitado,atualizado_por:user.id,updated_at:nowIso()},{onConflict:'tenant_id,convenio_id,unidade_id,ambiente,versao_tiss'})
+        if(error)throw error
+        return jsonResponse({success:true,data:{endpoint,habilitado:body.habilitado,ambiente:environment,versao_tiss:version}},200,req)
+      }
+      if(prior.status!=='rascunho')throw new HttpError(409,'Somente rascunho prévio pode iniciar solicitação eletrônica.')
+      const {data:latest,error:latestError}=await admin.from('clinica_autorizacoes_previas').select('id').eq('tenant_id',profile.tenant_id).eq('solicitacao_id',prior.solicitacao_id).order('versao',{ascending:false}).limit(1).maybeSingle()
+      if(latestError)throw latestError
+      if(latest?.id!==prior.id)throw new HttpError(409,'Rascunho desatualizado.')
+      const {data:beneficiary,error:beneficiaryError}=await admin.from('clinica_beneficiarios').select('numero_carteira,unidade_id,ativo,validade_carteira').eq('tenant_id',profile.tenant_id).eq('paciente_id',prior.paciente_id).eq('convenio_id',convenioId).eq('id',prior.beneficiario_id).maybeSingle()
+      if(beneficiaryError)throw beneficiaryError
+      if(!beneficiary?.ativo||!trim(beneficiary.numero_carteira)||(beneficiary.unidade_id&&beneficiary.unidade_id!==prior.unidade_id))throw new HttpError(409,'Beneficiário inválido para a unidade.')
+      const {data:professional,error:professionalError}=await admin.from('clinica_profissionais').select('id,nome,unidade_id,ativo,codigo_conselho_ans,numero_conselho,uf_conselho,cbo').eq('tenant_id',profile.tenant_id).eq('id',trim(body?.profissional_id)).maybeSingle()
+      if(professionalError)throw professionalError
+      if(!professional?.ativo||(professional.unidade_id&&professional.unidade_id!==prior.unidade_id)||!professional.codigo_conselho_ans||!professional.numero_conselho||!professional.cbo)throw new HttpError(409,'Selecione o profissional solicitante habilitado, com conselho e CBO cadastrados.')
+      const ufCodes:Record<string,string>={RO:'11',AC:'12',AM:'13',RR:'14',PA:'15',AP:'16',TO:'17',MA:'21',PI:'22',CE:'23',RN:'24',PB:'25',PE:'26',AL:'27',SE:'28',BA:'29',MG:'31',ES:'32',RJ:'33',SP:'35',PR:'41',SC:'42',RS:'43',MS:'50',MT:'51',GO:'52',DF:'53',EX:'98'}
+      const uf=ufCodes[trim(professional.uf_conselho).toUpperCase()]
+      if(!uf)throw new HttpError(409,'UF de conselho profissional inválida.')
+      const codes=configuredProviderCodes(config)
+      const requested=trim(body?.codigo_prestador_operadora)
+      if(codes.length>1&&!requested)throw new HttpError(409,'Selecione o código de prestador homologado.')
+      if(requested&&!codes.some(c=>c.codigo===requested)&&requested!==trim(config.codigo_prestador_operadora))throw new HttpError(409,'Código de prestador não configurado.')
+      const scoped=requested?withProviderCode(config,requested):config
+      const code=requested||trim(scoped._codigo_prestador_resolvido||scoped.codigo_prestador_operadora)||(codes.length===1?codes[0].codigo:'')
+      if(!code)throw new HttpError(409,'Código de prestador não identificado.')
+      const items=validatePriorAuthItems(prior.itens)
+      const date=new Date().toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'})
+      if(beneficiary.validade_carteira && trim(beneficiary.validade_carteira)<date)throw new HttpError(409,'Carteira vencida.')
+      const indication=trim(body?.indicacao_clinica)
+      if(!indication||Array.from(indication).length>500)throw new HttpError(400,'Informe a indicação clínica real, até 500 caracteres.')
+      const character=trim(body?.carater_atendimento)
+      if(!['1','2'].includes(character)||!['S','N'].includes(trim(body?.atendimento_rn)))throw new HttpError(400,'Informe caráter e indicador de recém-nascido.')
+      const number=(await sha256Hex(profile.tenant_id+':'+prior.solicitacao_id)).slice(0,20)
+      const reference={ans:operatorAns,carteira:trim(beneficiary.numero_carteira),itens:prior.itens,profissional_id:professional.id,profissional:{nome:professional.nome,conselho:professional.codigo_conselho_ans,numero_conselho:professional.numero_conselho,uf_ans:uf,cbo:professional.cbo},indicacao_clinica:indication,carater_atendimento:character,atendimento_rn:trim(body.atendimento_rn),data_solicitacao:date,etapa_autorizacao:'1'}
+      const {data:tenant,error:tenantError}=await admin.from('tenants').select('nome,configuracoes').eq('id',profile.tenant_id).single()
+      if(tenantError)throw tenantError
+      const requester=trim(tenant.configuracoes?.razao_social||tenant.nome)
+      const xml=requestClinicalAuthorizationSadt(scoped,operatorAns,{...reference,numero_guia_prestador:number,numero_carteira:reference.carteira,nome_contratado_solicitante:requester,procedimentos:items})
+      const {data:setting,error:settingError}=await settings().maybeSingle()
+      if(settingError)throw settingError
+      const confirmation=await sha256Hex(JSON.stringify({reference,number,code,requester,version,environment,endpoint:setting?.endpoint||null}))
+      const preview={numero_guia_prestador:number,versao_tiss:version,ambiente:environment,validado_xsd:true,confirmacao:confirmation,hash_sha256:await sha256Hex(xml),habilitado:setting?.habilitado===true,transmitido:false}
+      if(action==='preparar_solicitacao_previa_tiss')return jsonResponse({success:true,data:preview},200,req)
+      if(!setting?.habilitado||body?.confirmar_envio!==true||body?.confirmacao!==confirmation)throw new HttpError(409,'Libere o endpoint e confirme novamente a solicitação validada.')
+      const endpoint=priorAuthEndpoint(config.url_base,new URL(setting.endpoint).pathname)
+      if(endpoint!==setting.endpoint)throw new HttpError(409,'Domínio de integração alterado; revise a liberação.')
+      const {data:opId,error:claimError}=await admin.rpc('clinica_iniciar_solicitacao_previa_tiss',{p_tenant:profile.tenant_id,p_convenio:convenioId,p_unidade:prior.unidade_id,p_previa:prior.id,p_profissional:professional.id,p_ambiente:environment,p_versao:version,p_endpoint:endpoint,p_numero:number,p_codigo:code,p_hash:preview.hash_sha256,p_ref:reference,p_actor:user.id})
+      if(claimError||!opId)throw new HttpError(409,'Solicitação já registrada ou alterada. Confira o histórico antes de prosseguir.')
+      try{
+        const response=await fetchTiss(endpoint,scoped,xml,{detectProviderFault:false,preventRedirect:true})
+        const text=await response.text()
+        if(!response.ok)throw new HttpError(502,'Resposta HTTP sem confirmação.')
+        const result=await finalize({id:opId,numero_guia_prestador:number,versao_tiss:version,ambiente:environment,referencia:reference},text,'webservice',response.status,endpoint)
+        return jsonResponse({success:true,data:{...preview,...result,transmitido:true}},200,req)
+      }catch{throw new HttpError(409,'Resultado incerto. A tentativa foi registrada. Não reenvie; confira a operadora e importe o recibo.')}
+    }
 
     // Recovery uses the immutable operation references, not today's integration settings.
     if (action === 'recuperar_operacao_clinica' || action === 'listar_operacoes_clinica') {

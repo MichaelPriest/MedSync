@@ -11,7 +11,7 @@ const entries = [
   ['STATUS_PROTOCOLO', 'status_protocolo', 'tissSolicitacaoStatusProtocolo', 'solicitacaoStatusProtocoloWS', 'situacaoProtocoloWS', 'consultar_status_protocolo', 'status_protocolo'],
   ['ELEGIBILIDADE', 'elegibilidade', 'tissVerificaElegibilidade', 'pedidoElegibilidadeWS', 'respostaElegibilidadeWS', 'verificar_elegibilidade', 'elegibilidade'],
   ['STATUS_AUTORIZACAO', 'status_autorizacao', 'tissSolicitacaoStatusAutorizacao', 'solicitacaoStatusAutorizacaoWS', 'situacaoAutorizacaoWS', 'consultar_status_autorizacao', 'status_autorizacao'],
-  ['SOLICITACAO_PROCEDIMENTO', 'solicitacao_procedimento', 'tissSolicitacaoProcedimento', 'solicitacaoProcedimentoWS', 'autorizacaoProcedimentoWS', null, null],
+  ['SOLICITACAO_PROCEDIMENTO', 'solicitacao_procedimento', 'tissSolicitacaoProcedimento', 'solicitacaoProcedimentoWS', 'autorizacaoProcedimentoWS', 'enviar_solicitacao_previa_tiss', null],
   ['CANCELAMENTO_GUIA', 'cancelamento_guia', 'tissCancelaGuia', 'cancelaGuiaWS', 'reciboCancelaGuiaWS', 'enviar_cancelamento_clinica', 'cancelamento'],
   ['LOTE_ANEXO', 'lote_anexo', 'tissLoteAnexo', 'loteAnexoWS', 'protocoloRecebimentoAnexoWS', null, 'lote_anexo'],
   ['ENVIO_DOCUMENTOS', 'envio_documentos', 'tissEnvioDocumentos', 'envioDocumentoWS', 'reciboDocumentosWS', 'enviar_documento_clinica', 'documentos'],
