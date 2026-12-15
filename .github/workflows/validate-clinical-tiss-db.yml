@@ -36,4 +36,4 @@ jobs:
           PGUSER: postgres
           PGDATABASE: tiss_fixture
           PGPASSWORD: fixture_only
-        run: psql -v ON_ERROR_STOP=1 -f tests/sql/clinica_tiss_operacoes_eletronicas.sql
+        run: psql -v ON_ERROR_STOP=1 -f tests/sql/clinica_tiss_recuperacao_operacoes.sql

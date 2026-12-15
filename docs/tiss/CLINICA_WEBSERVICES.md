@@ -41,3 +41,5 @@ A liberação também fixa o hash do endpoint: mudança de endereço exige nova 
 ### Recuperação de operações eletrônicas
 
 O administrador pode importar o recibo original de documento/cancelamento a partir do histórico, mesmo após desativação da integração. A validação usa a versão e referências da tentativa original; o ambiente precisa ser confirmado explicitamente. O RPC exclusivo de service_role vincula o XML arquivado e a operação na mesma transação, guarda cada recibo e impede que uma operação terminal seja reaberta. Um cancelamento pendente pode receber confirmação posterior; nenhum envio, baixa, saldo, ou cancelamento local é executado nessa recuperação. Um XML anteriormente arquivado sem vínculo com a operação não é apropriado automaticamente: requer revisão do vínculo. A origem do XML importado deve ser conferida pelo administrador; XSD e identidade não provam autenticidade criptográfica.
+
+Consulta de protocolo clínico passa a usar a versão histórica do lote, verificar vínculos de conciliação antes da chamada e rejeitar retornos arquivados em contexto divergente. A coleta automática permanece pendente de configuração e controle de concorrência por lote.

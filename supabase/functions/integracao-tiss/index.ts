@@ -1769,24 +1769,6 @@ Deno.serve(async (req: Request) => {
       }
 
       if (clinicaLote && unidadeId && unidadeId !== trim(clinicaLote.unidade_id)) throw new HttpError(409, 'Unidade incompatível com o lote clínico.')
-      const scopedConfig = await configForProtocol(admin, profile.tenant_id, convenioId, protocol, {
-        ...body,
-        unidade_id: trim(body?.unidade_id) || trim(clinicaLote?.unidade_id),
-      })
-      const endpoint = endpointFor(scopedConfig, 'status_protocolo')
-      const requestXml = requestStatusProtocol(scopedConfig, operatorAns, protocol)
-      const response = await fetchTiss(endpoint, scopedConfig, requestXml)
-      const text = await response.text()
-      requireSoapSuccessOrFault(response, text)
-
-      if (clinicaLote && !response.ok) throw new HttpError(502, 'Falha HTTP da operadora; situação do lote preservada.')
-      const parsed = clinicaLote ? parseClinicalProtocol(text, scopedConfig.versao_padrao, { protocol, lot: trim(clinicaLote.numero_lote), ans: operatorAns }) : null
-      const status = parsed?.situacao || extractXmlTag(text, 'statusProtocolo') || extractXmlTag(text, 'situacaoProtocolo')
-      const numeroLote = parsed?.numero_lote || extractXmlTag(text, 'numeroLote')
-      const valorProcessado = parsed ? parsed.valor_processado : extractXmlTag(text, 'valorProcessado')
-      const valorGlosa = parsed ? parsed.valor_glosa : extractXmlTag(text, 'valorGlosa')
-      const valorLiberado = parsed ? parsed.valor_liberado : extractXmlTag(text, 'valorLiberado')
-
       let conciliacaoId = trim(body?.conciliacao_id)
       if (clinicaLote) {
         const linked = trim(await resolveClinicalLotConciliation(admin, profile.tenant_id, clinicaLote.id))
@@ -1804,6 +1786,31 @@ Deno.serve(async (req: Request) => {
         if (matchError) throw matchError
         if ((matches || []).length === 1) conciliacaoId = trim(matches?.[0]?.id)
       }
+
+      let scopedConfig = await configForProtocol(admin, profile.tenant_id, convenioId, protocol, {
+        ...body,
+        unidade_id: trim(body?.unidade_id) || trim(clinicaLote?.unidade_id),
+      })
+      if (clinicaLote) {
+        const version = assertTissVersion(clinicaLote.versao_tiss)
+        if (!TISS_PACKAGED_XSD_VERSIONS.includes(version) || (Array.isArray(scopedConfig.versoes_aceitas) && !scopedConfig.versoes_aceitas.includes(version))) {
+          throw new HttpError(409, 'Versão histórica do lote não habilitada na configuração técnica. Confira o endpoint antes de consultar.')
+        }
+        scopedConfig = { ...scopedConfig, versao_padrao: version }
+      }
+      const endpoint = endpointFor(scopedConfig, 'status_protocolo')
+      const requestXml = requestStatusProtocol(scopedConfig, operatorAns, protocol)
+      const response = await fetchTiss(endpoint, scopedConfig, requestXml, clinicaLote ? {preventRedirect:true} : {})
+      const text = await response.text()
+      requireSoapSuccessOrFault(response, text)
+
+      if (clinicaLote && !response.ok) throw new HttpError(502, 'Falha HTTP da operadora; situação do lote preservada.')
+      const parsed = clinicaLote ? parseClinicalProtocol(text, scopedConfig.versao_padrao, { protocol, lot: trim(clinicaLote.numero_lote), ans: operatorAns }) : null
+      const status = parsed?.situacao || extractXmlTag(text, 'statusProtocolo') || extractXmlTag(text, 'situacaoProtocolo')
+      const numeroLote = parsed?.numero_lote || extractXmlTag(text, 'numeroLote')
+      const valorProcessado = parsed ? parsed.valor_processado : extractXmlTag(text, 'valorProcessado')
+      const valorGlosa = parsed ? parsed.valor_glosa : extractXmlTag(text, 'valorGlosa')
+      const valorLiberado = parsed ? parsed.valor_liberado : extractXmlTag(text, 'valorLiberado')
 
       const queued = await persistIncomingXml({
         admin,
@@ -1828,6 +1835,7 @@ Deno.serve(async (req: Request) => {
       })
 
       if (clinicaLote) {
+        if (queued.convenio_id !== convenioId || queued.tipo_mensagem !== 'STATUS_PROTOCOLO' || (queued.metadata?.clinica_lote_id && queued.metadata.clinica_lote_id !== clinicaLote.id) || (queued.conciliacao_id && queued.conciliacao_id !== conciliacaoId)) throw new HttpError(409,'Retorno arquivado em outro contexto. Nenhum status local foi alterado.')
         const statusSnapshot = {
           protocolo: protocol,
           situacao: status || null,

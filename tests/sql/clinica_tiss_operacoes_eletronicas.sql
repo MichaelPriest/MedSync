@@ -17,7 +17,7 @@ create function public.test_clinical_operation(p_service text default 'envio_doc
   select public.clinica_iniciar_operacao_tiss(
     '00000000-0000-0000-0000-000000000011','00000000-0000-0000-0000-000000000012',p_unit,'00000000-0000-0000-0000-000000000031',
     (select updated_at from public.clinica_guias_tiss where numero_guia_prestador='G1'),
-    p_service,p_ambiente,p_key,repeat('b',64),p_endpoint,'4.03.00','123456','{"natureza":"2","numero_guia_prestador":"G1"}','00000000-0000-0000-0000-000000000099')
+    p_service,p_ambiente,p_key,repeat('b',64),p_endpoint,'4.03.00','123456','{"natureza":"2","numero_guia_prestador":"G1","numero_documento":"DOC1"}','00000000-0000-0000-0000-000000000099')
 $$;
 set role authenticated;
 do $$begin
