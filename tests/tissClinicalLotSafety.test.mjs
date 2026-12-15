@@ -25,3 +25,16 @@ test('status clínico confere vínculo e não altera finanças',()=>{
   assert.match(status,/alteracao_financeira: false/)
   assert.match(status,/Conciliação informada não pertence/)
 })
+
+test('envio e consulta de protocolo preservam o ambiente e a identidade técnica histórica',()=>{
+ assert.ok(block.includes('identidade_prestador_sha256:identityHash'))
+ assert.ok(block.includes('ambiente:environment'))
+ assert.ok(block.includes('fetchTiss(endpoint, config, xml, {preventRedirect:true})'))
+ const status=source.split("if (action === 'consultar_status_protocolo')")[1].split("if (action === 'consultar_status_autorizacao')")[0]
+ assert.ok(status.includes("receiptMessage.numero_protocolo!==protocol"))
+ assert.ok(status.includes("receiptMessage.versao_tiss!==version"))
+ assert.ok(status.includes("receiptMessage.metadata?.clinica_lote_id!==clinicaLote.id"))
+ assert.ok(status.indexOf('Ambiente atual difere')<status.indexOf('await fetchTiss'))
+ assert.ok(status.indexOf('Identidade do prestador difere')<status.indexOf('await fetchTiss'))
+ assert.ok(status.indexOf('assertTissPayloadBeforeTransport(scopedConfig,requestXml)')<status.indexOf('await fetchTiss'))
+})
