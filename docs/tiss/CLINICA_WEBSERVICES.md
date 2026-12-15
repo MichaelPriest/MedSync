@@ -15,3 +15,5 @@ A sincronização da branch de trabalho utiliza exclusivamente os pacotes públi
 ## Retornos clínicos
 
 Elegibilidade e status de autorização clínicos são validados no XSD exato, com conferência dos identificadores do retorno e domínio ANS (status 1–7 e S/N). Uma consulta de autorização é somente informativa até existir aplicação transacional com conferência dos itens autorizados: não cria novo registro nem substitui autorização compartilhada. O cadastro manual existente permanece disponível. Erros de negócio ou respostas inconclusivas não alteram elegibilidade.
+
+A consulta validada guarda a última observação em `clinica_guias_tiss.resposta_tiss.consulta_autorizacao`, sem substituir autorização, alterar status da guia ou aplicar saldo. O painel mostra códigos e quantidades do retorno; uma nova autorização pode ser preenchida para conferência manual. Atualizações concorrentes da guia não são sobrescritas (controle por `updated_at`).

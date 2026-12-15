@@ -2258,7 +2258,7 @@ export async function listarGuiasAutorizacaoClinica({ tenantId, unidadeId = null
   if (!tenantId) return []
   let query = supabase
     .from('clinica_guias_tiss')
-    .select('id,tenant_id,unidade_id,atendimento_id,paciente_id,beneficiario_id,convenio_id,numero_guia_prestador,numero_guia_operadora,protocolo,tipo_guia,status,autorizacao_id,clinica_pacientes(nome),clinica_beneficiarios(numero_carteira,atendimento_rn),convenios(nome)')
+    .select('id,tenant_id,unidade_id,atendimento_id,paciente_id,beneficiario_id,convenio_id,numero_guia_prestador,numero_guia_operadora,protocolo,tipo_guia,status,autorizacao_id,resposta_tiss,clinica_pacientes(nome),clinica_beneficiarios(numero_carteira,atendimento_rn),convenios(nome)')
     .eq('tenant_id', tenantId)
     .neq('status', 'cancelada')
     .order('created_at', { ascending: false })
@@ -2383,6 +2383,7 @@ export async function definirPeriodoAutorizacaoClinica({tenantId,guiaId,cobertur
 }
 
 export async function consultarAutorizacaoClinica({ tenantId, guia }) {
+  if (!tenantId || (guia?.tenant_id && guia.tenant_id !== tenantId)) throw new Error('Organização incompatível com a guia.')
   if (!guia?.numero_guia_prestador) throw new Error('Informe o número da guia do prestador antes de consultar a autorização.')
   if (!guia?.clinica_beneficiarios?.numero_carteira) throw new Error('A guia não possui carteirinha do beneficiário.')
 
@@ -2405,7 +2406,7 @@ export async function consultarAutorizacaoClinica({ tenantId, guia }) {
   // Consulta é observação operacional. Não substitua uma autorização compartilhada,
   // não apague saldos e não crie um segundo registro durante o acompanhamento.
   // A aplicação de uma nova concessão exige conferência dos itens e vínculo transacional.
-  return { status, resposta, consulta_apenas: true, persistido: false }
+  return { status, resposta, consulta_apenas: true, persistido: resposta?.consulta_registrada === true }
 }
 
 export async function listarEvolucoesClinica({ tenantId, atendimentoId }) {

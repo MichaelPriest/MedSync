@@ -296,7 +296,8 @@ export default function AutorizacoesClinica() {
       const registro = await consultarAutorizacaoClinica({ tenantId: tenantAtual.id, guia })
       await carregar()
       if (registro.consulta_apenas) {
-        await clinicWarning('Consulta validada pela operadora', (registro.resposta?.descricao_situacao || statusLabel(registro.status)) + '. Nenhum vínculo ou saldo foi alterado. Confira os itens antes de registrar a autorização.')
+        setSelecionada(current => current?.id === guia.id ? { ...current, resposta_tiss: { ...current.resposta_tiss, consulta_autorizacao: registro.resposta } } : { ...guia, resposta_tiss: { ...guia.resposta_tiss, consulta_autorizacao: registro.resposta } })
+        await clinicWarning('Consulta validada pela operadora', (registro.resposta?.descricao_situacao || statusLabel(registro.status)) + (registro.persistido ? '. Consulta registrada na guia.' : '. A consulta não pôde ser registrada; atualize a guia.') + ' Nenhum vínculo ou saldo foi alterado.')
         return
       }
       setSelecionada((current) => current?.id === guia.id ? { ...guia, ultima_autorizacao: registro } : current)
@@ -400,6 +401,7 @@ export default function AutorizacoesClinica() {
         {selecionada && (() => {
           const a = selecionada.ultima_autorizacao
           const status = a?.status || 'nao_solicitada'
+          const retorno = selecionada.resposta_tiss?.consulta_autorizacao
           return (
             <div className="space-y-4">
               <ClinicPatientLinks pacienteId={selecionada.paciente_id} exclude={['autorizacoes']} compact/>
@@ -413,6 +415,15 @@ export default function AutorizacoesClinica() {
                 </div>
               </div>
 
+              {retorno?.validado_xsd && <div className="rounded-xl border border-blue-200 bg-blue-50/30 p-4">
+                <p className="text-xs font-extrabold text-slate-900">Último retorno eletrônico validado</p>
+                <p className="mt-2 text-sm font-semibold text-blue-800">{retorno.descricao_situacao || statusLabel(retorno.status)} · código ANS {retorno.situacao}</p>
+                <p className="mt-1 text-xs text-slate-600">Guia operadora: {retorno.numero_guia_operadora || '—'} · Senha: {retorno.senha || '—'} · Validade: {retorno.validade_senha || '—'}</p>
+                {retorno.consultado_em && <p className="mt-1 text-xs text-slate-500">Consulta: {new Date(retorno.consultado_em).toLocaleString('pt-BR')}</p>}
+                {retorno.itens_autorizados?.length > 0 && <div className="mt-3 space-y-1">{retorno.itens_autorizados.map((item,index) => <div key={index} className="rounded border border-blue-100 p-2 text-xs text-slate-700">{item.codigo_tabela}/{item.codigo_procedimento} · {item.descricao} — autorizados {item.quantidade_autorizada} de {item.quantidade_solicitada}</div>)}</div>}
+                <p className="mt-3 text-xs text-slate-600">A consulta não concede saldo automaticamente. Confira a autorização antes de aplicar o retorno.</p>
+                {admin && !selecionada.autorizacao_id && <button type="button" className={clinicSecondaryButtonClass + ' mt-2'} onClick={() => setManualForm(old => ({ ...old, status: retorno.status, numeroGuiaOperadora: retorno.numero_guia_operadora || '', senhaAutorizacao: retorno.senha || '', validadeSenha: retorno.validade_senha || '', dataAutorizacao: retorno.data_autorizacao || '', observacao: 'Dados conferidos do retorno eletrônico TISS.' }))}>Preencher lançamento para conferência</button>}
+              </div>}
               <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>

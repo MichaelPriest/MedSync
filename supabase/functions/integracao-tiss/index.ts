@@ -1681,7 +1681,7 @@ Deno.serve(async (req: Request) => {
       const endpoint = endpointFor(scopedConfig, 'status_autorizacao')
       const response = await fetchTiss(endpoint, scopedConfig, requestXml)
       const text = await response.text(); requireSoapSuccessOrFault(response, text)
-      const parsed = clinical ? parseClinicalAuthorization(text, scopedConfig.versao_padrao, { guide: guideNumber, card: trim(guide?.numero_carteira) }) : null
+      const parsed = clinical ? parseClinicalAuthorization(text, scopedConfig.versao_padrao, { guide: guideNumber, card: trim(guide?.numero_carteira), ans: operatorAns }) : null
       const data = {
         numero_guia_prestador: guideNumber,
         numero_guia_operadora: extractXmlTag(text, 'numeroGuiaOperadora'),
@@ -1693,7 +1693,27 @@ Deno.serve(async (req: Request) => {
         ...(parsed || {}),
       }
       await logIntegration(admin, profile.tenant_id, convenioId, 'STATUS_AUTORIZACAO', endpoint, response.status, response.ok, requestXml.length, '', configUnitId(scopedConfig))
-      return jsonResponse({ success: true, data }, 200, req)
+      // Preserve the linked authorization, guide status, item balances and all previous XML fields.
+      // Only the last verified observation is written to the guide's existing response JSON.
+      let snapshotPersisted = false
+      let observedAt: string | null = null
+      if (clinical && parsed) {
+        const { data: current, error: currentError } = await admin.from('clinica_guias_tiss')
+          .select('id,numero_guia_prestador,beneficiario_id,unidade_id,resposta_tiss,updated_at')
+          .eq('tenant_id', profile.tenant_id).eq('convenio_id', convenioId).eq('id', guide.id).maybeSingle()
+        if (currentError) throw currentError
+        if (current && trim(current.numero_guia_prestador) === guideNumber
+          && current.beneficiario_id === guide.beneficiario_id && current.unidade_id === guide.unidade_id) {
+          observedAt = nowIso()
+          const { data: updated, error: updateError } = await admin.from('clinica_guias_tiss')
+            .update({ resposta_tiss: { ...(current.resposta_tiss || {}), consulta_autorizacao: { ...parsed, versao_tiss: scopedConfig.versao_padrao, consultado_em: observedAt, consultado_por: user.id } }, updated_at: observedAt })
+            .eq('tenant_id', profile.tenant_id).eq('convenio_id', convenioId).eq('id', guide.id)
+            .eq('updated_at', current.updated_at).select('id').maybeSingle()
+          if (updateError) throw updateError
+          snapshotPersisted = Boolean(updated)
+        }
+      }
+      return jsonResponse({ success: true, data: { ...data, consulta_registrada: snapshotPersisted, consultado_em: snapshotPersisted ? observedAt : null } }, 200, req)
     }
 
     if (action === 'verificar_elegibilidade') {

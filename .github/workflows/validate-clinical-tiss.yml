@@ -1,0 +1,31 @@
+name: Validate clinical TISS Web Services (offline)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/functions/_shared/tissClinical*'
+      - 'supabase/functions/_shared/tissSchema*'
+      - 'supabase/functions/integracao-tiss/**'
+      - 'src/services/clinicaTissRuntimeService.js'
+      - 'src/pages/app/clinica/**'
+      - 'tests/tissClinical*.test.mjs'
+      - '.github/workflows/validate-clinical-tiss.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Catalog and clinical return tests
+        run: node --test tests/tissVersionCapabilities.test.mjs tests/tissClinicalReturn.test.mjs
+      - name: Validate synthetic requests and responses against official XSDs
+        run: deno test --node-modules-dir=auto --allow-read --no-check supabase/functions/_shared/tissClinicalServicePreview.test.ts supabase/functions/_shared/tissClinicalResponse.test.ts

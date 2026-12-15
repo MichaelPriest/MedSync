@@ -26,3 +26,11 @@ test('consulta de autorização não substitui vínculo existente nem grava sald
   assert.match(block,/consulta_apenas: true/)
   assert.doesNotMatch(block,/\.insert\(|\.update\(|\.delete\(/)
 })
+
+test('histórico da consulta é limitado ao snapshot existente com proteção de concorrência', () => {
+  const source = readFileSync(new URL('../supabase/functions/integracao-tiss/index.ts',import.meta.url),'utf8')
+  const block = source.split("if (action === 'consultar_status_autorizacao')")[1].split("if (action === 'verificar_elegibilidade')")[0]
+  assert.match(block,/consulta_autorizacao:/)
+  assert.match(block,/\.eq\('updated_at', current.updated_at\)/)
+  assert.doesNotMatch(block,/\.from\('clinica_autorizacoes_tiss'\)|\.from\('clinica_autorizacao_itens'\)/)
+})
