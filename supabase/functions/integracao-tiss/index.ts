@@ -40,6 +40,8 @@ import { buildResourceGlosaRequest } from '../_shared/tissResourceRequest.ts'
 import { loadResourceGlosaInput } from '../_shared/tissResourceData.ts'
 import { publicTissSchemaCatalog, schemaDefinitionForVersion } from '../_shared/tissSchemaRegistry.ts'
 import { assertTissPayloadBeforeTransport } from '../_shared/tissSchemaValidation.ts'
+import { publicTissWebserviceCatalog, TISS_PACKAGED_XSD_VERSIONS } from '../_shared/tissCapabilities.ts'
+import { tissServiceMetadata } from '../_shared/tissWebserviceCatalog.mjs'
 import { buildClinicalLotTissXml } from '../_shared/tissClinicalLotRequest.ts'
 import { isOrizonProvider } from '../_shared/tissProviders/orizon.ts'
 
@@ -1080,7 +1082,24 @@ Deno.serve(async (req: Request) => {
     }
     if (action === 'reprocessar_mensagem_tiss') return jsonResponse({ success: true, data: await reprocessMessage(admin, profile, user.id, convenioId, trim(body?.mensagem_id)) }, 200, req)
     if (action === 'ignorar_mensagem_tiss') return jsonResponse({ success: true, data: await ignoreMessage(admin, profile, user.id, convenioId, trim(body?.mensagem_id)) }, 200, req)
-    if (action === 'capacidades') return jsonResponse({ success: true, data: { versoes: TISS_SUPPORTED_VERSIONS, schemas: publicTissSchemaCatalog(), validacao_xsd_empacotada: true, compatibilidade_schema: true, oauth2: true, mtls: true, status_autorizacao: true, elegibilidade: true, recurso_glosa: true, pagamento_odontologico: true, sincronizacao_automatica: true, multiplos_codigos_prestador: true, credenciais_por_unidade: true } }, 200, req)
+    if (action === 'capacidades') return jsonResponse({ success: true, data: { versoes: TISS_SUPPORTED_VERSIONS, schemas: publicTissSchemaCatalog(), webservices: publicTissWebserviceCatalog(TISS_SUPPORTED_VERSIONS), versoes_xsd_empacotadas: TISS_PACKAGED_XSD_VERSIONS, validacao_xsd_empacotada: true, compatibilidade_schema: true, oauth2: true, mtls: true, status_autorizacao: true, elegibilidade: true, recurso_glosa: true, pagamento_odontologico: true, sincronizacao_automatica: true, multiplos_codigos_prestador: true, credenciais_por_unidade: true } }, 200, req)
+    // Strictly local validation: no credentials, endpoint lookup, transport or persistence.
+    if (action === 'validar_xml_webservice_clinica') {
+      const version = assertTissVersion(body?.versao_tiss)
+      const service = trim(body?.servico)
+      const metadata = tissServiceMetadata(version, service)
+      if (!metadata) throw new HttpError(400, 'Serviço não catalogado para a versão TISS.')
+      const xml = String(body?.xml_content || '')
+      if (!xml.trim()) throw new HttpError(400, 'Informe o XML para validação.')
+      if (new TextEncoder().encode(xml).byteLength > 25 * 1024 * 1024) throw new HttpError(413, 'O XML excede o limite de 25 MB.')
+      if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw new HttpError(400, 'DTD e entidades XML não são permitidas.')
+      const validation = assertTissPayloadBeforeTransport({ versao_padrao: version }, xml)
+      const expectedRoot = body?.direcao === 'retorno' ? metadata.responseRoot : metadata.requestRoot
+      if (String(validation.root || '').split(':').pop() !== expectedRoot) {
+        throw new HttpError(400, `Raiz XML incompatível com o serviço: esperada ${expectedRoot}.`)
+      }
+      return jsonResponse({ success: true, data: { ...validation, servico: service, modo_teste: true, transmitido: false } }, 200, req)
+    }
     if (action === 'obter_parametros_tiss') {
       const publicConfig = await loadConfig(admin, profile.tenant_id, convenioId, unidadeId)
       return jsonResponse({ success: true, data: { versao_padrao: publicConfig.versao_padrao || TISS_DEFAULT_VERSION, versoes_aceitas: publicConfig.versoes_aceitas || TISS_SUPPORTED_VERSIONS, ativo: publicConfig.ativo !== false, prestador_codigos: configuredProviderCodes(publicConfig), ...unitMetadata(publicConfig) } }, 200, req)
@@ -1673,7 +1692,10 @@ Deno.serve(async (req: Request) => {
       const response = await fetchTiss(endpoint, scopedConfig, requestXml)
       const text = await response.text(); requireSoapSuccessOrFault(response, text)
       const resposta = extractXmlTag(text, 'respostaSolicitacao') || extractXmlTag(text, 'situacaoElegibilidade') || extractXmlTag(text, 'elegibilidade')
-      const negativa = extractXmlTag(text, 'motivoNegativa') || extractXmlTag(text, 'descricaoGlosa')
+      const negativa = extractXmlTag(text, 'descricaoGlosa') || extractXmlTag(text, 'motivoNegativa')
+      if (!/^(1|0|S|N|SIM|NAO|NÃO|ELEGIVEL|ELEGÍVEL|AUTORIZADO|INELEGIVEL|INELEGÍVEL|NAO AUTORIZADO|NÃO AUTORIZADO)$/i.test(resposta)) {
+        throw new HttpError(422, 'Retorno de elegibilidade sem resposta conclusiva. A situação cadastral não foi alterada.')
+      }
       await logIntegration(admin, profile.tenant_id, convenioId, 'VERIFICA_ELEGIBILIDADE', endpoint, response.status, response.ok, requestXml.length, '', configUnitId(scopedConfig))
       return jsonResponse({ success: true, data: { numero_carteira: trim(body?.numero_carteira), resposta, elegivel: /^(1|S|SIM|ELEGIVEL|ELEGÍVEL|AUTORIZADO)$/i.test(resposta), motivo_negativa: negativa, codigo_glosa: extractXmlTag(text, 'codigoGlosa'), validade_carteira: extractXmlTag(text, 'validadeCarteira'), http_status: response.status, ...unitMetadata(scopedConfig) } }, 200, req)
     }

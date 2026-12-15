@@ -24,6 +24,14 @@ const invoke = async (body) => {
 const comUnidade = (unidadeId) => unidadeId ? { unidade_id: unidadeId } : {}
 
 class IntegracaoTissService {
+  async obterCapacidades(convenioId, unidadeId = null) {
+    return invoke({ acao: 'capacidades', convenio_id: convenioId, ...comUnidade(unidadeId) })
+  }
+
+  async validarXmlWebserviceClinica(convenioId, { versao, servico, xml, direcao = 'envio' }) {
+    return invoke({ acao: 'validar_xml_webservice_clinica', convenio_id: convenioId, versao_tiss: versao, servico, xml_content: xml, direcao })
+  }
+
   async obterConfiguracao(convenioId, unidadeId = null) {
     return invoke({ acao: 'obter_configuracao', convenio_id: convenioId, ...comUnidade(unidadeId) })
   }

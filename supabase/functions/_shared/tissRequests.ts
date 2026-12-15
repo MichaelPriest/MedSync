@@ -1,4 +1,5 @@
 import {
+  assertTissVersion,
   buildTissHeader,
   buildTissWebServiceEnvelope,
   escapeXml,
@@ -55,7 +56,7 @@ export const requestStatusAuthorization = (config: any, operatorAns: string, inp
   const guide = trim(input?.numero_guia_prestador)
   const card = trim(input?.numero_carteira)
   const newborn = trim(input?.atendimento_rn || 'N') || 'N'
-  const beneficiary = trim(input?.nome_beneficiario)
+  const beneficiary = assertTissVersion(config?.versao_padrao || '4.03.00').startsWith('3.') ? trim(input?.nome_beneficiario) : ''
   if (!guide) throw new HttpError(400, 'Número da guia do prestador não informado.')
   if (!card) throw new HttpError(400, 'Número da carteira do beneficiário não encontrado para consulta da autorização.')
   const provider = providerContractXml(config)
@@ -73,7 +74,7 @@ export const requestStatusAuthorization = (config: any, operatorAns: string, inp
 
 export const requestEligibility = (config: any, operatorAns: string, input: any) => {
   const card = trim(input?.numero_carteira)
-  const beneficiary = trim(input?.nome_beneficiario)
+  const beneficiary = assertTissVersion(config?.versao_padrao || '4.03.00').startsWith('3.') ? trim(input?.nome_beneficiario) : ''
   const validity = trim(input?.validade_carteira)
   if (!card) throw new HttpError(400, 'Número da carteira é obrigatório para elegibilidade.')
   const provider = providerContractXml(config)

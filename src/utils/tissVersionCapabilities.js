@@ -4,30 +4,18 @@ import {
   TISS_VERSOES_SUPORTADAS,
 } from './tissVersionRegistry.js'
 
-export const TISS_SERVICOS_WEBSERVICE = Object.freeze({
-  RECURSO_GLOSA: 'recurso_glosa',
-  SOLICITACAO_DEMONSTRATIVO_RETORNO: 'solicitacao_demonstrativo_retorno',
-  STATUS_RECURSO_GLOSA: 'status_recurso_glosa',
-})
+import { TISS_WEBSERVICE_IDS, tissServiceMetadata } from '../../supabase/functions/_shared/tissWebserviceCatalog.mjs'
 
-const WSDL_BASE = Object.freeze({
-  [TISS_SERVICOS_WEBSERVICE.RECURSO_GLOSA]: 'tissRecursoGlosa',
-  [TISS_SERVICOS_WEBSERVICE.SOLICITACAO_DEMONSTRATIVO_RETORNO]: 'tissSolicitacaoDemonstrativoRetorno',
-  [TISS_SERVICOS_WEBSERVICE.STATUS_RECURSO_GLOSA]: 'tissSolicitacaoStatusRecursoGlosa',
-})
-
-const tokenVersao = (versao) => `V${versao.replaceAll('.', '_')}`
+export const TISS_SERVICOS_WEBSERVICE = TISS_WEBSERVICE_IDS
 
 export const obterWsdlTiss = (value, servico) => {
   const versao = normalizarVersaoTiss(value)
-  const base = WSDL_BASE[servico]
-  if (!versao || !base) return null
-  return `${base}${tokenVersao(versao)}.wsdl`
+  return versao ? tissServiceMetadata(versao, servico)?.wsdl || null : null
 }
 
 export const versaoTissSuportaServico = (value, servico) => {
   const versao = normalizarVersaoTiss(value)
-  return Boolean(versao && WSDL_BASE[servico] && TISS_VERSOES_SUPORTADAS.includes(versao))
+  return Boolean(versao && tissServiceMetadata(versao, servico))
 }
 
 export const obterCapacidadesVersaoTiss = (value) => {
@@ -38,6 +26,7 @@ export const obterCapacidadesVersaoTiss = (value) => {
     acc[servico] = {
       suportado: versaoTissSuportaServico(versao, servico),
       wsdl: obterWsdlTiss(versao, servico),
+      ...tissServiceMetadata(versao, servico),
     }
     return acc
   }, {})
