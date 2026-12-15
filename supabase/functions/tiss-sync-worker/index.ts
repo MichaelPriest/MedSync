@@ -14,6 +14,7 @@ import { persistIncomingXml } from '../_shared/tissQueue.ts'
 import { ensureAutoConciliationsFromXml } from '../_shared/tissAutoConciliation.ts'
 import { loadEffectiveIntegrationConfig } from '../_shared/tissCredentials.ts'
 import { summarizeTissSync, TISS_SYNC_STAGE_ORDER } from '../_shared/tissSyncOrchestration.ts'
+import { monitorClinicalAuthorizations } from '../_shared/tissClinicalAuthorizationMonitor.ts'
 
 const nowIso = () => new Date().toISOString()
 const trim = (value: unknown) => String(value ?? '').trim()
@@ -612,13 +613,19 @@ Deno.serve(async (req: Request) => {
     const requestedPaymentType = trim(body?.tipo_demonstrativo_pagamento_auto)
     if (scopedForce && requestedPaymentType && !['1', '3'].includes(requestedPaymentType)) throw new HttpError(400, 'Tipo de demonstrativo de pagamento do teste escopado deve ser 1 ou 3.')
 
+    // Clinical monitoring is only invoked by the regular unscoped scheduled cycle.
+    let clinicalMonitoring:any=null
+    if(!requestedConvenios.length&&!requestedUnidades.length&&!requestedProtocols.length&&body?.force!==true&&!requestedMessageIds.length&&!requestedTypes.length&&!requestedPaymentConciliations.length&&!requestedPaymentCompetencies.length&&!requestedPaymentDates.length&&!requestedContractProviderCode&&!requestedPaymentType&&body?.diagnostico_status_protocolo!==true&&body?.diagnostico_demonstrativo_no_status!==true){
+      try{clinicalMonitoring=await monitorClinicalAuthorizations(admin)}
+      catch{clinicalMonitoring={status:'indisponivel'};console.warn('Monitoramento clínico indisponível; sincronização financeira preservada.')}
+    }
     let rawConfigQuery = admin.from('convenios_integracao').select('*')
     if (requestedConvenios.length) rawConfigQuery = rawConfigQuery.in('convenio_id', requestedConvenios)
     const { data: rawConfigs, error: configError } = await rawConfigQuery.limit(100)
     if (configError) throw configError
 
     const convenioIds = [...new Set((rawConfigs || []).map((item) => trim(item.convenio_id)).filter(Boolean))]
-    if (!convenioIds.length) return json({ success: true, data: { modo: requestedConvenios.length ? 'escopado' : 'agendado', elegiveis: 0, processados: 0, resultados: [] } })
+    if (!convenioIds.length) return json({ success: true, data: { modo: requestedConvenios.length ? 'escopado' : 'agendado', elegiveis: 0, processados: 0, resultados: [], monitoramento_clinico:clinicalMonitoring } })
     const { data: convenios, error: convenioError } = await admin.from('convenios')
       .select('id, tenant_id, nome, registro_ans, codigo_ans')
       .in('id', convenioIds)
@@ -698,6 +705,7 @@ Deno.serve(async (req: Request) => {
       datas_pagamento_solicitadas: scopedForce ? requestedPaymentDates : [],
       diagnostico_status_protocolo: protocolStatusDiagnostic,
       diagnostico_demonstrativo_no_status: demonstrativeStatusEndpointDiagnostic,
+      monitoramento_clinico: clinicalMonitoring,
       elegiveis: candidates.length,
       processados: results.length,
       resultados: results,
