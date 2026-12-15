@@ -98,7 +98,7 @@ export const detectTissReturnType = (xml) => {
   if (/(?:<|:)(?:respostaRecursoGlosa|glosaRecibo|glosaReciboOdonto|reciboGlosa|reciboGlosaOdonto)\b/i.test(source)) return TISS_RETURN_TYPES.RETORNO_RECURSO_GLOSA
   if (/(?:<|:)(?:situacaoProtocoloRecurso|situacaoRecursoGlosa|statusRecursoGlosa)\b/i.test(source)) return TISS_RETURN_TYPES.STATUS_RECURSO_GLOSA
   if (/(?:<|:)(?:mensagemErro|Fault)\b/i.test(source) || /(?:<|:)(?:codigoErro|codigoFalha)\b/i.test(source)) return TISS_RETURN_TYPES.ERRO_NEGOCIO
-  if (/(?:<|:)(?:recebimentoLote|recebimentoAnexo|recebimentoRecursoGlosa|protocoloRecebimento|protocoloRecebimentoAnexo|reciboCancelaGuia|reciboComunicacao|recebimentoDocumentos|reciboDocumento|respostaElegibilidade|reciboElegibilidade|autorizacaoServicos|situacaoAutorizacao|situacaoProtocoloAnexo)\b/i.test(source)) return TISS_RETURN_TYPES.RETORNO_TECNICO_INFORMATIVO
+  if (/(?:<|:)(?:recebimentoLote|recebimentoAnexo|recebimentoRecursoGlosa|protocoloRecebimento|protocoloRecebimentoAnexo|reciboCancelaGuia|reciboComunicacao|recebimentoDocumentos|recebimentoDocumento|reciboDocumentos|reciboDocumento|respostaElegibilidade|reciboElegibilidade|autorizacaoServicos|autorizacaoServico|autorizacaoProcedimento|situacaoAutorizacao|situacaoProtocoloAnexo)\b/i.test(source)) return TISS_RETURN_TYPES.RETORNO_TECNICO_INFORMATIVO
   if (/(?:<|:)operadoraParaPrestador\b/i.test(source)) return TISS_RETURN_TYPES.RETORNO_TECNICO_INFORMATIVO
   return null
 }
@@ -563,7 +563,7 @@ const normalizeTechnicalReturn = (xml, type) => {
   const errorScope = blocks(xml, ['mensagemErro', 'Fault'])[0] || xml
   const receiptScope = blocks(xml, [
     'protocoloRecebimento', 'protocoloRecebimentoAnexo', 'reciboCancelaGuia',
-    'reciboComunicacao', 'reciboDocumento', 'reciboElegibilidade',
+    'reciboComunicacao', 'reciboDocumentos', 'reciboDocumento', 'reciboElegibilidade',
     'recebimentoLote', 'recebimentoAnexo', 'recebimentoRecursoGlosa',
     'situacaoProtocoloAnexo', 'situacaoAutorizacao', 'autorizacaoServicos',
   ])[0] || xml

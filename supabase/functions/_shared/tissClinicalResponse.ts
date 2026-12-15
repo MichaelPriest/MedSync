@@ -2,6 +2,7 @@ import { XmlDocument, type XmlNode } from 'npm:libxml2-wasm@0.7.1'
 import { HttpError } from './auth.ts'
 import { assertTissPayloadBeforeTransport } from './tissSchemaValidation.ts'
 import { clinicalAuthorizationStatus, clinicalEligibilityStatus } from './tissClinicalReturn.mjs'
+import { TISS_STATUS_PROTOCOLO } from './tissDomains.ts'
 
 const ns = {
   t: 'http://www.ans.gov.br/padroes/tiss/schemas',
@@ -95,5 +96,89 @@ export function parseClinicalEligibility(xml: string, version: string, expected:
     const elegivel = clinicalEligibilityStatus(resposta)
     if (elegivel === null) throw new HttpError(422, 'Retorno de elegibilidade sem resposta conclusiva. Cadastro preservado.')
     return { numero_carteira: expected.card, resposta, elegivel, motivo_negativa: leaves(body, 'descricaoGlosa')[0] || null, codigo_glosa: leaves(body, 'codigoGlosa')[0] || null, validade_carteira: leaf(body, 'validadeCarteira') || null, validado_xsd: true }
+  })
+}
+
+const only = (node: XmlNode, xpath: string, message: string) => {
+  const found = node.find(xpath, ns)
+  if (found.length !== 1) throw new HttpError(422, message)
+  return found[0]
+}
+const assertOperator = (payload: XmlNode, ans: string) =>
+  assertEqual(ans, exact(payload, './t:cabecalho/t:origem/t:registroANS'), 'registro ANS')
+const checkOptional = (expected: string | undefined, actual: string, name: string) => {
+  if (expected && actual && expected !== actual) throw new HttpError(409, 'Identificador divergente no recibo: ' + name)
+}
+
+export function parseClinicalProtocol(xml: string, version: string, expected: { protocol: string; lot: string; ans: string }) {
+  return readResponse(xml, version, ['situacaoProtocoloWS'], payload => {
+    assertOperator(payload, expected.ans)
+    const scope = only(payload, './t:situacaoProtocolo/t:situacaoDoProtocolo', 'Retorno sem situação de protocolo de faturamento.')
+    assertEqual(expected.ans, exact(scope, './t:identificacaoOperadora'), 'operadora')
+    const detail = only(scope, './t:lote/t:detalheLote', 'Retorno sem detalhe do lote consultado.')
+    assertEqual(expected.protocol, exact(detail, './t:numeroProtocolo'), 'protocolo')
+    assertEqual(expected.lot, exact(detail, './t:numeroLote'), 'lote')
+    const code = exact(detail, './t:statusProtocolo')
+    const status = Object.hasOwn(TISS_STATUS_PROTOCOLO, code) ? TISS_STATUS_PROTOCOLO[code as keyof typeof TISS_STATUS_PROTOCOLO] : null
+    if (!status) throw new HttpError(422, 'Situação de protocolo desconhecida.')
+    return {
+      situacao: code, situacao_label: status.label, terminal: status.terminal,
+      numero_lote: expected.lot, protocolo: expected.protocol,
+      valor_processado: exact(detail, './t:valorTotalLote/t:valorProcessado') || null,
+      valor_glosa: exact(detail, './t:valorTotalLote/t:valorGlosa') || null,
+      valor_liberado: exact(detail, './t:valorTotalLote/t:valorLiberado') || null,
+      quantidade_guias: detail.find('./t:guiasTISS/t:guiasMedicas/t:guias | ./t:guiasTISS/t:guiasOdonto/t:guias', ns).length,
+      alteracao_financeira: false, validado_xsd: true,
+    }
+  })
+}
+
+export function parseClinicalCancellationReceipt(xml: string, version: string, expected: { guide: string; nature: string; ans: string; operatorGuide?: string; protocol?: string }) {
+  return readResponse(xml, version, ['reciboCancelaGuiaWS'], payload => {
+    assertOperator(payload, expected.ans)
+    const receipt = only(payload, './t:reciboCancelaGuia/t:reciboCancelaGuia', 'Recibo de cancelamento ausente.')
+    assertEqual(expected.ans, exact(receipt, './t:registroANS'), 'operadora')
+    const guide = only(receipt, './t:retornoStatus/t:guiasCanceladas/t:dadosGuia', 'Recibo não corresponde a uma única guia.')
+    assertEqual(expected.guide, exact(guide, './t:numeroGuiaPrestador'), 'guia')
+    assertEqual(expected.nature, exact(guide, './t:tipoGuia'), 'natureza da guia')
+    checkOptional(expected.operatorGuide, exact(guide, './t:numeroGuiaOperadora'), 'guia operadora')
+    checkOptional(expected.protocol, exact(guide, './t:numeroProtocolo'), 'protocolo')
+    const code = exact(guide, './t:statusCancelamento')
+    const labels: Record<string,string> = { '1':'Cancelado com sucesso', '2':'Não cancelado', '3':'Guia inexistente', '4':'Em processamento', '5':'Lote inexistente', '6':'Protocolo inexistente' }
+    if (!Object.hasOwn(labels,code)) throw new HttpError(422,'Status de cancelamento desconhecido.')
+    return { codigo: code, descricao: labels[code], cancelamento_confirmado: code === '1', pendente: code === '4', validado_xsd: true, alteracao_financeira: false }
+  })
+}
+
+export function parseClinicalDocumentReceipt(xml: string, version: string, expected: { document: string; ans: string; guide?: string; operatorGuide?: string; protocol?: string; lot?: string }) {
+  return readResponse(xml, version, ['reciboDocumentosWS'], payload => {
+    assertOperator(payload, expected.ans)
+    const receipt = only(payload, './t:recebimentoDocumento/t:reciboDocumentos', 'Recibo de documento ausente.')
+    assertEqual(expected.document, exact(receipt, './t:numeroDocumento'), 'documento')
+    checkOptional(expected.guide, exact(receipt, './t:numeroGuiaPrestador'), 'guia')
+    checkOptional(expected.operatorGuide, exact(receipt, './t:numeroGuiaOperadora'), 'guia operadora')
+    checkOptional(expected.protocol, exact(receipt, './t:numeroProtocolo'), 'protocolo')
+    checkOptional(expected.lot, exact(receipt, './t:numeroLote'), 'lote')
+    const protocol = exact(receipt, './t:protocoloDoc')
+    if (!protocol) throw new HttpError(422,'Recibo de documento sem protocolo.')
+    return { numero_documento: expected.document, protocolo_documento: protocol, recebido: true, validado_xsd: true, alteracao_financeira: false }
+  })
+}
+
+export function parseClinicalLotReceipt(xml: string, version: string, expected: { lot: string; ans: string; guides: string[] }) {
+  return readResponse(xml, version, ['protocoloRecebimentoWS'], payload => {
+    assertOperator(payload, expected.ans)
+    const receipt = only(payload, './t:recebimentoLote/t:protocoloRecebimento', 'Protocolo de recebimento ausente.')
+    assertEqual(expected.ans, exact(receipt, './t:registroANS'), 'operadora')
+    assertEqual(expected.lot, exact(receipt, './t:numeroLote'), 'lote')
+    const detail = only(receipt,'./t:detalheProtocolo','Detalhe do protocolo ausente.')
+    const protocolo = exact(detail,'./t:numeroProtocolo')
+    if (!protocolo) throw new HttpError(422,'Recebimento sem número de protocolo.')
+    const guides = detail.find('./t:dadosGuiasProtocolo/t:dadosGuias | ./t:dadosGuiasProtocolo/t:dadosGuiasOdonto',ns).map(item => exact(item,'./t:numeroGuiaPrestador'))
+    const expectedSet = new Set(expected.guides)
+    if (!expectedSet.size || expectedSet.size !== expected.guides.length || guides.length !== expectedSet.size || new Set(guides).size !== guides.length || guides.some(guide=>!expectedSet.has(guide))) {
+      throw new HttpError(409,'Recibo contém guias divergentes ou incompletas; necessário conferir antes de vincular o protocolo.')
+    }
+    return { protocolo, numero_lote: expected.lot, quantidade_guias: guides.length, validado_xsd: true, alteracao_financeira: false }
   })
 }

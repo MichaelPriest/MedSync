@@ -1,4 +1,4 @@
-import { parseClinicalAuthorization, parseClinicalEligibility } from './tissClinicalResponse.ts'
+import { parseClinicalAuthorization, parseClinicalEligibility, parseClinicalProtocol, parseClinicalLotReceipt, parseClinicalCancellationReceipt, parseClinicalDocumentReceipt } from './tissClinicalResponse.ts'
 import { TISS_PACKAGED_XSD_VERSIONS } from './tissSchemaAvailability.mjs'
 
 const ans = '000582'
@@ -21,5 +21,36 @@ for (const version of TISS_PACKAGED_XSD_VERSIONS) {
     if (result.status !== 'parcial' || result.itens_autorizados[0]?.quantidade_autorizada !== 3) throw new Error('Invalid partial status')
     rejects(() => parseClinicalAuthorization(authorization(version,'7'),version,{ ...expected, guide: 'OUTRO' }))
     rejects(() => parseClinicalAuthorization(authorization(version,'7'),version,{ ...expected, ans: '999999' }))
+  })
+}
+
+const provider = '<t:dadosPrestador><t:codigoPrestadorNaOperadora>123456</t:codigoPrestadorNaOperadora></t:dadosPrestador>'
+const guideBody = '<t:numeroGuiaPrestador>TESTE001</t:numeroGuiaPrestador><t:dadosBeneficiario><t:numeroCarteira>TESTE123</t:numeroCarteira><t:atendimentoRN>N</t:atendimentoRN></t:dadosBeneficiario>'
+for (const version of TISS_PACKAGED_XSD_VERSIONS) {
+  Deno.test(`${version}: status de protocolo é informativo e confere lote/protocolo`, () => {
+    const xml = wrap('situacaoProtocoloWS',version,'SITUACAO_PROTOCOLO',`<t:situacaoProtocolo><t:situacaoDoProtocolo><t:identificacaoOperadora>${ans}</t:identificacaoOperadora>${provider}<t:lote><t:detalheLote><t:statusProtocolo>6</t:statusProtocolo><t:numeroProtocolo>PROTO001</t:numeroProtocolo><t:numeroLote>LOTE001</t:numeroLote><t:dataEnvioLote>2026-12-15</t:dataEnvioLote><t:valorTotalLote><t:valorProcessado>100.00</t:valorProcessado><t:valorGlosa>20.00</t:valorGlosa><t:valorLiberado>80.00</t:valorLiberado></t:valorTotalLote><t:guiasTISS><t:guiasMedicas><t:guias>${guideBody}</t:guias></t:guiasMedicas></t:guiasTISS></t:detalheLote></t:lote></t:situacaoDoProtocolo></t:situacaoProtocolo>`)
+    const expected = { protocol:'PROTO001',lot:'LOTE001',ans }
+    const result = parseClinicalProtocol(xml,version,expected)
+    if (result.situacao !== '6' || !result.terminal || result.alteracao_financeira !== false) throw new Error('Status deve ser informativo.')
+    rejects(()=>parseClinicalProtocol(xml,version,{...expected,lot:'OUTRO'}))
+  })
+  Deno.test(`${version}: recibo do lote exige todas as guias e vínculo exato`,()=>{
+    const xml=wrap('protocoloRecebimentoWS',version,'PROTOCOLO_RECEBIMENTO',`<t:recebimentoLote><t:protocoloRecebimento><t:registroANS>${ans}</t:registroANS>${provider}<t:numeroLote>LOTE001</t:numeroLote><t:dataEnvioLote>2026-12-15</t:dataEnvioLote><t:detalheProtocolo><t:numeroProtocolo>PROTO001</t:numeroProtocolo><t:valorTotalProtocolo>100.00</t:valorTotalProtocolo><t:dadosGuiasProtocolo><t:dadosGuias>${guideBody}</t:dadosGuias></t:dadosGuiasProtocolo></t:detalheProtocolo></t:protocoloRecebimento></t:recebimentoLote>`)
+    const expected={lot:'LOTE001',ans,guides:['TESTE001']}
+    if(parseClinicalLotReceipt(xml,version,expected).protocolo!=='PROTO001')throw new Error('Protocolo inválido.')
+    rejects(()=>parseClinicalLotReceipt(xml,version,{...expected,guides:['TESTE001','TESTE002']}))
+    rejects(()=>parseClinicalLotReceipt(xml,version,{...expected,lot:'OUTRO'}))
+  })
+  Deno.test(`${version}: cancelamento em processamento nunca vira cancelado`,()=>{
+    const xml=wrap('reciboCancelaGuiaWS',version,'CANCELAMENTO_GUIA_RECIBO',`<t:reciboCancelaGuia><t:reciboCancelaGuia><t:registroANS>${ans}</t:registroANS>${provider}<t:retornoStatus><t:guiasCanceladas><t:dadosGuia><t:tipoGuia>2</t:tipoGuia><t:numeroGuiaPrestador>TESTE001</t:numeroGuiaPrestador><t:statusCancelamento>4</t:statusCancelamento></t:dadosGuia></t:guiasCanceladas></t:retornoStatus></t:reciboCancelaGuia></t:reciboCancelaGuia>`)
+    const result=parseClinicalCancellationReceipt(xml,version,{guide:'TESTE001',nature:'2',ans})
+    if(!result.pendente||result.cancelamento_confirmado)throw new Error('Cancelamento não confirmado.')
+    rejects(()=>parseClinicalCancellationReceipt(xml,version,{guide:'OUTRO',nature:'2',ans}))
+  })
+  Deno.test(`${version}: documento exige protocolo próprio e identificação correspondente`,()=>{
+    const xml=wrap('reciboDocumentosWS',version,'RECEBIMENTO_DOCUMENTO','<t:recebimentoDocumento><t:reciboDocumentos><t:numeroGuiaPrestador>TESTE001</t:numeroGuiaPrestador><t:numeroDocumento>DOC001</t:numeroDocumento><t:protocoloDoc>DOC-PROTO</t:protocoloDoc></t:reciboDocumentos></t:recebimentoDocumento>')
+    const expected={document:'DOC001',guide:'TESTE001',ans}
+    if(parseClinicalDocumentReceipt(xml,version,expected).protocolo_documento!=='DOC-PROTO')throw new Error('Recibo incorreto.')
+    rejects(()=>parseClinicalDocumentReceipt(xml,version,{...expected,document:'DOC002'}))
   })
 }

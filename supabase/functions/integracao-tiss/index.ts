@@ -43,7 +43,7 @@ import { assertTissPayloadBeforeTransport } from '../_shared/tissSchemaValidatio
 import { publicTissWebserviceCatalog, TISS_PACKAGED_XSD_VERSIONS } from '../_shared/tissCapabilities.ts'
 import { tissServiceMetadata } from '../_shared/tissWebserviceCatalog.mjs'
 import { simulateClinicalWebservice } from '../_shared/tissClinicalServicePreview.ts'
-import { parseClinicalAuthorization, parseClinicalEligibility } from '../_shared/tissClinicalResponse.ts'
+import { parseClinicalAuthorization, parseClinicalEligibility, parseClinicalProtocol, parseClinicalLotReceipt } from '../_shared/tissClinicalResponse.ts'
 import { requestClinicalCancellation, requestClinicalDocument } from '../_shared/tissClinicalServiceRequests.ts'
 import { clinicalAttachmentMatchesGuide, privateClinicalAttachmentPath, detectTissDocumentFormat, encodeTissDocumentBase64, TISS_DOCUMENT_MAX_BYTES } from '../_shared/tissClinicalDocuments.mjs'
 import { buildClinicalLotTissXml } from '../_shared/tissClinicalLotRequest.ts'
@@ -722,7 +722,7 @@ async function requireClinicalLot(admin: any, tenantId: string, convenioId: stri
   if (!loteId) throw new HttpError(400, 'Lote clínico não informado.')
   const { data, error } = await admin
     .from('clinica_lotes_tiss')
-    .select('id,tenant_id,unidade_id,convenio_id,numero_lote,versao_tiss,status,protocolo,xml_enviado,xml_gerado_em,competencia,resposta_tiss,metadata')
+    .select('id,tenant_id,unidade_id,convenio_id,numero_lote,versao_tiss,status,protocolo,xml_enviado,xml_gerado_em,competencia,resposta_tiss,metadata,updated_at')
     .eq('id', loteId)
     .eq('tenant_id', tenantId)
     .eq('convenio_id', convenioId)
@@ -1206,6 +1206,7 @@ Deno.serve(async (req: Request) => {
     if (action === 'gerar_xml_lote_clinica') {
       const loteId = trim(body?.clinica_lote_id)
       const lote = await requireClinicalLot(admin, profile.tenant_id, convenioId, loteId)
+      if (!['rascunho','pronto_envio'].includes(trim(lote.status)) || lote.metadata?.envio_webservice?.estado === 'resultado_incerto') throw new HttpError(409, 'Lote fechado ou transmissão pendente de conferência. XML preservado.')
       if (['enviado', 'protocolado', 'processado'].includes(trim(lote.status))) {
         throw new HttpError(409, 'O XML de um lote já enviado/protocolado não pode ser regenerado.')
       }
@@ -1301,6 +1302,7 @@ Deno.serve(async (req: Request) => {
         })
         .eq('id', lote.id)
         .eq('tenant_id', profile.tenant_id)
+        .eq('updated_at', lote.updated_at)
         .select('id,numero_lote,versao_tiss,status,modo_envio,xml_gerado_em,xml_enviado,metadata')
         .single()
       if (updateError) throw updateError
@@ -1322,6 +1324,7 @@ Deno.serve(async (req: Request) => {
     if (action === 'registrar_xml_lote_clinica') {
       const loteId = trim(body?.clinica_lote_id)
       const lote = await requireClinicalLot(admin, profile.tenant_id, convenioId, loteId)
+      if (!['rascunho','pronto_envio'].includes(trim(lote.status)) || lote.metadata?.envio_webservice?.estado === 'resultado_incerto') throw new HttpError(409, 'Lote fechado ou transmissão pendente de conferência. XML preservado.')
       const xml = trim(body?.xml_content)
       if (!xml || !xml.startsWith('<')) throw new HttpError(400, 'XML TISS do lote clínico não informado.')
 
@@ -1382,6 +1385,7 @@ Deno.serve(async (req: Request) => {
         })
         .eq('id', lote.id)
         .eq('tenant_id', profile.tenant_id)
+        .eq('updated_at', lote.updated_at)
         .select('id,numero_lote,versao_tiss,status,modo_envio,xml_gerado_em')
         .single()
       if (updateError) throw updateError
@@ -1400,6 +1404,7 @@ Deno.serve(async (req: Request) => {
     if (action === 'enviar_lote_clinica') {
       const loteId = trim(body?.clinica_lote_id)
       const lote = await requireClinicalLot(admin, profile.tenant_id, convenioId, loteId)
+      if (!['rascunho','pronto_envio'].includes(trim(lote.status)) || trim(lote.protocolo) || lote.metadata?.envio_webservice?.estado === 'resultado_incerto') throw new HttpError(409, 'Lote já enviado ou com transmissão pendente de conferência. Não reenvie automaticamente.')
 
       // Segurança: verificar as guias reais vinculadas antes de qualquer fetchTiss.
       // Geração/download do XML de simulação são permitidos, transmissão não.
@@ -1417,13 +1422,14 @@ Deno.serve(async (req: Request) => {
 
       const { data: guiasEnvio, error: guiasEnvioError } = await admin
         .from('clinica_guias_tiss')
-        .select('id,atendimento_id,campos_tiss')
+        .select('id,atendimento_id,campos_tiss,numero_guia_prestador,convenio_id,unidade_id,status')
         .eq('tenant_id', profile.tenant_id)
         .in('id', idsGuiasEnvio)
       if (guiasEnvioError) throw guiasEnvioError
       if ((guiasEnvio || []).length !== idsGuiasEnvio.length) {
         throw new HttpError(409, 'Há guias indisponíveis no lote TISS.')
       }
+      if ((guiasEnvio || []).some((guide: any) => guide.convenio_id !== convenioId || guide.unidade_id !== lote.unidade_id || !['rascunho','pendencia','pronta_envio'].includes(guide.status) || !trim(guide.numero_guia_prestador))) throw new HttpError(409, 'Guia fora do convênio/unidade, sem número ou com envio anterior.')
       // A validação XSD é executada abaixo sobre o XML exato que será transmitido.
       // Não confiar apenas no marcador salvo durante uma geração anterior.
       const atendimentosEnvio = [...new Set(
@@ -1468,7 +1474,8 @@ Deno.serve(async (req: Request) => {
         contexto: 'clinica',
         clinica_lote_id: lote.id,
       })
-      const xml = trim(body?.xml_content) || trim(lote.xml_enviado)
+      const xml = trim(lote.xml_enviado)
+      if (trim(body?.xml_content) && trim(body.xml_content) !== xml) throw new HttpError(409, 'O XML informado difere do arquivo registrado. Registre e valide antes de enviar.')
       if (!xml || !xml.startsWith('<')) throw new HttpError(400, 'Gere o XML TISS do lote clínico antes de transmitir.')
 
       const compatibility = assertXmlTissCompatibility(xml, config)
@@ -1484,13 +1491,24 @@ Deno.serve(async (req: Request) => {
       }
 
       const endpoint = endpointFor(config, 'lote_guias')
+      // Compare-and-set before the remote call. Timeout and invalid receipt are uncertain outcomes;
+      // a second click must not trigger a duplicate request. Reconcile manually first.
+      const attemptAt = nowIso()
+      const attemptMetadata = { ...(lote.metadata || {}), envio_webservice: { estado: 'resultado_incerto', iniciado_em: attemptAt, hash_xml: await sha256Hex(xml), iniciado_por: user.id } }
+      const { data: claimed, error: claimError } = await admin.from('clinica_lotes_tiss')
+        .update({ metadata: attemptMetadata, updated_at: attemptAt })
+        .eq('tenant_id', profile.tenant_id).eq('id', lote.id).eq('updated_at', lote.updated_at).eq('status', lote.status).select('id').maybeSingle()
+      if (claimError) throw claimError
+      if (!claimed) throw new HttpError(409, 'O lote foi atualizado em outra operação. Confira antes de transmitir.')
       const response = await fetchTiss(endpoint, config, xml)
       const text = await response.text()
       requireSoapSuccessOrFault(response, text)
-      const protocolo = extractXmlTag(text, 'numeroProtocolo') || extractXmlTag(text, 'numeroProtocoloRecebimento')
-      const loteStatus = protocolo ? 'protocolado' : 'enviado'
+      if (!response.ok) throw new HttpError(502, 'Falha HTTP; resultado da transmissão precisa de conferência antes de novo envio.')
+      const receipt = parseClinicalLotReceipt(text, compatibility.version, { lot: trim(lote.numero_lote), ans: operatorAns, guides: (guiasEnvio || []).map((guide: any) => trim(guide.numero_guia_prestador)) })
+      const protocolo = receipt.protocolo
+      const loteStatus = 'protocolado'
 
-      const { error: loteError } = await admin
+      const { data: confirmedLot, error: loteError } = await admin
         .from('clinica_lotes_tiss')
         .update({
           status: loteStatus,
@@ -1499,7 +1517,10 @@ Deno.serve(async (req: Request) => {
           modo_envio: 'webservice',
           xml_enviado: xml,
           xml_gerado_em: lote.xml_enviado ? (lote.xml_gerado_em || nowIso()) : nowIso(),
+          metadata: { ...attemptMetadata, envio_webservice: { ...attemptMetadata.envio_webservice, estado: 'recibo_validado', protocolo, confirmado_em: nowIso() } },
           resposta_tiss: {
+            ...(lote.resposta_tiss || {}),
+            recibo_lote: receipt,
             http_status: response.status,
             protocolo: protocolo || null,
             recebido_em: nowIso(),
@@ -1508,7 +1529,9 @@ Deno.serve(async (req: Request) => {
         })
         .eq('id', lote.id)
         .eq('tenant_id', profile.tenant_id)
+        .eq('updated_at', attemptAt).select('id').maybeSingle()
       if (loteError) throw loteError
+      if (!confirmedLot) throw new HttpError(409, 'Protocolo recebido, mas o lote foi atualizado em outra operação; confira com a operadora e não reenvie.')
 
       const { data: links, error: linksError } = await admin
         .from('clinica_lote_guias')
@@ -1627,10 +1650,12 @@ Deno.serve(async (req: Request) => {
       const clinicaLote = clinicaLoteId
         ? await requireClinicalLot(admin, profile.tenant_id, convenioId, clinicaLoteId)
         : null
-      if (clinicaLote?.protocolo && trim(clinicaLote.protocolo) !== protocol) {
+      if (trim(body?.contexto) === 'clinica' && !clinicaLote) throw new HttpError(400, 'Selecione o lote clínico.')
+      if (clinicaLote && (!trim(clinicaLote.protocolo) || trim(clinicaLote.protocolo) !== protocol)) {
         throw new HttpError(409, 'O protocolo informado não corresponde ao protocolo registrado no lote da Clínica.')
       }
 
+      if (clinicaLote && unidadeId && unidadeId !== trim(clinicaLote.unidade_id)) throw new HttpError(409, 'Unidade incompatível com o lote clínico.')
       const scopedConfig = await configForProtocol(admin, profile.tenant_id, convenioId, protocol, {
         ...body,
         unidade_id: trim(body?.unidade_id) || trim(clinicaLote?.unidade_id),
@@ -1641,17 +1666,21 @@ Deno.serve(async (req: Request) => {
       const text = await response.text()
       requireSoapSuccessOrFault(response, text)
 
-      const status = extractXmlTag(text, 'statusProtocolo') || extractXmlTag(text, 'situacaoProtocolo')
-      const numeroLote = extractXmlTag(text, 'numeroLote')
-      const valorProcessado = extractXmlTag(text, 'valorProcessado')
-      const valorGlosa = extractXmlTag(text, 'valorGlosa')
-      const valorLiberado = extractXmlTag(text, 'valorLiberado')
+      if (clinicaLote && !response.ok) throw new HttpError(502, 'Falha HTTP da operadora; situação do lote preservada.')
+      const parsed = clinicaLote ? parseClinicalProtocol(text, scopedConfig.versao_padrao, { protocol, lot: trim(clinicaLote.numero_lote), ans: operatorAns }) : null
+      const status = parsed?.situacao || extractXmlTag(text, 'statusProtocolo') || extractXmlTag(text, 'situacaoProtocolo')
+      const numeroLote = parsed?.numero_lote || extractXmlTag(text, 'numeroLote')
+      const valorProcessado = parsed ? parsed.valor_processado : extractXmlTag(text, 'valorProcessado')
+      const valorGlosa = parsed ? parsed.valor_glosa : extractXmlTag(text, 'valorGlosa')
+      const valorLiberado = parsed ? parsed.valor_liberado : extractXmlTag(text, 'valorLiberado')
 
       let conciliacaoId = trim(body?.conciliacao_id)
-      if (!conciliacaoId && clinicaLote) {
-        conciliacaoId = trim(await resolveClinicalLotConciliation(admin, profile.tenant_id, clinicaLote.id))
+      if (clinicaLote) {
+        const linked = trim(await resolveClinicalLotConciliation(admin, profile.tenant_id, clinicaLote.id))
+        if (conciliacaoId && conciliacaoId !== linked) throw new HttpError(409, 'Conciliação informada não pertence ao lote clínico.')
+        conciliacaoId = linked
       }
-      if (!conciliacaoId) {
+      if (!conciliacaoId && !clinicaLote) {
         const { data: matches, error: matchError } = await admin
           .from('conciliacoes')
           .select('id')
@@ -1689,6 +1718,10 @@ Deno.serve(async (req: Request) => {
         const statusSnapshot = {
           protocolo: protocol,
           situacao: status || null,
+          situacao_label: parsed?.situacao_label || null,
+          terminal: parsed?.terminal === true,
+          validado_xsd: parsed?.validado_xsd === true,
+          alteracao_financeira: false,
           numero_lote: numeroLote || clinicaLote.numero_lote || null,
           valor_processado: valorProcessado || null,
           valor_glosa: valorGlosa || null,
@@ -1697,7 +1730,7 @@ Deno.serve(async (req: Request) => {
           mensagem_tiss_id: queued?.id || null,
           processamento: queued?.status_processamento || null,
         }
-        const { error: clinicStatusError } = await admin
+        const { data: updatedSnapshot, error: clinicStatusError } = await admin
           .from('clinica_lotes_tiss')
           .update({
             resposta_tiss: {
@@ -1708,7 +1741,10 @@ Deno.serve(async (req: Request) => {
           })
           .eq('id', clinicaLote.id)
           .eq('tenant_id', profile.tenant_id)
+          .eq('updated_at', clinicaLote.updated_at)
+          .select('id').maybeSingle()
         if (clinicStatusError) throw clinicStatusError
+        if (!updatedSnapshot) throw new HttpError(409, 'Retorno preservado na caixa TISS; lote atualizado simultaneamente. Atualize a tela e consulte novamente.')
       }
 
       await logIntegration(admin, profile.tenant_id, convenioId, 'STATUS_PROTOCOLO', endpoint, response.status, response.ok, requestXml.length, '', configUnitId(scopedConfig))
@@ -1717,6 +1753,8 @@ Deno.serve(async (req: Request) => {
         data: {
           protocolo: protocol,
           situacao: status,
+          situacao_label: parsed?.situacao_label || null,
+          alteracao_financeira: false,
           numero_lote: numeroLote || null,
           valor_processado: valorProcessado || null,
           valor_glosa: valorGlosa || null,

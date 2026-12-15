@@ -629,7 +629,7 @@ export default function LotesClinicaTiss() {
       await carregar()
       await clinicSuccess(
         'Status consultado',
-        `Protocolo ${resposta?.protocolo || loteSelecionado.protocolo}: ${resposta?.situacao || 'resposta recebida'}. O XML de retorno foi encaminhado ao motor da Conciliação para aplicar valores e glosas.`,
+        `Protocolo ${resposta?.protocolo || loteSelecionado.protocolo}: ${resposta?.situacao_label || resposta?.situacao || 'resposta recebida'}. Consulta operacional, sem alterar pagamento ou glosa. Os valores dependem do demonstrativo oficial.`,
       )
     } catch (error) {
       notify.error(error.message || 'Falha ao consultar o status do protocolo.')
@@ -1016,7 +1016,7 @@ export default function LotesClinicaTiss() {
                       </button>
                     )}
 
-                    {['rascunho', 'pronto_envio'].includes(loteSelecionado.status) && (
+                    {['rascunho', 'pronto_envio'].includes(loteSelecionado.status) && loteSelecionado.metadata?.envio_webservice?.estado !== 'resultado_incerto' && (
                       <button type="button" disabled={transmitindo || abrindoEdicao}
                         onClick={() => editarLoteAberto(loteSelecionado)}
                         className={`${clinicPrimaryButtonClass} w-full`}>
@@ -1040,7 +1040,7 @@ export default function LotesClinicaTiss() {
                       </div>
                     )}
 
-                    {['rascunho', 'pronto_envio'].includes(loteSelecionado.status) && (
+                    {['rascunho', 'pronto_envio'].includes(loteSelecionado.status) && loteSelecionado.metadata?.envio_webservice?.estado !== 'resultado_incerto' && (
                       <button
                         type="button"
                         disabled={transmitindo}
