@@ -182,3 +182,19 @@ export function parseClinicalLotReceipt(xml: string, version: string, expected: 
     return { protocolo, numero_lote: expected.lot, quantidade_guias: guides.length, validado_xsd: true, alteracao_financeira: false }
   })
 }
+
+export function assertClinicalLotRequest(xml: string, version: string, expected: { lot: string; ans: string; guides: string[] }, channel = 'webservice') {
+  const root = channel === 'webservice' ? 'loteGuiasWS' : 'mensagemTISS'
+  return readResponse(xml, version, [root], payload => {
+    assertEqual(expected.ans, exact(payload, './t:cabecalho/t:destino/t:registroANS'), 'registro ANS de destino')
+    assertEqual('ENVIO_LOTE_GUIAS', exact(payload, './t:cabecalho/t:identificacaoTransacao/t:tipoTransacao'), 'tipo de transação')
+    const body = only(payload, channel === 'webservice' ? './t:loteGuias' : './t:prestadorParaOperadora/t:loteGuias', 'Mensagem não contém lote de guias.')
+    assertEqual(expected.lot, exact(body, './t:numeroLote'), 'lote')
+    const guides = body.find('./t:guiasTISS/*',ns).map(item => exact(item,'./t:cabecalhoConsulta/t:numeroGuiaPrestador | ./t:cabecalhoGuia/t:numeroGuiaPrestador'))
+    const expectedSet = new Set(expected.guides)
+    if (!expectedSet.size || expectedSet.size !== expected.guides.length || guides.length !== expectedSet.size || new Set(guides).size !== guides.length || guides.some(guide=>!expectedSet.has(guide))) {
+      throw new HttpError(409,'O XML não contém exatamente as guias vinculadas ao lote.')
+    }
+    return { validado_xsd: true, quantidade_guias: guides.length }
+  })
+}

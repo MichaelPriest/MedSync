@@ -810,6 +810,7 @@ export default function LotesClinicaTiss() {
                 <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Lote</p>
                 <div className="mt-2 flex items-center justify-between gap-2"><p className="text-lg font-extrabold text-slate-950">#{loteSelecionado.numero_lote}</p><ClinicStatusBadge tone={statusTone[loteSelecionado.status] || 'slate'}>{loteSelecionado.status}</ClinicStatusBadge></div>
               </div>
+              {loteSelecionado.metadata?.envio_webservice?.estado === 'resultado_incerto' && <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"><strong>Transmissão com resultado incerto</strong><p className="mt-1">Não gere, cancele ou reenvie o lote. Confira o recebimento diretamente com a operadora; a tentativa anterior permanece registrada.</p></div>}
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-lg border border-slate-200 p-3"><p className="text-[10px] text-slate-400">Operadora</p><p className="mt-1 text-xs font-bold text-slate-800">{loteSelecionado.convenios?.nome || '—'}</p></div>
                 <div className="rounded-lg border border-slate-200 p-3"><p className="text-[10px] text-slate-400">Versão TISS</p><p className="mt-1 text-xs font-bold text-slate-800">{loteSelecionado.versao_tiss || '—'}</p></div>
@@ -838,6 +839,7 @@ export default function LotesClinicaTiss() {
                       <ClinicStatusBadge tone={loteSelecionado.protocolo ? 'violet' : 'slate'}>{loteSelecionado.protocolo ? 'Registrado' : 'Pendente'}</ClinicStatusBadge>
                     </div>
                     <p className="mt-1 break-all text-[11px] font-semibold text-slate-700">{loteSelecionado.protocolo || 'Nenhum protocolo registrado'}</p>
+                    {loteSelecionado.resposta_tiss?.status_protocolo?.validado_xsd && <div className="mt-2 rounded border border-blue-100 p-2 text-xs text-slate-700"><strong>{loteSelecionado.resposta_tiss.status_protocolo.situacao_label}</strong><p>Última consulta: {new Date(loteSelecionado.resposta_tiss.status_protocolo.consultado_em).toLocaleString('pt-BR')}</p><p className="mt-1 text-[10px]">Consulta informativa. Não confirma pagamento ou glosa financeira.</p></div>}
                     <p className="mt-1 text-[11px] text-slate-500">Envio: {loteSelecionado.portal_enviado_em || loteSelecionado.data_envio ? new Date(loteSelecionado.portal_enviado_em || loteSelecionado.data_envio).toLocaleString('pt-BR') : 'Data não registrada'}</p>
                   </div>
                   <div className="rounded-lg bg-slate-50 p-3 sm:col-span-2">
@@ -1002,7 +1004,7 @@ export default function LotesClinicaTiss() {
 
                     <button
                       type="button"
-                      disabled={transmitindo || ['enviado','protocolado','processado','cancelado'].includes(loteSelecionado.status)}
+                      disabled={transmitindo || ['enviado','protocolado','processado','cancelado'].includes(loteSelecionado.status) || loteSelecionado.metadata?.envio_webservice?.estado === 'resultado_incerto'}
                       onClick={gerarXml}
                       className={`${clinicSecondaryButtonClass} w-full`}
                     >
@@ -1089,7 +1091,7 @@ export default function LotesClinicaTiss() {
                       </>
                     ) : (
                       <>
-                        {!loteSelecionado.protocolo && (
+                        {!loteSelecionado.protocolo && loteSelecionado.metadata?.envio_webservice?.estado !== 'resultado_incerto' && (
                           <button
                             type="button"
                             disabled={transmitindo || !loteSelecionado.xml_enviado || loteEmSimulacao(loteSelecionado) || loteSelecionado.status === 'cancelado'}

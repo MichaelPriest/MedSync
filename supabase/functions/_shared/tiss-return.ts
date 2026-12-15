@@ -529,7 +529,13 @@ const normalizeStatusProtocol = (xml) => {
         situacao_protocolo_label: status.label,
         terminal: status.terminal,
         sucesso: status.success,
+        // In official 4.x this is a complex type, not a scalar. Keep operational totals
+        // apart from the financial contract (which must remain zero for status replies).
         valor_total_lote_informativo: firstMoney(detail, ['valorTotalLote']),
+        valores_operacionais: (() => {
+          const scope = blocks(detail, ['valorTotalLote'])[0] || ''
+          return { valor_processado: firstMoney(scope, ['valorProcessado']), valor_glosa: firstMoney(scope, ['valorGlosa']), valor_liberado: firstMoney(scope, ['valorLiberado']) }
+        })(),
         totais: {
           valor_informado: 0,
           valor_processado: 0,
@@ -552,6 +558,7 @@ const normalizeStatusProtocol = (xml) => {
     terminal: Boolean(firstGroup.terminal),
     sucesso: Boolean(firstGroup.sucesso),
     valor_total_lote_informativo: firstGroup.valor_total_lote_informativo || 0,
+    valores_operacionais: firstGroup.valores_operacionais || {},
     totais: { valor_informado: 0, valor_processado: 0, valor_liberado: 0, valor_glosa: 0 },
     analises,
     guias: analises.flatMap((item) => item.guias || []),

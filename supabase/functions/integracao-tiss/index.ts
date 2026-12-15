@@ -43,7 +43,7 @@ import { assertTissPayloadBeforeTransport } from '../_shared/tissSchemaValidatio
 import { publicTissWebserviceCatalog, TISS_PACKAGED_XSD_VERSIONS } from '../_shared/tissCapabilities.ts'
 import { tissServiceMetadata } from '../_shared/tissWebserviceCatalog.mjs'
 import { simulateClinicalWebservice } from '../_shared/tissClinicalServicePreview.ts'
-import { parseClinicalAuthorization, parseClinicalEligibility, parseClinicalProtocol, parseClinicalLotReceipt } from '../_shared/tissClinicalResponse.ts'
+import { parseClinicalAuthorization, parseClinicalEligibility, parseClinicalProtocol, parseClinicalLotReceipt, assertClinicalLotRequest } from '../_shared/tissClinicalResponse.ts'
 import { requestClinicalCancellation, requestClinicalDocument } from '../_shared/tissClinicalServiceRequests.ts'
 import { clinicalAttachmentMatchesGuide, privateClinicalAttachmentPath, detectTissDocumentFormat, encodeTissDocumentBase64, TISS_DOCUMENT_MAX_BYTES } from '../_shared/tissClinicalDocuments.mjs'
 import { buildClinicalLotTissXml } from '../_shared/tissClinicalLotRequest.ts'
@@ -1348,7 +1348,7 @@ Deno.serve(async (req: Request) => {
       if (linksRegistroError) throw linksRegistroError
       const guideIdsRegistro = [...new Set((linksRegistro || []).map((row: any) => trim(row.guia_id)).filter(Boolean))]
       const { data: guidesRegistro, error: guidesRegistroError } = guideIdsRegistro.length
-        ? await admin.from('clinica_guias_tiss').select('id,campos_tiss').eq('tenant_id', profile.tenant_id).in('id', guideIdsRegistro)
+        ? await admin.from('clinica_guias_tiss').select('id,campos_tiss,numero_guia_prestador,convenio_id,unidade_id').eq('tenant_id', profile.tenant_id).in('id', guideIdsRegistro)
         : { data: [], error: null }
       if (guidesRegistroError) throw guidesRegistroError
       const requiresConsolidatedXsd = (guidesRegistro || []).some((guide: any) => Boolean(guide?.campos_tiss?.consolidacaoAutorizacao))
@@ -1361,6 +1361,8 @@ Deno.serve(async (req: Request) => {
       const xsdValidation = channel.tiss_exigir_validacao_xml || requiresConsolidatedXsd
         ? assertTissPayloadBeforeTransport(xsdConfig, xml)
         : { validated: false, version: xmlVersion, schema: null, source_manifest_sha256: null, root: null }
+      if (!guideIdsRegistro.length || (guidesRegistro || []).length !== guideIdsRegistro.length || (guidesRegistro || []).some((guide: any) => guide.convenio_id !== convenioId || guide.unidade_id !== lote.unidade_id || !trim(guide.numero_guia_prestador))) throw new HttpError(409, 'Guia ausente ou incompatível com o lote.')
+      assertClinicalLotRequest(xml, xmlVersion, { lot: trim(lote.numero_lote), ans: operatorAns, guides: (guidesRegistro || []).map((guide: any) => trim(guide.numero_guia_prestador)) }, channel.tiss_modo_envio)
       await persistClinicalLotXmlVersion({ admin, tenantId: profile.tenant_id, userId: user.id, lote, xml, versaoTiss: xmlVersion, origem: 'registro_manual', validacaoXsd: xsdValidation.validated === true })
 
       const metadata = {
@@ -1490,6 +1492,7 @@ Deno.serve(async (req: Request) => {
         throw new HttpError(409, 'Guia SP/SADT consolidada sem validação XSD oficial. Gere ou registre novamente o XML antes de transmitir.')
       }
 
+      assertClinicalLotRequest(xml, compatibility.version, { lot: trim(lote.numero_lote), ans: operatorAns, guides: (guiasEnvio || []).map((guide: any) => trim(guide.numero_guia_prestador)) })
       const endpoint = endpointFor(config, 'lote_guias')
       // Compare-and-set before the remote call. Timeout and invalid receipt are uncertain outcomes;
       // a second click must not trigger a duplicate request. Reconcile manually first.
@@ -1506,6 +1509,7 @@ Deno.serve(async (req: Request) => {
       if (!response.ok) throw new HttpError(502, 'Falha HTTP; resultado da transmissão precisa de conferência antes de novo envio.')
       const receipt = parseClinicalLotReceipt(text, compatibility.version, { lot: trim(lote.numero_lote), ans: operatorAns, guides: (guiasEnvio || []).map((guide: any) => trim(guide.numero_guia_prestador)) })
       const protocolo = receipt.protocolo
+      const queuedReceipt = await persistIncomingXml({ admin, userId: user.id, tenantId: profile.tenant_id, convenioId, requestProtocol: protocolo, expectedType: 'RETORNO_TECNICO_INFORMATIVO', endpoint, httpStatus: response.status, requestedVersion: compatibility.version, xml: text, origem: 'webservice', metadataExtra: { contexto: 'clinica', clinica_lote_id: lote.id, clinica_numero_lote: lote.numero_lote, unidade_id: lote.unidade_id, recibo_lote: true } })
       const loteStatus = 'protocolado'
 
       const { data: confirmedLot, error: loteError } = await admin
@@ -1520,7 +1524,7 @@ Deno.serve(async (req: Request) => {
           metadata: { ...attemptMetadata, envio_webservice: { ...attemptMetadata.envio_webservice, estado: 'recibo_validado', protocolo, confirmado_em: nowIso() } },
           resposta_tiss: {
             ...(lote.resposta_tiss || {}),
-            recibo_lote: receipt,
+            recibo_lote: { ...receipt, mensagem_tiss_id: queuedReceipt.id },
             http_status: response.status,
             protocolo: protocolo || null,
             recebido_em: nowIso(),
@@ -1790,6 +1794,7 @@ Deno.serve(async (req: Request) => {
       const endpoint = endpointFor(scopedConfig, 'status_autorizacao')
       const response = await fetchTiss(endpoint, scopedConfig, requestXml)
       const text = await response.text(); requireSoapSuccessOrFault(response, text)
+      if (clinical && !response.ok) throw new HttpError(502, 'Falha HTTP da operadora; autorização preservada.')
       const parsed = clinical ? parseClinicalAuthorization(text, scopedConfig.versao_padrao, { guide: guideNumber, card: trim(guide?.numero_carteira), ans: operatorAns }) : null
       const data = {
         numero_guia_prestador: guideNumber,
@@ -1845,6 +1850,7 @@ Deno.serve(async (req: Request) => {
       const response = await fetchTiss(endpoint, scopedConfig, requestXml)
       const text = await response.text(); requireSoapSuccessOrFault(response, text)
       if (clinical) {
+        if (!response.ok) throw new HttpError(502, 'Falha HTTP da operadora; elegibilidade preservada.')
         const parsed = parseClinicalEligibility(text, scopedConfig.versao_padrao, { card: trim(body?.numero_carteira), ans: operatorAns })
         await logIntegration(admin, profile.tenant_id, convenioId, 'VERIFICA_ELEGIBILIDADE', endpoint, response.status, response.ok, requestXml.length, '', configUnitId(scopedConfig))
         return jsonResponse({ success: true, data: { ...parsed, http_status: response.status, ...unitMetadata(scopedConfig) } }, 200, req)
