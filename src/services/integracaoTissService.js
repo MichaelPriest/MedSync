@@ -36,6 +36,14 @@ class IntegracaoTissService {
     return invoke({ acao: 'simular_webservice_clinica', versao_tiss: versao, servico })
   }
 
+  async prepararDocumentoClinica({ guia, anexoId, naturezaGuia, tipoDocumento, codigoPrestador = '' }) {
+    return invoke({ acao: 'preparar_documento_clinica', convenio_id: guia.convenio_id, unidade_id: guia.unidade_id || undefined, clinica_guia_id: guia.id, anexo_id: anexoId, natureza_guia: naturezaGuia, tipo_documento: tipoDocumento, codigo_prestador_operadora: codigoPrestador || undefined })
+  }
+
+  async prepararCancelamentoClinica({ guia, naturezaGuia, codigoPrestador = '' }) {
+    return invoke({ acao: 'preparar_cancelamento_clinica', convenio_id: guia.convenio_id, unidade_id: guia.unidade_id || undefined, clinica_guia_id: guia.id, natureza_guia: naturezaGuia, codigo_prestador_operadora: codigoPrestador || undefined })
+  }
+
   async obterConfiguracao(convenioId, unidadeId = null) {
     return invoke({ acao: 'obter_configuracao', convenio_id: convenioId, ...comUnidade(unidadeId) })
   }

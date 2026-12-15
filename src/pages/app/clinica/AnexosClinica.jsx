@@ -6,6 +6,8 @@ import {
   ClinicPanel, ClinicStatusBadge, clinicFieldClass, clinicSecondaryButtonClass,
 } from '../../../components/clinica/ClinicUI'
 import { useTenant } from '../../../contexts/TenantContext'
+import { useAuth } from '../../../contexts/AuthContext'
+import ClinicTissPreparation from '../../../components/clinica/ClinicTissPreparation'
 import ClinicTissWebservicePanel from '../../../components/clinica/ClinicTissWebservicePanel'
 import { notify } from '../../../lib/notify'
 import {
@@ -26,7 +28,9 @@ const tamanho = (bytes) => {
 }
 
 export default function AnexosClinica() {
-  const { tenantAtual } = useTenant()
+  const { tenantAtual, unidadeAtual } = useTenant()
+  const { profile } = useAuth()
+  const [preparandoAnexo,setPreparandoAnexo] = useState(null)
   const [searchParams] = useSearchParams()
   const pacienteInicial = searchParams.get('paciente') || 'todos'
   const [pacientes, setPacientes] = useState([])
@@ -140,13 +144,14 @@ export default function AnexosClinica() {
                   <td className="px-3 py-3"><ClinicStatusBadge tone="slate">{categorias.find(([value]) => value === item.categoria)?.[1] || item.categoria}</ClinicStatusBadge></td>
                   <td className="whitespace-nowrap px-3 py-3 text-slate-600">{dataHora(item.created_at)}</td>
                   <td className="whitespace-nowrap px-3 py-3 text-slate-600">{tamanho(item.tamanho_bytes)}</td>
-                  <td className="px-3 py-3 text-right"><button type="button" disabled={abrindoId === item.id} onClick={() => void abrirAnexo(item)} className={clinicSecondaryButtonClass}><Download className="h-4 w-4" />{abrindoId === item.id ? 'Abrindo...' : 'Abrir'}</button></td>
+                  <td className="px-3 py-3 text-right"><button type="button" disabled={abrindoId === item.id} onClick={() => void abrirAnexo(item)} className={clinicSecondaryButtonClass}><Download className="h-4 w-4" />{abrindoId === item.id ? 'Abrindo...' : 'Abrir'}</button>{profile?.role === 'admin_grupo' && <button type="button" className={clinicSecondaryButtonClass+' ml-2'} onClick={()=>setPreparandoAnexo(item)}>Preparar TISS</button>}</td>
                 </tr>
               })}</tbody>
             </table>
           </div>
         ) : <ClinicEmptyState title="Nenhum anexo encontrado" description="Ajuste os filtros ou envie documentos pelo atendimento e pelo prontuário do paciente." icon={Paperclip} />}
       </ClinicPanel>
+      {preparandoAnexo && <ClinicTissPreparation key={preparandoAnexo.id} tenantId={tenantAtual?.id} unidadeId={unidadeAtual?.id} attachment={preparandoAnexo} onClose={()=>setPreparandoAnexo(null)} />}
     </ClinicPage>
   )
 }

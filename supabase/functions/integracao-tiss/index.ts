@@ -44,6 +44,8 @@ import { publicTissWebserviceCatalog, TISS_PACKAGED_XSD_VERSIONS } from '../_sha
 import { tissServiceMetadata } from '../_shared/tissWebserviceCatalog.mjs'
 import { simulateClinicalWebservice } from '../_shared/tissClinicalServicePreview.ts'
 import { parseClinicalAuthorization, parseClinicalEligibility } from '../_shared/tissClinicalResponse.ts'
+import { requestClinicalCancellation, requestClinicalDocument } from '../_shared/tissClinicalServiceRequests.ts'
+import { clinicalAttachmentMatchesGuide, privateClinicalAttachmentPath, detectTissDocumentFormat, encodeTissDocumentBase64, TISS_DOCUMENT_MAX_BYTES } from '../_shared/tissClinicalDocuments.mjs'
 import { buildClinicalLotTissXml } from '../_shared/tissClinicalLotRequest.ts'
 import { isOrizonProvider } from '../_shared/tissProviders/orizon.ts'
 
@@ -1093,6 +1095,75 @@ Deno.serve(async (req: Request) => {
 
     const convenio = await loadConvenio(admin, profile.tenant_id, convenioId)
     const operatorAns = digits(convenio.registro_ans || convenio.codigo_ans)
+
+    if (action === 'preparar_documento_clinica' || action === 'preparar_cancelamento_clinica') {
+      requireRole(profile, ADMIN_ROLES)
+      const guideId = trim(body?.clinica_guia_id)
+      if (!guideId) throw new HttpError(400, 'Selecione uma guia clínica.')
+      const { data: guide, error: guideError } = await admin.from('clinica_guias_tiss')
+        .select('id,tenant_id,convenio_id,unidade_id,paciente_id,atendimento_id,numero_guia_prestador,numero_guia_operadora,numero_lote,protocolo,versao_tiss,status,campos_tiss')
+        .eq('tenant_id', profile.tenant_id).eq('convenio_id', convenioId).eq('id', guideId).maybeSingle()
+      if (guideError) throw guideError
+      if (!guide || !trim(guide.numero_guia_prestador)) throw new HttpError(404, 'Guia clínica numerada não localizada para este convênio.')
+      if (unidadeId && unidadeId !== trim(guide.unidade_id)) throw new HttpError(409, 'Unidade incompatível com a guia.')
+      if (guide.status === 'cancelada') throw new HttpError(409, 'A guia já está cancelada.')
+      const loaded = await loadOperationalConfig(admin, profile.tenant_id, convenioId, trim(guide.unidade_id), 'Preparação de XML clínico')
+      const config = await applyClinicalTissVersion(admin, profile.tenant_id, convenioId, loaded, { contexto: 'clinica', clinica_guia_id: guide.id })
+      // Ambiguous provider scopes must be resolved explicitly by an admin from existing mappings.
+      const codes = configuredProviderCodes(config)
+      const requestedCode = trim(body?.codigo_prestador_operadora)
+      if (requestedCode && !codes.some(item => item.codigo === requestedCode) && requestedCode !== trim(config.codigo_prestador_operadora)) {
+        throw new HttpError(400, 'Código de prestador não configurado para este convênio/unidade.')
+      }
+      if (codes.length > 1 && !requestedCode) throw new HttpError(409, 'Há múltiplos códigos de prestador. Selecione o código correspondente à guia.')
+      const scoped = requestedCode ? withProviderCode(config, requestedCode) : config
+      const nature = trim(body?.natureza_guia)
+      if (!['1','2','3'].includes(nature)) throw new HttpError(400, 'Informe a natureza da guia TISS (solicitação, faturamento ou recurso).')
+      if (action === 'preparar_cancelamento_clinica') {
+        if (nature === '3') throw new HttpError(400, 'Cancelamento de recurso exige o fluxo de Recursos de Glosa.')
+        if (nature === '2' && !['enviada','protocolada','processada'].includes(guide.status)) throw new HttpError(409, 'Cancelamento eletrônico de faturamento exige guia já enviada.')
+        if (nature === '1' && !trim(guide.numero_guia_operadora)) throw new HttpError(409, 'Solicitação sem identificação da operadora; confira a autorização antes de preparar cancelamento.')
+        const xml = requestClinicalCancellation(scoped, operatorAns, { guias: [{ tipo_guia: nature, numero_guia_prestador: guide.numero_guia_prestador, numero_guia_operadora: guide.numero_guia_operadora, numero_protocolo: guide.protocolo }] })
+        return jsonResponse({ success: true, data: { servico: 'cancelamento_guia', guia_id: guide.id, numero_guia_prestador: guide.numero_guia_prestador, versao_tiss: scoped.versao_padrao, validado_xsd: true, hash_sha256: await sha256Hex(xml), transmitido: false, modo: 'preparacao' } }, 200, req)
+      }
+      const attachmentId = trim(body?.anexo_id)
+      const { data: attachment, error: attachmentError } = await admin.from('clinica_anexos')
+        .select('id,tenant_id,paciente_id,atendimento_id,storage_path,tamanho_bytes,nome_arquivo')
+        .eq('tenant_id', profile.tenant_id).eq('id', attachmentId).maybeSingle()
+      if (attachmentError) throw attachmentError
+      if (!attachment) throw new HttpError(404, 'Anexo não localizado nesta organização.')
+      const originIds = Array.isArray(guide.campos_tiss?.consolidacaoAutorizacao?.guiasOrigem)
+        ? guide.campos_tiss.consolidacaoAutorizacao.guiasOrigem.map(trim).filter(Boolean).slice(0, 100) : []
+      let originAttendanceIds: string[] = []
+      if (originIds.length) {
+        let originQuery = admin.from('clinica_guias_tiss').select('atendimento_id')
+          .eq('tenant_id', profile.tenant_id).eq('convenio_id', convenioId).eq('paciente_id', guide.paciente_id).in('id', originIds)
+        originQuery = guide.unidade_id ? originQuery.eq('unidade_id', guide.unidade_id) : originQuery.is('unidade_id', null)
+        const { data: origins, error: originsError } = await originQuery
+        if (originsError) throw originsError
+        originAttendanceIds = (origins || []).map((item: any) => trim(item.atendimento_id))
+      }
+      if (!clinicalAttachmentMatchesGuide(attachment, guide, originAttendanceIds)) throw new HttpError(409, 'Documento pertence a outro paciente ou atendimento.')
+      const storagePath = privateClinicalAttachmentPath(attachment)
+      if (!storagePath) throw new HttpError(409, 'Anexo fora do armazenamento clínico privado.')
+      if (Number(attachment.tamanho_bytes || 0) > TISS_DOCUMENT_MAX_BYTES) throw new HttpError(413, 'Documento excede 12 MiB.')
+      const { data: blob, error: downloadError } = await admin.storage.from('anexos').download(storagePath)
+      if (downloadError || !blob) throw new HttpError(404, 'Arquivo privado do anexo indisponível.')
+      if (!blob.size || blob.size > TISS_DOCUMENT_MAX_BYTES) throw new HttpError(413, 'Documento vazio ou superior a 12 MiB.')
+      const bytes = new Uint8Array(await blob.arrayBuffer())
+      const format = detectTissDocumentFormat(bytes)
+      if (!format) throw new HttpError(400, 'Formato não reconhecido. São aceitos PDF, JPEG, PNG ou TIFF não assinados.')
+      const type = trim(body?.tipo_documento)
+      if (!/^(0[1-9]|1[0-7])$/.test(type)) throw new HttpError(400, 'Selecione o tipo oficial de documento TISS.')
+      const number = (await sha256Hex(attachment.id + ':' + guide.id + ':' + type)).slice(0, 20)
+      const xml = requestClinicalDocument(scoped, operatorAns, {
+        numero_lote: guide.numero_lote, numero_protocolo: guide.protocolo, numero_guia_prestador: guide.numero_guia_prestador, numero_guia_operadora: guide.numero_guia_operadora,
+        numero_documento: number, natureza_guia: nature, formato_documento: format, tipo_documento: type,
+        documento_base64: encodeTissDocumentBase64(bytes),
+      })
+      // Never expose the binary, request XML, credentials or signed storage URL in the response.
+      return jsonResponse({ success: true, data: { servico: 'envio_documentos', guia_id: guide.id, numero_guia_prestador: guide.numero_guia_prestador, anexo_id: attachment.id, numero_documento: number, formato_documento: format, tamanho_bytes: bytes.length, versao_tiss: scoped.versao_padrao, validado_xsd: true, hash_sha256: await sha256Hex(xml), transmitido: false, modo: 'preparacao' } }, 200, req)
+    }
 
     if (action === 'obter_configuracao') {
       requireRole(profile, ADMIN_ROLES)

@@ -4,6 +4,7 @@ import { useAuth } from '../../../contexts/AuthContext'
 import ClinicPatientLinks from '../../../components/clinica/ClinicPatientLinks'
 import ClinicPatientPriorAuth from '../../../components/clinica/ClinicPatientPriorAuth'
 import ClinicAuthorizationAttachments from '../../../components/clinica/ClinicAuthorizationAttachments'
+import ClinicTissPreparation from '../../../components/clinica/ClinicTissPreparation'
 import { AlertCircle, CheckCircle2, FileText, KeyRound, Loader2, XCircle } from 'lucide-react'
 import { GuiaAutorizadaIcon as ShieldCheck } from '../../../components/layout/MedSyncTissIcons'
 import {
@@ -83,6 +84,7 @@ export default function AutorizacoesClinica() {
   const [loadingItens, setLoadingItens] = useState(false)
   const [salvandoItem, setSalvandoItem] = useState(null)
   const [salvandoManual, setSalvandoManual] = useState(false)
+  const [preparandoCancelamento,setPreparandoCancelamento] = useState(null)
   const [manualForm, setManualForm] = useState({
     status: 'autorizada',
     numeroGuiaOperadora: '',
@@ -415,6 +417,7 @@ export default function AutorizacoesClinica() {
                 </div>
               </div>
 
+              {admin && selecionada.numero_guia_prestador && <button type="button" className={clinicSecondaryButtonClass+' w-full'} onClick={()=>setPreparandoCancelamento(selecionada)}>Preparar cancelamento eletrônico</button>}
               {retorno?.validado_xsd && <div className="rounded-xl border border-blue-200 bg-blue-50/30 p-4">
                 <p className="text-xs font-extrabold text-slate-900">Último retorno eletrônico validado</p>
                 <p className="mt-2 text-sm font-semibold text-blue-800">{retorno.descricao_situacao || statusLabel(retorno.status)} · código ANS {retorno.situacao}</p>
@@ -652,6 +655,7 @@ export default function AutorizacoesClinica() {
           )
         })()}
       </ClinicDrawer>
+      {preparandoCancelamento && <ClinicTissPreparation key={preparandoCancelamento.id} tenantId={tenantAtual?.id} unidadeId={unidadeAtual?.id} initialGuide={preparandoCancelamento} onClose={()=>setPreparandoCancelamento(null)} />}
     </ClinicPage>
   )
 }
