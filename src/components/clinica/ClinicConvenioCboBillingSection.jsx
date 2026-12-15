@@ -16,6 +16,7 @@ import ClinicTussProcedureAutocomplete from './ClinicTussProcedureAutocomplete'
 import { useAuth } from '../../contexts/AuthContext'
 import { notify } from '../../lib/notify'
 import { clinicSuccess } from '../../lib/clinicFeedback'
+import { swalConfirmText } from '../../lib/swal'
 import {
   desativarCodigoCboConvenioClinica,
   listarDominioTussClinica,

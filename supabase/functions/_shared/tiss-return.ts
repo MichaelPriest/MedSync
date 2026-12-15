@@ -41,7 +41,7 @@ const canonicalVersion = (value = '') => {
 
 const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const tagRegex = (tag, global = false) => new RegExp(
-  `<(?:[A-Za-z_][\\w.-]*:)?${escapeRegex(tag)}\b[^>]*>([\\s\\S]*?)<\\/(?:[A-Za-z_][\\w.-]*:)?${escapeRegex(tag)}\\s*>`,
+  `<(?:[A-Za-z_][\\w.-]*:)?${escapeRegex(tag)}(?=[\\s>])[^>]*>([\\s\\S]*?)<\\/(?:[A-Za-z_][\\w.-]*:)?${escapeRegex(tag)}\\s*>`,
   global ? 'gi' : 'i',
 )
 const first = (xml, tags = []) => {
