@@ -1097,12 +1097,12 @@ Deno.serve(async (req: Request) => {
     const convenio = await loadConvenio(admin, profile.tenant_id, convenioId)
     const operatorAns = digits(convenio.registro_ans || convenio.codigo_ans)
 
-    if (['listar_solicitacao_previa_tiss','configurar_solicitacao_previa_tiss','preparar_solicitacao_previa_tiss','enviar_solicitacao_previa_tiss','recuperar_solicitacao_previa_tiss'].includes(action)) {
+    if (['listar_solicitacao_previa_tiss','configurar_solicitacao_previa_tiss','preparar_solicitacao_previa_tiss','enviar_solicitacao_previa_tiss','recuperar_solicitacao_previa_tiss','consultar_solicitacao_previa_tiss'].includes(action)) {
       requireRole(profile,ADMIN_ROLES)
       const {data:prior,error:priorError}=await admin.from('clinica_autorizacoes_previas').select('*').eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('id',trim(body?.previa_id)).maybeSingle()
       if(priorError)throw priorError
       if(!prior || !prior.unidade_id || (unidadeId && unidadeId!==prior.unidade_id))throw new HttpError(404,'Solicitação prévia fora do escopo.')
-      const history=()=>admin.from('clinica_tiss_autorizacao_envios').select('id,ambiente,versao_tiss,numero_guia_prestador,estado,retorno,iniciado_em,confirmado_em,referencia,mensagem_id').eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('unidade_id',prior.unidade_id).eq('solicitacao_id',prior.solicitacao_id)
+      const history=()=>admin.from('clinica_tiss_autorizacao_envios').select('id,ambiente,versao_tiss,numero_guia_prestador,codigo_prestador,estado,retorno,iniciado_em,confirmado_em,referencia,mensagem_id').eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('unidade_id',prior.unidade_id).eq('solicitacao_id',prior.solicitacao_id)
       const finalize=async(op:any,text:string,origin:string,httpStatus:number,endpoint:string)=>{
         const previousState=op.estado||'resultado_incerto'
         if(!['resultado_incerto','solicitada'].includes(previousState))throw new HttpError(409,'Solicitação já possui retorno conclusivo; revisão manual necessária.')
@@ -1128,6 +1128,31 @@ Deno.serve(async (req: Request) => {
         if(!xml)throw new HttpError(400,'Informe o XML original.')
         return jsonResponse({success:true,data:await finalize(op,xml,'upload_manual',200,'recuperacao_autorizacao_previa')},200,req)
       }
+      if(action==='consultar_solicitacao_previa_tiss'){
+        const {data:op,error:opError}=await history().eq('id',trim(body?.envio_id)).maybeSingle()
+        if(opError)throw opError
+        if(!op||!['resultado_incerto','solicitada'].includes(op.estado)||body?.ambiente!==op.ambiente||body?.confirmar_consulta!==true)throw new HttpError(409,'Confirme o ambiente original de uma solicitação pendente ou incerta.')
+        const config=await applyClinicalTissVersion(admin,profile.tenant_id,convenioId,assertConfigActive(await loadOperationalConfig(admin,profile.tenant_id,convenioId,prior.unidade_id,'Consulta de solicitação prévia')),{contexto:'clinica'})
+        if(String(config.integration_environment||'PRODUCTION').toUpperCase()!==op.ambiente||config.versao_padrao!==op.versao_tiss||!TISS_PACKAGED_XSD_VERSIONS.includes(op.versao_tiss))throw new HttpError(409,'Ambiente ou versão atual difere da tentativa original. Importe o XML da operadora.')
+        if(operatorAns!==op.referencia.ans||!trim(op.codigo_prestador)||!trim(op.referencia.carteira)||!['S','N'].includes(op.referencia.atendimento_rn))throw new HttpError(409,'Referências históricas da solicitação incompatíveis.')
+        const channel=await loadClinicTransmissionConfig(admin,profile.tenant_id,convenioId)
+        if(channel.tiss_modo_envio!=='webservice')throw new HttpError(409,'Convênio configurado para portal/XML.')
+        if(!configuredProviderCodes(config).some(c=>c.codigo===op.codigo_prestador)&&trim(config.codigo_prestador_operadora)!==op.codigo_prestador)throw new HttpError(409,'Código de prestador histórico não está mais configurado.')
+        // No guessed endpoint: the operator-specific status service must be explicitly configured.
+        const explicit=trim(config.url_status_autorizacao)
+        if(!explicit)throw new HttpError(409,'Configure o endpoint oficial de status de autorização antes de consultar.')
+        const scoped=withProviderCode(config,op.codigo_prestador)
+        const configuredUrl=new URL(explicit,config.url_base)
+        const endpoint=priorAuthEndpoint(config.url_base,configuredUrl.pathname)
+        if(configuredUrl.href!==endpoint||endpointFor(scoped,'status_autorizacao')!==endpoint)throw new HttpError(409,'Endpoint de status incompatível com o domínio ou a regra da operadora.')
+        const xml=requestStatusAuthorization(scoped,op.referencia.ans,{numero_guia_prestador:op.numero_guia_prestador,numero_carteira:op.referencia.carteira,atendimento_rn:op.referencia.atendimento_rn})
+        const validation=assertTissPayloadBeforeTransport({versao_padrao:op.versao_tiss},xml)
+        if(!validation.validated)throw new HttpError(422,'Consulta não validada no XSD histórico.')
+        const response=await fetchTiss(endpoint,scoped,xml,{detectProviderFault:false,preventRedirect:true})
+        const text=await response.text()
+        if(!response.ok)throw new HttpError(502,'Falha HTTP na consulta; solicitação original preservada.')
+        return jsonResponse({success:true,data:await finalize(op,text,'webservice',response.status,endpoint)},200,req)
+      }
       if(action==='listar_solicitacao_previa_tiss'){
         const {data:rows,error:historyError}=await history().order('iniciado_em',{ascending:false})
         if(historyError)throw historyError
@@ -1138,7 +1163,7 @@ Deno.serve(async (req: Request) => {
           const environment=String(config.integration_environment||'PRODUCTION').toUpperCase()
           const {data:row,error}=await admin.from('clinica_tiss_autorizacao_endpoints').select('endpoint,habilitado').eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('unidade_id',prior.unidade_id).eq('ambiente',environment).eq('versao_tiss',config.versao_padrao).maybeSingle()
           if(error)throw error
-          settings={ambiente:environment,versao_tiss:config.versao_padrao,codigos:configuredProviderCodes(config),endpoint:row?.endpoint||'',habilitado:row?.habilitado===true}
+          settings={ambiente:environment,versao_tiss:config.versao_padrao,codigos:configuredProviderCodes(config),endpoint:row?.endpoint||'',habilitado:row?.habilitado===true,status_endpoint_configurado:Boolean(trim(config.url_status_autorizacao))}
         }catch{configError='Configuração técnica indisponível; histórico preservado.'}
         return jsonResponse({success:true,data:{historico:rows||[],config:settings,config_error:configError}},200,req)
       }
