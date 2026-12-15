@@ -28,30 +28,6 @@ const getElementText = (element, selector) => {
 }
 
 // =============================================
-// FUNÇÃO PARA EXTRAIR TODOS OS ELEMENTOS POR NOME
-// =============================================
-const getElementsByLocalName = (element, name) => {
-  const result = []
-  if (!element) return result
-  
-  const search = (node) => {
-    for (let i = 0; i < node.children.length; i++) {
-      const child = node.children[i]
-      const localName = child.localName || child.tagName
-      if (localName === name || localName === `ans:${name}`) {
-        result.push(child)
-      }
-      if (child.children && child.children.length > 0) {
-        search(child)
-      }
-    }
-  }
-  
-  search(element)
-  return result
-}
-
-// =============================================
 // FUNÇÃO PARA EXTRAIR DADOS DO PRESTADOR
 // =============================================
 const extractPrestadorData = (xmlDoc) => {

@@ -1431,7 +1431,7 @@ Deno.serve(async (req: Request) => {
       if ((guiasEnvio || []).length !== idsGuiasEnvio.length) {
         throw new HttpError(409, 'Há guias indisponíveis no lote TISS.')
       }
-      if ((guiasEnvio || []).some((guide: any) => guide.convenio_id !== convenioId || guide.unidade_id !== lote.unidade_id || !['rascunho','pendencia','pronta_envio'].includes(guide.status) || !trim(guide.numero_guia_prestador))) throw new HttpError(409, 'Guia fora do convênio/unidade, sem número ou com envio anterior.')
+      if ((guiasEnvio || []).some((guide: any) => guide.convenio_id !== convenioId || guide.unidade_id !== lote.unidade_id || guide.status !== 'em_lote' || !trim(guide.numero_guia_prestador))) throw new HttpError(409, 'Guia fora do convênio/unidade, sem número ou com envio anterior.')
       // A validação XSD é executada abaixo sobre o XML exato que será transmitido.
       // Não confiar apenas no marcador salvo durante uma geração anterior.
       const atendimentosEnvio = [...new Set(
@@ -1494,15 +1494,14 @@ Deno.serve(async (req: Request) => {
 
       assertClinicalLotRequest(xml, compatibility.version, { lot: trim(lote.numero_lote), ans: operatorAns, guides: (guiasEnvio || []).map((guide: any) => trim(guide.numero_guia_prestador)) })
       const endpoint = endpointFor(config, 'lote_guias')
-      // Compare-and-set before the remote call. Timeout and invalid receipt are uncertain outcomes;
-      // a second click must not trigger a duplicate request. Reconcile manually first.
-      const attemptAt = nowIso()
-      const attemptMetadata = { ...(lote.metadata || {}), envio_webservice: { estado: 'resultado_incerto', iniciado_em: attemptAt, hash_xml: await sha256Hex(xml), iniciado_por: user.id } }
-      const { data: claimed, error: claimError } = await admin.from('clinica_lotes_tiss')
-        .update({ metadata: attemptMetadata, updated_at: attemptAt })
-        .eq('tenant_id', profile.tenant_id).eq('id', lote.id).eq('updated_at', lote.updated_at).eq('status', lote.status).select('id').maybeSingle()
-      if (claimError) throw claimError
-      if (!claimed) throw new HttpError(409, 'O lote foi atualizado em outra operação. Confira antes de transmitir.')
+      const { data: attempt, error: claimError } = await admin.rpc('clinica_iniciar_transmissao_tiss', {
+        p_tenant_id: profile.tenant_id, p_convenio_id: convenioId, p_lote_id: lote.id,
+        p_updated_at: lote.updated_at, p_xml: xml, p_hash: await sha256Hex(xml),
+        p_guia_ids: (guiasEnvio || []).map((guide: any) => guide.id),
+        p_guia_numeros: (guiasEnvio || []).map((guide: any) => trim(guide.numero_guia_prestador)),
+        p_user_id: user.id,
+      })
+      if (claimError || !attempt?.id) throw new HttpError(409, 'Lote indisponível para transmissão. Confira composição, XML, situação e tentativa anterior.')
       const response = await fetchTiss(endpoint, config, xml)
       const text = await response.text()
       requireSoapSuccessOrFault(response, text)
@@ -1512,51 +1511,12 @@ Deno.serve(async (req: Request) => {
       const queuedReceipt = await persistIncomingXml({ admin, userId: user.id, tenantId: profile.tenant_id, convenioId, requestProtocol: protocolo, expectedType: 'RETORNO_TECNICO_INFORMATIVO', endpoint, httpStatus: response.status, requestedVersion: compatibility.version, xml: text, origem: 'webservice', metadataExtra: { contexto: 'clinica', clinica_lote_id: lote.id, clinica_numero_lote: lote.numero_lote, unidade_id: lote.unidade_id, recibo_lote: true } })
       const loteStatus = 'protocolado'
 
-      const { data: confirmedLot, error: loteError } = await admin
-        .from('clinica_lotes_tiss')
-        .update({
-          status: loteStatus,
-          protocolo: protocolo || lote.protocolo || null,
-          data_envio: nowIso(),
-          modo_envio: 'webservice',
-          xml_enviado: xml,
-          xml_gerado_em: lote.xml_enviado ? (lote.xml_gerado_em || nowIso()) : nowIso(),
-          metadata: { ...attemptMetadata, envio_webservice: { ...attemptMetadata.envio_webservice, estado: 'recibo_validado', protocolo, confirmado_em: nowIso() } },
-          resposta_tiss: {
-            ...(lote.resposta_tiss || {}),
-            recibo_lote: { ...receipt, mensagem_tiss_id: queuedReceipt.id },
-            http_status: response.status,
-            protocolo: protocolo || null,
-            recebido_em: nowIso(),
-          },
-          updated_at: nowIso(),
-        })
-        .eq('id', lote.id)
-        .eq('tenant_id', profile.tenant_id)
-        .eq('updated_at', attemptAt).select('id').maybeSingle()
-      if (loteError) throw loteError
-      if (!confirmedLot) throw new HttpError(409, 'Protocolo recebido, mas o lote foi atualizado em outra operação; confira com a operadora e não reenvie.')
-
-      const { data: links, error: linksError } = await admin
-        .from('clinica_lote_guias')
-        .select('guia_id')
-        .eq('tenant_id', profile.tenant_id)
-        .eq('lote_id', lote.id)
-      if (linksError) throw linksError
-      const guideIds = (links || []).map((item: any) => item.guia_id).filter(Boolean)
-      if (guideIds.length) {
-        const { error: guideError } = await admin
-          .from('clinica_guias_tiss')
-          .update({
-            status: protocolo ? 'protocolada' : 'enviada',
-            protocolo: protocolo || null,
-            xml_enviado: xml,
-            updated_at: nowIso(),
-          })
-          .eq('tenant_id', profile.tenant_id)
-          .in('id', guideIds)
-        if (guideError) throw guideError
-      }
+      const { data: confirmedLot, error: loteError } = await admin.rpc('clinica_confirmar_transmissao_tiss', {
+        p_tenant_id: profile.tenant_id, p_convenio_id: convenioId, p_lote_id: lote.id,
+        p_tentativa_id: attempt.id, p_receipt_id: queuedReceipt.id, p_receipt_hash: queuedReceipt.hash_sha256,
+        p_protocolo: protocolo, p_recibo: receipt, p_user_id: user.id, p_recuperado: false,
+      })
+      if (loteError || !confirmedLot) throw new HttpError(409, 'Recibo arquivado, mas a confirmação local não foi concluída. Recupere pelo XML do recibo; não reenvie.')
 
       await logIntegration(admin, profile.tenant_id, convenioId, 'ENVIO_LOTE_GUIAS_CLINICA', endpoint, response.status, response.ok, xml.length, '', configUnitId(config))
       return jsonResponse({
@@ -1573,6 +1533,32 @@ Deno.serve(async (req: Request) => {
           ...unitMetadata(config),
         },
       }, 200, req)
+    }
+
+
+    if (action === 'recuperar_transmissao_clinica') {
+      requireRole(profile, ADMIN_ROLES)
+      const lote = await requireClinicalLot(admin, profile.tenant_id, convenioId, trim(body?.clinica_lote_id))
+      if (unidadeId && unidadeId !== trim(lote.unidade_id)) throw new HttpError(409, 'Unidade incompatível com o lote.')
+      const attempt = lote.metadata?.envio_webservice
+      if (attempt?.estado !== 'resultado_incerto' || !attempt?.id) throw new HttpError(409, 'Lote não possui tentativa pendente recuperável.')
+      const xml = trim(body?.xml_content)
+      if (!xml) throw new HttpError(400, 'Importe o XML do recibo de recebimento da operadora.')
+      const { data: links, error: linksError } = await admin.from('clinica_lote_guias').select('guia_id').eq('tenant_id',profile.tenant_id).eq('lote_id',lote.id)
+      if (linksError) throw linksError
+      const ids = (links || []).map((link: any) => link.guia_id)
+      if (!ids.length) throw new HttpError(409,'Lote sem guias.')
+      const { data: guides, error: guidesError } = await admin.from('clinica_guias_tiss').select('id,numero_guia_prestador').eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).in('id',ids)
+      if (guidesError) throw guidesError
+      if ((guides || []).length !== ids.length) throw new HttpError(409,'Composição do lote divergente.')
+      const receipt = parseClinicalLotReceipt(xml,lote.versao_tiss,{ lot:trim(lote.numero_lote),ans:operatorAns,guides:(guides || []).map((g: any)=>trim(g.numero_guia_prestador)) })
+      const queued = await persistIncomingXml({ admin,userId:user.id,tenantId:profile.tenant_id,convenioId,requestProtocol:receipt.protocolo,expectedType:'RETORNO_TECNICO_INFORMATIVO',endpoint:'recuperacao_manual_recibo',httpStatus:200,requestedVersion:lote.versao_tiss,xml,origem:'upload_manual',metadataExtra:{contexto:'clinica',clinica_lote_id:lote.id,clinica_numero_lote:lote.numero_lote,unidade_id:lote.unidade_id,recibo_lote:true,recuperacao_manual:true} })
+      const { data: confirmed, error: confirmationError } = await admin.rpc('clinica_confirmar_transmissao_tiss',{
+        p_tenant_id:profile.tenant_id,p_convenio_id:convenioId,p_lote_id:lote.id,p_tentativa_id:attempt.id,
+        p_receipt_id:queued.id,p_receipt_hash:queued.hash_sha256,p_protocolo:receipt.protocolo,p_recibo:receipt,p_user_id:user.id,p_recuperado:true,
+      })
+      if (confirmationError || !confirmed) throw new HttpError(409,'Recibo preservado, mas não foi possível confirmar a tentativa. Confira o vínculo e o histórico.')
+      return jsonResponse({success:true,data:{...confirmed,mensagem_tiss_id:queued.id,alteracao_financeira:false}},200,req)
     }
 
     if (action === 'importar_retorno_portal_clinica') {

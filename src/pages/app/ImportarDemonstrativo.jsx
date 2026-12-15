@@ -255,36 +255,6 @@ const ProcessandoArquivo = ({ arquivo, progresso, status }) => {
 // FUNÇÕES AUXILIARES
 // =============================================
 
-const getElementText = (element, selector) => {
-  if (!element) return '';
-  let el = element.querySelector(selector);
-  if (el) return el.textContent || '';
-  el = element.querySelector(`ans\\:${selector}`);
-  if (el) return el.textContent || '';
-  el = element.querySelector(`*|${selector}`);
-  if (el) return el.textContent || '';
-  return '';
-};
-
-const getElementsByLocalName = (element, name) => {
-  const result = [];
-  if (!element) return result;
-  const search = (node) => {
-    for (let i = 0; i < node.children.length; i++) {
-      const child = node.children[i];
-      const localName = child.localName || child.tagName;
-      if (localName === name || localName === `ans:${name}`) {
-        result.push(child);
-      }
-      if (child.children && child.children.length > 0) {
-        search(child);
-      }
-    }
-  };
-  search(element);
-  return result;
-};
-
 const parseMoney = (value) => parseFloat(String(value || '0').replace(',', '.')) || 0;
 
 const normalizeXmlText = (xmlText) => {

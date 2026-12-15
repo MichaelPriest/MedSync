@@ -97,6 +97,10 @@ class IntegracaoTissService {
     })
   }
 
+  async recuperarTransmissaoClinica(loteId, convenioId, xmlContent, unidadeId = null) {
+    return invoke({ acao:'recuperar_transmissao_clinica', contexto:'clinica', clinica_lote_id:loteId, convenio_id:convenioId, ...comUnidade(unidadeId), xml_content:xmlContent })
+  }
+
   async importarRetornoPortalClinica(loteId, convenioId, xmlContent) {
     return invoke({
       acao: 'importar_retorno_portal_clinica',

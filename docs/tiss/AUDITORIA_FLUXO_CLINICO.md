@@ -24,3 +24,7 @@ Escopo: código-fonte, schemas oficiais disponíveis, integrações existentes e
 3. Monitorar protocolos com worker existente e seleção por unidade/operadora, limites de frequência e backoff. Teste apenas com dados sintéticos.
 4. Consolidar aplicação de autorização (itens/saldos), análise, pagamento e recurso com histórico e segregação de efeitos.
 5. Rodar regressão completa, homologar WSDL/endpoint por operadora e revisar PR antes de qualquer merge.
+
+### Atualização: recuperação e atomicidade
+
+Implementados no código: RPC de início/confirmacão, proteção de composição e guias durante tentativa incerta, recuperação administrativa por recibo XML e atualização conjunta de lote/guias. Corrigido estado esperado das guias para `em_lote`. A validação isolada em PostgreSQL deve anteceder qualquer aplicação em produção. Ainda faltam os fluxos de novos serviços e o monitoramento, e recuperação de negativa formal de recebimento com evidência auditável.

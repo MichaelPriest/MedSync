@@ -2244,6 +2244,11 @@ export async function consultarStatusProtocoloLoteClinica({ lote }) {
   )
 }
 
+export async function recuperarTransmissaoClinica({ lote, xmlContent }) {
+  if (!lote?.id || !lote?.convenio_id || !clean(xmlContent)?.startsWith('<')) throw new Error('Selecione o recibo XML do lote.')
+  return integracaoTissService.recuperarTransmissaoClinica(lote.id,lote.convenio_id,xmlContent,lote.unidade_id)
+}
+
 export async function importarRetornoPortalClinica({ lote, xmlContent }) {
   if (!lote?.id || !lote?.convenio_id) throw new Error('Lote TISS inválido.')
   const xml = clean(xmlContent)
