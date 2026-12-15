@@ -1,3 +1,4 @@
+import { TISS_PACKAGED_XSD_VERSIONS } from './tissSchemaAvailability.mjs'
 import { buildClinicalLotTissXml } from './tissClinicalLotRequest.ts'
 import { requestDemonstrative, requestStatusProtocol } from './tissRequests.ts'
 import {
@@ -254,7 +255,12 @@ Deno.test('TISS 4.01: SP/SADT separa procedimento e outra despesa e valida no XS
   assert(validation.validated, 'SP/SADT com outras despesas deveria validar no XSD TISS 4.01.00.')
 })
 
-Deno.test('TISS 4.02 sem bundle XSD oficial é bloqueada sem fallback para 4.01', () => {
+Deno.test('TISS 4.02 usa somente XSD próprio ou bloqueia quando ausente', () => {
+  if (TISS_PACKAGED_XSD_VERSIONS.includes('4.02.00')) {
+    const result = assertTissPayloadBeforeTransport({ versao_padrao: '4.02.00' }, requestStatusProtocol({ ...portoConfig, versao_padrao: '4.02.00' }, '000582', '1234567890'))
+    assert(result.schema === 'tissWebServicesV4_02_00.xsd', 'TISS 4.02 deve usar seu schema próprio.')
+    return
+  }
   let rejected = false
   try {
     assertTissPayloadBeforeTransport(
@@ -396,9 +402,9 @@ Deno.test('Perfil XML: código de prestador configurado é aplicado quando não 
 Deno.test('TISS: versão sem XSD oficial incorporado é bloqueada', () => {
   let rejected = false
   try {
-    assertTissPayloadBeforeTransport({ versao_padrao: '4.02.00' }, '<root><Padrao>4.02.00</Padrao></root>')
+    assertTissPayloadBeforeTransport({ versao_padrao: '4.00.00' }, '<root><Padrao>4.00.00</Padrao></root>')
   } catch (error) {
     rejected = /XSD oficial indisponível/i.test(String((error as Error)?.message || ''))
   }
-  assert(rejected, 'TISS 4.02.00 não pode ser liberada enquanto o XSD oficial não estiver incorporado.')
+  assert(rejected, 'Versões sem XSD oficial não podem ser liberadas.')
 })

@@ -1,5 +1,8 @@
 // Single source for frontend and Edge. Catalogued does not mean enabled by an operator.
 // Request/response roots are from tissWebServicesV4_01_00.xsd and V4_03_00.xsd.
+import { TISS_PACKAGED_XSD_VERSIONS, TISS_PACKAGED_WSDL_VERSIONS } from './tissSchemaAvailability.mjs'
+export { TISS_PACKAGED_XSD_VERSIONS, TISS_PACKAGED_WSDL_VERSIONS }
+
 const entries = [
   ['RECURSO_GLOSA', 'recurso_glosa', 'tissRecursoGlosa', 'loteRecursoGlosaWS', 'protocoloRecebimentoRecursoWS', 'enviar_recurso_glosa', 'recurso_glosa'],
   ['SOLICITACAO_DEMONSTRATIVO_RETORNO', 'solicitacao_demonstrativo_retorno', 'tissSolicitacaoDemonstrativoRetorno', 'solicitacaoDemonstrativoRetornoWS', 'demonstrativoRetornoWS', 'solicitar_demonstrativo_retorno', 'solicitacao_demonstrativo'],
@@ -19,7 +22,6 @@ export const TISS_WEBSERVICE_CATALOG = Object.freeze(Object.fromEntries(entries.
   id, Object.freeze({ id, wsdlBase, requestRoot, responseRoot, action, endpointKind }),
 ])))
 export const TISS_CLINICAL_VERSIONS = Object.freeze(['4.01.00', '4.02.00', '4.03.00'])
-export const TISS_PACKAGED_XSD_VERSIONS = Object.freeze(['4.01.00', '4.03.00'])
 export function tissServiceMetadata(version, service) {
   const definition = Object.hasOwn(TISS_WEBSERVICE_CATALOG, service) ? TISS_WEBSERVICE_CATALOG[service] : null
   if (!definition) return null
@@ -31,6 +33,7 @@ export function tissServiceMetadata(version, service) {
     ...definition,
     version,
     wsdl: `${definition.wsdlBase}V${version.replaceAll('.', '_')}.wsdl`,
+    wsdlPackaged: TISS_PACKAGED_WSDL_VERSIONS.includes(version),
     wsdlVerified: false,
     xsdPackaged,
     status: !definition.action ? 'catalogado' : xsdPackaged ? 'implementado' : 'xsd_pendente',

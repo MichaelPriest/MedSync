@@ -8,6 +8,7 @@ import {
   TISS_SERVICOS_WEBSERVICE,
   versaoTissSuportaServico,
 } from '../src/utils/tissVersionCapabilities.js'
+import { TISS_PACKAGED_XSD_VERSIONS } from '../supabase/functions/_shared/tissSchemaAvailability.mjs'
 import { TISS_VERSOES_SUPORTADAS } from '../src/utils/tissVersionRegistry.js'
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
@@ -61,11 +62,12 @@ test('catálogo clínico distingue implementação, XSD ausente e serviço apena
   const v403 = obterCapacidadesVersaoTiss('4.03.00').servicos
   assert.equal(Object.keys(v403).length, 12)
   assert.equal(v401.elegibilidade.status, 'implementado')
-  assert.equal(v402.elegibilidade.status, 'xsd_pendente')
+  assert.equal(v402.elegibilidade.status, TISS_PACKAGED_XSD_VERSIONS.includes('4.02.00') ? 'implementado' : 'xsd_pendente')
   assert.equal(v403.cancelamento_guia.status, 'catalogado')
   assert.equal(v403.envio_documentos.requestRoot, 'envioDocumentoWS')
   assert.equal(v403.lote_anexo.wsdlVerified, false)
-  for (const [version, services] of [['4.01.00', v401], ['4.03.00', v403]]) {
+  for (const version of TISS_PACKAGED_XSD_VERSIONS) {
+    const services = obterCapacidadesVersaoTiss(version).servicos
     const xsd = read(`schemas/tiss/${version}/tissWebServicesV${version.replaceAll('.', '_')}.xsd`)
     for (const service of Object.values(services)) {
       assert.ok(xsd.includes(`<element name="${service.requestRoot}">`), service.requestRoot)

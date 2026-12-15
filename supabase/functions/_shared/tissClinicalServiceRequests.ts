@@ -46,7 +46,7 @@ export function requestClinicalCancellation(config: any, operatorAns: string, in
 
 export function requestClinicalDocument(config: any, operatorAns: string, input: any) {
   const content = trim(input?.documento_base64).replace(/\s+/g, '')
-  if (!content || content.length > 16 * 1024 * 1024 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(content)) {
+  if (!content || content.length > 16 * 1024 * 1024 || content.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(content)) {
     throw new HttpError(400, 'Documento deve conter Base64 válido, sem prefixo data URI, até 16 MiB codificados.')
   }
   const refs: Field[] = [

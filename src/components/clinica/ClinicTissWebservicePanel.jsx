@@ -51,7 +51,7 @@ export default function ClinicTissWebservicePanel() {
           <select disabled={busy} value={direction} onChange={e => { setDirection(e.target.value); reset() }} className={clinicFieldClass + ' mt-1 w-full'}><option value="envio">Solicitação</option><option value="retorno">Retorno</option></select>
         </label>
       </div>
-      <p className="mt-3 break-all text-xs text-slate-600">WSDL de referência: {metadata?.wsdl || '—'} (arquivo ainda não homologado). Raiz esperada: {direction === 'retorno' ? metadata?.responseRoot : metadata?.requestRoot}.</p>
+      <p className="mt-3 break-all text-xs text-slate-600">WSDL de referência: {metadata?.wsdl || '—'} ({metadata?.wsdlPackaged ? 'WSDL oficial empacotado; operadora não homologada' : 'arquivo ainda não empacotado'}). Raiz esperada: {direction === 'retorno' ? metadata?.responseRoot : metadata?.requestRoot}.</p>
       {!metadata?.xsdPackaged && <p className="mt-2 text-sm text-amber-700">Validação bloqueada: o XSD oficial desta versão não está empacotado.</p>}
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <input type="file" accept=".xml,text/xml,application/xml" disabled={busy} onChange={e => { setFile(e.target.files?.[0] || null); reset() }} className="text-sm" />

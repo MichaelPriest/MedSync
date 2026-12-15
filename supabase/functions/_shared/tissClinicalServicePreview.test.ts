@@ -1,7 +1,8 @@
+import { TISS_PACKAGED_XSD_VERSIONS } from './tissSchemaAvailability.mjs'
 import { simulateClinicalWebservice } from './tissClinicalServicePreview.ts'
 import { requestClinicalCancellation, requestClinicalDocument } from './tissClinicalServiceRequests.ts'
 
-for (const version of ['4.01.00', '4.03.00']) {
+for (const version of TISS_PACKAGED_XSD_VERSIONS) {
   for (const service of ['elegibilidade', 'status_autorizacao', 'status_protocolo', 'cancelamento_guia', 'envio_documentos', 'solicitacao_procedimento']) {
     Deno.test(`Simulação TISS ${version}: ${service} valida sem transporte`, () => {
       const result = simulateClinicalWebservice(version, service)
