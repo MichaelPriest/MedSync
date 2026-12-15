@@ -295,6 +295,10 @@ export default function AutorizacoesClinica() {
     try {
       const registro = await consultarAutorizacaoClinica({ tenantId: tenantAtual.id, guia })
       await carregar()
+      if (registro.consulta_apenas) {
+        await clinicWarning('Consulta validada pela operadora', (registro.resposta?.descricao_situacao || statusLabel(registro.status)) + '. Nenhum vínculo ou saldo foi alterado. Confira os itens antes de registrar a autorização.')
+        return
+      }
       setSelecionada((current) => current?.id === guia.id ? { ...guia, ultima_autorizacao: registro } : current)
       if (registro.status === 'autorizada') {
         await clinicSuccess('Autorização confirmada!', 'A operadora confirmou a autorização desta guia.')

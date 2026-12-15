@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase/client'
 import { construirDatasMesmoMes, construirSessoesPersonalizadas } from '../lib/clinica/agendaMultipleDates'
 import { integracaoTissService } from './integracaoTissService'
+import { clinicalAuthorizationStatus } from '../../supabase/functions/_shared/tissClinicalReturn.mjs'
 import { normalizarVersaoTiss } from '../utils/tissVersionRegistry'
 import { resolverCodigoCobrancaConvenioClinica } from './clinicaCadastrosService'
 import { planejarLotesTiss } from '../lib/clinica/tissLotePlanner'
@@ -2251,15 +2252,7 @@ export async function importarRetornoPortalClinica({ lote, xmlContent }) {
 }
 
 
-const mapearStatusAutorizacao = (situacao) => {
-  const texto = String(situacao || '').trim().toUpperCase()
-  if (!texto) return 'solicitada'
-  if (texto.includes('PARC')) return 'parcial'
-  if (texto.includes('NEG') || texto.includes('NÃO AUT') || texto.includes('NAO AUT')) return 'negada'
-  if (texto.includes('AUTORIZ')) return 'autorizada'
-  if (texto.includes('CANCEL')) return 'cancelada'
-  return 'solicitada'
-}
+const mapearStatusAutorizacao = (situacao) => clinicalAuthorizationStatus(situacao)?.status || null
 
 export async function listarGuiasAutorizacaoClinica({ tenantId, unidadeId = null, pacienteId = null }) {
   if (!tenantId) return []
@@ -2407,35 +2400,12 @@ export async function consultarAutorizacaoClinica({ tenantId, guia }) {
   )
 
   const status = mapearStatusAutorizacao(resposta?.situacao)
-  const { data: registro, error } = await supabase
-    .from('clinica_autorizacoes_tiss')
-    .insert({
-      tenant_id: tenantId,
-      atendimento_id: guia.atendimento_id,
-      convenio_id: guia.convenio_id,
-      numero_guia_operadora: resposta?.numero_guia_operadora || guia.numero_guia_operadora || null,
-      senha_autorizacao: resposta?.senha || null,
-      validade_senha: resposta?.validade_senha || null,
-      status,
-      resposta: resposta || {},
-      respondido_em: new Date().toISOString(),
-    })
-    .select('*')
-    .single()
-  if (error) throw clinicRuntimeError(error)
+  if (!status || resposta?.validado_xsd !== true) throw new Error('Retorno de autorização não validado. Nenhum vínculo foi alterado.')
 
-  const { error: guiaError } = await supabase
-    .from('clinica_guias_tiss')
-    .update({
-      autorizacao_id: registro.id,
-      numero_guia_operadora: resposta?.numero_guia_operadora || guia.numero_guia_operadora || null,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('tenant_id', tenantId)
-    .eq('id', guia.id)
-  if (guiaError) throw clinicRuntimeError(guiaError)
-
-  return { ...registro, resposta }
+  // Consulta é observação operacional. Não substitua uma autorização compartilhada,
+  // não apague saldos e não crie um segundo registro durante o acompanhamento.
+  // A aplicação de uma nova concessão exige conferência dos itens e vínculo transacional.
+  return { status, resposta, consulta_apenas: true, persistido: false }
 }
 
 export async function listarEvolucoesClinica({ tenantId, atendimentoId }) {

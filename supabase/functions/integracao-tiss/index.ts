@@ -43,6 +43,7 @@ import { assertTissPayloadBeforeTransport } from '../_shared/tissSchemaValidatio
 import { publicTissWebserviceCatalog, TISS_PACKAGED_XSD_VERSIONS } from '../_shared/tissCapabilities.ts'
 import { tissServiceMetadata } from '../_shared/tissWebserviceCatalog.mjs'
 import { simulateClinicalWebservice } from '../_shared/tissClinicalServicePreview.ts'
+import { parseClinicalAuthorization, parseClinicalEligibility } from '../_shared/tissClinicalResponse.ts'
 import { buildClinicalLotTissXml } from '../_shared/tissClinicalLotRequest.ts'
 import { isOrizonProvider } from '../_shared/tissProviders/orizon.ts'
 
@@ -527,13 +528,14 @@ async function resolveGuide(admin: any, tenantId: string, convenioId: string, nu
   if (trim(clinicalGuideId)) {
     const { data: clinicalGuide, error: clinicalGuideError } = await admin
       .from('clinica_guias_tiss')
-      .select('id,unidade_id,numero_guia_prestador,numero_guia_operadora,beneficiario_id,paciente_id,created_at')
+      .select('id,unidade_id,numero_guia_prestador,numero_guia_operadora,beneficiario_id,paciente_id,created_at,campos_tiss')
       .eq('id', trim(clinicalGuideId))
       .eq('tenant_id', tenantId)
       .eq('convenio_id', convenioId)
       .maybeSingle()
     if (clinicalGuideError) throw clinicalGuideError
     if (!clinicalGuide) throw new HttpError(404, 'Guia clínica não encontrada para este convênio/tenant.')
+    if (unidadeId && trim(clinicalGuide.unidade_id) !== trim(unidadeId)) throw new HttpError(409, 'Unidade incompatível com a guia clínica.')
     if (number && trim(clinicalGuide.numero_guia_prestador) !== trim(number)) {
       throw new HttpError(409, 'O número informado não corresponde à guia clínica selecionada.')
     }
@@ -1661,6 +1663,9 @@ Deno.serve(async (req: Request) => {
       const guideNumber = trim(body?.numero_guia_prestador)
       if (!guideNumber) throw new HttpError(400, 'Número da guia do prestador não informado.')
       const guide = await resolveGuide(admin, profile.tenant_id, convenioId, guideNumber, unidadeId, trim(body?.clinica_guia_id))
+      const clinical = trim(body?.contexto) === 'clinica' || Boolean(trim(body?.clinica_guia_id))
+      if (clinical && guide?._origem_guia !== 'clinica') throw new HttpError(400, 'Selecione a guia clínica para consultar a autorização.')
+      if (clinical && trim(body?.numero_carteira) && trim(body?.numero_carteira) !== trim(guide?.numero_carteira)) throw new HttpError(409, 'Carteira incompatível com a guia.')
       const guideUnitId = trim(guide?.unidade_id) || unidadeId
       const loadedConfig = assertConfigActive(await loadOperationalConfig(admin, profile.tenant_id, convenioId, guideUnitId, 'Consulta de autorização'))
       const baseConfig = await applyClinicalTissVersion(admin, profile.tenant_id, convenioId, loadedConfig, body)
@@ -1669,13 +1674,14 @@ Deno.serve(async (req: Request) => {
         : (trim(guide?.codigo_prestador_operadora) ? withProviderCode(baseConfig, guide.codigo_prestador_operadora) : baseConfig)
       const requestXml = requestStatusAuthorization(scopedConfig, operatorAns, {
         numero_guia_prestador: guideNumber,
-        numero_carteira: trim(body?.numero_carteira) || guide?.numero_carteira,
+        numero_carteira: clinical ? guide?.numero_carteira : (trim(body?.numero_carteira) || guide?.numero_carteira),
         atendimento_rn: trim(body?.atendimento_rn) || guide?.atendimento_rn || 'N',
         nome_beneficiario: trim(body?.nome_beneficiario) || guide?.nome_beneficiario,
       })
       const endpoint = endpointFor(scopedConfig, 'status_autorizacao')
       const response = await fetchTiss(endpoint, scopedConfig, requestXml)
       const text = await response.text(); requireSoapSuccessOrFault(response, text)
+      const parsed = clinical ? parseClinicalAuthorization(text, scopedConfig.versao_padrao, { guide: guideNumber, card: trim(guide?.numero_carteira) }) : null
       const data = {
         numero_guia_prestador: guideNumber,
         numero_guia_operadora: extractXmlTag(text, 'numeroGuiaOperadora'),
@@ -1684,12 +1690,24 @@ Deno.serve(async (req: Request) => {
         codigo_glosa: extractXmlTag(text, 'codigoGlosa'), descricao_glosa: extractXmlTag(text, 'descricaoGlosa'), http_status: response.status,
         ...unitMetadata(scopedConfig),
         versao_tiss: scopedConfig.versao_padrao || null,
+        ...(parsed || {}),
       }
       await logIntegration(admin, profile.tenant_id, convenioId, 'STATUS_AUTORIZACAO', endpoint, response.status, response.ok, requestXml.length, '', configUnitId(scopedConfig))
       return jsonResponse({ success: true, data }, 200, req)
     }
 
     if (action === 'verificar_elegibilidade') {
+      const clinical = trim(body?.contexto) === 'clinica' || Boolean(trim(body?.clinica_beneficiario_id))
+      if (clinical) {
+        const beneficiaryId = trim(body?.clinica_beneficiario_id)
+        if (!beneficiaryId) throw new HttpError(400, 'Selecione o beneficiário clínico.')
+        const { data: beneficiary, error } = await admin.from('clinica_beneficiarios')
+          .select('id,numero_carteira,unidade_id,ativo,validade_carteira').eq('tenant_id', profile.tenant_id).eq('convenio_id', convenioId).eq('id', beneficiaryId).maybeSingle()
+        if (error) throw error
+        if (!beneficiary || beneficiary.ativo === false) throw new HttpError(404, 'Beneficiário ativo não encontrado no convênio.')
+        if (trim(beneficiary.numero_carteira) !== trim(body?.numero_carteira)) throw new HttpError(409, 'Carteira incompatível com o beneficiário.')
+        if (beneficiary.unidade_id && unidadeId !== trim(beneficiary.unidade_id)) throw new HttpError(409, 'Unidade incompatível com o beneficiário.')
+      }
       const loadedConfig = assertConfigActive(await loadOperationalConfig(admin, profile.tenant_id, convenioId, unidadeId, 'Verificação de elegibilidade'))
       const baseConfig = await applyClinicalTissVersion(admin, profile.tenant_id, convenioId, loadedConfig, body)
       const scopedConfig = configForInput(baseConfig, body)
@@ -1697,6 +1715,11 @@ Deno.serve(async (req: Request) => {
       const endpoint = endpointFor(scopedConfig, 'elegibilidade')
       const response = await fetchTiss(endpoint, scopedConfig, requestXml)
       const text = await response.text(); requireSoapSuccessOrFault(response, text)
+      if (clinical) {
+        const parsed = parseClinicalEligibility(text, scopedConfig.versao_padrao, { card: trim(body?.numero_carteira), ans: operatorAns })
+        await logIntegration(admin, profile.tenant_id, convenioId, 'VERIFICA_ELEGIBILIDADE', endpoint, response.status, response.ok, requestXml.length, '', configUnitId(scopedConfig))
+        return jsonResponse({ success: true, data: { ...parsed, http_status: response.status, ...unitMetadata(scopedConfig) } }, 200, req)
+      }
       const resposta = extractXmlTag(text, 'respostaSolicitacao') || extractXmlTag(text, 'situacaoElegibilidade') || extractXmlTag(text, 'elegibilidade')
       const negativa = extractXmlTag(text, 'descricaoGlosa') || extractXmlTag(text, 'motivoNegativa')
       if (!/^(1|0|S|N|SIM|NAO|NÃO|ELEGIVEL|ELEGÍVEL|AUTORIZADO|INELEGIVEL|INELEGÍVEL|NAO AUTORIZADO|NÃO AUTORIZADO)$/i.test(resposta)) {

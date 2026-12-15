@@ -39,6 +39,8 @@ export function tissServiceMetadata(version, service) {
     status: !definition.action ? 'catalogado' : xsdPackaged ? 'implementado' : 'xsd_pendente',
     // Operator configuration and actual WSDL/response validation remain separate.
     transportImplemented: Boolean(definition.action),
+    // Local generation alone must not be presented as an electronic transmission.
+    localGeneration: ['elegibilidade', 'status_autorizacao', 'status_protocolo', 'solicitacao_procedimento', 'cancelamento_guia', 'envio_documentos'].includes(service),
   }
 }
 export function tissServiceMatrix(version) {

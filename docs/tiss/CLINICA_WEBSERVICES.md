@@ -11,3 +11,7 @@ O catálogo compartilhado expõe os 12 serviços oficiais. A presença no catál
 Testes: `npm test` para o catálogo; `deno test --no-check supabase/functions/_shared/tissClinicalServicePreview.test.ts` para os XMLs sintéticos (sem permissões de rede durante os testes).
 
 A sincronização da branch de trabalho utiliza exclusivamente os pacotes públicos ANS, preserva os XSDs por versão, verifica os 12 WSDLs e só publica os artefatos de 4.02.00 após a regressão. Nenhuma configuração de operadora é lida.
+
+## Retornos clínicos
+
+Elegibilidade e status de autorização clínicos são validados no XSD exato, com conferência dos identificadores do retorno e domínio ANS (status 1–7 e S/N). Uma consulta de autorização é somente informativa até existir aplicação transacional com conferência dos itens autorizados: não cria novo registro nem substitui autorização compartilhada. O cadastro manual existente permanece disponível. Erros de negócio ou respostas inconclusivas não alteram elegibilidade.
