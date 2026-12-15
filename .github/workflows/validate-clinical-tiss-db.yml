@@ -4,7 +4,7 @@ on:
     branches: [main]
     paths:
       - 'supabase/migrations/**'
-      - 'tests/sql/clinica_tiss_transmissao_atomica.sql'
+      - 'tests/sql/clinica_tiss_*.sql'
       - '.github/workflows/validate-clinical-tiss-db.yml'
   workflow_dispatch:
 permissions:
@@ -36,4 +36,4 @@ jobs:
           PGUSER: postgres
           PGDATABASE: tiss_fixture
           PGPASSWORD: fixture_only
-        run: psql -v ON_ERROR_STOP=1 -f tests/sql/clinica_tiss_transmissao_atomica.sql
+        run: psql -v ON_ERROR_STOP=1 -f tests/sql/clinica_tiss_operacoes_eletronicas.sql

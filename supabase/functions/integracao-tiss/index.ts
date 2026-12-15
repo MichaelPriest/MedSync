@@ -1120,14 +1120,15 @@ Deno.serve(async (req: Request) => {
         if (action === 'configurar_servico_clinica') {
           const service = trim(body?.servico)
           if (!['envio_documentos','cancelamento_guia'].includes(service) || typeof body?.habilitado !== 'boolean' || body?.ambiente !== environment) throw new HttpError(400,'Serviço, ambiente ou liberação inválidos.')
+          let endpointHash: string | null = null
           if (body.habilitado) {
             const channel = await loadClinicTransmissionConfig(admin,profile.tenant_id,convenioId)
             if (channel.tiss_modo_envio !== 'webservice') throw new HttpError(409,'Convênio configurado para portal/XML.')
             const kind = service === 'envio_documentos' ? 'documentos' : 'cancelamento'
             if (!trim(config[service === 'envio_documentos' ? 'url_documentos' : 'url_cancelamento']) && !isCarePlusProvider(config) && !isOrizonProvider(config)) throw new HttpError(409,'Configure o endpoint oficial do serviço antes de liberá-lo.')
-            endpointFor(config,kind)
+            endpointHash = await sha256Hex(endpointFor(config,kind))
           }
-          const {error: settingError} = await admin.from('clinica_tiss_servicos_liberados').upsert({tenant_id:profile.tenant_id,convenio_id:convenioId,unidade_id:guide.unidade_id,servico:service,ambiente:environment,habilitado:body.habilitado,atualizado_por:user.id,updated_at:nowIso()},{onConflict:'tenant_id,convenio_id,unidade_id,servico,ambiente'})
+          const {error: settingError} = await admin.from('clinica_tiss_servicos_liberados').upsert({tenant_id:profile.tenant_id,convenio_id:convenioId,unidade_id:guide.unidade_id,servico:service,ambiente:environment,habilitado:body.habilitado,hash_endpoint:endpointHash,atualizado_por:user.id,updated_at:nowIso()},{onConflict:'tenant_id,convenio_id,unidade_id,servico,ambiente'})
           if (settingError) throw settingError
         }
         const {data: enabled,error: settingsError} = await settings()
@@ -1181,18 +1182,18 @@ Deno.serve(async (req: Request) => {
         const endpoint = endpointFor(scoped,service==='envio_documentos'?'documentos':'cancelamento')
         const {data: operationId,error: claimError} = await admin.rpc('clinica_iniciar_operacao_tiss',{
           p_tenant_id:profile.tenant_id,p_convenio_id:convenioId,p_unidade_id:guide.unidade_id,p_guia_id:guide.id,p_guia_updated_at:guide.updated_at,
-          p_servico:service,p_ambiente:environment,p_chave:key,p_hash:prepared.hash_sha256,p_versao:version,p_codigo:providerCode,p_referencia:reference,p_user_id:user.id,
+          p_servico:service,p_ambiente:environment,p_chave:key,p_hash:prepared.hash_sha256,p_endpoint_hash:await sha256Hex(endpoint),p_versao:version,p_codigo:providerCode,p_referencia:reference,p_user_id:user.id,
         })
         if (claimError || !operationId) throw new HttpError(409,'Operação já registrada ou indisponível; confira o histórico. Não reenvie automaticamente.')
         try {
           const response = await fetchTiss(endpoint,scoped,xml,{detectProviderFault:false,preventRedirect:true})
           const text = await response.text()
-          const queued = await persistIncomingXml({admin,userId:user.id,tenantId:profile.tenant_id,convenioId,expectedType:'RETORNO_TECNICO_INFORMATIVO',endpoint,httpStatus:response.status,requestedVersion:version,xml:text,origem:'webservice',metadataExtra:{contexto:'clinica',clinica_guia_id:guide.id,unidade_id:guide.unidade_id,operacao_clinica_id:operationId}})
           if (!response.ok) throw new HttpError(502,'Resposta HTTP sem confirmação.')
           const expected = { ans:operatorAns, guide:trim(guide.numero_guia_prestador), operatorGuide:trim(guide.numero_guia_operadora), protocol:trim(guide.protocolo) }
           const receipt = service==='envio_documentos'
             ? parseClinicalDocumentReceipt(text,version,{...expected,document:reference.numero_documento,lot:trim(guide.numero_lote)})
             : parseClinicalCancellationReceipt(text,version,{...expected,nature})
+          const queued = await persistIncomingXml({admin,userId:user.id,tenantId:profile.tenant_id,convenioId,expectedType:'RETORNO_TECNICO_INFORMATIVO',endpoint,httpStatus:response.status,requestedVersion:version,xml:text,origem:'webservice',metadataExtra:{contexto:'clinica',clinica_guia_id:guide.id,unidade_id:guide.unidade_id,operacao_clinica_id:operationId}})
           const state = service==='envio_documentos' ? 'recebido' : ('cancelamento_confirmado' in receipt && receipt.cancelamento_confirmado) ? 'confirmado' : ('pendente' in receipt && receipt.pendente) ? 'pendente' : 'nao_cancelado'
           if (queued.convenio_id!==convenioId || queued.tipo_mensagem!=='RETORNO_TECNICO_INFORMATIVO' || (queued.metadata?.operacao_clinica_id && queued.metadata.operacao_clinica_id!==operationId)) throw new HttpError(409,'Recibo arquivado com vínculo divergente.')
           const {data: updated,error: updateError} = await admin.from('clinica_tiss_operacoes').update({estado:state,recibo:receipt,mensagem_id:queued.id,confirmado_em:nowIso(),confirmado_por:user.id}).eq('tenant_id',profile.tenant_id).eq('id',operationId).eq('estado','resultado_incerto').select('id').maybeSingle()
@@ -1239,15 +1240,15 @@ Deno.serve(async (req: Request) => {
       if (!format) throw new HttpError(400, 'Formato não reconhecido. São aceitos PDF, JPEG, PNG ou TIFF não assinados.')
       const type = trim(body?.tipo_documento)
       if (!/^(0[1-9]|1[0-7])$/.test(type)) throw new HttpError(400, 'Selecione o tipo oficial de documento TISS.')
-      const number = (await sha256Hex(attachment.id + ':' + guide.id + ':' + type + ':' + nature)).slice(0, 20)
       const documentHash = await sha256Hex(encodeTissDocumentBase64(bytes))
+      const number = (await sha256Hex(documentHash + ':' + guide.id + ':' + type + ':' + nature)).slice(0, 20)
       const xml = requestClinicalDocument(scoped, operatorAns, {
         numero_lote: guide.numero_lote, numero_protocolo: guide.protocolo, numero_guia_prestador: guide.numero_guia_prestador, numero_guia_operadora: guide.numero_guia_operadora,
         numero_documento: number, natureza_guia: nature, formato_documento: format, tipo_documento: type,
         documento_base64: encodeTissDocumentBase64(bytes),
       })
       // Never expose the binary, request XML, credentials or signed storage URL in the response.
-      return execute('envio_documentos',xml,{natureza:nature,numero_guia_prestador:guide.numero_guia_prestador,numero_guia_operadora:guide.numero_guia_operadora||null,protocolo:guide.protocolo||null,numero_lote:guide.numero_lote||null,anexo_id:attachment.id,numero_documento:number,tipo_documento:type,formato_documento:format,hash_documento:documentHash},'documento:'+guide.id+':'+attachment.id+':'+type+':'+nature,{servico:'envio_documentos',guia_id:guide.id,numero_guia_prestador:guide.numero_guia_prestador,anexo_id:attachment.id,numero_documento:number,formato_documento:format,tamanho_bytes:bytes.length})
+      return execute('envio_documentos',xml,{natureza:nature,numero_guia_prestador:guide.numero_guia_prestador,numero_guia_operadora:guide.numero_guia_operadora||null,protocolo:guide.protocolo||null,numero_lote:guide.numero_lote||null,anexo_id:attachment.id,numero_documento:number,tipo_documento:type,formato_documento:format,hash_documento:documentHash},'documento:'+guide.id+':'+documentHash+':'+type+':'+nature,{servico:'envio_documentos',guia_id:guide.id,numero_guia_prestador:guide.numero_guia_prestador,anexo_id:attachment.id,numero_documento:number,formato_documento:format,tamanho_bytes:bytes.length})
     }
 
     if (action === 'obter_configuracao') {
