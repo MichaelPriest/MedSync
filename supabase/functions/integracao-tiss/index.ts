@@ -45,6 +45,7 @@ import { tissServiceMetadata } from '../_shared/tissWebserviceCatalog.mjs'
 import { simulateClinicalWebservice } from '../_shared/tissClinicalServicePreview.ts'
 import { parseClinicalAuthorization, parseClinicalEligibility, parseClinicalProtocol, parseClinicalLotReceipt, assertClinicalLotRequest, parseClinicalCancellationReceipt, parseClinicalDocumentReceipt } from '../_shared/tissClinicalResponse.ts'
 import { priorAuthEndpoint, validatePriorAuthItems, validatePriorAuthResponse } from '../_shared/tissClinicalPriorAuthorization.mjs'
+import { approvedClinicalStatusEndpoint } from '../_shared/tissClinicalAuthorizationMonitor.ts'
 import { requestClinicalCancellation, requestClinicalDocument, requestClinicalAuthorizationSadt } from '../_shared/tissClinicalServiceRequests.ts'
 import { clinicalAttachmentMatchesGuide, privateClinicalAttachmentPath, detectTissDocumentFormat, encodeTissDocumentBase64, TISS_DOCUMENT_MAX_BYTES } from '../_shared/tissClinicalDocuments.mjs'
 import { buildClinicalLotTissXml } from '../_shared/tissClinicalLotRequest.ts'
@@ -1097,12 +1098,12 @@ Deno.serve(async (req: Request) => {
     const convenio = await loadConvenio(admin, profile.tenant_id, convenioId)
     const operatorAns = digits(convenio.registro_ans || convenio.codigo_ans)
 
-    if (['listar_solicitacao_previa_tiss','configurar_solicitacao_previa_tiss','preparar_solicitacao_previa_tiss','enviar_solicitacao_previa_tiss','recuperar_solicitacao_previa_tiss','consultar_solicitacao_previa_tiss'].includes(action)) {
+    if (['listar_solicitacao_previa_tiss','configurar_solicitacao_previa_tiss','preparar_solicitacao_previa_tiss','enviar_solicitacao_previa_tiss','recuperar_solicitacao_previa_tiss','consultar_solicitacao_previa_tiss','configurar_monitoramento_previa_tiss'].includes(action)) {
       requireRole(profile,ADMIN_ROLES)
       const {data:prior,error:priorError}=await admin.from('clinica_autorizacoes_previas').select('*').eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('id',trim(body?.previa_id)).maybeSingle()
       if(priorError)throw priorError
       if(!prior || !prior.unidade_id || (unidadeId && unidadeId!==prior.unidade_id))throw new HttpError(404,'Solicitação prévia fora do escopo.')
-      const history=()=>admin.from('clinica_tiss_autorizacao_envios').select('id,ambiente,versao_tiss,numero_guia_prestador,codigo_prestador,estado,retorno,iniciado_em,confirmado_em,referencia,mensagem_id').eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('unidade_id',prior.unidade_id).eq('solicitacao_id',prior.solicitacao_id)
+      const history=()=>admin.from('clinica_tiss_autorizacao_envios').select('id,ambiente,versao_tiss,numero_guia_prestador,codigo_prestador,estado,retorno,iniciado_em,confirmado_em,referencia,mensagem_id,monitoramento_ultima_tentativa,monitoramento_proxima_consulta,monitoramento_estado,monitoramento_falhas').eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('unidade_id',prior.unidade_id).eq('solicitacao_id',prior.solicitacao_id)
       const finalize=async(op:any,text:string,origin:string,httpStatus:number,endpoint:string)=>{
         const previousState=op.estado||'resultado_incerto'
         if(!['resultado_incerto','solicitada'].includes(previousState))throw new HttpError(409,'Solicitação já possui retorno conclusivo; revisão manual necessária.')
@@ -1161,9 +1162,9 @@ Deno.serve(async (req: Request) => {
         try{
           const config=await applyClinicalTissVersion(admin,profile.tenant_id,convenioId,assertConfigActive(await loadOperationalConfig(admin,profile.tenant_id,convenioId,prior.unidade_id,'Solicitação prévia')),{contexto:'clinica'})
           const environment=String(config.integration_environment||'PRODUCTION').toUpperCase()
-          const {data:row,error}=await admin.from('clinica_tiss_autorizacao_endpoints').select('endpoint,habilitado').eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('unidade_id',prior.unidade_id).eq('ambiente',environment).eq('versao_tiss',config.versao_padrao).maybeSingle()
+          const {data:row,error}=await admin.from('clinica_tiss_autorizacao_endpoints').select('endpoint,habilitado,monitoramento_endpoint,monitoramento_intervalo_minutos').eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('unidade_id',prior.unidade_id).eq('ambiente',environment).eq('versao_tiss',config.versao_padrao).maybeSingle()
           if(error)throw error
-          settings={ambiente:environment,versao_tiss:config.versao_padrao,codigos:configuredProviderCodes(config),endpoint:row?.endpoint||'',habilitado:row?.habilitado===true,status_endpoint_configurado:Boolean(trim(config.url_status_autorizacao))}
+          settings={ambiente:environment,versao_tiss:config.versao_padrao,codigos:configuredProviderCodes(config),endpoint:row?.endpoint||'',habilitado:row?.habilitado===true,status_endpoint_configurado:Boolean(trim(config.url_status_autorizacao)),monitoramento_habilitado:Boolean(row?.monitoramento_endpoint&&row?.habilitado),monitoramento_intervalo_minutos:row?.monitoramento_intervalo_minutos||60}
         }catch{configError='Configuração técnica indisponível; histórico preservado.'}
         return jsonResponse({success:true,data:{historico:rows||[],config:settings,config_error:configError}},200,req)
       }
@@ -1174,10 +1175,23 @@ Deno.serve(async (req: Request) => {
       const channel=await loadClinicTransmissionConfig(admin,profile.tenant_id,convenioId)
       if(channel.tiss_modo_envio!=='webservice')throw new HttpError(409,'Convênio configurado para portal/XML.')
       const settings=()=>admin.from('clinica_tiss_autorizacao_endpoints').select('endpoint,habilitado').eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('unidade_id',prior.unidade_id).eq('ambiente',environment).eq('versao_tiss',version)
+      if(action==='configurar_monitoramento_previa_tiss'){
+        if(body?.ambiente!==environment||typeof body?.habilitado!=='boolean'||body?.confirmar_monitoramento!==true)throw new HttpError(400,'Confirme o ambiente e a alteração do monitoramento.')
+        const interval=Number(body?.intervalo_minutos)
+        if(!Number.isInteger(interval)||interval<15||interval>1440)throw new HttpError(400,'Intervalo entre 15 e 1440 minutos.')
+        const {data:row,error}=await settings().maybeSingle()
+        if(error)throw error
+        if(!row)throw new HttpError(409,'Configure primeiro o endpoint de solicitação.')
+        if(body.habilitado&&!row.habilitado)throw new HttpError(409,'Libere primeiro o endpoint de solicitação.')
+        const statusEndpoint=body.habilitado?approvedClinicalStatusEndpoint(config):null
+        const {data:updated,error:saveError}=await admin.from('clinica_tiss_autorizacao_endpoints').update({monitoramento_endpoint:statusEndpoint,monitoramento_intervalo_minutos:interval,atualizado_por:user.id,updated_at:nowIso()}).eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('unidade_id',prior.unidade_id).eq('ambiente',environment).eq('versao_tiss',version).eq('habilitado',row.habilitado).select('versao_tiss').maybeSingle()
+        if(saveError||!updated)throw new HttpError(409,'Configuração alterada simultaneamente; atualize o painel.')
+        return jsonResponse({success:true,data:{monitoramento_habilitado:Boolean(statusEndpoint),monitoramento_intervalo_minutos:interval}},200,req)
+      }
       if(action==='configurar_solicitacao_previa_tiss'){
         if(body?.ambiente!==environment||typeof body?.habilitado!=='boolean')throw new HttpError(400,'Confirme o ambiente e a liberação.')
         const endpoint=priorAuthEndpoint(config.url_base,trim(body?.caminho_endpoint))
-        const {error}=await admin.from('clinica_tiss_autorizacao_endpoints').upsert({tenant_id:profile.tenant_id,convenio_id:convenioId,unidade_id:prior.unidade_id,ambiente:environment,versao_tiss:version,endpoint,habilitado:body.habilitado,atualizado_por:user.id,updated_at:nowIso()},{onConflict:'tenant_id,convenio_id,unidade_id,ambiente,versao_tiss'})
+        const {error}=await admin.from('clinica_tiss_autorizacao_endpoints').upsert({tenant_id:profile.tenant_id,convenio_id:convenioId,unidade_id:prior.unidade_id,ambiente:environment,versao_tiss:version,endpoint,habilitado:body.habilitado,monitoramento_endpoint:null,atualizado_por:user.id,updated_at:nowIso()},{onConflict:'tenant_id,convenio_id,unidade_id,ambiente,versao_tiss'})
         if(error)throw error
         return jsonResponse({success:true,data:{endpoint,habilitado:body.habilitado,ambiente:environment,versao_tiss:version}},200,req)
       }
