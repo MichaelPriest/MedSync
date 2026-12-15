@@ -27,26 +27,18 @@ export function approvedClinicalStatusEndpoint(config:any){
 // Polling is deliberately separate from financial processing and original request transmission.
 export async function monitorClinicalAuthorizations(admin:any){
  const summary={consultadas:0,atualizadas:0,pendentes:0,erros:0,ignoradas:0}
- const {data:settings,error}=await admin.from('clinica_tiss_autorizacao_endpoints')
-  .select('tenant_id,convenio_id,unidade_id,ambiente,versao_tiss,monitoramento_endpoint,monitoramento_intervalo_minutos')
-  .not('monitoramento_endpoint','is',null).eq('habilitado',true)
-  .order('updated_at',{ascending:true}).limit(100)
+ const {data:rows,error}=await admin.rpc('clinica_listar_monitoramento_previa_tiss')
  if(error)throw error
- const candidates:any[]=[]
- for(const setting of settings||[]){
-  const {data:rows,error:rowsError}=await scopes(admin.from('clinica_tiss_autorizacao_envios').select('id,tenant_id,convenio_id,unidade_id,ambiente,versao_tiss,estado,numero_guia_prestador,codigo_prestador,referencia,retorno,mensagem_id,monitoramento_proxima_consulta,monitoramento_falhas'),setting)
-   .eq('estado','solicitada').lte('monitoramento_proxima_consulta',now()).order('monitoramento_proxima_consulta').limit(2)
-  if(rowsError){summary.erros++;continue}
-  for(const row of rows||[])candidates.push({row,setting})
- }
- candidates.sort((a,b)=>String(a.row.monitoramento_proxima_consulta).localeCompare(String(b.row.monitoramento_proxima_consulta)))
- for(const {row,setting} of candidates.slice(0,3)){
+ for(const row of (rows||[]).slice(0,3)){
+  const {data:setting,error:settingsError}=await scopes(admin.from('clinica_tiss_autorizacao_endpoints').select('monitoramento_endpoint,monitoramento_intervalo_minutos,habilitado'),row).maybeSingle()
+  if(settingsError||!setting?.habilitado||!setting.monitoramento_endpoint){summary.ignoradas++;continue}
   const interval=Number(setting.monitoramento_intervalo_minutos)
   if(!Number.isInteger(interval)||interval<15||interval>1440){summary.ignoradas++;continue}
   const attempt=now()
   // Move next due date before transport, atomically claiming this specific pending row.
-  const {data:claimed,error:claimError}=await scopes(admin.from('clinica_tiss_autorizacao_envios').update({monitoramento_ultima_tentativa:attempt,monitoramento_proxima_consulta:later(interval),monitoramento_estado:'consultando'}),row)
-   .eq('id',row.id).eq('estado','solicitada').eq('monitoramento_proxima_consulta',row.monitoramento_proxima_consulta).select('id').maybeSingle()
+  const claim=scopes(admin.from('clinica_tiss_autorizacao_envios').update({monitoramento_ultima_tentativa:attempt,monitoramento_proxima_consulta:later(interval),monitoramento_estado:'consultando'}),row)
+   .eq('id',row.id).eq('estado','solicitada').eq('monitoramento_proxima_consulta',row.monitoramento_proxima_consulta)
+  const {data:claimed,error:claimError}=await (row.mensagem_id?claim.eq('mensagem_id',row.mensagem_id):claim.is('mensagem_id',null)).select('id').maybeSingle()
   if(claimError){summary.erros++;continue}
   if(!claimed){summary.ignoradas++;continue}
   const finish=async(patch:any)=>await scopes(admin.from('clinica_tiss_autorizacao_envios').update(patch),row).eq('id',row.id).eq('monitoramento_ultima_tentativa',attempt)
@@ -69,7 +61,7 @@ export async function monitorClinicalAuthorizations(admin:any){
    const xml=requestStatusAuthorization(scoped,ans,{numero_guia_prestador:row.numero_guia_prestador,numero_carteira:row.referencia.carteira,atendimento_rn:row.referencia.atendimento_rn})
    if(!assertTissPayloadBeforeTransport({versao_padrao:row.versao_tiss},xml).validated)throw new Error('XSD_INCOMPATIVEL')
    summary.consultadas++
-   const response=await fetchTiss(endpoint,scoped,xml,{detectProviderFault:false,preventRedirect:true})
+   const response=await fetchTiss(endpoint,{...scoped,timeout_segundos:Math.min(15,Math.max(5,Number(scoped.timeout_segundos)||15))},xml,{detectProviderFault:false,preventRedirect:true})
    if(!response.ok)throw new Error('HTTP_SEM_CONFIRMACAO')
    const text=await response.text()
    const receipt=validatePriorAuthResponse(parseClinicalAuthorization(text,row.versao_tiss,{guide:row.numero_guia_prestador,card:row.referencia.carteira,ans}),row.referencia.itens)
