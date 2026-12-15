@@ -1212,15 +1212,21 @@ export default function ImportarDemonstrativo() {
           const resumo = processedMessage?.metadata?.resumo_normalizado || {};
           const aplicacao = processedMessage?.metadata?.aplicacao || {};
           const totais = resumo.totais || {};
+          const operacionais = resumo.totais_operacionais || {};
           const tipo = processedMessage?.tipo_mensagem || resumo.tipo_mensagem || '';
+          const valorInformadoOperacional = Number(operacionais.valor_informado ?? totais.valor_informado ?? 0);
+          const valorGlosaOperacional = Number(totais.valor_glosa_aplicavel ?? operacionais.valor_glosa ?? totais.valor_glosa ?? 0);
+          if (resumo.totais_operacionais && (Math.abs(valorInformadoOperacional - Number(totais.valor_informado || 0)) > 0.01 || Math.abs(valorGlosaOperacional - Number(totais.valor_glosa || 0)) > 0.01)) {
+            addLog('   Totais gerais divergentes dos protocolos; resumo operacional apresenta a soma dos protocolos. Valores declarados preservados no retorno TISS.', 'warning');
+          }
           updateArquivoProgress(arquivo.name, 85);
 
           if (tipo.startsWith('DEMONSTRATIVO_') && resumo.numero_demonstrativo) totalDemonstrativos += 1;
           totalLotes += Number(resumo.quantidade_movimentos || resumo.quantidade_analises || resumo.quantidade_grupos_recurso || aplicacao.aplicacoes?.length || 0);
           totalGuias += Number(resumo.quantidade_guias || 0);
-          totalInformado += Number(totais.valor_informado || 0);
+          totalInformado += valorInformadoOperacional;
           totalLiberado += Number(totais.valor_liberado || 0);
-          totalGlosa += Number(totais.valor_glosa_aplicavel ?? totais.valor_glosa ?? 0);
+          totalGlosa += valorGlosaOperacional;
           totalGlosasCount += Number(resumo.quantidade_glosas || 0);
           totalTributos += Number(totais.valor_tributos || 0);
           totalLiquido += Number(totais.valor_liquido ?? totais.valor_recebido ?? 0);
