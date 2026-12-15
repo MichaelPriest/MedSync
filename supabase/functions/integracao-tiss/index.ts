@@ -1104,17 +1104,26 @@ Deno.serve(async (req: Request) => {
       if(!prior || !prior.unidade_id || (unidadeId && unidadeId!==prior.unidade_id))throw new HttpError(404,'Solicitação prévia fora do escopo.')
       const history=()=>admin.from('clinica_tiss_autorizacao_envios').select('id,ambiente,versao_tiss,numero_guia_prestador,estado,retorno,iniciado_em,confirmado_em,referencia,mensagem_id').eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('unidade_id',prior.unidade_id).eq('solicitacao_id',prior.solicitacao_id)
       const finalize=async(op:any,text:string,origin:string,httpStatus:number,endpoint:string)=>{
+        const previousState=op.estado||'resultado_incerto'
+        if(!['resultado_incerto','solicitada'].includes(previousState))throw new HttpError(409,'Solicitação já possui retorno conclusivo; revisão manual necessária.')
         const receipt=validatePriorAuthResponse(parseClinicalAuthorization(text,op.versao_tiss,{guide:op.numero_guia_prestador,card:op.referencia.carteira,ans:op.referencia.ans}),op.referencia.itens)
+        if(op.retorno?.numero_guia_operadora && receipt.numero_guia_operadora && op.retorno.numero_guia_operadora!==receipt.numero_guia_operadora)throw new HttpError(409,'Guia da operadora divergente do retorno anterior.')
+        // A pending response cannot erase an already recorded operator guide.
+        if(op.retorno?.numero_guia_operadora && !receipt.numero_guia_operadora)throw new HttpError(409,'Retorno sem a guia da operadora já registrada; necessário conferir.')
         const queued=await persistIncomingXml({admin,userId:user.id,tenantId:profile.tenant_id,convenioId,expectedType:'RETORNO_TECNICO_INFORMATIVO',endpoint,httpStatus,requestedVersion:op.versao_tiss,xml:text,origem:origin,metadataExtra:{contexto:'clinica',autorizacao_previa_envio_id:op.id,unidade_id:prior.unidade_id,ambiente:op.ambiente}})
         if(queued.convenio_id!==convenioId||queued.tipo_mensagem!=='RETORNO_TECNICO_INFORMATIVO'||queued.metadata?.autorizacao_previa_envio_id!==op.id)throw new HttpError(409,'Recibo arquivado com vínculo divergente.')
-        const {data:updated,error:saveError}=await admin.from('clinica_tiss_autorizacao_envios').update({estado:receipt.status,retorno:receipt,mensagem_id:queued.id,confirmado_em:nowIso()}).eq('tenant_id',profile.tenant_id).eq('id',op.id).eq('estado','resultado_incerto').select('id').maybeSingle()
+        if(op.mensagem_id===queued.id)return {id:op.id,estado:op.estado,retorno:op.retorno,alteracao_financeira:false,alteracao_saldo:false,repetido:true}
+        // Compare both state and last archived receipt: concurrent pending updates cannot overwrite each other.
+        const claim=admin.from('clinica_tiss_autorizacao_envios').update({estado:receipt.status,retorno:receipt,mensagem_id:queued.id,confirmado_em:nowIso()}).eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('unidade_id',prior.unidade_id).eq('ambiente',op.ambiente).eq('id',op.id).eq('estado',previousState)
+        const {data:updated,error:saveError}=await (op.mensagem_id?claim.eq('mensagem_id',op.mensagem_id):claim.is('mensagem_id',null)).select('id').maybeSingle()
         if(saveError||!updated)throw new HttpError(409,'Retorno arquivado; confirmação local pendente.')
         return {id:op.id,estado:receipt.status,retorno:receipt,alteracao_financeira:false,alteracao_saldo:false}
       }
       if(action==='recuperar_solicitacao_previa_tiss'){
         const {data:op,error:opError}=await history().eq('id',trim(body?.envio_id)).maybeSingle()
         if(opError)throw opError
-        if(!op||op.estado!=='resultado_incerto'||body?.ambiente!==op.ambiente||body?.confirmar_recuperacao!==true)throw new HttpError(409,'Confirme o ambiente original de uma tentativa incerta.')
+        if(!op||!['resultado_incerto','solicitada'].includes(op.estado)||body?.ambiente!==op.ambiente||body?.confirmar_recuperacao!==true)throw new HttpError(409,'Confirme o ambiente original de uma tentativa incerta ou solicitação pendente.')
+        if(op.estado==='solicitada'&&body?.confirmar_retorno_posterior!==true)throw new HttpError(400,'Confirme que o retorno é posterior à última resposta arquivada.')
         const xml=trim(body?.xml_content)
         if(!xml)throw new HttpError(400,'Informe o XML original.')
         return jsonResponse({success:true,data:await finalize(op,xml,'upload_manual',200,'recuperacao_autorizacao_previa')},200,req)
