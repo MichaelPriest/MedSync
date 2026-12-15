@@ -23,11 +23,18 @@ test('anexo privado e formato binário verificados', () => {
   assert.equal(encodeTissDocumentBase64(Uint8Array.from([1,2,3])),'AQID')
   assert.throws(()=>encodeTissDocumentBase64(new Uint8Array()))
 })
-test('preparação de XML com dados reais não chama operadora nem persiste mudanças', () => {
+test('preparação de XML retorna antes de configuração de envio, gravação ou transporte', () => {
   const source=readFileSync(new URL('../supabase/functions/integracao-tiss/index.ts',import.meta.url),'utf8')
-  const block=source.split("if (action === 'preparar_documento_clinica' || action === 'preparar_cancelamento_clinica')")[1].split("if (action === 'obter_configuracao')")[0]
+  const block=source.split("if (['preparar_documento_clinica'")[1].split("if (action === 'obter_configuracao')")[0]
   assert.match(block,/requireRole\(profile, ADMIN_ROLES\)/)
   assert.match(block,/clinicalAttachmentMatchesGuide/)
-  assert.match(block,/transmitido: false/)
-  assert.doesNotMatch(block,/fetchTiss|endpointFor|persistIncomingXml|\.insert\(|\.update\(|\.delete\(/)
+  assert.match(block,/const send = action === 'enviar_documento_clinica' \|\| action === 'enviar_cancelamento_clinica'/)
+  const execute=block.split('const execute = async')[1]
+  const before=execute.split('if (!send) return jsonResponse')[0]
+  assert.match(before,/transmitido:false/)
+  assert.doesNotMatch(before,/fetchTiss|endpointFor|persistIncomingXml|\.insert\(|\.update\(|\.delete\(|\.rpc\(/)
+  assert.ok(execute.indexOf('if (!send) return jsonResponse') < execute.indexOf("rpc('clinica_iniciar_operacao_tiss'"))
+  assert.ok(execute.indexOf('if (!send) return jsonResponse') < execute.indexOf('await fetchTiss('))
+  const preparation=block.split('const execute = async')[1].split("if (action === 'preparar_cancelamento_clinica' || action === 'enviar_cancelamento_clinica')")[1]
+  assert.doesNotMatch(preparation,/fetchTiss|persistIncomingXml|\.insert\(|\.update\(|\.delete\(/)
 })
