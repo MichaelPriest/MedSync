@@ -37,3 +37,22 @@ test('solicitação real usa rascunho versionado e registra tentativa antes de t
  assert.match(b,/alteracao_saldo:false/)
  assert.doesNotMatch(b,/\.from\('clinica_atendimentos'\)|\.from\('clinica_autorizacoes_tiss'\)/)
 })
+
+test('retornos posteriores permitem pendência sem reabrir decisão conclusiva ou retransmitir',()=>{
+ const source=readFileSync(new URL('../supabase/functions/integracao-tiss/index.ts',import.meta.url),'utf8')
+ const block=source.split("if (['listar_solicitacao_previa_tiss'")[1].split('    // Recovery uses the immutable operation references')[0]
+ const finalizer=block.split('const finalize=')[1].split("if(action==='recuperar_solicitacao_previa_tiss')")[0]
+ const recovery=block.split("if(action==='recuperar_solicitacao_previa_tiss')")[1].split("if(action==='listar_solicitacao_previa_tiss')")[0]
+ assert.ok(finalizer.includes("['resultado_incerto','solicitada'].includes(previousState)"))
+ assert.ok(finalizer.includes(".eq('estado',previousState)"))
+ assert.ok(finalizer.includes("claim.eq('mensagem_id',op.mensagem_id)"))
+ assert.ok(finalizer.includes("claim.is('mensagem_id',null)"))
+ assert.ok(finalizer.includes("op.mensagem_id===queued.id"))
+ assert.ok(finalizer.includes("op.retorno.numero_guia_operadora!==receipt.numero_guia_operadora"))
+ assert.ok(recovery.includes("['resultado_incerto','solicitada'].includes(op.estado)"))
+ assert.ok(recovery.includes('confirmar_retorno_posterior!==true'))
+ assert.doesNotMatch(recovery,/fetchTiss\(/)
+ const ui=readFileSync(new URL('../src/components/clinica/ClinicPriorAuthElectronic.jsx',import.meta.url),'utf8')
+ assert.ok(ui.includes("confirmar_retorno_posterior:op.estado==='solicitada'"))
+ assert.ok(ui.includes('Importar retorno posterior da operadora'))
+})
