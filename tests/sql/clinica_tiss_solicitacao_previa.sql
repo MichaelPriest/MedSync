@@ -37,3 +37,29 @@ do $$begin
 end$$;
 reset role;
 select 'OK: autorização prévia, escopo, endpoint, ambiente, profissional, beneficiário, tentativa única e rascunho preservado' as resultado;
+
+\ir ../../supabase/migrations/20261215213000_clinica_tiss_monitoramento_autorizacoes.sql
+set role authenticated;
+do $$begin
+ begin perform public.clinica_listar_monitoramento_previa_tiss();raise exception 'RPC de monitoramento exposto';exception when insufficient_privilege then null;end;
+end$$;
+reset role;
+set role service_role;
+do $$begin
+ update public.clinica_tiss_autorizacao_envios set estado='solicitada';
+ if exists(select 1 from public.clinica_listar_monitoramento_previa_tiss()) then raise exception 'monitoramento ativo sem liberação';end if;
+ begin update public.clinica_tiss_autorizacao_endpoints set monitoramento_intervalo_minutos=1;raise exception 'intervalo inválido aceito';exception when check_violation then null;end;
+ update public.clinica_tiss_autorizacao_endpoints set monitoramento_endpoint='https://example.invalid/status';
+ if (select count(*) from public.clinica_listar_monitoramento_previa_tiss())<>1 then raise exception 'pendência elegível ausente';end if;
+ update public.clinica_tiss_autorizacao_envios set monitoramento_proxima_consulta=now()+interval '1 hour';
+ if exists(select 1 from public.clinica_listar_monitoramento_previa_tiss()) then raise exception 'consulta antecipada';end if;
+ update public.clinica_tiss_autorizacao_envios set monitoramento_proxima_consulta=now(),estado='autorizada';
+ if exists(select 1 from public.clinica_listar_monitoramento_previa_tiss()) then raise exception 'retorno conclusivo consultado';end if;
+ update public.clinica_tiss_autorizacao_envios set estado='resultado_incerto';
+ if exists(select 1 from public.clinica_listar_monitoramento_previa_tiss()) then raise exception 'tentativa incerta consultada automaticamente';end if;
+ update public.clinica_tiss_autorizacao_envios set estado='solicitada';
+ update public.clinica_tiss_autorizacao_endpoints set habilitado=false;
+ if exists(select 1 from public.clinica_listar_monitoramento_previa_tiss()) then raise exception 'endpoint revogado consultado';end if;
+end$$;
+reset role;
+select 'OK: monitoramento opt-in, intervalo, escopo, permissão e estados' as resultado;
