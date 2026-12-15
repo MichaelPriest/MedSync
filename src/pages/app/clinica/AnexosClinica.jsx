@@ -6,6 +6,7 @@ import {
   ClinicPanel, ClinicStatusBadge, clinicFieldClass, clinicSecondaryButtonClass,
 } from '../../../components/clinica/ClinicUI'
 import { useTenant } from '../../../contexts/TenantContext'
+import ClinicTissWebservicePanel from '../../../components/clinica/ClinicTissWebservicePanel'
 import { notify } from '../../../lib/notify'
 import {
   criarUrlAssinadaAnexoClinica, listarAnexosClinica, listarAtendimentosClinica, listarPacientesClinica,
@@ -104,6 +105,7 @@ export default function AnexosClinica() {
         <ClinicMetricCard label="Pacientes com anexos" value={new Set(filtrados.map((item) => item.paciente_id)).size} hint="nesta consulta" icon={FileText} tone="violet" />
         <ClinicMetricCard label="Espaço representado" value={tamanho(totalBytes)} hint="soma dos arquivos listados" icon={Download} tone="emerald" />
       </section>
+      <ClinicTissWebservicePanel key={tenantAtual?.id || 'sem-tenant'} />
       <ClinicPanel title="Localizar documentos" description="Filtre por paciente, categoria, nome do arquivo ou código do atendimento." icon={Filter}>
         <div className="grid gap-3 md:grid-cols-[minmax(220px,1fr)_220px_minmax(220px,1.2fr)]">
           <label className="block text-xs font-semibold text-slate-600">Paciente

@@ -76,7 +76,7 @@ test('catálogo clínico distingue implementação, XSD ausente e serviço apena
 
 test('validação clínica de XML não chama transporte nem persiste dados', () => {
   const edge = read('supabase/functions/integracao-tiss/index.ts')
-  const block = edge.split("if (action === 'validar_xml_webservice_clinica')")[1].split("if (action === 'obter_parametros_tiss')")[0]
+  const block = edge.split("if (action === 'validar_xml_webservice_clinica')")[1].split("if (action === 'simular_webservice_clinica')")[0]
   assert.match(block, /assertTissPayloadBeforeTransport/)
   assert.match(block, /transmitido: false/)
   assert.doesNotMatch(block, /fetchTiss|endpointFor|persistIncomingXml|\.insert\(|\.update\(/)

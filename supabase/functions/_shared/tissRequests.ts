@@ -60,7 +60,7 @@ export const requestStatusAuthorization = (config: any, operatorAns: string, inp
   if (!guide) throw new HttpError(400, 'Número da guia do prestador não informado.')
   if (!card) throw new HttpError(400, 'Número da carteira do beneficiário não encontrado para consulta da autorização.')
   const provider = providerContractXml(config)
-  const header = buildTissHeader(config, operatorAns, 'SOLIC_STATUS_AUTORIZACAO')
+  const header = buildTissHeader(config, operatorAns, 'SOLICITA_STATUS_AUTORIZACAO')
   const beneficiaryXml = `<tiss:dadosBeneficiario><tiss:numeroCarteira>${escapeXml(card)}</tiss:numeroCarteira><tiss:atendimentoRN>${escapeXml(newborn)}</tiss:atendimentoRN>${beneficiary ? `<tiss:nomeBeneficiario>${escapeXml(beneficiary)}</tiss:nomeBeneficiario>` : ''}</tiss:dadosBeneficiario>`
   const bodyValues = [operatorAns, guide, card, newborn, ...(beneficiary ? [beneficiary] : []), ...provider.values]
   return buildTissWebServiceEnvelope({

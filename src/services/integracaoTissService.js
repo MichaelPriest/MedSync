@@ -32,6 +32,10 @@ class IntegracaoTissService {
     return invoke({ acao: 'validar_xml_webservice_clinica', convenio_id: convenioId, versao_tiss: versao, servico, xml_content: xml, direcao })
   }
 
+  async simularWebserviceClinica({ versao, servico }) {
+    return invoke({ acao: 'simular_webservice_clinica', versao_tiss: versao, servico })
+  }
+
   async obterConfiguracao(convenioId, unidadeId = null) {
     return invoke({ acao: 'obter_configuracao', convenio_id: convenioId, ...comUnidade(unidadeId) })
   }

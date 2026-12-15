@@ -42,6 +42,7 @@ import { publicTissSchemaCatalog, schemaDefinitionForVersion } from '../_shared/
 import { assertTissPayloadBeforeTransport } from '../_shared/tissSchemaValidation.ts'
 import { publicTissWebserviceCatalog, TISS_PACKAGED_XSD_VERSIONS } from '../_shared/tissCapabilities.ts'
 import { tissServiceMetadata } from '../_shared/tissWebserviceCatalog.mjs'
+import { simulateClinicalWebservice } from '../_shared/tissClinicalServicePreview.ts'
 import { buildClinicalLotTissXml } from '../_shared/tissClinicalLotRequest.ts'
 import { isOrizonProvider } from '../_shared/tissProviders/orizon.ts'
 
@@ -1065,23 +1066,6 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({ success: true, data: fullMessage, duplicate: Boolean(queued.duplicate) }, 200, req)
     }
 
-    const convenio = await loadConvenio(admin, profile.tenant_id, convenioId)
-    const operatorAns = digits(convenio.registro_ans || convenio.codigo_ans)
-
-    if (action === 'obter_configuracao') {
-      requireRole(profile, ADMIN_ROLES)
-      return jsonResponse({ success: true, data: sanitizeConfig(await loadConfig(admin, profile.tenant_id, convenioId, unidadeId)) }, 200, req)
-    }
-    if (action === 'salvar_configuracao') {
-      requireRole(profile, ADMIN_ROLES)
-      return jsonResponse({ success: true, data: await saveConfig(admin, profile.tenant_id, convenioId, unidadeId, body?.config || {}) }, 200, req)
-    }
-    if (action === 'remover_configuracao_unidade') {
-      requireRole(profile, ADMIN_ROLES)
-      return jsonResponse({ success: true, data: await removeUnitConfig(admin, profile.tenant_id, convenioId, unidadeId) }, 200, req)
-    }
-    if (action === 'reprocessar_mensagem_tiss') return jsonResponse({ success: true, data: await reprocessMessage(admin, profile, user.id, convenioId, trim(body?.mensagem_id)) }, 200, req)
-    if (action === 'ignorar_mensagem_tiss') return jsonResponse({ success: true, data: await ignoreMessage(admin, profile, user.id, convenioId, trim(body?.mensagem_id)) }, 200, req)
     if (action === 'capacidades') return jsonResponse({ success: true, data: { versoes: TISS_SUPPORTED_VERSIONS, schemas: publicTissSchemaCatalog(), webservices: publicTissWebserviceCatalog(TISS_SUPPORTED_VERSIONS), versoes_xsd_empacotadas: TISS_PACKAGED_XSD_VERSIONS, validacao_xsd_empacotada: true, compatibilidade_schema: true, oauth2: true, mtls: true, status_autorizacao: true, elegibilidade: true, recurso_glosa: true, pagamento_odontologico: true, sincronizacao_automatica: true, multiplos_codigos_prestador: true, credenciais_por_unidade: true } }, 200, req)
     // Strictly local validation: no credentials, endpoint lookup, transport or persistence.
     if (action === 'validar_xml_webservice_clinica') {
@@ -1100,6 +1084,28 @@ Deno.serve(async (req: Request) => {
       }
       return jsonResponse({ success: true, data: { ...validation, servico: service, modo_teste: true, transmitido: false } }, 200, req)
     }
+    if (action === 'simular_webservice_clinica') {
+      const version = assertTissVersion(body?.versao_tiss)
+      return jsonResponse({ success: true, data: simulateClinicalWebservice(version, trim(body?.servico)) }, 200, req)
+    }
+
+    const convenio = await loadConvenio(admin, profile.tenant_id, convenioId)
+    const operatorAns = digits(convenio.registro_ans || convenio.codigo_ans)
+
+    if (action === 'obter_configuracao') {
+      requireRole(profile, ADMIN_ROLES)
+      return jsonResponse({ success: true, data: sanitizeConfig(await loadConfig(admin, profile.tenant_id, convenioId, unidadeId)) }, 200, req)
+    }
+    if (action === 'salvar_configuracao') {
+      requireRole(profile, ADMIN_ROLES)
+      return jsonResponse({ success: true, data: await saveConfig(admin, profile.tenant_id, convenioId, unidadeId, body?.config || {}) }, 200, req)
+    }
+    if (action === 'remover_configuracao_unidade') {
+      requireRole(profile, ADMIN_ROLES)
+      return jsonResponse({ success: true, data: await removeUnitConfig(admin, profile.tenant_id, convenioId, unidadeId) }, 200, req)
+    }
+    if (action === 'reprocessar_mensagem_tiss') return jsonResponse({ success: true, data: await reprocessMessage(admin, profile, user.id, convenioId, trim(body?.mensagem_id)) }, 200, req)
+    if (action === 'ignorar_mensagem_tiss') return jsonResponse({ success: true, data: await ignoreMessage(admin, profile, user.id, convenioId, trim(body?.mensagem_id)) }, 200, req)
     if (action === 'obter_parametros_tiss') {
       const publicConfig = await loadConfig(admin, profile.tenant_id, convenioId, unidadeId)
       return jsonResponse({ success: true, data: { versao_padrao: publicConfig.versao_padrao || TISS_DEFAULT_VERSION, versoes_aceitas: publicConfig.versoes_aceitas || TISS_SUPPORTED_VERSIONS, ativo: publicConfig.ativo !== false, prestador_codigos: configuredProviderCodes(publicConfig), ...unitMetadata(publicConfig) } }, 200, req)
