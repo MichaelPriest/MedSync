@@ -11,6 +11,8 @@ import {
 import {
   assertTissVersion,
   configuredProviderCodes,
+  providerIdentityXml,
+  providerContractXml,
   detectTissVersion,
   extractXmlTag,
   sha256Hex,
@@ -1768,6 +1770,9 @@ Deno.serve(async (req: Request) => {
 
       assertClinicalLotRequest(xml, compatibility.version, { lot: trim(lote.numero_lote), ans: operatorAns, guides: (guiasEnvio || []).map((guide: any) => trim(guide.numero_guia_prestador)) })
       const endpoint = endpointFor(config, 'lote_guias')
+      const environment = String(config.integration_environment || 'PRODUCTION').toUpperCase()
+      if (!ALLOWED_INTEGRATION_ENVIRONMENTS.includes(environment)) throw new HttpError(409,'Ambiente de transmissão inválido.')
+      const identityHash = await sha256Hex(JSON.stringify([providerIdentityXml(config),providerContractXml(config).xml]))
       const { data: attempt, error: claimError } = await admin.rpc('clinica_iniciar_transmissao_tiss', {
         p_tenant_id: profile.tenant_id, p_convenio_id: convenioId, p_lote_id: lote.id,
         p_updated_at: lote.updated_at, p_xml: xml, p_hash: await sha256Hex(xml),
@@ -1776,13 +1781,14 @@ Deno.serve(async (req: Request) => {
         p_user_id: user.id,
       })
       if (claimError || !attempt?.id) throw new HttpError(409, 'Lote indisponível para transmissão. Confira composição, XML, situação e tentativa anterior.')
-      const response = await fetchTiss(endpoint, config, xml)
+      const response = await fetchTiss(endpoint, config, xml, {preventRedirect:true})
       const text = await response.text()
       requireSoapSuccessOrFault(response, text)
       if (!response.ok) throw new HttpError(502, 'Falha HTTP; resultado da transmissão precisa de conferência antes de novo envio.')
       const receipt = parseClinicalLotReceipt(text, compatibility.version, { lot: trim(lote.numero_lote), ans: operatorAns, guides: (guiasEnvio || []).map((guide: any) => trim(guide.numero_guia_prestador)) })
       const protocolo = receipt.protocolo
-      const queuedReceipt = await persistIncomingXml({ admin, userId: user.id, tenantId: profile.tenant_id, convenioId, requestProtocol: protocolo, expectedType: 'RETORNO_TECNICO_INFORMATIVO', endpoint, httpStatus: response.status, requestedVersion: compatibility.version, xml: text, origem: 'webservice', metadataExtra: { contexto: 'clinica', clinica_lote_id: lote.id, clinica_numero_lote: lote.numero_lote, unidade_id: lote.unidade_id, recibo_lote: true } })
+      const queuedReceipt = await persistIncomingXml({ admin, userId: user.id, tenantId: profile.tenant_id, convenioId, requestProtocol: protocolo, expectedType: 'RETORNO_TECNICO_INFORMATIVO', endpoint, httpStatus: response.status, requestedVersion: compatibility.version, xml: text, origem: 'webservice', metadataExtra: { contexto: 'clinica', clinica_lote_id: lote.id, clinica_numero_lote: lote.numero_lote, unidade_id: lote.unidade_id, recibo_lote: true, ambiente:environment, identidade_prestador_sha256:identityHash } })
+      if(queuedReceipt.metadata?.ambiente!==environment||queuedReceipt.metadata?.identidade_prestador_sha256!==identityHash||queuedReceipt.metadata?.clinica_lote_id!==lote.id)throw new HttpError(409,'Recibo arquivado com contexto de transmissão divergente; confira antes de confirmar.')
       const loteStatus = 'protocolado'
 
       const { data: confirmedLot, error: loteError } = await admin.rpc('clinica_confirmar_transmissao_tiss', {
@@ -1948,9 +1954,19 @@ Deno.serve(async (req: Request) => {
           throw new HttpError(409, 'Versão histórica do lote não habilitada na configuração técnica. Confira o endpoint antes de consultar.')
         }
         scopedConfig = { ...scopedConfig, versao_padrao: version }
+        const receiptId=trim(clinicaLote.resposta_tiss?.recibo_lote?.mensagem_tiss_id)
+        if(receiptId){
+          const {data:receiptMessage,error:receiptError}=await admin.from('tiss_mensagens_recebidas').select('metadata,numero_protocolo,versao_tiss').eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('id',receiptId).maybeSingle()
+          if(receiptError)throw receiptError
+          if(!receiptMessage||receiptMessage.numero_protocolo!==protocol||receiptMessage.versao_tiss!==version||receiptMessage.metadata?.clinica_lote_id!==clinicaLote.id)throw new HttpError(409,'Recibo histórico do lote não corresponde ao protocolo consultado.')
+          const historical=receiptMessage.metadata
+          if(historical?.ambiente&&historical.ambiente!==String(scopedConfig.integration_environment||'PRODUCTION').toUpperCase())throw new HttpError(409,'Ambiente atual difere do envio original do lote.')
+          if(historical?.identidade_prestador_sha256&&historical.identidade_prestador_sha256!==await sha256Hex(JSON.stringify([providerIdentityXml(scopedConfig),providerContractXml(scopedConfig).xml])))throw new HttpError(409,'Identidade do prestador difere do envio original do lote.')
+        }
       }
       const endpoint = endpointFor(scopedConfig, 'status_protocolo')
       const requestXml = requestStatusProtocol(scopedConfig, operatorAns, protocol)
+      if(clinicaLote&&!assertTissPayloadBeforeTransport(scopedConfig,requestXml).validated)throw new HttpError(422,'Consulta de protocolo sem validação XSD histórica.')
       const response = await fetchTiss(endpoint, scopedConfig, requestXml, clinicaLote ? {preventRedirect:true} : {})
       const text = await response.text()
       requireSoapSuccessOrFault(response, text)
