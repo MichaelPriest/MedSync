@@ -417,7 +417,7 @@ const normalizePayment = (xml) => {
       valor_liquido: firstMoney(liquidTotalsScope, ['valorLiberadoDemonstrativo', 'valorLiquidoDemonstrativo', 'valorRecebidoDemonstrativo']),
     },
     // Operational reporting uses protocol-level values, without changing the declared financial totals.
-    totais_operacionais: movimentos.length ? {
+    totais_operacionais: paymentGroups.some(group => blocks(group, ['relacaoProtocolos']).length > 0) ? {
       valor_informado: Number(valorInformadoMovimentos.toFixed(2)),
       valor_processado: Number(valorProcessadoMovimentos.toFixed(2)),
       valor_liberado: Number(valorLiberadoMovimentos.toFixed(2)),
