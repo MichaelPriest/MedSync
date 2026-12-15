@@ -28,3 +28,7 @@ Escopo: código-fonte, schemas oficiais disponíveis, integrações existentes e
 ### Atualização: recuperação e atomicidade
 
 Implementados no código: RPC de início/confirmacão, proteção de composição e guias durante tentativa incerta, recuperação administrativa por recibo XML e atualização conjunta de lote/guias. Corrigido estado esperado das guias para `em_lote`. A validação isolada em PostgreSQL deve anteceder qualquer aplicação em produção. Ainda faltam os fluxos de novos serviços e o monitoramento, e recuperação de negativa formal de recebimento com evidência auditável.
+
+### Atualização: novos serviços eletrônicos
+
+Implementados envio de documento e solicitação de cancelamento com opt-in por unidade/convênio/ambiente, confirmação explícita, registro idempotente da tentativa e histórico de recibos. Não há atualização automática de saldo ou cancelamento local. A autorização SP/SADT, o anexo estruturado e monitoramento automático permanecem pendentes.

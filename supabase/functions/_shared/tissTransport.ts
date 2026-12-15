@@ -252,6 +252,7 @@ type TissFetchOptions = {
   gzip?: boolean
   soapAction?: string
   detectProviderFault?: boolean
+  preventRedirect?: boolean
 }
 
 const requestHeaders = async (config: any, options: TissFetchOptions = {}) => {
@@ -343,7 +344,7 @@ export const fetchTiss = async (endpoint: string, config: any, body: string, opt
         headers: await requestHeaders(config, requestOptions),
         body: gzip ? await gzipUtf8(body) : body,
         signal: controller.signal,
-        redirect: 'follow',
+        redirect: effectiveOptions.preventRedirect ? 'error' : 'follow',
       }
       if (client) init.client = client
       return init

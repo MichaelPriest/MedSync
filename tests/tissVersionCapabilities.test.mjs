@@ -63,7 +63,9 @@ test('catálogo clínico distingue implementação, XSD ausente e serviço apena
   assert.equal(Object.keys(v403).length, 12)
   assert.equal(v401.elegibilidade.status, 'implementado')
   assert.equal(v402.elegibilidade.status, TISS_PACKAGED_XSD_VERSIONS.includes('4.02.00') ? 'implementado' : 'xsd_pendente')
-  assert.equal(v403.cancelamento_guia.status, 'catalogado')
+  assert.equal(v403.cancelamento_guia.status, 'implementado')
+  assert.equal(v403.envio_documentos.transportImplemented, true)
+  assert.equal(v403.lote_anexo.status, 'catalogado')
   assert.equal(v403.envio_documentos.requestRoot, 'envioDocumentoWS')
   assert.equal(v403.lote_anexo.wsdlVerified, false)
   for (const version of TISS_PACKAGED_XSD_VERSIONS) {

@@ -12,9 +12,9 @@ const entries = [
   ['ELEGIBILIDADE', 'elegibilidade', 'tissVerificaElegibilidade', 'pedidoElegibilidadeWS', 'respostaElegibilidadeWS', 'verificar_elegibilidade', 'elegibilidade'],
   ['STATUS_AUTORIZACAO', 'status_autorizacao', 'tissSolicitacaoStatusAutorizacao', 'solicitacaoStatusAutorizacaoWS', 'situacaoAutorizacaoWS', 'consultar_status_autorizacao', 'status_autorizacao'],
   ['SOLICITACAO_PROCEDIMENTO', 'solicitacao_procedimento', 'tissSolicitacaoProcedimento', 'solicitacaoProcedimentoWS', 'autorizacaoProcedimentoWS', null, null],
-  ['CANCELAMENTO_GUIA', 'cancelamento_guia', 'tissCancelaGuia', 'cancelaGuiaWS', 'reciboCancelaGuiaWS', null, 'cancelamento'],
+  ['CANCELAMENTO_GUIA', 'cancelamento_guia', 'tissCancelaGuia', 'cancelaGuiaWS', 'reciboCancelaGuiaWS', 'enviar_cancelamento_clinica', 'cancelamento'],
   ['LOTE_ANEXO', 'lote_anexo', 'tissLoteAnexo', 'loteAnexoWS', 'protocoloRecebimentoAnexoWS', null, 'lote_anexo'],
-  ['ENVIO_DOCUMENTOS', 'envio_documentos', 'tissEnvioDocumentos', 'envioDocumentoWS', 'reciboDocumentosWS', null, 'documentos'],
+  ['ENVIO_DOCUMENTOS', 'envio_documentos', 'tissEnvioDocumentos', 'envioDocumentoWS', 'reciboDocumentosWS', 'enviar_documento_clinica', 'documentos'],
   ['COMUNICACAO_BENEFICIARIO', 'comunicacao_beneficiario', 'tissComunicacaoBeneficiario', 'comunicacaoBeneficiarioWS', 'reciboComunicacaoWS', null, null],
 ]
 export const TISS_WEBSERVICE_IDS = Object.freeze(Object.fromEntries(entries.map(([key, id]) => [key, id])))

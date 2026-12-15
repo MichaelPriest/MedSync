@@ -44,6 +44,16 @@ class IntegracaoTissService {
     return invoke({ acao: 'preparar_cancelamento_clinica', convenio_id: guia.convenio_id, unidade_id: guia.unidade_id || undefined, clinica_guia_id: guia.id, natureza_guia: naturezaGuia, codigo_prestador_operadora: codigoPrestador || undefined })
   }
 
+  async obterServicosClinica(guia) {
+    return invoke({acao:'obter_servicos_clinica',convenio_id:guia.convenio_id,clinica_guia_id:guia.id,unidade_id:guia.unidade_id})
+  }
+  async configurarServicoClinica(guia, servico, ambiente, habilitado) {
+    return invoke({acao:'configurar_servico_clinica',convenio_id:guia.convenio_id,clinica_guia_id:guia.id,unidade_id:guia.unidade_id,servico,ambiente,habilitado})
+  }
+  async enviarServicoClinica({guia,anexoId,naturezaGuia,tipoDocumento,codigoPrestador,confirmacao}) {
+    return invoke({acao:anexoId?'enviar_documento_clinica':'enviar_cancelamento_clinica',convenio_id:guia.convenio_id,clinica_guia_id:guia.id,unidade_id:guia.unidade_id,anexo_id:anexoId||undefined,natureza_guia:naturezaGuia,tipo_documento:tipoDocumento||undefined,codigo_prestador_operadora:codigoPrestador||undefined,confirmacao,confirmar_envio:true})
+  }
+
   async obterConfiguracao(convenioId, unidadeId = null) {
     return invoke({ acao: 'obter_configuracao', convenio_id: convenioId, ...comUnidade(unidadeId) })
   }

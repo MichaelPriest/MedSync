@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ClinicDrawer } from './ClinicOverlay'
 import { clinicFieldClass, clinicPrimaryButtonClass } from './ClinicUI'
 import { listarGuiasAutorizacaoClinica } from '../../services/clinicaTissRuntimeService'
+import { clinicConfirm } from '../../lib/clinicFeedback'
 import { integracaoTissService } from '../../services/integracaoTissService'
 
 const types = [
@@ -27,6 +28,9 @@ export default function ClinicTissPreparation({ tenantId, unidadeId, attachment 
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState('')
   const [result,setResult] = useState(null)
+  const [settings,setSettings] = useState(null)
+  const service = documentMode ? 'envio_documentos' : 'cancelamento_guia'
+  const enabled = settings?.servicos?.some(item=>item.servico===service && item.habilitado===true)
   const guide = guides.find(item => item.id === guideId)
   useEffect(() => {
     if (initialGuide || !attachment?.paciente_id || !tenantId) return
@@ -41,12 +45,13 @@ export default function ClinicTissPreparation({ tenantId, unidadeId, attachment 
     if (!guide?.convenio_id) return
     let active = true
     setLoadingConfig(true)
+    setSettings(null)
     setCodes([])
     setCode('')
     setResult(null)
     setError('')
-    integracaoTissService.obterParametros(guide.convenio_id,guide.unidade_id || null)
-      .then(data => { if(active) { const next = data?.prestador_codigos || []; setCodes(next); if(next.length === 1) setCode(next[0].codigo) } })
+    Promise.all([integracaoTissService.obterParametros(guide.convenio_id,guide.unidade_id || null),integracaoTissService.obterServicosClinica(guide)])
+      .then(([data,operational]) => { if(active) { setSettings(operational); const next = data?.prestador_codigos || []; setCodes(next); if(next.length === 1) setCode(next[0].codigo) } })
       .catch(err => { if(active) setError(err.message) })
       .finally(() => { if(active) setLoadingConfig(false) })
     return () => { active = false }
@@ -61,7 +66,20 @@ export default function ClinicTissPreparation({ tenantId, unidadeId, attachment 
     } catch (err) { setError(err.message || 'Falha ao preparar XML.') }
     finally { setBusy(false) }
   }
-  return <ClinicDrawer open onOpenChange={open => { if(!open && !busy) onClose() }} title={documentMode ? 'Preparar documento TISS' : 'Preparar cancelamento TISS'} description="Validação com os vínculos reais do cadastro. Nenhum envio ou alteração de saldo será executado." width="max-w-lg">
+  const toggle = async () => {
+    if (!guide || !settings || !await clinicConfirm({title:enabled?'Desabilitar serviço?':'Liberar serviço eletrônico?',text:'Unidade e convênio selecionados · Ambiente '+settings.ambiente+'. A liberação não realiza nenhum envio. Somente habilite após homologação do endpoint.',confirmText:enabled?'Desabilitar':'Liberar serviço',danger:!enabled})) return
+    setBusy(true);setError('');setResult(null)
+    try { setSettings(await integracaoTissService.configurarServicoClinica(guide,service,settings.ambiente,!enabled)) }
+    catch(err){setError(err.message)}finally{setBusy(false)}
+  }
+  const send = async () => {
+    if(!result?.confirmacao || !enabled || !await clinicConfirm({title:documentMode?'Transmitir documento à operadora?':'Solicitar cancelamento à operadora?',text:'Ambiente '+settings.ambiente+'. Esta operação externa é real e não pode ser repetida automaticamente. O cancelamento não altera o saldo local sem revisão.',confirmText:'Confirmar transmissão',danger:true})) return
+    setBusy(true);setError('')
+    try { setResult(await integracaoTissService.enviarServicoClinica({guia:guide,anexoId:attachment?.id,naturezaGuia:nature,tipoDocumento:type,codigoPrestador:code,confirmacao:result.confirmacao})) }
+    catch(err){setError(err.message);setResult(null)}
+    finally{try{setSettings(await integracaoTissService.obterServicosClinica(guide))}catch{/* preserve previous state */}setBusy(false)}
+  }
+  return <ClinicDrawer open onOpenChange={open => { if(!open && !busy) onClose() }} title={documentMode ? 'Documento TISS' : 'Cancelamento eletrônico TISS'} description="Prepare e valide o XML. A transmissão é uma ação separada e exige liberação e confirmação explícita." width="max-w-lg">
     <div className="space-y-4">
       {attachment && <p className="text-sm font-semibold">{attachment.nome_arquivo}</p>}
       <label className="block text-xs font-semibold">Guia clínica
@@ -83,12 +101,17 @@ export default function ClinicTissPreparation({ tenantId, unidadeId, attachment 
         <select className={clinicFieldClass+' mt-1 w-full'} value={type} disabled={busy} onChange={e=>{setType(e.target.value);setResult(null)}}><option value="">Selecione o tipo</option>{types.map(([id,label])=><option key={id} value={id}>{id} — {label}</option>)}</select>
       </label>}
       <button type="button" className={clinicPrimaryButtonClass+' w-full'} disabled={loading || loadingConfig || busy || !guide || (codes.length > 1 && !code) || (documentMode && !type)} onClick={()=>void prepare()}>{busy ? 'Validando XML...' : 'Preparar e validar XML'}</button>
+      {settings && <div className="rounded-lg border p-3 text-xs space-y-2"><p><strong>Ambiente {settings.ambiente}</strong> · {enabled?'Serviço liberado':'Serviço desabilitado'}</p><button type="button" className="underline font-semibold" disabled={busy} onClick={()=>void toggle()}>{enabled?'Desabilitar nesta unidade':'Liberar nesta unidade'}</button></div>}
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       {result?.validado_xsd && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
-        <strong>XML validado · não transmitido</strong><p className="mt-1">TISS {result.versao_tiss} · Guia {result.numero_guia_prestador}</p>
+        <strong>{result.transmitido ? 'Recibo validado · '+result.estado : 'XML validado · não transmitido'}</strong><p className="mt-1">TISS {result.versao_tiss} · Guia {result.numero_guia_prestador}</p>
         {result.numero_documento && <p>Documento {result.numero_documento} · {formats[result.formato_documento]} · {result.tamanho_bytes} bytes</p>}
-        <p className="mt-2 break-all text-xs">SHA-256: {result.hash_sha256}</p>
+        {result.hash_sha256 && <p className="mt-2 break-all text-xs">SHA-256: {result.hash_sha256}</p>}
+        {result.recibo?.protocolo_documento && <p>Protocolo documental: {result.recibo.protocolo_documento}</p>}
+        {result.recibo?.descricao && <p>{result.recibo.descricao}. Revise os vínculos locais antes de alterar a autorização ou guia.</p>}
+        {!result.transmitido && enabled && nature !== '3' && <button type="button" disabled={busy} className={clinicPrimaryButtonClass+' mt-3 w-full'} onClick={()=>void send()}>Transmitir à operadora</button>}
       </div>}
+      {settings?.operacoes?.length > 0 && <div className="space-y-2"><h3 className="font-semibold text-sm">Histórico eletrônico da guia</h3>{settings.operacoes.filter(op=>op.servico===service).map(op=><div key={op.id} className="rounded-lg border p-2 text-xs"><strong>{op.estado.replaceAll('_',' ')} · {op.ambiente}</strong><p>{new Date(op.iniciado_em).toLocaleString('pt-BR')}</p>{op.recibo?.protocolo_documento && <p>Protocolo: {op.recibo.protocolo_documento}</p>}{op.recibo?.descricao && <p>{op.recibo.descricao}</p>}{['resultado_incerto','pendente'].includes(op.estado) && <p className="text-amber-700">Não reenvie. Confira o resultado na operadora.</p>}</div>)}</div>}
     </div>
   </ClinicDrawer>
 }
