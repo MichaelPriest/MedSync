@@ -32,3 +32,5 @@ Implementados no código: RPC de início/confirmacão, proteção de composiçã
 ### Atualização: novos serviços eletrônicos
 
 Implementados envio de documento e solicitação de cancelamento com opt-in por unidade/convênio/ambiente, confirmação explícita, registro idempotente da tentativa e histórico de recibos. Não há atualização automática de saldo ou cancelamento local. A autorização SP/SADT, o anexo estruturado e monitoramento automático permanecem pendentes.
+
+Recuperação de documentos/cancelamentos: implementado histórico imutável por recibo e confirmação transacional; importação administrativa sem retransmissão, usando a referência e versão da tentativa original. Mantido bloqueio de aplicação financeira/local automática. Corrigidas as expectativas de regressão do status operacional e da preservação de glosas já registradas em análise pendente.

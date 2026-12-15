@@ -29,6 +29,7 @@ export default function ClinicTissPreparation({ tenantId, unidadeId, attachment 
   const [error,setError] = useState('')
   const [result,setResult] = useState(null)
   const [settings,setSettings] = useState(null)
+  const [history,setHistory] = useState([])
   const service = documentMode ? 'envio_documentos' : 'cancelamento_guia'
   const enabled = settings?.servicos?.some(item=>item.servico===service && item.habilitado===true)
   const guide = guides.find(item => item.id === guideId)
@@ -46,10 +47,12 @@ export default function ClinicTissPreparation({ tenantId, unidadeId, attachment 
     let active = true
     setLoadingConfig(true)
     setSettings(null)
+    setHistory([])
     setCodes([])
     setCode('')
     setResult(null)
     setError('')
+    integracaoTissService.listarOperacoesClinica(guide).then(data=>{if(active)setHistory(data||[])}).catch(err=>{if(active)setError(err.message)})
     Promise.all([integracaoTissService.obterParametros(guide.convenio_id,guide.unidade_id || null),integracaoTissService.obterServicosClinica(guide)])
       .then(([data,operational]) => { if(active) { setSettings(operational); const next = data?.prestador_codigos || []; setCodes(next); if(next.length === 1) setCode(next[0].codigo) } })
       .catch(err => { if(active) setError(err.message) })
@@ -77,7 +80,22 @@ export default function ClinicTissPreparation({ tenantId, unidadeId, attachment 
     setBusy(true);setError('')
     try { setResult(await integracaoTissService.enviarServicoClinica({guia:guide,anexoId:attachment?.id,naturezaGuia:nature,tipoDocumento:type,codigoPrestador:code,confirmacao:result.confirmacao})) }
     catch(err){setError(err.message);setResult(null)}
-    finally{try{setSettings(await integracaoTissService.obterServicosClinica(guide))}catch{/* preserve previous state */}setBusy(false)}
+    finally{try{setHistory(await integracaoTissService.listarOperacoesClinica(guide))}catch{/* preserve previous state */}setBusy(false)}
+  }
+  const recover = async (op,event) => {
+    const file=event.target.files?.[0]
+    event.target.value=''
+    if(!file || !guide) return
+    if(file.size>25*1024*1024){setError('Recibo excede 25 MB.');return}
+    if(!await clinicConfirm({title:'Recuperar recibo eletrônico?',text:'Confirme que o XML foi obtido da operadora no ambiente original '+op.ambiente+'. Nenhum novo envio será realizado.',confirmText:'Validar recibo'}))return
+    setBusy(true);setError('');setResult(null)
+    try{
+      const bytes=await file.arrayBuffer()
+      let xml
+      try{xml=new TextDecoder('utf-8',{fatal:true}).decode(bytes)}catch{xml=new TextDecoder('windows-1252').decode(bytes)}
+      await integracaoTissService.recuperarOperacaoClinica(guide,op,xml)
+      setHistory(await integracaoTissService.listarOperacoesClinica(guide))
+    }catch(err){setError(err.message||'Falha ao recuperar recibo.')}finally{setBusy(false)}
   }
   return <ClinicDrawer open onOpenChange={open => { if(!open && !busy) onClose() }} title={documentMode ? 'Documento TISS' : 'Cancelamento eletrônico TISS'} description="Prepare e valide o XML. A transmissão é uma ação separada e exige liberação e confirmação explícita." width="max-w-lg">
     <div className="space-y-4">
@@ -111,7 +129,7 @@ export default function ClinicTissPreparation({ tenantId, unidadeId, attachment 
         {result.recibo?.descricao && <p>{result.recibo.descricao}. Revise os vínculos locais antes de alterar a autorização ou guia.</p>}
         {!result.transmitido && enabled && nature !== '3' && <button type="button" disabled={busy} className={clinicPrimaryButtonClass+' mt-3 w-full'} onClick={()=>void send()}>Transmitir à operadora</button>}
       </div>}
-      {settings?.operacoes?.length > 0 && <div className="space-y-2"><h3 className="font-semibold text-sm">Histórico eletrônico da guia</h3>{settings.operacoes.filter(op=>op.servico===service).map(op=><div key={op.id} className="rounded-lg border p-2 text-xs"><strong>{op.estado.replaceAll('_',' ')} · {op.ambiente}</strong><p>{new Date(op.iniciado_em).toLocaleString('pt-BR')}</p>{op.recibo?.protocolo_documento && <p>Protocolo: {op.recibo.protocolo_documento}</p>}{op.recibo?.descricao && <p>{op.recibo.descricao}</p>}{['resultado_incerto','pendente'].includes(op.estado) && <p className="text-amber-700">Não reenvie. Confira o resultado na operadora.</p>}</div>)}</div>}
+      {history.length > 0 && <div className="space-y-2"><h3 className="font-semibold text-sm">Histórico eletrônico da guia</h3>{history.filter(op=>op.servico===service).map(op=><div key={op.id} className="rounded-lg border p-2 text-xs"><strong>{op.estado.replaceAll('_',' ')} · {op.ambiente}</strong><p>{new Date(op.iniciado_em).toLocaleString('pt-BR')}</p>{op.recibo?.protocolo_documento && <p>Protocolo: {op.recibo.protocolo_documento}</p>}{op.recibo?.descricao && <p>{op.recibo.descricao}</p>}{op.recibos?.length > 0 && <details className="mt-1"><summary>Recibos registrados ({op.recibos.length})</summary>{op.recibos.map(r=><p key={r.id}>{new Date(r.registrado_em).toLocaleString('pt-BR')} · {r.estado} · {r.origem}</p>)}</details>}{['resultado_incerto','pendente'].includes(op.estado) && <div className="space-y-1"><p className="text-amber-700">Não reenvie. Confira o resultado na operadora.</p><label className="block cursor-pointer font-semibold underline">Recuperar recibo XML<input type="file" accept=".xml,application/xml,text/xml" className="hidden" disabled={busy} onChange={event=>void recover(op,event)}/></label></div>}</div>)}</div>}
     </div>
   </ClinicDrawer>
 }

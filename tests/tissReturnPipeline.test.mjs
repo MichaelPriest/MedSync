@@ -42,8 +42,8 @@ test('status, recibos e erros TISS não são classificados como demonstrativos f
 test('análise pendente ou com divergência bloqueia glosa financeira e mantém o valor informado para auditoria', () => {
   const application = read('../supabase/functions/_shared/tissAnalysisApplication.ts')
   assert.match(application, /const analysisBlocked = analysisPending \|\| Boolean\(payload\.glosa_divergente\)/)
-  assert.match(application, /valor_glosa_guia: analysisBlocked \? 0/)
-  assert.match(application, /valor_glosa_protocolo: analysisBlocked \? 0/)
+  assert.match(application, /valor_glosa_guia: analysisBlocked \? Math\.max\(0, asNumber\(existingRow\?\.valor_glosa_guia\)\)/)
+  assert.match(application, /valor_glosa_protocolo: analysisBlocked \? Math\.max\(0, asNumber\(existingRow\?\.valor_glosa_protocolo\)\)/)
   assert.match(application, /valor_glosa_informado_operadora/)
   const processor = read('../supabase/functions/processar-tiss-retorno/index.ts')
   assert.match(processor, /summaryGlosaBlocked/)

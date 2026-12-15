@@ -1096,6 +1096,43 @@ Deno.serve(async (req: Request) => {
     const convenio = await loadConvenio(admin, profile.tenant_id, convenioId)
     const operatorAns = digits(convenio.registro_ans || convenio.codigo_ans)
 
+    // Recovery uses the immutable operation references, not today's integration settings.
+    if (action === 'recuperar_operacao_clinica' || action === 'listar_operacoes_clinica') {
+      requireRole(profile, ADMIN_ROLES)
+      const guideId = trim(body?.clinica_guia_id)
+      const {data:guide,error:guideError} = await admin.from('clinica_guias_tiss').select('id,unidade_id').eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('id',guideId).maybeSingle()
+      if (guideError) throw guideError
+      if (!guide || !guide.unidade_id || (unidadeId && unidadeId!==guide.unidade_id)) throw new HttpError(404,'Guia não localizada nesta unidade e convênio.')
+      const operations = () => admin.from('clinica_tiss_operacoes').select('id,servico,ambiente,estado,versao_tiss,referencia,recibo,iniciado_em,confirmado_em,mensagem_id').eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('unidade_id',guide.unidade_id).eq('guia_id',guide.id)
+      if (action === 'listar_operacoes_clinica') {
+        const {data:rows,error:operationsError} = await operations().order('iniciado_em',{ascending:false}).limit(50)
+        if (operationsError) throw operationsError
+        const ids = (rows||[]).map((op:any)=>op.id)
+        let history:any[] = []
+        if (ids.length) {
+          const {data:receipts,error:receiptError} = await admin.from('clinica_tiss_operacao_recibos').select('id,operacao_id,estado,origem,recibo,registrado_em').eq('tenant_id',profile.tenant_id).in('operacao_id',ids).order('registrado_em',{ascending:false}).limit(200)
+          if (receiptError) throw receiptError
+          history=receipts||[]
+        }
+        return jsonResponse({success:true,data:(rows||[]).map((op:any)=>({...op,recibos:history.filter(r=>r.operacao_id===op.id)}))},200,req)
+      }
+      const {data:op,error:opError}=await operations().eq('id',trim(body?.operacao_id)).maybeSingle()
+      if (opError) throw opError
+      if (!op || !['resultado_incerto','pendente'].includes(op.estado)) throw new HttpError(409,'Operação não localizada ou já finalizada.')
+      if (body?.confirmar_recuperacao!==true || body?.ambiente!==op.ambiente) throw new HttpError(400,'Confirme o ambiente original da operação.')
+      const xml=trim(body?.xml_content)
+      if (!xml) throw new HttpError(400,'Informe o XML original do recibo.')
+      const ref=op.referencia||{}
+      const expected={ans:operatorAns,guide:trim(ref.numero_guia_prestador),operatorGuide:trim(ref.numero_guia_operadora),protocol:trim(ref.protocolo)}
+      const receipt=op.servico==='envio_documentos'
+        ? parseClinicalDocumentReceipt(xml,op.versao_tiss,{...expected,document:trim(ref.numero_documento),lot:trim(ref.numero_lote)})
+        : parseClinicalCancellationReceipt(xml,op.versao_tiss,{...expected,nature:trim(ref.natureza)})
+      const queued=await persistIncomingXml({admin,userId:user.id,tenantId:profile.tenant_id,convenioId,expectedType:'RETORNO_TECNICO_INFORMATIVO',endpoint:'recuperacao_manual_operacao',httpStatus:200,requestedVersion:op.versao_tiss,xml,origem:'upload_manual',metadataExtra:{contexto:'clinica',clinica_guia_id:guide.id,unidade_id:guide.unidade_id,operacao_clinica_id:op.id,ambiente:op.ambiente,recuperacao_manual:true}})
+      const {data:confirmed,error:confirmError}=await admin.rpc('clinica_confirmar_operacao_tiss',{p_tenant_id:profile.tenant_id,p_convenio_id:convenioId,p_unidade_id:guide.unidade_id,p_guia_id:guide.id,p_operacao_id:op.id,p_mensagem_id:queued.id,p_hash:queued.hash_sha256,p_recibo:receipt,p_origem:'recuperacao_manual',p_user_id:user.id})
+      if (confirmError||!confirmed) throw new HttpError(409,'Recibo preservado, mas vínculo ou estado divergente. Confira a operação original.')
+      return jsonResponse({success:true,data:{...confirmed,recibo:receipt,alteracao_financeira:false,alteracao_cadastro:false}},200,req)
+    }
+
     if (['preparar_documento_clinica','preparar_cancelamento_clinica','enviar_documento_clinica','enviar_cancelamento_clinica','obter_servicos_clinica','configurar_servico_clinica'].includes(action)) {
       requireRole(profile, ADMIN_ROLES)
       const guideId = trim(body?.clinica_guia_id)
@@ -1196,7 +1233,7 @@ Deno.serve(async (req: Request) => {
           const queued = await persistIncomingXml({admin,userId:user.id,tenantId:profile.tenant_id,convenioId,expectedType:'RETORNO_TECNICO_INFORMATIVO',endpoint,httpStatus:response.status,requestedVersion:version,xml:text,origem:'webservice',metadataExtra:{contexto:'clinica',clinica_guia_id:guide.id,unidade_id:guide.unidade_id,operacao_clinica_id:operationId}})
           const state = service==='envio_documentos' ? 'recebido' : ('cancelamento_confirmado' in receipt && receipt.cancelamento_confirmado) ? 'confirmado' : ('pendente' in receipt && receipt.pendente) ? 'pendente' : 'nao_cancelado'
           if (queued.convenio_id!==convenioId || queued.tipo_mensagem!=='RETORNO_TECNICO_INFORMATIVO' || (queued.metadata?.operacao_clinica_id && queued.metadata.operacao_clinica_id!==operationId)) throw new HttpError(409,'Recibo arquivado com vínculo divergente.')
-          const {data: updated,error: updateError} = await admin.from('clinica_tiss_operacoes').update({estado:state,recibo:receipt,mensagem_id:queued.id,confirmado_em:nowIso(),confirmado_por:user.id}).eq('tenant_id',profile.tenant_id).eq('id',operationId).eq('estado','resultado_incerto').select('id').maybeSingle()
+          const {data: updated,error: updateError} = await admin.rpc('clinica_confirmar_operacao_tiss',{p_tenant_id:profile.tenant_id,p_convenio_id:convenioId,p_unidade_id:guide.unidade_id,p_guia_id:guide.id,p_operacao_id:operationId,p_mensagem_id:queued.id,p_hash:queued.hash_sha256,p_recibo:receipt,p_origem:'webservice',p_user_id:user.id})
           if (updateError || !updated) throw new HttpError(409,'Confirmação local não concluída.')
           // Cancellation receipt is evidence, never release sessions or mutate a financial record here.
           return jsonResponse({success:true,data:{...preview,versao_tiss:version,ambiente:environment,validado_xsd:true,transmitido:true,modo:'transmissao',operacao_id:operationId,estado:state,recibo:receipt,alteracao_financeira:false,alteracao_cadastro:false}},200,req)
