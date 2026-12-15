@@ -26,6 +26,6 @@ jobs:
         with:
           deno-version: v2.x
       - name: Catalog and clinical return tests
-        run: node --test tests/tissVersionCapabilities.test.mjs tests/tissClinicalReturn.test.mjs tests/tissClinicalDocuments.test.mjs tests/tissClinicalLotSafety.test.mjs tests/tissReturnExactTags.test.mjs tests/tissClinicalElectronicOperations.test.mjs tests/tissClinicalReceiptRecovery.test.mjs
+        run: node --test tests/tissVersionCapabilities.test.mjs tests/tissClinicalReturn.test.mjs tests/tissClinicalDocuments.test.mjs tests/tissClinicalLotSafety.test.mjs tests/tissReturnExactTags.test.mjs tests/tissClinicalElectronicOperations.test.mjs tests/tissClinicalReceiptRecovery.test.mjs tests/tissClinicalPriorAuthorization.test.mjs
       - name: Validate synthetic requests and responses against official XSDs
         run: deno test --node-modules-dir=auto --allow-read --no-check supabase/functions/_shared/tissClinicalServicePreview.test.ts supabase/functions/_shared/tissClinicalResponse.test.ts

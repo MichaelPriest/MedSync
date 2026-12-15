@@ -27,5 +27,6 @@ export function validatePriorAuthResponse(receipt,items){
   seen.add(key)
  }
  if(['autorizada','parcial'].includes(receipt.status)&&(!receipt.numero_guia_operadora||!(receipt.itens_autorizados||[]).some(i=>i.quantidade_autorizada>0)))throw new Error('Concessão sem identificação ou quantidade autorizada.')
+ if(receipt.status==='autorizada'&&(seen.size!==expected.size||receipt.itens_autorizados.some(i=>i.quantidade_autorizada!==i.quantidade_solicitada)))throw new Error('Autorização integral com itens ausentes ou quantidades divergentes.')
  return {...receipt,alteracao_financeira:false,alteracao_saldo:false}
 }
