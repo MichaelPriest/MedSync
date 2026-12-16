@@ -11,6 +11,7 @@ import {
 import { normalizeTissReturnXml, TISS_RETURN_TYPES } from '../_shared/tiss-return.ts'
 import { isTissAnalysisFinalized, normalizeTissProtocolStatus } from '../_shared/tissDomains.ts'
 import { validateTissPayload } from '../_shared/tissSchemaValidation.ts'
+import { validateIncomingTissReturn } from '../_shared/tissIncomingValidation.mjs'
 import {
   guideIdForGlosa,
   guideLookupKeys,
@@ -21,7 +22,7 @@ import { applyResourceReturnGroups } from '../_shared/tissResourceApplication.ts
 
 const ADMIN_ROLES = ['admin_grupo']
 const STORAGE_BUCKET = 'anexos'
-const PROCESSOR_VERSION = '2026-12-10.2'
+const PROCESSOR_VERSION = '2026-12-16.1'
 const nowIso = () => new Date().toISOString()
 const asNumber = (value: unknown) => Number.isFinite(Number(value)) ? Number(value) : 0
 const asObject = (value: unknown): Record<string, any> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, any> : {}
@@ -620,8 +621,9 @@ async function processMessage(admin: any, tenantId: string, messageId: string, a
     const transportHttpStatus = Number(queueMetadata.http_status ?? 200)
     const transportClassification = String(queueMetadata.classificacao_retorno || '').trim().toLowerCase()
     const transportBlocked = transportHttpStatus >= 400 || transportClassification === 'erro_operadora'
-    // Nenhum retorno pode alterar valores financeiros sem validação do XSD oficial.
-    // O runtime possui os pacotes ANS 4.01.00 e 4.03.00; versões sem bundle ficam em erro/revisão.
+    // Validação XSD antes de qualquer aplicação. Apenas a descrição de débito/crédito
+    // em um demonstrativo de pagamento admite projeção textual, revalidada no XSD.
+    // O processamento sempre usa o XML original; outros erros continuam impeditivos.
     const isSoapFault = /<(?:[A-Za-z0-9_.-]+:)?Fault\b/i.test(xml)
     const schemaValidation = normalized.tipo_mensagem === TISS_RETURN_TYPES.ERRO_NEGOCIO && isSoapFault
       ? {
@@ -631,7 +633,7 @@ async function processMessage(admin: any, tenantId: string, messageId: string, a
           source_manifest_sha256: null,
           reason: 'SOAP Fault não é uma mensagem financeira TISS e foi preservado apenas como erro operacional.',
         }
-      : validateTissPayload(xml, normalized.versao_tiss)
+      : validateIncomingTissReturn(xml, normalized.versao_tiss, normalized.tipo_mensagem, validateTissPayload)
     let application: any
     if (transportBlocked && normalized.tipo_mensagem !== TISS_RETURN_TYPES.ERRO_NEGOCIO) {
       const payload = asObject(normalized.payload)
@@ -750,7 +752,7 @@ async function processMessage(admin: any, tenantId: string, messageId: string, a
       quantidade_movimentos: asArray(normalized.payload?.movimentos).length,
       quantidade_analises: asArray(normalized.payload?.analises).length,
       quantidade_grupos_recurso: Number(application?.grupos_processados || 0),
-      validacao_xsd_ans: { validado: schemaValidation.validated, versao: schemaValidation.version, schema: schemaValidation.schema, source_manifest_sha256: schemaValidation.source_manifest_sha256, motivo: schemaValidation.reason || null },
+      validacao_xsd_ans: { validado: schemaValidation.validated, projecao_validada: schemaValidation.projection_validated === true, ajustes: schemaValidation.adjustments || [], versao: schemaValidation.version, schema: schemaValidation.schema, source_manifest_sha256: schemaValidation.source_manifest_sha256, motivo: schemaValidation.reason || null },
       quantidade_itens_recurso: asArray(normalized.payload?.itens).length, status_demonstrativo: normalized.payload?.status || null,
       status_demonstrativo_label: normalized.payload?.status_label || null, tipo_demonstrativo_ans: normalized.payload?.tipo_demonstrativo_ans || null,
     }

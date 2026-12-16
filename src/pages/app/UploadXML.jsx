@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { processarMensagemTiss } from '../../services/tissMensagensService'
+import { tissFunctionError } from '../../utils/tissFunctionError.js'
 import { normalizeTissReturnXml } from '../../utils/tissRetornoNormalizer.js'
 import { isTissAnalysisFinalized } from '../../utils/tissDomains.js'
 import { X, CheckCircle, ArrowLeft, Loader, AlertCircle, Eye, Hash, Clock, Database, Save, List, Activity, Check, RefreshCw, Info, Sparkles, Shield, Zap, Layers } from 'lucide-react'
@@ -271,7 +272,7 @@ export default function UploadXML() {
       const { data: queueResponse, error: queueError } = await supabase.functions.invoke('integracao-tiss', {
         body: { acao: 'registrar_retorno_tiss_manual', convenio_id: conciliacao.convenio_id, conciliacao_id: id, xml: xmlText, file_name: arquivo.name },
       })
-      if (queueError) throw queueError
+      if (queueError) throw await tissFunctionError(queueError)
       if (!queueResponse?.success || !queueResponse?.data?.id) {
         throw new Error(queueResponse?.error || 'Não foi possível registrar o XML na Caixa de Retornos TISS.')
       }

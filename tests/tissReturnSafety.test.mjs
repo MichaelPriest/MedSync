@@ -10,7 +10,8 @@ const schema = read('supabase/functions/_shared/tissSchemaValidation.ts')
 const parser = read('supabase/functions/_shared/tiss-return.ts')
 
 test('retorno financeiro recebido passa por XSD oficial antes de qualquer aplicação', () => {
-  assert.match(processor, /validateTissPayload\(xml, normalized\.versao_tiss\)/)
+  assert.match(processor, /validateIncomingTissReturn\(xml, normalized\.versao_tiss, normalized\.tipo_mensagem, validateTissPayload\)/)
+  assert.match(processor, /projecao_validada: schemaValidation\.projection_validated === true/)
   assert.match(processor, /validacao_xsd_ans/)
   assert.match(schema, /Validação XSD oficial não disponível/)
   assert.match(schema, /TISS_XSD_403_VERSION/)

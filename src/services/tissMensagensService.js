@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase/client'
 import { criarUrlAssinadaAnexo } from './anexosService'
+import { tissFunctionError } from '../utils/tissFunctionError.js'
 
 export const TISS_STATUS_LABELS = Object.freeze({
   pendente: 'Pendente', processando: 'Processando', processado: 'Processado', ignorado: 'Ignorado', erro: 'Erro',
@@ -123,7 +124,7 @@ export async function baixarXmlMensagemTiss(mensagem) {
 export async function processarMensagemTiss({ mensagemId }) {
   if (!mensagemId) throw new Error('Mensagem TISS não informada.')
   const { data, error } = await supabase.functions.invoke('processar-tiss-retorno', { body: { mensagem_id: mensagemId } })
-  if (error) throw error
+  if (error) throw await tissFunctionError(error)
   if (!data?.success) throw new Error(data?.error || 'Não foi possível processar o retorno TISS.')
   return data.data
 }
@@ -132,7 +133,7 @@ export async function solicitarReprocessamentoMensagemTiss({ mensagemId, conveni
   const { data, error } = await supabase.functions.invoke('integracao-tiss', {
     body: { acao: 'reprocessar_mensagem_tiss', mensagem_id: mensagemId, convenio_id: convenioId },
   })
-  if (error) throw error
+  if (error) throw await tissFunctionError(error)
   if (!data?.success) throw new Error(data?.error || 'Não foi possível solicitar o reprocessamento.')
   return data.data
 }
@@ -146,7 +147,7 @@ export async function ignorarMensagemTiss({ mensagemId, convenioId }) {
   const { data, error } = await supabase.functions.invoke('integracao-tiss', {
     body: { acao: 'ignorar_mensagem_tiss', mensagem_id: mensagemId, convenio_id: convenioId },
   })
-  if (error) throw error
+  if (error) throw await tissFunctionError(error)
   if (!data?.success) throw new Error(data?.error || 'Não foi possível ignorar a mensagem.')
   return data.data
 }
