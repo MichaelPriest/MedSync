@@ -110,3 +110,8 @@ Um convênio pode reconhecer o remetente pelo CNPJ e, ao mesmo tempo, ter códig
 Esta regra altera somente a construção da identidade XML enviada ao WebService. Ela não lança pagamentos, glosas ou recursos e não altera conciliações por inferência. O retorno continua passando pelo mesmo pipeline auditável e pelas regras de vínculo por tenant, convênio, unidade, prestador, lote e protocolo.
 
 Referência normativa: Padrão TISS da ANS, Componente de Comunicação 04.03.00 e respectivos schemas XML vigentes em 2026.
+
+
+## Complemento documental — 16/12/2026
+
+Para os contratos Bradesco discutidos em dezembro, a classificação de consulta inclui os procedimentos 84250895, 84250909 e 84005793; demais procedimentos seguem a regra contratual de terapia. A classificação é aplicada na montagem XML, não exige transformar o agendamento em consulta. Conferir configuração e vigência por operadora/unidade; não generalizar para outros contratos.
