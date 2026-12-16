@@ -156,3 +156,7 @@ Antes de ligar a sincronização automática de cada registro ANS:
 9. somente depois habilitar `sincronizacao_automatica` naquele convênio.
 
 No caso de Porto Seguros Itaú Saúde e PortoMed, os passos 5–8 ainda estão pendentes no snapshot de 2026-09-10.
+
+## Complemento documental — 16/12/2026
+
+Distinguir lote de anexo estruturado de envio de documento binário. Para o fluxo 4.01.00, validar o tipo de mensagem e o XSD exato antes de enviar. Não presumir que ZIP de XMLs ou XML único seja aceito pelo portal sem contrato específico. Não houve nova homologação nesta revisão.
