@@ -99,6 +99,7 @@ export default function AutomacaoTiss() {
                 <div className="rounded-xl bg-gray-50 p-3"><p className="text-xs text-gray-400">Próxima referência</p><p className="mt-1 font-medium text-gray-800">{formatarData(diagnostico.proxima_execucao_em)}</p></div>
               </div>
             </div>
+            <div className="mt-3 flex flex-wrap gap-2"><Link className="rounded-lg border px-3 py-2 text-sm" to={'/configuracoes/integracao?convenio='+encodeURIComponent(item.convenio_id)}>Configurar esta operadora</Link><Link className="rounded-lg border px-3 py-2 text-sm" to={'/integracoes/tiss/atualizacao?convenio='+encodeURIComponent(item.convenio_id)}>Consultar agora</Link></div>
             {item.ultima_sincronizacao_detalhes?.erro && <div className="mt-3 rounded-xl border border-rose-100 bg-rose-50 p-3 text-xs text-rose-700">{String(item.ultima_sincronizacao_detalhes.erro)}</div>}
           </div>
         })}
