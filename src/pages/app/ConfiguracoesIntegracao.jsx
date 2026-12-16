@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom'
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabase/client'
 import { useTenant } from '../../contexts/TenantContext'
@@ -141,6 +142,9 @@ const fileToBase64 = (file) => new Promise((resolve, reject) => {
 
 export default function ConfiguracoesIntegracao() {
   const { tenantAtual } = useTenant()
+  const [searchParams] = useSearchParams()
+  const convenioInicial = searchParams.get('convenio') || ''
+  const unidadeInicial = searchParams.get('unidade') || ''
   const [convenios, setConvenios] = useState([])
   const [unidades, setUnidades] = useState([])
   const [convenioId, setConvenioId] = useState('')
@@ -194,12 +198,13 @@ export default function ConfiguracoesIntegracao() {
       const convenioList = conveniosResult.data || []
       setConvenios(convenioList)
       setUnidades(unidadesResult.data || [])
-      setConvenioId((current) => current || (convenioList[0]?.id ? String(convenioList[0].id) : ''))
+      setConvenioId(current => convenioList.some(c => String(c.id) === convenioInicial) ? convenioInicial : convenioList.some(c => String(c.id) === current) ? current : String(convenioList[0]?.id || ''))
+      setUnidadeId((unidadesResult.data || []).some(u => String(u.id) === unidadeInicial) ? unidadeInicial : '')
       setLoading(false)
     }
     void load()
     return () => { active = false }
-  }, [tenantAtual?.id])
+  }, [tenantAtual?.id, convenioInicial, unidadeInicial])
 
   useEffect(() => {
     let active = true

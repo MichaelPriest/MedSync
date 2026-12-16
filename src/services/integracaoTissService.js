@@ -71,6 +71,10 @@ class IntegracaoTissService {
     return invoke({ acao: 'obter_parametros_tiss', convenio_id: convenioId, ...comUnidade(unidadeId) })
   }
 
+  async pausarAutomacao(convenioId, unidadeId = null) {
+    return invoke({ acao: 'pausar_automacao_tiss', convenio_id: convenioId, ...comUnidade(unidadeId), confirmar_pausa: true })
+  }
+
   async salvarConfiguracao(convenioId, config, unidadeId = null) {
     return invoke({ acao: 'salvar_configuracao', convenio_id: convenioId, ...comUnidade(unidadeId), config })
   }

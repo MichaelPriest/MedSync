@@ -1445,6 +1445,20 @@ Deno.serve(async (req: Request) => {
       requireRole(profile, ADMIN_ROLES)
       return jsonResponse({ success: true, data: sanitizeConfig(await loadConfig(admin, profile.tenant_id, convenioId, unidadeId)) }, 200, req)
     }
+    if (action === 'pausar_automacao_tiss') {
+      requireRole(profile, ADMIN_ROLES)
+      if (body?.confirmar_pausa !== true) throw new HttpError(400, 'Confirme a pausa da automação.')
+      if (unidadeId) await requireIntegrationUnitForConvenio(admin, profile.tenant_id, convenioId, unidadeId)
+      const stored = await scopedStoredConfig(admin, profile.tenant_id, convenioId, unidadeId)
+      if (!stored) throw new HttpError(404, 'Não existe configuração própria neste escopo.')
+      let query = admin.from(unidadeId ? 'convenios_integracao_unidades' : 'convenios_integracao')
+        .update({ sincronizacao_automatica: false, updated_at: nowIso() })
+        .eq('id', stored.id).eq('convenio_id', convenioId)
+      if (unidadeId) query = query.eq('tenant_id', profile.tenant_id).eq('unidade_id', unidadeId)
+      const { data, error } = await query.select('id,sincronizacao_automatica').single()
+      if (error) throw error
+      return jsonResponse({ success: true, data }, 200, req)
+    }
     if (action === 'salvar_configuracao') {
       requireRole(profile, ADMIN_ROLES)
       return jsonResponse({ success: true, data: await saveConfig(admin, profile.tenant_id, convenioId, unidadeId, body?.config || {}) }, 200, req)
