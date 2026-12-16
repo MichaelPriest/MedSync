@@ -144,6 +144,7 @@ export default function ConfiguracoesIntegracao() {
   const { tenantAtual } = useTenant()
   const [searchParams] = useSearchParams()
   const convenioInicial = searchParams.get('convenio') || ''
+  const unidadeInicial = searchParams.get('unidade') || ''
   const [convenios, setConvenios] = useState([])
   const [unidades, setUnidades] = useState([])
   const [convenioId, setConvenioId] = useState('')
@@ -198,12 +199,12 @@ export default function ConfiguracoesIntegracao() {
       setConvenios(convenioList)
       setUnidades(unidadesResult.data || [])
       setConvenioId(current => convenioList.some(c => String(c.id) === convenioInicial) ? convenioInicial : convenioList.some(c => String(c.id) === current) ? current : String(convenioList[0]?.id || ''))
-      setUnidadeId('')
+      setUnidadeId((unidadesResult.data || []).some(u => String(u.id) === unidadeInicial) ? unidadeInicial : '')
       setLoading(false)
     }
     void load()
     return () => { active = false }
-  }, [tenantAtual?.id, convenioInicial])
+  }, [tenantAtual?.id, convenioInicial, unidadeInicial])
 
   useEffect(() => {
     let active = true
