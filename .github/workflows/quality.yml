@@ -81,7 +81,7 @@ jobs:
             --outfile=/tmp/processar-tiss-retorno.js
           node node_modules/esbuild/bin/esbuild \
             supabase/functions/integracao-convenio/index.ts \
-            --bundle --platform=neutral --format=esm '--external:https://*' \
+            --bundle --platform=neutral --format=esm '--external:https://*' '--external:npm:*' \
             --outfile=/tmp/integracao-convenio.js
           node node_modules/esbuild/bin/esbuild \
             supabase/functions/integracao-tiss/index.ts \
