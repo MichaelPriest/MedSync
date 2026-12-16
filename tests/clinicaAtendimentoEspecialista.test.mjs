@@ -38,7 +38,7 @@ test('workspace do atendimento prioriza acoes rapidas e checklist assistido loca
   assert.match(attendancePage, /Sinais vitais/)
   assert.match(attendancePage, /Prescrever/)
   assert.match(attendancePage, /Solicitar exame/)
-  assert.match(attendancePage, /Assistente do atendimento/)
+  assert.match(attendancePage, /Pendências do atendimento/)
   assert.match(attendancePage, /Resumo local · sem envio externo/)
   assert.match(attendancePage, /pendenciasAtendimento/)
   assert.match(attendancePage, /copiarResumoAssistido/)

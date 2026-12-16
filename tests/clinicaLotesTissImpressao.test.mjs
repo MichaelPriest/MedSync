@@ -11,7 +11,7 @@ const batch = print.slice(print.indexOf('export async function gerarGuiasLoteTis
 
 test('lotes TISS mostram botão de impressão na listagem e nos detalhes', () => {
   assert.match(page, /header:'Impressão'/)
-  assert.match(page, /Imprimir guias/)
+  assert.match(page, /title="Imprimir todas as guias do lote"[^\n]+imprimirGuiasDoLote\(lote\)/)
   assert.match(page, /Imprimir todas as guias/)
   assert.match(page, /onClick=\{\(evento\) => \{\s*evento\.stopPropagation\(\)/)
   assert.match(page, /imprimirGuiasDoLote\(loteSelecionado\)/)

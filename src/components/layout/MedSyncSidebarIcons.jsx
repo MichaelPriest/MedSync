@@ -87,6 +87,7 @@ const routes = {
   '/clinica/unidades': [UnidadeClinicaIcon, 'slate'],
   '/clinica/convenios': [ConvenioCardIcon, 'violet'],
   '/clinica/tabelas': [TabelaTissIcon, 'indigo'],
+  '/clinica/regras-xml': [ConfiguracaoClinicaIcon, 'indigo'],
   '/clinica/contratos': [ContratoConvenioIcon, 'violet'],
   '/clinica/configuracoes': [ConfiguracaoClinicaIcon, 'slate'],
   '/clinica/relatorios': [RelatorioClinicoIcon, 'blue'],

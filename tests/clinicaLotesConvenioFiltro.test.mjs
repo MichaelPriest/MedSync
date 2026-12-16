@@ -14,7 +14,7 @@ test('assistente de lotes exige selecionar convênio antes das guias', () => {
 })
 
 test('lista de guias é filtrada pelo convênio selecionado', () => {
-  assert.match(page, /guias\.filter\(\(guia\) => guia\.convenio_id === convenioId\)/)
+  assert.match(page, /convenioId \? guiasParaEscolha\.filter\(\(guia\) => guia\.convenio_id === convenioId\) : \[\]/)
   assert.match(page, /\{guiasConvenio\.map\(\(g\) =>/)
   assert.match(page, /Nenhuma guia liberada para este convênio/)
 })

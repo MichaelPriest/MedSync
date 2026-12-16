@@ -36,7 +36,12 @@ test('agenda exige escolha quando ha mais de um procedimento por CBO', () => {
   const runtime = read('src/services/clinicaTissRuntimeService.js')
   assert.match(agenda, /regrasCobrancaDisponiveis\.length > 1/)
   assert.match(personalizados, /regraCboId/)
-  assert.match(runtime, /codigo_convenio_cbo_id: escolha\.regraId/)
+  assert.match(runtime, /regra_cbo_id: dadosSessao\.regraCboId \|\| null/)
+  assert.match(runtime, /regra_cbo_id: payload\.regraCboId \|\| null/)
+  assert.match(runtime, /supabase\.rpc\('clinica_definir_cabecalho_tiss_agendamentos',\s*\{\s*p_tenant_id: tenantId,\s*p_agendamentos: linhas,/)
+  const rpc = read('supabase/migrations/20261124200000_clinica_especialidades_por_agendamento.sql')
+  assert.match(rpc, /codigo_convenio_cbo_id=case when v_entrada \? 'regra_cbo_id' then nullif\(v_entrada->>'regra_cbo_id',''\)::uuid/)
+  assert.match(rpc, /where a\.id=v_id and a\.tenant_id=p_tenant_id/)
 })
 
 test('tabela 00 e exibida com zero a esquerda na precificacao', () => {

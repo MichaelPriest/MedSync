@@ -20,7 +20,7 @@ test('busca global da Clínica usa ícone semântico por atalho, não uma lupa g
   assert.match(header, /Glosas e recursos[^\n]+icon: FileWarning/)
   assert.match(header, /Financeiro[^\n]+icon: WalletCards/)
   assert.match(header, /Tabelas TISS[^\n]+icon: FileSpreadsheet/)
-  assert.match(header, /<Icon className="h-4 w-4"/)
+  assert.match(header, /<MedSyncSidebarIcon href=\{item\.to\} fallback=\{Icon\} compact\s*\/>/)
   assert.doesNotMatch(header, /clinicSearchResults[\s\S]{0,1800}<Search className="h-3\.5 w-3\.5"/)
 })
 

@@ -54,7 +54,7 @@ test('XML inclui equipeSadt por item e data concedida de autorização', () => {
   assert.match(xml, /<tiss:grauPart>/)
   assert.match(xml, /<tiss:codProfissional>/)
   assert.match(xml, /<tiss:CBOS>/)
-  assert.match(xml, /guia\?\.campos_tiss\?\.consolidacaoAutorizacao/)
+  assert.match(xml, /sadtProcedureXml\(item, values, Boolean\(guide\?\.campos_tiss\?\.consolidacaoAutorizacao\)\)/)
   assert.match(xml, /autorizacao_informada/)
   assert.match(edge, /itemProfessionalIds/)
   assert.match(edge, /profissional_execucao/)

@@ -17,19 +17,19 @@ test('Atendimento concentra ações clínicas do episódio que estavam no Prontu
     assert.match(atendimento, new RegExp(`value:'${tab}'`))
   }
   assert.match(atendimento, /Registrar no episódio atual/)
-  assert.match(atendimento, /Prontuário longitudinal/)
+  assert.match(atendimento, /<Link to=\{\x27\/clinica\/prontuario\?paciente=[^\n]+Abrir prontuário<\/Link>/)
 })
 
 test('Prontuário fica em modo longitudinal e direciona escrita para Atendimento', () => {
   assert.match(prontuario, /const somenteLeitura = true/)
-  assert.match(prontuario, /Registrar no Atendimento/)
+  assert.match(prontuario, /somenteLeitura && <ClinicFormHint>[^\n]+<Link to=\{\x27\/clinica\/atendimentos\?paciente=[^\n]+atendimento deste episódio<\/Link>/)
   for (const tab of ['triagem','anamnese','procedimentos','avaliacoes','laudos','documentos','encerramento']) {
     assert.doesNotMatch(prontuario, new RegExp(`value: '${tab}'`))
   }
 })
 
 test('Convênio configura código de cobrança separado do Tipo de Atendimento TISS', () => {
-  assert.match(convenios, /Códigos de cobrança/)
+  assert.match(convenios, /Código operacional por tipo de atendimento \(legado\)/)
   assert.match(convenios, /Código de cobrança da operadora/)
   assert.match(convenios, /Ex.: consulta 56509, terapia 975249/)
   assert.match(convenios, /TUSS 22 correspondente \(opcional\)/)

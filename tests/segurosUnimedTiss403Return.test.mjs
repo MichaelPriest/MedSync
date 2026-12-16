@@ -47,5 +47,5 @@ test('Seguros Unimed 4.03 lê pagamento real, débitos/créditos e líquido do W
   assert.equal(result.payload.totais.valor_debitos, 5)
   assert.equal(result.payload.totais.valor_creditos, 0)
   assert.equal(result.payload.totais.valor_liquido, 270)
-  assert.deepEqual(result.payload.debitos_creditos, [{ indicador: 'D', tipo: '01', descricao: 'IRRF', valor: 5 }])
+  assert.deepEqual(result.payload.debitos_creditos, [{ indicador: 'D', tipo: '01', tipo_debito_credito: '01', codigo: '', descricao: 'IRRF', valor: 5, data: '' }])
 })

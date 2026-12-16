@@ -26,7 +26,7 @@ test('atalho de configurações respeita o mesmo papel exigido pela rota', () =>
 })
 
 test('header usa o loading real do TenantContext para o seletor de unidade', () => {
-  assert.match(tenantContext, /loading,\s*\n\s*tenantError/)
+  assert.match(tenantContext, /loading: loading \|\| authLoading \|\| Boolean\(user\?\.id && profile\?\.tenant_id && !tenantScopeValid && !tenantError\),\s*tenantError/)
   assert.match(header, /loading:\s*loadingUnidades/)
   assert.match(header, /disabled=\{loadingUnidades\}/)
 })

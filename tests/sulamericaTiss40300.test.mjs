@@ -25,7 +25,7 @@ test('provider não inventa serviços não documentados', () => {
 
 test('configuração usa login e senha apenas no cabeçalho TISS', () => {
   assert.match(migration, /'BASIC',[\s\S]*'TISS_HEADER'/)
-  assert.match(integration, /provider === 'SULAMERICA' \? 'TISS_HEADER'/)
+  assert.match(integration, /\['SULAMERICA','CAREPLUS'\]\.includes\(provider\) \? 'TISS_HEADER' : requestedBasicAuthMode/)
   assert.match(settings, /loginPrestador/)
   assert.match(settings, /senhaPrestador/)
 })

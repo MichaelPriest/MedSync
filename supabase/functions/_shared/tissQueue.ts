@@ -34,7 +34,6 @@ export const classifyIncomingTissResponse = ({
   xml,
   httpStatus,
   messageType,
-  expectedType,
   requestProtocol,
   responseProtocol,
   demonstrative,
@@ -43,7 +42,7 @@ export const classifyIncomingTissResponse = ({
   const source = String(xml || '')
   // O tipo detectado no XML de resposta prevalece sobre o tipo da solicitação enviada.
   // A operadora pode responder com recibo, status ou erro em vez do demonstrativo esperado.
-  const normalizedType = String(messageType || expectedType || '')
+  const normalizedType = String(messageType || 'DESCONHECIDO')
 
   if (metadataExtra?.registro_teste === true) {
     return {
@@ -85,23 +84,12 @@ export const classifyIncomingTissResponse = ({
     }
   }
 
-  if (['DESCONHECIDO', 'DEMONSTRATIVOS_RETORNO', 'RECURSO_GLOSA'].includes(normalizedType)) {
+  if (!EXPECTED_DEMONSTRATIVE_TYPES.has(normalizedType) && !RESOURCE_RETURN_TYPES.has(normalizedType)) {
     return {
       code: TISS_RETURN_CLASSIFICATION.REVISAO,
       queueStatus: 'pendente',
       actionRequired: true,
       reason: 'Tipo de mensagem TISS não reconhecido como retorno financeiro suportado; exige revisão sem aplicação automática.',
-    }
-  }
-
-  if (normalizedType === 'STATUS_PROTOCOLO' || messageType === 'STATUS_PROTOCOLO') {
-    return {
-      code: TISS_RETURN_CLASSIFICATION.TECNICO_INFORMATIVO,
-      // Consulta de situação não é demonstrativo financeiro, mesmo que contenha
-      // valorTotalLote ou dados de guias. Deve ser processada apenas para histórico.
-      queueStatus: 'pendente',
-      actionRequired: false,
-      reason: 'Consulta de situação do protocolo: atualização operacional sem aplicação financeira.',
     }
   }
 
