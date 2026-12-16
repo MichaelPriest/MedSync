@@ -87,3 +87,8 @@ As credenciais ficam exclusivamente nas Environment Variables do projeto `med-sy
 O relay usa `smtp.gmail.com`, porta `587`, `STARTTLS` e `AUTH LOGIN`. A senha normal da conta Google não deve ser usada nem versionada.
 
 O endereço do sistema nos links usa `MEDSYNC_APP_URL` no Supabase quando definido e, como fallback de produção, `https://medsyncconciliacao.vercel.app`.
+
+
+## Complemento de revisão — 16/12/2026
+
+Critério de regressão: reprocessamento idempotente não deve duplicar aviso de um mesmo evento; falha de notificação não deve reverter crédito já materializado. Não houve novo teste SMTP nesta revisão.
