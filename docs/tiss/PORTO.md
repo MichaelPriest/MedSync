@@ -130,7 +130,7 @@ Identidades fornecidas pelos XMLs:
 
 Esses códigos não substituem a homologação individual do WebService. Login e senha/chave de transmissão são segredos operacionais: não ficam neste documento, em migrations, commits ou logs. Devem ser provisionados apenas na configuração segura do Supabase.
 
-A migration `20260906020500_tiss_porto_provider_identity.sql` registra somente os códigos não secretos, versão `4.01.00`, canal `DIRECT` e modo `TISS_HEADER`.
+A migration `IDENTIFICADOR_EXEMPLO_tiss_porto_provider_identity.sql` registra somente os códigos não secretos, versão `4.01.00`, canal `DIRECT` e modo `TISS_HEADER`.
 
 ## Rollout seguro
 
