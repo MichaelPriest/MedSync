@@ -22,6 +22,7 @@ import {
 import { ClinicModal, ClinicStepper, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
 import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
 import { useTenant } from '../../../contexts/TenantContext'
+import { useAuth } from '../../../contexts/AuthContext'
 import { notify } from '../../../lib/notify'
 import { clinicConfirm, clinicSuccess, clinicWarning } from '../../../lib/clinicFeedback'
 import {
@@ -30,6 +31,7 @@ import {
   criarLotesClinica,
   consultarStatusProtocoloLoteClinica,
   enviarLoteWebserviceClinica,
+  recuperarTransmissaoClinica,
   gerarXmlLoteClinica,
   importarRetornoPortalClinica,
   listarGuiasClinica,
@@ -100,6 +102,7 @@ const steps = [
 
 export default function LotesClinicaTiss() {
   const { tenantAtual, unidadeAtual } = useTenant()
+  const { profile } = useAuth()
   const [guias, setGuias] = useState([])
   const [lotes, setLotes] = useState([])
   const [selecionadas, setSelecionadas] = useState([])
@@ -612,10 +615,31 @@ export default function LotesClinicaTiss() {
           : 'O lote foi enviado e está aguardando protocolo.',
       )
     } catch (error) {
-      notify.error(error.message || 'Falha ao transmitir o lote pelo WebService.')
+      await carregar()
+      notify.error(error.message || 'Falha ao transmitir o lote pelo WebService. Confira a tentativa antes de reenviar.')
     } finally {
       setTransmitindo(false)
     }
+  }
+
+  const recuperarRecibo = async (event) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file || !loteSelecionado || profile?.role !== 'admin_grupo') return
+    if (file.size > 25 * 1024 * 1024) { notify.error('Recibo excede 25 MB.'); return }
+    if (!await clinicConfirm({title:'Confirmar recebimento do lote?',text:'O recibo será validado contra o lote e suas guias. Nenhuma nova transmissão será efetuada.',confirmText:'Validar e recuperar'})) return
+    setTransmitindo(true)
+    try {
+      const bytes = await file.arrayBuffer()
+      const utf8 = new TextDecoder('utf-8',{fatal:true})
+      let xml
+      try { xml = utf8.decode(bytes) } catch { xml = new TextDecoder('windows-1252').decode(bytes) }
+      const response = await recuperarTransmissaoClinica({lote:loteSelecionado,xmlContent:xml})
+      await carregar()
+      await clinicSuccess('Recibo recuperado', 'Protocolo '+response.protocolo+' vinculado ao lote e às guias. Nenhum valor financeiro alterado.')
+    } catch (error) {
+      notify.error(error.message || 'Não foi possível recuperar o recibo.')
+    } finally { setTransmitindo(false) }
   }
 
   const consultarStatusWebservice = async () => {
@@ -629,7 +653,7 @@ export default function LotesClinicaTiss() {
       await carregar()
       await clinicSuccess(
         'Status consultado',
-        `Protocolo ${resposta?.protocolo || loteSelecionado.protocolo}: ${resposta?.situacao || 'resposta recebida'}. O XML de retorno foi encaminhado ao motor da Conciliação para aplicar valores e glosas.`,
+        `Protocolo ${resposta?.protocolo || loteSelecionado.protocolo}: ${resposta?.situacao_label || resposta?.situacao || 'resposta recebida'}. Consulta operacional, sem alterar pagamento ou glosa. Os valores dependem do demonstrativo oficial.`,
       )
     } catch (error) {
       notify.error(error.message || 'Falha ao consultar o status do protocolo.')
@@ -810,6 +834,7 @@ export default function LotesClinicaTiss() {
                 <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Lote</p>
                 <div className="mt-2 flex items-center justify-between gap-2"><p className="text-lg font-extrabold text-slate-950">#{loteSelecionado.numero_lote}</p><ClinicStatusBadge tone={statusTone[loteSelecionado.status] || 'slate'}>{loteSelecionado.status}</ClinicStatusBadge></div>
               </div>
+              {loteSelecionado.metadata?.envio_webservice?.estado === 'resultado_incerto' && <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"><strong>Transmissão com resultado incerto</strong><p className="mt-1">Não gere, cancele ou reenvie o lote. Confira o recebimento diretamente com a operadora; a tentativa anterior permanece registrada.</p>{profile?.role === 'admin_grupo' && <label className={`${clinicSecondaryButtonClass} mt-2 cursor-pointer`}><Upload className="h-4 w-4"/>Recuperar pelo recibo XML<input type="file" accept=".xml,text/xml,application/xml" className="hidden" disabled={transmitindo} onChange={recuperarRecibo}/></label>}</div>}
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-lg border border-slate-200 p-3"><p className="text-[10px] text-slate-400">Operadora</p><p className="mt-1 text-xs font-bold text-slate-800">{loteSelecionado.convenios?.nome || '—'}</p></div>
                 <div className="rounded-lg border border-slate-200 p-3"><p className="text-[10px] text-slate-400">Versão TISS</p><p className="mt-1 text-xs font-bold text-slate-800">{loteSelecionado.versao_tiss || '—'}</p></div>
@@ -838,6 +863,7 @@ export default function LotesClinicaTiss() {
                       <ClinicStatusBadge tone={loteSelecionado.protocolo ? 'violet' : 'slate'}>{loteSelecionado.protocolo ? 'Registrado' : 'Pendente'}</ClinicStatusBadge>
                     </div>
                     <p className="mt-1 break-all text-[11px] font-semibold text-slate-700">{loteSelecionado.protocolo || 'Nenhum protocolo registrado'}</p>
+                    {loteSelecionado.resposta_tiss?.status_protocolo?.validado_xsd && <div className="mt-2 rounded border border-blue-100 p-2 text-xs text-slate-700"><strong>{loteSelecionado.resposta_tiss.status_protocolo.situacao_label}</strong><p>Última consulta: {new Date(loteSelecionado.resposta_tiss.status_protocolo.consultado_em).toLocaleString('pt-BR')}</p><p className="mt-1 text-[10px]">Consulta informativa: não confirma pagamento ou glosa financeira. Os demonstrativos financeiros são tratados pelo motor da Conciliação.</p></div>}
                     <p className="mt-1 text-[11px] text-slate-500">Envio: {loteSelecionado.portal_enviado_em || loteSelecionado.data_envio ? new Date(loteSelecionado.portal_enviado_em || loteSelecionado.data_envio).toLocaleString('pt-BR') : 'Data não registrada'}</p>
                   </div>
                   <div className="rounded-lg bg-slate-50 p-3 sm:col-span-2">
@@ -1002,7 +1028,7 @@ export default function LotesClinicaTiss() {
 
                     <button
                       type="button"
-                      disabled={transmitindo || ['enviado','protocolado','processado','cancelado'].includes(loteSelecionado.status)}
+                      disabled={transmitindo || ['enviado','protocolado','processado','cancelado'].includes(loteSelecionado.status) || loteSelecionado.metadata?.envio_webservice?.estado === 'resultado_incerto'}
                       onClick={gerarXml}
                       className={`${clinicSecondaryButtonClass} w-full`}
                     >
@@ -1016,7 +1042,7 @@ export default function LotesClinicaTiss() {
                       </button>
                     )}
 
-                    {['rascunho', 'pronto_envio'].includes(loteSelecionado.status) && (
+                    {['rascunho', 'pronto_envio'].includes(loteSelecionado.status) && loteSelecionado.metadata?.envio_webservice?.estado !== 'resultado_incerto' && (
                       <button type="button" disabled={transmitindo || abrindoEdicao}
                         onClick={() => editarLoteAberto(loteSelecionado)}
                         className={`${clinicPrimaryButtonClass} w-full`}>
@@ -1040,7 +1066,7 @@ export default function LotesClinicaTiss() {
                       </div>
                     )}
 
-                    {['rascunho', 'pronto_envio'].includes(loteSelecionado.status) && (
+                    {['rascunho', 'pronto_envio'].includes(loteSelecionado.status) && loteSelecionado.metadata?.envio_webservice?.estado !== 'resultado_incerto' && (
                       <button
                         type="button"
                         disabled={transmitindo}
@@ -1089,7 +1115,7 @@ export default function LotesClinicaTiss() {
                       </>
                     ) : (
                       <>
-                        {!loteSelecionado.protocolo && (
+                        {!loteSelecionado.protocolo && loteSelecionado.metadata?.envio_webservice?.estado !== 'resultado_incerto' && (
                           <button
                             type="button"
                             disabled={transmitindo || !loteSelecionado.xml_enviado || loteEmSimulacao(loteSelecionado) || loteSelecionado.status === 'cancelado'}

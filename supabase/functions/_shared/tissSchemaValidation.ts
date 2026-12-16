@@ -11,25 +11,41 @@ import {
   TISS_XSD_401_MAIN,
   TISS_XSD_401_SOURCE_MANIFEST_SHA256,
   TISS_XSD_401_VERSION,
-  type TissXsd401Filename,
 } from './tissSchemas401.generated.ts'
 import {
   TISS_XSD_403_GZIP_BASE64_CHUNKS,
   TISS_XSD_403_MAIN,
   TISS_XSD_403_SOURCE_MANIFEST_SHA256,
   TISS_XSD_403_VERSION,
-  type TissXsd403Filename,
 } from './tissSchemas403.generated.ts'
+
+import {
+  TISS_XSD_402_GZIP_BASE64_CHUNKS,
+  TISS_XSD_402_MAIN,
+  TISS_XSD_402_SOURCE_MANIFEST_SHA256,
+  TISS_XSD_402_VERSION,
+} from './tissSchemas402.generated.ts'
+import { TISS_PACKAGED_XSD_VERSIONS } from './tissSchemaAvailability.mjs'
 
 const TISS_NAMESPACE = 'http://www.ans.gov.br/padroes/tiss/schemas'
 const trim = (value: unknown) => String(value ?? '').trim()
-const schemaNames = new Set<string>([...Object.keys(TISS_XSD_401_GZIP_BASE64_CHUNKS), ...Object.keys(TISS_XSD_403_GZIP_BASE64_CHUNKS)])
+type SchemaBundle = { chunks: Readonly<Record<string, readonly string[]>>; ws: string; message: string; manifest: string }
+const schemaBundles: Record<string, SchemaBundle> = {
+  [TISS_XSD_401_VERSION]: { chunks: TISS_XSD_401_GZIP_BASE64_CHUNKS, ws: TISS_XSD_401_MAIN, message: 'tissV4_01_00.xsd', manifest: TISS_XSD_401_SOURCE_MANIFEST_SHA256 },
+  [TISS_XSD_402_VERSION]: { chunks: TISS_XSD_402_GZIP_BASE64_CHUNKS, ws: TISS_XSD_402_MAIN, message: 'tissV4_02_00.xsd', manifest: TISS_XSD_402_SOURCE_MANIFEST_SHA256 },
+  [TISS_XSD_403_VERSION]: { chunks: TISS_XSD_403_GZIP_BASE64_CHUNKS, ws: TISS_XSD_403_MAIN, message: 'tissV4_03_00.xsd', manifest: TISS_XSD_403_SOURCE_MANIFEST_SHA256 },
+}
+const availableBundle = (version: string) => {
+  const bundle = Object.hasOwn(schemaBundles, version) ? schemaBundles[version] : null
+  return TISS_PACKAGED_XSD_VERSIONS.includes(version) && bundle?.manifest && bundle.chunks[bundle.ws]?.length && bundle.chunks[bundle.message]?.length ? bundle : null
+}
+// libxml resolves relative imports synchronously during schema compilation.
+// The context prevents common filenames (signature schemas) from crossing versions.
+let activeSchemaVersion = ''
 const schemaBytes = new Map<string, Uint8Array>()
 const fileDescriptors = new Map<number, { bytes: Uint8Array; offset: number }>()
 let nextDescriptor = 1
 let inputProviderReady = false
-const TISS_XSD_401_MESSAGE_MAIN = 'tissV4_01_00.xsd'
-const TISS_XSD_403_MESSAGE_MAIN = 'tissV4_03_00.xsd'
 const validators = new Map<string, XsdValidator>()
 
 const decodeBase64 = (value: string) => Uint8Array.from(atob(value), (char) => char.charCodeAt(0))
@@ -40,17 +56,16 @@ const basename = (value: string) => {
   try { return decodeURIComponent(encoded) } catch { return encoded }
 }
 
-const bytesForSchema = (name: string) => {
+const bytesForSchema = (name: string, explicitVersion = '') => {
   const file = basename(name)
-  if (!schemaNames.has(file)) return null
-  const bundle403 = Object.prototype.hasOwnProperty.call(TISS_XSD_403_GZIP_BASE64_CHUNKS, file)
-  const bundleVersion = bundle403 ? TISS_XSD_403_VERSION : TISS_XSD_401_VERSION
-  const cacheKey = `${bundleVersion}:${file}`
+  const versionFromUrl = String(name).match(/tiss:\/\/medsync\/(4\.0[123]\.00)\//)?.[1]
+  const version = explicitVersion || versionFromUrl || activeSchemaVersion
+  const bundle = availableBundle(version)
+  if (!bundle || !Object.hasOwn(bundle.chunks, file)) return null
+  const cacheKey = `${version}:${file}`
   const cached = schemaBytes.get(cacheKey)
   if (cached) return cached
-  const encoded = bundle403
-    ? TISS_XSD_403_GZIP_BASE64_CHUNKS[file as TissXsd403Filename].join('')
-    : TISS_XSD_401_GZIP_BASE64_CHUNKS[file as TissXsd401Filename]?.join('')
+  const encoded = bundle.chunks[file]?.join('')
   if (!encoded) return null
   const bytes = ungzip(decodeBase64(encoded))
   schemaBytes.set(cacheKey, bytes)
@@ -90,16 +105,19 @@ const getValidator = (version: string, mainSchema: string) => {
   const cached = validators.get(cacheKey)
   if (cached) return cached
   ensureInputProvider()
-  const main = bytesForSchema(mainSchema)
+  const main = bytesForSchema(mainSchema, version)
   if (!main) throw new Error(`Schema principal TISS ${version} não disponível no bundle runtime: ${mainSchema}.`)
   const schemaDocument = XmlDocument.fromBuffer(main, {
     url: `tiss://medsync/${version}/${mainSchema}`,
   })
+  const previousVersion = activeSchemaVersion
+  activeSchemaVersion = version
   try {
     const validator = XsdValidator.fromDoc(schemaDocument)
     validators.set(cacheKey, validator)
     return validator
   } finally {
+    activeSchemaVersion = previousVersion
     schemaDocument.dispose()
   }
 }
@@ -186,16 +204,15 @@ export type TissSchemaValidationResult = {
 
 export const validateTissPayload = (xml: string, version: string): TissSchemaValidationResult => {
   const supportedVersion = normalizeVersion(version)
-  const is401 = supportedVersion === TISS_XSD_401_VERSION
-  const is403 = supportedVersion === TISS_XSD_403_VERSION
-  if (!is401 && !is403) throw new HttpError(400, `Validação XSD oficial não disponível para TISS ${version}.`)
+  const bundle = availableBundle(supportedVersion)
+  if (!bundle) throw new HttpError(400, `Validação XSD oficial não disponível para TISS ${version}.`)
   const raw = trim(xml)
+  if (/<!DOCTYPE|<!ENTITY/i.test(raw)) throw new HttpError(400, 'DTD e entidades XML não são permitidas.')
   if (!raw.startsWith('<')) throw new HttpError(400, 'Payload TISS não é um XML válido para validação XSD.')
   const payload = extractSoapPayload(raw)
   const root = payload.match(/^\s*(?:<\?xml[^>]*>\s*)?<((?:[\w.-]+:)?[\w.-]+)/i)?.[1] || null
   const localRoot = String(root || '').split(':').pop() || ''
-  const messageSchema = is403 ? TISS_XSD_403_MESSAGE_MAIN : TISS_XSD_401_MESSAGE_MAIN
-  const mainSchema = localRoot === 'mensagemTISS' ? messageSchema : (is403 ? TISS_XSD_403_MAIN : TISS_XSD_401_MAIN)
+  const mainSchema = localRoot === 'mensagemTISS' ? bundle.message : bundle.ws
   const document = XmlDocument.fromString(payload)
   try {
     getValidator(supportedVersion, mainSchema).validate(document)
@@ -213,7 +230,7 @@ export const validateTissPayload = (xml: string, version: string): TissSchemaVal
     validated: true,
     version: supportedVersion,
     schema: mainSchema,
-    source_manifest_sha256: is403 ? TISS_XSD_403_SOURCE_MANIFEST_SHA256 : TISS_XSD_401_SOURCE_MANIFEST_SHA256,
+    source_manifest_sha256: bundle.manifest,
     root,
   }
 }
@@ -232,7 +249,7 @@ export const assertTissPayloadBeforeTransport = (config: any, xml: string): Tiss
     )
   }
   const effectiveVersion = detectedVersion || configuredVersion
-  if (effectiveVersion !== TISS_XSD_401_VERSION && effectiveVersion !== TISS_XSD_403_VERSION) {
+  if (!availableBundle(effectiveVersion)) {
     throw new HttpError(400, `Validação XSD oficial indisponível para TISS ${effectiveVersion || 'não identificada'}. O XML não pode ser liberado nem transmitido sem o schema exato da ANS.`)
   }
   return validateTissPayload(xml, effectiveVersion)

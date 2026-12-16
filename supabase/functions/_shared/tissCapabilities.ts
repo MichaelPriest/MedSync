@@ -1,24 +1,15 @@
 import { assertTissVersion, TISS_DEFAULT_VERSION } from './tiss.ts'
+import { TISS_WEBSERVICE_IDS, tissServiceMetadata, tissServiceMatrix, TISS_PACKAGED_XSD_VERSIONS } from './tissWebserviceCatalog.mjs'
 
-export const TISS_WEBSERVICE_CAPABILITIES = Object.freeze({
-  RECURSO_GLOSA: 'recurso_glosa',
-  SOLICITACAO_DEMONSTRATIVO_RETORNO: 'solicitacao_demonstrativo_retorno',
-  STATUS_RECURSO_GLOSA: 'status_recurso_glosa',
-})
-
-const WSDL_BASE: Record<string, string> = Object.freeze({
-  [TISS_WEBSERVICE_CAPABILITIES.RECURSO_GLOSA]: 'tissRecursoGlosa',
-  [TISS_WEBSERVICE_CAPABILITIES.SOLICITACAO_DEMONSTRATIVO_RETORNO]: 'tissSolicitacaoDemonstrativoRetorno',
-  [TISS_WEBSERVICE_CAPABILITIES.STATUS_RECURSO_GLOSA]: 'tissSolicitacaoStatusRecursoGlosa',
-})
-
-const versionToken = (version: string) => `V${version.replaceAll('.', '_')}`
+export const TISS_WEBSERVICE_CAPABILITIES = TISS_WEBSERVICE_IDS
+export { TISS_PACKAGED_XSD_VERSIONS }
+export const publicTissWebserviceCatalog = (versions: readonly string[]) => versions.map(version => ({ version, services: tissServiceMatrix(version) }))
 
 export const tissWsdlFor = (versionValue: unknown, service: string) => {
   const version = assertTissVersion(versionValue || TISS_DEFAULT_VERSION)
-  const base = WSDL_BASE[service]
-  if (!base) throw Object.assign(new Error(`Serviço TISS não catalogado: ${service}.`), { status: 400 })
-  return `${base}${versionToken(version)}.wsdl`
+  const metadata = tissServiceMetadata(version, service)
+  if (!metadata) throw Object.assign(new Error(`Serviço TISS não catalogado: ${service} na versão ${version}.`), { status: 400 })
+  return metadata.wsdl
 }
 
 export const assertTissWebServiceCapability = (versionValue: unknown, service: string) => {

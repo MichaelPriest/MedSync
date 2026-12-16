@@ -41,7 +41,7 @@ const canonicalVersion = (value = '') => {
 
 const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const tagRegex = (tag, global = false) => new RegExp(
-  `<(?:[A-Za-z_][\\w.-]*:)?${escapeRegex(tag)}\b[^>]*>([\\s\\S]*?)<\\/(?:[A-Za-z_][\\w.-]*:)?${escapeRegex(tag)}\\s*>`,
+  `<(?:[A-Za-z_][\\w.-]*:)?${escapeRegex(tag)}(?=[\\s>])[^>]*>([\\s\\S]*?)<\\/(?:[A-Za-z_][\\w.-]*:)?${escapeRegex(tag)}\\s*>`,
   global ? 'gi' : 'i',
 )
 const first = (xml, tags = []) => {
@@ -98,7 +98,7 @@ export const detectTissReturnType = (xml) => {
   if (/(?:<|:)(?:respostaRecursoGlosa|glosaRecibo|glosaReciboOdonto|reciboGlosa|reciboGlosaOdonto)\b/i.test(source)) return TISS_RETURN_TYPES.RETORNO_RECURSO_GLOSA
   if (/(?:<|:)(?:situacaoProtocoloRecurso|situacaoRecursoGlosa|statusRecursoGlosa)\b/i.test(source)) return TISS_RETURN_TYPES.STATUS_RECURSO_GLOSA
   if (/(?:<|:)(?:mensagemErro|Fault)\b/i.test(source) || /(?:<|:)(?:codigoErro|codigoFalha)\b/i.test(source)) return TISS_RETURN_TYPES.ERRO_NEGOCIO
-  if (/(?:<|:)(?:recebimentoLote|recebimentoAnexo|recebimentoRecursoGlosa|protocoloRecebimento|protocoloRecebimentoAnexo|reciboCancelaGuia|reciboComunicacao|recebimentoDocumentos|reciboDocumento|respostaElegibilidade|reciboElegibilidade|autorizacaoServicos|situacaoAutorizacao|situacaoProtocoloAnexo)\b/i.test(source)) return TISS_RETURN_TYPES.RETORNO_TECNICO_INFORMATIVO
+  if (/(?:<|:)(?:recebimentoLote|recebimentoAnexo|recebimentoRecursoGlosa|protocoloRecebimento|protocoloRecebimentoAnexo|reciboCancelaGuia|reciboComunicacao|recebimentoDocumentos|recebimentoDocumento|reciboDocumentos|reciboDocumento|respostaElegibilidade|reciboElegibilidade|autorizacaoServicos|autorizacaoServico|autorizacaoProcedimento|situacaoAutorizacao|situacaoProtocoloAnexo)\b/i.test(source)) return TISS_RETURN_TYPES.RETORNO_TECNICO_INFORMATIVO
   if (/(?:<|:)operadoraParaPrestador\b/i.test(source)) return TISS_RETURN_TYPES.RETORNO_TECNICO_INFORMATIVO
   return null
 }
@@ -378,15 +378,21 @@ const normalizePayment = (xml) => {
   const valorProcessadoMovimentos = movimentos.reduce((sum, item) => sum + money(item.valor_processado), 0)
   const valorLiberadoMovimentos = movimentos.reduce((sum, item) => sum + money(item.valor_liberado), 0)
   const valorGlosaMovimentos = movimentos.reduce((sum, item) => sum + money(item.valor_glosa), 0)
-  const debitos_creditos = blocks(scope, ['debitosCreditos', 'debitosCreditosContratado', 'debitosCreditosDemonstrativo']).map((item) => ({
+  const normalizeDebitCredit = (item, paymentDate = '') => ({
     indicador: first(item, ['indicador']),
     tipo: first(item, ['tipoDebitoCredito']),
     tipo_debito_credito: first(item, ['tipoDebitoCredito']),
     codigo: first(item, ['codigoDbCr', 'codigoDebitoCredito', 'codigoTributo', 'codigo']),
     descricao: first(item, ['descricaoDbCr', 'descricaoDebitoCredito', 'descricao']),
     valor: firstMoney(item, ['valorDbCr', 'valorDebitoCredito', 'valor']),
-    data: first(item, ['dataPagamento', 'data']),
-  }))
+    data: first(item, ['dataPagamento', 'data']) || paymentDate,
+  })
+  // Prefer per-date itemization to the repeated aggregate disclosure.
+  const datedDebitCredits = paymentGroups.flatMap(group => {
+    const date = first(blocks(group, ['dadosPagamento'])[0] || group, ['dataPagamento'])
+    return blocks(group, ['debitosCreditosPorData']).flatMap(block => blocks(block, ['debitosCreditos', 'debitosCreditosContratado', 'debitosCreditosDemonstrativo']).map(item => normalizeDebitCredit(item, date)))
+  })
+  const debitos_creditos = datedDebitCredits.length ? datedDebitCredits : blocks(scope, ['debitosCreditos', 'debitosCreditosContratado', 'debitosCreditosDemonstrativo']).map(item => normalizeDebitCredit(item))
   const valorTributos = debitos_creditos
     .filter((item) => ['D', '1', 'DEBITO', 'DÉBITO'].includes(String(item.indicador || '').trim().toUpperCase()) &&
       ['01', '02', '03', '04', '05', '06'].includes(String(item.tipo_debito_credito || '').trim()))
@@ -410,6 +416,13 @@ const normalizePayment = (xml) => {
       valor_creditos: firstMoney(liquidTotalsScope, ['totalCreditosdemonstrativo', 'totalCreditosDemonstrativo']),
       valor_liquido: firstMoney(liquidTotalsScope, ['valorLiberadoDemonstrativo', 'valorLiquidoDemonstrativo', 'valorRecebidoDemonstrativo']),
     },
+    // Operational reporting uses protocol-level values, without changing the declared financial totals.
+    totais_operacionais: paymentGroups.some(group => blocks(group, ['relacaoProtocolos']).length > 0) ? {
+      valor_informado: Number(valorInformadoMovimentos.toFixed(2)),
+      valor_processado: Number(valorProcessadoMovimentos.toFixed(2)),
+      valor_liberado: Number(valorLiberadoMovimentos.toFixed(2)),
+      valor_glosa: Number(valorGlosaMovimentos.toFixed(2)),
+    } : null,
     movimentos,
     guias,
     debitos_creditos,
@@ -529,7 +542,13 @@ const normalizeStatusProtocol = (xml) => {
         situacao_protocolo_label: status.label,
         terminal: status.terminal,
         sucesso: status.success,
+        // In official 4.x this is a complex type, not a scalar. Keep operational totals
+        // apart from the financial contract (which must remain zero for status replies).
         valor_total_lote_informativo: firstMoney(detail, ['valorTotalLote']),
+        valores_operacionais: (() => {
+          const scope = blocks(detail, ['valorTotalLote'])[0] || ''
+          return { valor_processado: firstMoney(scope, ['valorProcessado']), valor_glosa: firstMoney(scope, ['valorGlosa']), valor_liberado: firstMoney(scope, ['valorLiberado']) }
+        })(),
         totais: {
           valor_informado: 0,
           valor_processado: 0,
@@ -552,6 +571,7 @@ const normalizeStatusProtocol = (xml) => {
     terminal: Boolean(firstGroup.terminal),
     sucesso: Boolean(firstGroup.sucesso),
     valor_total_lote_informativo: firstGroup.valor_total_lote_informativo || 0,
+    valores_operacionais: firstGroup.valores_operacionais || {},
     totais: { valor_informado: 0, valor_processado: 0, valor_liberado: 0, valor_glosa: 0 },
     analises,
     guias: analises.flatMap((item) => item.guias || []),
@@ -563,7 +583,7 @@ const normalizeTechnicalReturn = (xml, type) => {
   const errorScope = blocks(xml, ['mensagemErro', 'Fault'])[0] || xml
   const receiptScope = blocks(xml, [
     'protocoloRecebimento', 'protocoloRecebimentoAnexo', 'reciboCancelaGuia',
-    'reciboComunicacao', 'reciboDocumento', 'reciboElegibilidade',
+    'reciboComunicacao', 'reciboDocumentos', 'reciboDocumento', 'reciboElegibilidade',
     'recebimentoLote', 'recebimentoAnexo', 'recebimentoRecursoGlosa',
     'situacaoProtocoloAnexo', 'situacaoAutorizacao', 'autorizacaoServicos',
   ])[0] || xml

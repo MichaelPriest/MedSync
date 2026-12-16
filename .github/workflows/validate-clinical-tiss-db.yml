@@ -1,0 +1,39 @@
+name: Validate clinical TISS database (isolated)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/**'
+      - 'tests/sql/clinica_tiss_*.sql'
+      - '.github/workflows/validate-clinical-tiss-db.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  transaction:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: tiss_fixture
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: fixture_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d tiss_fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test migration using synthetic data only
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGDATABASE: tiss_fixture
+          PGPASSWORD: fixture_only
+        run: psql -v ON_ERROR_STOP=1 -f tests/sql/clinica_tiss_solicitacao_previa.sql

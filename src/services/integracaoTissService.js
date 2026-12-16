@@ -24,6 +24,45 @@ const invoke = async (body) => {
 const comUnidade = (unidadeId) => unidadeId ? { unidade_id: unidadeId } : {}
 
 class IntegracaoTissService {
+  async obterCapacidades(convenioId, unidadeId = null) {
+    return invoke({ acao: 'capacidades', convenio_id: convenioId, ...comUnidade(unidadeId) })
+  }
+
+  async validarXmlWebserviceClinica(convenioId, { versao, servico, xml, direcao = 'envio' }) {
+    return invoke({ acao: 'validar_xml_webservice_clinica', convenio_id: convenioId, versao_tiss: versao, servico, xml_content: xml, direcao })
+  }
+
+  async simularWebserviceClinica({ versao, servico }) {
+    return invoke({ acao: 'simular_webservice_clinica', versao_tiss: versao, servico })
+  }
+
+  async prepararDocumentoClinica({ guia, anexoId, naturezaGuia, tipoDocumento, codigoPrestador = '' }) {
+    return invoke({ acao: 'preparar_documento_clinica', convenio_id: guia.convenio_id, unidade_id: guia.unidade_id || undefined, clinica_guia_id: guia.id, anexo_id: anexoId, natureza_guia: naturezaGuia, tipo_documento: tipoDocumento, codigo_prestador_operadora: codigoPrestador || undefined })
+  }
+
+  async prepararCancelamentoClinica({ guia, naturezaGuia, codigoPrestador = '' }) {
+    return invoke({ acao: 'preparar_cancelamento_clinica', convenio_id: guia.convenio_id, unidade_id: guia.unidade_id || undefined, clinica_guia_id: guia.id, natureza_guia: naturezaGuia, codigo_prestador_operadora: codigoPrestador || undefined })
+  }
+
+  async solicitacaoPreviaTiss(acao,previa,extras={}) {
+    return invoke({acao,previa_id:previa.id,convenio_id:previa.convenio_id,unidade_id:previa.unidade_id,...extras})
+  }
+  async listarOperacoesClinica(guia) {
+    return invoke({acao:'listar_operacoes_clinica',convenio_id:guia.convenio_id,clinica_guia_id:guia.id,unidade_id:guia.unidade_id})
+  }
+  async recuperarOperacaoClinica(guia,operacao,xml) {
+    return invoke({acao:'recuperar_operacao_clinica',convenio_id:guia.convenio_id,clinica_guia_id:guia.id,unidade_id:guia.unidade_id,operacao_id:operacao.id,ambiente:operacao.ambiente,confirmar_recuperacao:true,xml_content:xml})
+  }
+  async obterServicosClinica(guia) {
+    return invoke({acao:'obter_servicos_clinica',convenio_id:guia.convenio_id,clinica_guia_id:guia.id,unidade_id:guia.unidade_id})
+  }
+  async configurarServicoClinica(guia, servico, ambiente, habilitado) {
+    return invoke({acao:'configurar_servico_clinica',convenio_id:guia.convenio_id,clinica_guia_id:guia.id,unidade_id:guia.unidade_id,servico,ambiente,habilitado})
+  }
+  async enviarServicoClinica({guia,anexoId,naturezaGuia,tipoDocumento,codigoPrestador,confirmacao}) {
+    return invoke({acao:anexoId?'enviar_documento_clinica':'enviar_cancelamento_clinica',convenio_id:guia.convenio_id,clinica_guia_id:guia.id,unidade_id:guia.unidade_id,anexo_id:anexoId||undefined,natureza_guia:naturezaGuia,tipo_documento:tipoDocumento||undefined,codigo_prestador_operadora:codigoPrestador||undefined,confirmacao,confirmar_envio:true})
+  }
+
   async obterConfiguracao(convenioId, unidadeId = null) {
     return invoke({ acao: 'obter_configuracao', convenio_id: convenioId, ...comUnidade(unidadeId) })
   }
@@ -75,6 +114,10 @@ class IntegracaoTissService {
       convenio_id: convenioId,
       ...(xmlContent ? { xml_content: xmlContent } : {}),
     })
+  }
+
+  async recuperarTransmissaoClinica(loteId, convenioId, xmlContent, unidadeId = null) {
+    return invoke({ acao:'recuperar_transmissao_clinica', contexto:'clinica', clinica_lote_id:loteId, convenio_id:convenioId, ...comUnidade(unidadeId), xml_content:xmlContent })
   }
 
   async importarRetornoPortalClinica(loteId, convenioId, xmlContent) {

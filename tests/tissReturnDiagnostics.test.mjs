@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { classifyIncomingTissResponse } from '../supabase/functions/_shared/tissQueue.ts'
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 
@@ -14,10 +15,16 @@ test('fila TISS classifica retorno técnico sem ação financeira', () => {
   assert.match(source, /requer_acao_humana:\s*classification\.actionRequired/)
 })
 
-test('HTTP 4xx/5xx da operadora fica na auditoria e não na fila financeira', () => {
-  const source = read('supabase/functions/_shared/tissQueue.ts')
-  assert.match(source, /Number\(httpStatus \|\| 0\) >= 400/)
-  assert.match(source, /ERRO_OPERADORA[\s\S]*queueStatus:\s*'ignorado'[\s\S]*actionRequired:\s*false/)
+test('HTTP 4xx/5xx da operadora exige revisão e não é financeiro', () => {
+  for (const httpStatus of [400, 403, 500, 503]) {
+    const result = classifyIncomingTissResponse({
+      xml: '<mensagemErro><codigoErro>123</codigoErro></mensagemErro>',
+      httpStatus, messageType: 'DEMONSTRATIVO_PAGAMENTO', responseProtocol: '123',
+    })
+    assert.equal(result.code, 'erro_operadora')
+    assert.equal(result.queueStatus, 'pendente')
+    assert.equal(result.actionRequired, true)
+  }
 })
 
 test('demonstrativo sem conteúdo de negócio é classificado como sem dados', () => {
@@ -68,7 +75,7 @@ test('serviço da caixa abre em modo operacional por padrão', () => {
   const source = read('src/services/tissMensagensService.js')
   assert.match(source, /modo = 'acao'/)
   assert.match(source, /modo === 'auditoria' \? rows : rows\.filter\(exigeAcaoHumana\)/)
-  assert.match(source, /return rows\.filter\(exigeAcaoHumana\)/)
+  assert.match(source, /return comPaginacao \? \{ registros, temProxima: \(data \|\| \[\]\)\.length === tamanho \} : registros/)
 })
 
 test('registros explicitamente marcados como teste não aparecem nem na ação nem na auditoria', () => {
@@ -113,9 +120,34 @@ test('retorno de recurso pode reaproveitar protocolo persistido da solicitação
   assert.match(application, /não trouxe detalhamento suficiente para distribuir os valores com segurança/)
 })
 
-test('situação de demonstrativo é processada antes de sair da fila', () => {
-  const source = read('supabase/functions/_shared/tissQueue.ts')
-  assert.match(source, /messageType === 'SITUACAO_DEMONSTRATIVO_RETORNO'[\s\S]*queueStatus:\s*'pendente'/)
+test('situação de demonstrativo e retornos operacionais nunca entram como financeiro', () => {
+  for (const messageType of ['SITUACAO_DEMONSTRATIVO_RETORNO', 'STATUS_PROTOCOLO', 'STATUS_RECURSO_GLOSA', 'RETORNO_TECNICO_INFORMATIVO']) {
+    const result = classifyIncomingTissResponse({
+      xml: '<retorno><numeroProtocolo>123</numeroProtocolo><valorPago>500</valorPago></retorno>',
+      httpStatus: 200, messageType, expectedType: 'DEMONSTRATIVO_PAGAMENTO', responseProtocol: '123',
+    })
+    assert.equal(result.code, 'tecnico_informativo', messageType)
+    assert.equal(result.queueStatus, 'pendente')
+    assert.equal(result.actionRequired, false)
+  }
+})
+test('tipo ausente ou não suportado exige revisão mesmo com valor e protocolo', () => {
+  for (const messageType of [undefined, '', 'AUTORIZACAO_SERVICOS', 'ENVIO_ANEXO_LOTEGUIAS']) {
+    const result = classifyIncomingTissResponse({
+      xml: '<retorno><valorPago>500</valorPago></retorno>',
+      httpStatus: 200, messageType, expectedType: 'DEMONSTRATIVO_PAGAMENTO', responseProtocol: '123',
+    })
+    assert.equal(result.code, 'revisao', String(messageType))
+    assert.equal(result.actionRequired, true)
+  }
+})
+test('demonstrativo identificado e com dados mantém classificação financeira', () => {
+  const result = classifyIncomingTissResponse({
+    xml: '<demonstrativoPagamento><valorPago>500</valorPago></demonstrativoPagamento>',
+    httpStatus: 200, messageType: 'DEMONSTRATIVO_PAGAMENTO', responseProtocol: '123',
+  })
+  assert.equal(result.code, 'financeiro_valido')
+  assert.equal(result.queueStatus, 'pendente')
 })
 
 test('retorno financeiro manual pendente permanece na visão de ação', () => {

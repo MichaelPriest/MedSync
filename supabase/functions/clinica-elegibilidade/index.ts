@@ -112,7 +112,8 @@ Deno.serve(async (req: Request) => {
     }
 
     const result = payload?.data ?? payload ?? {}
-    const elegivel = result?.elegivel === true
+    if (result?.validado_xsd !== true || typeof result?.elegivel !== 'boolean') throw new HttpError(422, 'Retorno sem validação conclusiva. Elegibilidade anterior preservada.')
+    const elegivel = result.elegivel
     const validade = /^\d{4}-\d{2}-\d{2}$/.test(trim(result?.validade_carteira))
       ? trim(result.validade_carteira)
       : null

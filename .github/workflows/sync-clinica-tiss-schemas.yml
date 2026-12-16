@@ -1,0 +1,55 @@
+name: Sync and validate official clinical TISS schemas
+
+on:
+  push:
+    branches: [feat/clinica-tiss-catalogo]
+    paths:
+      - '.github/workflows/sync-clinica-tiss-schemas.yml'
+      - 'scripts/sync-tiss-clinical-schemas.py'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-clinica-tiss-catalogo
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.ref == 'refs/heads/feat/clinica-tiss-catalogo' && github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/clinica-tiss-catalogo
+          fetch-depth: 0
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Fetch only the official public ANS archives
+        run: python3 scripts/sync-tiss-clinical-schemas.py
+      - name: Verify integrity and offline regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          for version in 4.01.00 4.02.00 4.03.00; do
+            (cd "schemas/tiss/$version" && sha256sum --check SHA256SUMS && sha256sum --check WSDL_SHA256SUMS)
+          done
+          node --test tests/tissVersionCapabilities.test.mjs
+          deno test --node-modules-dir=auto --allow-read --no-check supabase/functions/_shared/tissSchemaValidation.test.ts supabase/functions/_shared/tissClinicalServicePreview.test.ts
+      - name: Publish only verified schema artifacts to feature branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git branch --show-current)" = feat/clinica-tiss-catalogo
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add schemas/tiss/4.01.00 schemas/tiss/4.02.00 schemas/tiss/4.03.00 supabase/functions/_shared/tissSchemas402.generated.ts supabase/functions/_shared/tissSchemaAvailability.mjs
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m 'chore(tiss): incorpora XSD 4.02 e WSDLs oficiais das versões clínicas'
+          git push origin HEAD:feat/clinica-tiss-catalogo

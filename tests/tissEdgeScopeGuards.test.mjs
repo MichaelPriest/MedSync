@@ -1,13 +1,22 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { classifyDemonstrativeResponse, classifyIncomingTissResponse } from '../supabase/functions/_shared/tissQueue.ts'
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 
-test('wrapper genérico de demonstrativos usa somente tipo esperado específico', () => {
-  const source = read('supabase/functions/_shared/tissQueue.ts')
-  assert.match(source, /detectedType === 'DEMONSTRATIVOS_RETORNO'/)
-  assert.match(source, /EXPECTED_DEMONSTRATIVE_TYPES\.has\(expectedType\)/)
+test('wrapper genérico ou desconhecido nunca assume o tipo financeiro solicitado', () => {
+  for (const detectedType of ['DEMONSTRATIVOS_RETORNO', 'DESCONHECIDO']) {
+    const xml = '<demonstrativosRetorno><numeroProtocolo>123</numeroProtocolo></demonstrativosRetorno>'
+    for (const expectedType of ['DEMONSTRATIVO_PAGAMENTO', 'DEMONSTRATIVO_ANALISE_CONTA']) {
+      const messageType = classifyDemonstrativeResponse(xml, detectedType, expectedType)
+      assert.equal(messageType, detectedType)
+      const result = classifyIncomingTissResponse({ xml, httpStatus: 200, messageType, expectedType, responseProtocol: '123' })
+      assert.equal(result.code, 'revisao')
+      assert.equal(result.queueStatus, 'pendente')
+      assert.equal(result.actionRequired, true)
+    }
+  }
 })
 
 test('auto conciliação recebe o tipo esperado do request e a unidade de origem', () => {

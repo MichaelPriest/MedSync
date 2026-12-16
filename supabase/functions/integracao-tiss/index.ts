@@ -11,6 +11,8 @@ import {
 import {
   assertTissVersion,
   configuredProviderCodes,
+  providerIdentityXml,
+  providerContractXml,
   detectTissVersion,
   extractXmlTag,
   sha256Hex,
@@ -40,6 +42,14 @@ import { buildResourceGlosaRequest } from '../_shared/tissResourceRequest.ts'
 import { loadResourceGlosaInput } from '../_shared/tissResourceData.ts'
 import { publicTissSchemaCatalog, schemaDefinitionForVersion } from '../_shared/tissSchemaRegistry.ts'
 import { assertTissPayloadBeforeTransport } from '../_shared/tissSchemaValidation.ts'
+import { publicTissWebserviceCatalog, TISS_PACKAGED_XSD_VERSIONS } from '../_shared/tissCapabilities.ts'
+import { tissServiceMetadata } from '../_shared/tissWebserviceCatalog.mjs'
+import { simulateClinicalWebservice } from '../_shared/tissClinicalServicePreview.ts'
+import { parseClinicalAuthorization, parseClinicalEligibility, parseClinicalProtocol, parseClinicalLotReceipt, assertClinicalLotRequest, parseClinicalCancellationReceipt, parseClinicalDocumentReceipt } from '../_shared/tissClinicalResponse.ts'
+import { priorAuthEndpoint, validatePriorAuthItems, validatePriorAuthResponse } from '../_shared/tissClinicalPriorAuthorization.mjs'
+import { approvedClinicalStatusEndpoint } from '../_shared/tissClinicalAuthorizationMonitor.ts'
+import { requestClinicalCancellation, requestClinicalDocument, requestClinicalAuthorizationSadt } from '../_shared/tissClinicalServiceRequests.ts'
+import { clinicalAttachmentMatchesGuide, privateClinicalAttachmentPath, detectTissDocumentFormat, encodeTissDocumentBase64, TISS_DOCUMENT_MAX_BYTES } from '../_shared/tissClinicalDocuments.mjs'
 import { buildClinicalLotTissXml } from '../_shared/tissClinicalLotRequest.ts'
 import { isOrizonProvider } from '../_shared/tissProviders/orizon.ts'
 
@@ -524,13 +534,14 @@ async function resolveGuide(admin: any, tenantId: string, convenioId: string, nu
   if (trim(clinicalGuideId)) {
     const { data: clinicalGuide, error: clinicalGuideError } = await admin
       .from('clinica_guias_tiss')
-      .select('id,unidade_id,numero_guia_prestador,numero_guia_operadora,beneficiario_id,paciente_id,created_at')
+      .select('id,unidade_id,numero_guia_prestador,numero_guia_operadora,beneficiario_id,paciente_id,created_at,campos_tiss')
       .eq('id', trim(clinicalGuideId))
       .eq('tenant_id', tenantId)
       .eq('convenio_id', convenioId)
       .maybeSingle()
     if (clinicalGuideError) throw clinicalGuideError
     if (!clinicalGuide) throw new HttpError(404, 'Guia clínica não encontrada para este convênio/tenant.')
+    if (unidadeId && trim(clinicalGuide.unidade_id) !== trim(unidadeId)) throw new HttpError(409, 'Unidade incompatível com a guia clínica.')
     if (number && trim(clinicalGuide.numero_guia_prestador) !== trim(number)) {
       throw new HttpError(409, 'O número informado não corresponde à guia clínica selecionada.')
     }
@@ -715,7 +726,7 @@ async function requireClinicalLot(admin: any, tenantId: string, convenioId: stri
   if (!loteId) throw new HttpError(400, 'Lote clínico não informado.')
   const { data, error } = await admin
     .from('clinica_lotes_tiss')
-    .select('id,tenant_id,unidade_id,convenio_id,numero_lote,versao_tiss,status,protocolo,xml_enviado,xml_gerado_em,competencia,resposta_tiss,metadata')
+    .select('id,tenant_id,unidade_id,convenio_id,numero_lote,versao_tiss,status,protocolo,xml_enviado,xml_gerado_em,competencia,resposta_tiss,metadata,updated_at')
     .eq('id', loteId)
     .eq('tenant_id', tenantId)
     .eq('convenio_id', convenioId)
@@ -1063,8 +1074,372 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({ success: true, data: fullMessage, duplicate: Boolean(queued.duplicate) }, 200, req)
     }
 
+    if (action === 'capacidades') return jsonResponse({ success: true, data: { versoes: TISS_SUPPORTED_VERSIONS, schemas: publicTissSchemaCatalog(), webservices: publicTissWebserviceCatalog(TISS_SUPPORTED_VERSIONS), versoes_xsd_empacotadas: TISS_PACKAGED_XSD_VERSIONS, validacao_xsd_empacotada: true, compatibilidade_schema: true, oauth2: true, mtls: true, status_autorizacao: true, elegibilidade: true, recurso_glosa: true, pagamento_odontologico: true, sincronizacao_automatica: true, multiplos_codigos_prestador: true, credenciais_por_unidade: true } }, 200, req)
+    // Strictly local validation: no credentials, endpoint lookup, transport or persistence.
+    if (action === 'validar_xml_webservice_clinica') {
+      const version = assertTissVersion(body?.versao_tiss)
+      const service = trim(body?.servico)
+      const metadata = tissServiceMetadata(version, service)
+      if (!metadata) throw new HttpError(400, 'Serviço não catalogado para a versão TISS.')
+      const xml = String(body?.xml_content || '')
+      if (!xml.trim()) throw new HttpError(400, 'Informe o XML para validação.')
+      if (new TextEncoder().encode(xml).byteLength > 25 * 1024 * 1024) throw new HttpError(413, 'O XML excede o limite de 25 MB.')
+      if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw new HttpError(400, 'DTD e entidades XML não são permitidas.')
+      const validation = assertTissPayloadBeforeTransport({ versao_padrao: version }, xml)
+      const expectedRoot = body?.direcao === 'retorno' ? metadata.responseRoot : metadata.requestRoot
+      if (String(validation.root || '').split(':').pop() !== expectedRoot) {
+        throw new HttpError(400, `Raiz XML incompatível com o serviço: esperada ${expectedRoot}.`)
+      }
+      return jsonResponse({ success: true, data: { ...validation, servico: service, modo_teste: true, transmitido: false } }, 200, req)
+    }
+    if (action === 'simular_webservice_clinica') {
+      const version = assertTissVersion(body?.versao_tiss)
+      return jsonResponse({ success: true, data: simulateClinicalWebservice(version, trim(body?.servico)) }, 200, req)
+    }
+
     const convenio = await loadConvenio(admin, profile.tenant_id, convenioId)
     const operatorAns = digits(convenio.registro_ans || convenio.codigo_ans)
+
+    if (['listar_solicitacao_previa_tiss','configurar_solicitacao_previa_tiss','preparar_solicitacao_previa_tiss','enviar_solicitacao_previa_tiss','recuperar_solicitacao_previa_tiss','consultar_solicitacao_previa_tiss','configurar_monitoramento_previa_tiss'].includes(action)) {
+      requireRole(profile,ADMIN_ROLES)
+      const {data:prior,error:priorError}=await admin.from('clinica_autorizacoes_previas').select('*').eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('id',trim(body?.previa_id)).maybeSingle()
+      if(priorError)throw priorError
+      if(!prior || !prior.unidade_id || (unidadeId && unidadeId!==prior.unidade_id))throw new HttpError(404,'Solicitação prévia fora do escopo.')
+      const history=()=>admin.from('clinica_tiss_autorizacao_envios').select('id,ambiente,versao_tiss,numero_guia_prestador,codigo_prestador,estado,retorno,iniciado_em,confirmado_em,referencia,mensagem_id,monitoramento_ultima_tentativa,monitoramento_proxima_consulta,monitoramento_estado,monitoramento_falhas').eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('unidade_id',prior.unidade_id).eq('solicitacao_id',prior.solicitacao_id)
+      const finalize=async(op:any,text:string,origin:string,httpStatus:number,endpoint:string)=>{
+        const previousState=op.estado||'resultado_incerto'
+        if(!['resultado_incerto','solicitada'].includes(previousState))throw new HttpError(409,'Solicitação já possui retorno conclusivo; revisão manual necessária.')
+        const receipt=validatePriorAuthResponse(parseClinicalAuthorization(text,op.versao_tiss,{guide:op.numero_guia_prestador,card:op.referencia.carteira,ans:op.referencia.ans}),op.referencia.itens)
+        if(op.retorno?.numero_guia_operadora && receipt.numero_guia_operadora && op.retorno.numero_guia_operadora!==receipt.numero_guia_operadora)throw new HttpError(409,'Guia da operadora divergente do retorno anterior.')
+        // A pending response cannot erase an already recorded operator guide.
+        if(op.retorno?.numero_guia_operadora && !receipt.numero_guia_operadora)throw new HttpError(409,'Retorno sem a guia da operadora já registrada; necessário conferir.')
+        const queued=await persistIncomingXml({admin,userId:user.id,tenantId:profile.tenant_id,convenioId,expectedType:'RETORNO_TECNICO_INFORMATIVO',endpoint,httpStatus,requestedVersion:op.versao_tiss,xml:text,origem:origin,metadataExtra:{contexto:'clinica',autorizacao_previa_envio_id:op.id,unidade_id:prior.unidade_id,ambiente:op.ambiente}})
+        if(queued.convenio_id!==convenioId||queued.tipo_mensagem!=='RETORNO_TECNICO_INFORMATIVO'||queued.metadata?.autorizacao_previa_envio_id!==op.id)throw new HttpError(409,'Recibo arquivado com vínculo divergente.')
+        if(op.mensagem_id===queued.id)return {id:op.id,estado:op.estado,retorno:op.retorno,alteracao_financeira:false,alteracao_saldo:false,repetido:true}
+        // Compare both state and last archived receipt: concurrent pending updates cannot overwrite each other.
+        const claim=admin.from('clinica_tiss_autorizacao_envios').update({estado:receipt.status,retorno:receipt,mensagem_id:queued.id,confirmado_em:nowIso()}).eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('unidade_id',prior.unidade_id).eq('ambiente',op.ambiente).eq('id',op.id).eq('estado',previousState)
+        const {data:updated,error:saveError}=await (op.mensagem_id?claim.eq('mensagem_id',op.mensagem_id):claim.is('mensagem_id',null)).select('id').maybeSingle()
+        if(saveError||!updated)throw new HttpError(409,'Retorno arquivado; confirmação local pendente.')
+        return {id:op.id,estado:receipt.status,retorno:receipt,alteracao_financeira:false,alteracao_saldo:false}
+      }
+      if(action==='recuperar_solicitacao_previa_tiss'){
+        const {data:op,error:opError}=await history().eq('id',trim(body?.envio_id)).maybeSingle()
+        if(opError)throw opError
+        if(!op||!['resultado_incerto','solicitada'].includes(op.estado)||body?.ambiente!==op.ambiente||body?.confirmar_recuperacao!==true)throw new HttpError(409,'Confirme o ambiente original de uma tentativa incerta ou solicitação pendente.')
+        if(op.estado==='solicitada'&&body?.confirmar_retorno_posterior!==true)throw new HttpError(400,'Confirme que o retorno é posterior à última resposta arquivada.')
+        const xml=trim(body?.xml_content)
+        if(!xml)throw new HttpError(400,'Informe o XML original.')
+        return jsonResponse({success:true,data:await finalize(op,xml,'upload_manual',200,'recuperacao_autorizacao_previa')},200,req)
+      }
+      if(action==='consultar_solicitacao_previa_tiss'){
+        const {data:op,error:opError}=await history().eq('id',trim(body?.envio_id)).maybeSingle()
+        if(opError)throw opError
+        if(!op||!['resultado_incerto','solicitada'].includes(op.estado)||body?.ambiente!==op.ambiente||body?.confirmar_consulta!==true)throw new HttpError(409,'Confirme o ambiente original de uma solicitação pendente ou incerta.')
+        const config=await applyClinicalTissVersion(admin,profile.tenant_id,convenioId,assertConfigActive(await loadOperationalConfig(admin,profile.tenant_id,convenioId,prior.unidade_id,'Consulta de solicitação prévia')),{contexto:'clinica'})
+        if(String(config.integration_environment||'PRODUCTION').toUpperCase()!==op.ambiente||config.versao_padrao!==op.versao_tiss||!TISS_PACKAGED_XSD_VERSIONS.includes(op.versao_tiss))throw new HttpError(409,'Ambiente ou versão atual difere da tentativa original. Importe o XML da operadora.')
+        if(operatorAns!==op.referencia.ans||!trim(op.codigo_prestador)||!trim(op.referencia.carteira)||!['S','N'].includes(op.referencia.atendimento_rn))throw new HttpError(409,'Referências históricas da solicitação incompatíveis.')
+        const channel=await loadClinicTransmissionConfig(admin,profile.tenant_id,convenioId)
+        if(channel.tiss_modo_envio!=='webservice')throw new HttpError(409,'Convênio configurado para portal/XML.')
+        if(!configuredProviderCodes(config).some(c=>c.codigo===op.codigo_prestador)&&trim(config.codigo_prestador_operadora)!==op.codigo_prestador)throw new HttpError(409,'Código de prestador histórico não está mais configurado.')
+        // No guessed endpoint: the operator-specific status service must be explicitly configured.
+        const explicit=trim(config.url_status_autorizacao)
+        if(!explicit)throw new HttpError(409,'Configure o endpoint oficial de status de autorização antes de consultar.')
+        const scoped=withProviderCode(config,op.codigo_prestador)
+        const configuredUrl=new URL(explicit,config.url_base.endsWith('/')?config.url_base:config.url_base+'/')
+        const endpoint=priorAuthEndpoint(config.url_base,configuredUrl.pathname)
+        if(configuredUrl.href!==endpoint||new URL(endpointFor(scoped,'status_autorizacao'),config.url_base.endsWith('/')?config.url_base:config.url_base+'/').href!==endpoint)throw new HttpError(409,'Endpoint de status incompatível com o domínio ou a regra da operadora.')
+        const statusXml=requestStatusAuthorization(scoped,op.referencia.ans,{numero_guia_prestador:op.numero_guia_prestador,numero_carteira:op.referencia.carteira,atendimento_rn:op.referencia.atendimento_rn})
+        const validation=assertTissPayloadBeforeTransport({versao_padrao:op.versao_tiss},statusXml)
+        if(!validation.validated)throw new HttpError(422,'Consulta não validada no XSD histórico.')
+        const response=await fetchTiss(endpoint,scoped,statusXml,{detectProviderFault:false,preventRedirect:true})
+        const text=await response.text()
+        if(!response.ok)throw new HttpError(502,'Falha HTTP na consulta; solicitação original preservada.')
+        return jsonResponse({success:true,data:await finalize(op,text,'webservice',response.status,endpoint)},200,req)
+      }
+      if(action==='listar_solicitacao_previa_tiss'){
+        const {data:rows,error:historyError}=await history().order('iniciado_em',{ascending:false})
+        if(historyError)throw historyError
+        // History remains readable even if the integration is unavailable.
+        let settings:any=null,configError=''
+        try{
+          const config=await applyClinicalTissVersion(admin,profile.tenant_id,convenioId,assertConfigActive(await loadOperationalConfig(admin,profile.tenant_id,convenioId,prior.unidade_id,'Solicitação prévia')),{contexto:'clinica'})
+          const environment=String(config.integration_environment||'PRODUCTION').toUpperCase()
+          const {data:row,error}=await admin.from('clinica_tiss_autorizacao_endpoints').select('endpoint,habilitado,monitoramento_endpoint,monitoramento_intervalo_minutos').eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('unidade_id',prior.unidade_id).eq('ambiente',environment).eq('versao_tiss',config.versao_padrao).maybeSingle()
+          if(error)throw error
+          settings={ambiente:environment,versao_tiss:config.versao_padrao,codigos:configuredProviderCodes(config),endpoint:row?.endpoint||'',habilitado:row?.habilitado===true,status_endpoint_configurado:Boolean(trim(config.url_status_autorizacao)),monitoramento_habilitado:Boolean(row?.monitoramento_endpoint&&row?.habilitado),monitoramento_intervalo_minutos:row?.monitoramento_intervalo_minutos||60}
+        }catch{configError='Configuração técnica indisponível; histórico preservado.'}
+        return jsonResponse({success:true,data:{historico:rows||[],config:settings,config_error:configError}},200,req)
+      }
+      const config=await applyClinicalTissVersion(admin,profile.tenant_id,convenioId,assertConfigActive(await loadOperationalConfig(admin,profile.tenant_id,convenioId,prior.unidade_id,'Solicitação prévia')),{contexto:'clinica'})
+      const version=assertTissVersion(config.versao_padrao)
+      const environment=String(config.integration_environment||'PRODUCTION').toUpperCase()
+      if(!['HOMOLOG','PRODUCTION'].includes(environment)||!TISS_PACKAGED_XSD_VERSIONS.includes(version))throw new HttpError(409,'Ambiente ou versão TISS incompatível.')
+      const channel=await loadClinicTransmissionConfig(admin,profile.tenant_id,convenioId)
+      if(channel.tiss_modo_envio!=='webservice')throw new HttpError(409,'Convênio configurado para portal/XML.')
+      const settings=()=>admin.from('clinica_tiss_autorizacao_endpoints').select('endpoint,habilitado').eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('unidade_id',prior.unidade_id).eq('ambiente',environment).eq('versao_tiss',version)
+      if(action==='configurar_monitoramento_previa_tiss'){
+        if(body?.ambiente!==environment||typeof body?.habilitado!=='boolean'||body?.confirmar_monitoramento!==true)throw new HttpError(400,'Confirme o ambiente e a alteração do monitoramento.')
+        const interval=Number(body?.intervalo_minutos)
+        if(!Number.isInteger(interval)||interval<15||interval>1440)throw new HttpError(400,'Intervalo entre 15 e 1440 minutos.')
+        const {data:row,error}=await settings().maybeSingle()
+        if(error)throw error
+        if(!row)throw new HttpError(409,'Configure primeiro o endpoint de solicitação.')
+        if(body.habilitado&&!row.habilitado)throw new HttpError(409,'Libere primeiro o endpoint de solicitação.')
+        const statusEndpoint=body.habilitado?approvedClinicalStatusEndpoint(config):null
+        const {data:updated,error:saveError}=await admin.from('clinica_tiss_autorizacao_endpoints').update({monitoramento_endpoint:statusEndpoint,monitoramento_intervalo_minutos:interval,atualizado_por:user.id,updated_at:nowIso()}).eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('unidade_id',prior.unidade_id).eq('ambiente',environment).eq('versao_tiss',version).eq('habilitado',row.habilitado).select('versao_tiss').maybeSingle()
+        if(saveError||!updated)throw new HttpError(409,'Configuração alterada simultaneamente; atualize o painel.')
+        return jsonResponse({success:true,data:{monitoramento_habilitado:Boolean(statusEndpoint),monitoramento_intervalo_minutos:interval}},200,req)
+      }
+      if(action==='configurar_solicitacao_previa_tiss'){
+        if(body?.ambiente!==environment||typeof body?.habilitado!=='boolean')throw new HttpError(400,'Confirme o ambiente e a liberação.')
+        const endpoint=priorAuthEndpoint(config.url_base,trim(body?.caminho_endpoint))
+        const {error}=await admin.from('clinica_tiss_autorizacao_endpoints').upsert({tenant_id:profile.tenant_id,convenio_id:convenioId,unidade_id:prior.unidade_id,ambiente:environment,versao_tiss:version,endpoint,habilitado:body.habilitado,monitoramento_endpoint:null,atualizado_por:user.id,updated_at:nowIso()},{onConflict:'tenant_id,convenio_id,unidade_id,ambiente,versao_tiss'})
+        if(error)throw error
+        return jsonResponse({success:true,data:{endpoint,habilitado:body.habilitado,ambiente:environment,versao_tiss:version}},200,req)
+      }
+      if(prior.status!=='rascunho')throw new HttpError(409,'Somente rascunho prévio pode iniciar solicitação eletrônica.')
+      const {data:latest,error:latestError}=await admin.from('clinica_autorizacoes_previas').select('id').eq('tenant_id',profile.tenant_id).eq('solicitacao_id',prior.solicitacao_id).order('versao',{ascending:false}).limit(1).maybeSingle()
+      if(latestError)throw latestError
+      if(latest?.id!==prior.id)throw new HttpError(409,'Rascunho desatualizado.')
+      const {data:beneficiary,error:beneficiaryError}=await admin.from('clinica_beneficiarios').select('numero_carteira,unidade_id,ativo,validade_carteira').eq('tenant_id',profile.tenant_id).eq('paciente_id',prior.paciente_id).eq('convenio_id',convenioId).eq('id',prior.beneficiario_id).maybeSingle()
+      if(beneficiaryError)throw beneficiaryError
+      if(!beneficiary?.ativo||!trim(beneficiary.numero_carteira)||(beneficiary.unidade_id&&beneficiary.unidade_id!==prior.unidade_id))throw new HttpError(409,'Beneficiário inválido para a unidade.')
+      const {data:professional,error:professionalError}=await admin.from('clinica_profissionais').select('id,nome,unidade_id,ativo,codigo_conselho_ans,numero_conselho,uf_conselho,cbo').eq('tenant_id',profile.tenant_id).eq('id',trim(body?.profissional_id)).maybeSingle()
+      if(professionalError)throw professionalError
+      if(!professional?.ativo||(professional.unidade_id&&professional.unidade_id!==prior.unidade_id)||!professional.codigo_conselho_ans||!professional.numero_conselho||!professional.cbo)throw new HttpError(409,'Selecione o profissional solicitante habilitado, com conselho e CBO cadastrados.')
+      const ufCodes:Record<string,string>={RO:'11',AC:'12',AM:'13',RR:'14',PA:'15',AP:'16',TO:'17',MA:'21',PI:'22',CE:'23',RN:'24',PB:'25',PE:'26',AL:'27',SE:'28',BA:'29',MG:'31',ES:'32',RJ:'33',SP:'35',PR:'41',SC:'42',RS:'43',MS:'50',MT:'51',GO:'52',DF:'53',EX:'98'}
+      const uf=ufCodes[trim(professional.uf_conselho).toUpperCase()]
+      if(!uf)throw new HttpError(409,'UF de conselho profissional inválida.')
+      const codes=configuredProviderCodes(config)
+      const requested=trim(body?.codigo_prestador_operadora)
+      if(codes.length>1&&!requested)throw new HttpError(409,'Selecione o código de prestador homologado.')
+      if(requested&&!codes.some(c=>c.codigo===requested)&&requested!==trim(config.codigo_prestador_operadora))throw new HttpError(409,'Código de prestador não configurado.')
+      const scoped=requested?withProviderCode(config,requested):config
+      const code=requested||trim(scoped._codigo_prestador_resolvido||scoped.codigo_prestador_operadora)||(codes.length===1?codes[0].codigo:'')
+      if(!code)throw new HttpError(409,'Código de prestador não identificado.')
+      const items=validatePriorAuthItems(prior.itens)
+      const date=new Date().toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'})
+      if(beneficiary.validade_carteira && trim(beneficiary.validade_carteira)<date)throw new HttpError(409,'Carteira vencida.')
+      const indication=trim(body?.indicacao_clinica)
+      if(!indication||Array.from(indication).length>500)throw new HttpError(400,'Informe a indicação clínica real, até 500 caracteres.')
+      const character=trim(body?.carater_atendimento)
+      if(!['1','2'].includes(character)||!['S','N'].includes(trim(body?.atendimento_rn)))throw new HttpError(400,'Informe caráter e indicador de recém-nascido.')
+      const number=(await sha256Hex(profile.tenant_id+':'+prior.solicitacao_id)).slice(0,20)
+      const reference={ans:operatorAns,carteira:trim(beneficiary.numero_carteira),itens:prior.itens,profissional_id:professional.id,profissional:{nome:professional.nome,conselho:professional.codigo_conselho_ans,numero_conselho:professional.numero_conselho,uf_ans:uf,cbo:professional.cbo},indicacao_clinica:indication,carater_atendimento:character,atendimento_rn:trim(body.atendimento_rn),data_solicitacao:date,etapa_autorizacao:'1'}
+      const {data:tenant,error:tenantError}=await admin.from('tenants').select('nome,configuracoes').eq('id',profile.tenant_id).single()
+      if(tenantError)throw tenantError
+      const requester=trim(tenant.configuracoes?.razao_social||tenant.nome)
+      const xml=requestClinicalAuthorizationSadt(scoped,operatorAns,{...reference,numero_guia_prestador:number,numero_carteira:reference.carteira,nome_contratado_solicitante:requester,procedimentos:items})
+      const {data:setting,error:settingError}=await settings().maybeSingle()
+      if(settingError)throw settingError
+      const confirmation=await sha256Hex(JSON.stringify({reference,number,code,requester,version,environment,endpoint:setting?.endpoint||null}))
+      const preview={numero_guia_prestador:number,versao_tiss:version,ambiente:environment,validado_xsd:true,confirmacao:confirmation,hash_sha256:await sha256Hex(xml),habilitado:setting?.habilitado===true,transmitido:false}
+      if(action==='preparar_solicitacao_previa_tiss')return jsonResponse({success:true,data:preview},200,req)
+      if(!setting?.habilitado||body?.confirmar_envio!==true||body?.confirmacao!==confirmation)throw new HttpError(409,'Libere o endpoint e confirme novamente a solicitação validada.')
+      const endpoint=priorAuthEndpoint(config.url_base,new URL(setting.endpoint).pathname)
+      if(endpoint!==setting.endpoint)throw new HttpError(409,'Domínio de integração alterado; revise a liberação.')
+      const {data:opId,error:claimError}=await admin.rpc('clinica_iniciar_solicitacao_previa_tiss',{p_tenant:profile.tenant_id,p_convenio:convenioId,p_unidade:prior.unidade_id,p_previa:prior.id,p_profissional:professional.id,p_ambiente:environment,p_versao:version,p_endpoint:endpoint,p_numero:number,p_codigo:code,p_hash:preview.hash_sha256,p_ref:reference,p_actor:user.id})
+      if(claimError||!opId)throw new HttpError(409,'Solicitação já registrada ou alterada. Confira o histórico antes de prosseguir.')
+      try{
+        const response=await fetchTiss(endpoint,scoped,xml,{detectProviderFault:false,preventRedirect:true})
+        const text=await response.text()
+        if(!response.ok)throw new HttpError(502,'Resposta HTTP sem confirmação.')
+        const result=await finalize({id:opId,numero_guia_prestador:number,versao_tiss:version,ambiente:environment,referencia:reference},text,'webservice',response.status,endpoint)
+        return jsonResponse({success:true,data:{...preview,...result,transmitido:true}},200,req)
+      }catch{throw new HttpError(409,'Resultado incerto. A tentativa foi registrada. Não reenvie; confira a operadora e importe o recibo.')}
+    }
+
+    // Recovery uses the immutable operation references, not today's integration settings.
+    if (action === 'recuperar_operacao_clinica' || action === 'listar_operacoes_clinica') {
+      requireRole(profile, ADMIN_ROLES)
+      const guideId = trim(body?.clinica_guia_id)
+      const {data:guide,error:guideError} = await admin.from('clinica_guias_tiss').select('id,unidade_id').eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('id',guideId).maybeSingle()
+      if (guideError) throw guideError
+      if (!guide || !guide.unidade_id || (unidadeId && unidadeId!==guide.unidade_id)) throw new HttpError(404,'Guia não localizada nesta unidade e convênio.')
+      const operations = () => admin.from('clinica_tiss_operacoes').select('id,servico,ambiente,estado,versao_tiss,referencia,recibo,iniciado_em,confirmado_em,mensagem_id').eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('unidade_id',guide.unidade_id).eq('guia_id',guide.id)
+      if (action === 'listar_operacoes_clinica') {
+        const {data:rows,error:operationsError} = await operations().order('iniciado_em',{ascending:false}).limit(50)
+        if (operationsError) throw operationsError
+        const ids = (rows||[]).map((op:any)=>op.id)
+        let history:any[] = []
+        if (ids.length) {
+          const {data:receipts,error:receiptError} = await admin.from('clinica_tiss_operacao_recibos').select('id,operacao_id,estado,origem,recibo,registrado_em').eq('tenant_id',profile.tenant_id).in('operacao_id',ids).order('registrado_em',{ascending:false}).limit(200)
+          if (receiptError) throw receiptError
+          history=receipts||[]
+        }
+        return jsonResponse({success:true,data:(rows||[]).map((op:any)=>({...op,recibos:history.filter(r=>r.operacao_id===op.id)}))},200,req)
+      }
+      const {data:op,error:opError}=await operations().eq('id',trim(body?.operacao_id)).maybeSingle()
+      if (opError) throw opError
+      if (!op || !['resultado_incerto','pendente'].includes(op.estado)) throw new HttpError(409,'Operação não localizada ou já finalizada.')
+      if (body?.confirmar_recuperacao!==true || body?.ambiente!==op.ambiente) throw new HttpError(400,'Confirme o ambiente original da operação.')
+      const xml=trim(body?.xml_content)
+      if (!xml) throw new HttpError(400,'Informe o XML original do recibo.')
+      const ref=op.referencia||{}
+      const expected={ans:operatorAns,guide:trim(ref.numero_guia_prestador),operatorGuide:trim(ref.numero_guia_operadora),protocol:trim(ref.protocolo)}
+      const receipt=op.servico==='envio_documentos'
+        ? parseClinicalDocumentReceipt(xml,op.versao_tiss,{...expected,document:trim(ref.numero_documento),lot:trim(ref.numero_lote)})
+        : parseClinicalCancellationReceipt(xml,op.versao_tiss,{...expected,nature:trim(ref.natureza)})
+      const queued=await persistIncomingXml({admin,userId:user.id,tenantId:profile.tenant_id,convenioId,expectedType:'RETORNO_TECNICO_INFORMATIVO',endpoint:'recuperacao_manual_operacao',httpStatus:200,requestedVersion:op.versao_tiss,xml,origem:'upload_manual',metadataExtra:{contexto:'clinica',clinica_guia_id:guide.id,unidade_id:guide.unidade_id,operacao_clinica_id:op.id,ambiente:op.ambiente,recuperacao_manual:true}})
+      const {data:confirmed,error:confirmError}=await admin.rpc('clinica_confirmar_operacao_tiss',{p_tenant_id:profile.tenant_id,p_convenio_id:convenioId,p_unidade_id:guide.unidade_id,p_guia_id:guide.id,p_operacao_id:op.id,p_mensagem_id:queued.id,p_hash:queued.hash_sha256,p_recibo:receipt,p_origem:'recuperacao_manual',p_user_id:user.id})
+      if (confirmError||!confirmed) throw new HttpError(409,'Recibo preservado, mas vínculo ou estado divergente. Confira a operação original.')
+      return jsonResponse({success:true,data:{...confirmed,recibo:receipt,alteracao_financeira:false,alteracao_cadastro:false}},200,req)
+    }
+
+    if (['preparar_documento_clinica','preparar_cancelamento_clinica','enviar_documento_clinica','enviar_cancelamento_clinica','obter_servicos_clinica','configurar_servico_clinica'].includes(action)) {
+      requireRole(profile, ADMIN_ROLES)
+      const guideId = trim(body?.clinica_guia_id)
+      if (!guideId) throw new HttpError(400, 'Selecione uma guia clínica.')
+      const { data: guide, error: guideError } = await admin.from('clinica_guias_tiss')
+        .select('id,tenant_id,convenio_id,unidade_id,paciente_id,atendimento_id,numero_guia_prestador,numero_guia_operadora,numero_lote,protocolo,versao_tiss,status,campos_tiss,updated_at')
+        .eq('tenant_id', profile.tenant_id).eq('convenio_id', convenioId).eq('id', guideId).maybeSingle()
+      if (guideError) throw guideError
+      if (!guide || !trim(guide.numero_guia_prestador)) throw new HttpError(404, 'Guia clínica numerada não localizada para este convênio.')
+      if (unidadeId && unidadeId !== trim(guide.unidade_id)) throw new HttpError(409, 'Unidade incompatível com a guia.')
+      const send = action === 'enviar_documento_clinica' || action === 'enviar_cancelamento_clinica'
+      if (!guide.unidade_id) throw new HttpError(409, 'Guia sem unidade definida.')
+      const loaded = await loadOperationalConfig(admin, profile.tenant_id, convenioId, trim(guide.unidade_id), 'Preparação de XML clínico')
+      const config = assertConfigActive(loaded)
+      const version = assertTissVersion(guide.versao_tiss)
+      if (!TISS_PACKAGED_XSD_VERSIONS.includes(version) || (Array.isArray(config.versoes_aceitas) && !config.versoes_aceitas.includes(version))) throw new HttpError(409, 'Versão registrada na guia não habilitada na integração.')
+      config.versao_padrao = version
+      const environment = String(config.integration_environment || 'PRODUCTION').toUpperCase()
+      if (!['HOMOLOG','PRODUCTION'].includes(environment)) throw new HttpError(409, 'Ambiente de integração inválido.')
+      const settings = () => admin.from('clinica_tiss_servicos_liberados').select('servico,habilitado,ambiente,updated_at').eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('unidade_id',guide.unidade_id).eq('ambiente',environment)
+      if (action === 'configurar_servico_clinica' || action === 'obter_servicos_clinica') {
+        if (action === 'configurar_servico_clinica') {
+          const service = trim(body?.servico)
+          if (!['envio_documentos','cancelamento_guia'].includes(service) || typeof body?.habilitado !== 'boolean' || body?.ambiente !== environment) throw new HttpError(400,'Serviço, ambiente ou liberação inválidos.')
+          let endpointHash: string | null = null
+          if (body.habilitado) {
+            const channel = await loadClinicTransmissionConfig(admin,profile.tenant_id,convenioId)
+            if (channel.tiss_modo_envio !== 'webservice') throw new HttpError(409,'Convênio configurado para portal/XML.')
+            const kind = service === 'envio_documentos' ? 'documentos' : 'cancelamento'
+            if (!trim(config[service === 'envio_documentos' ? 'url_documentos' : 'url_cancelamento']) && !isCarePlusProvider(config) && !isOrizonProvider(config)) throw new HttpError(409,'Configure o endpoint oficial do serviço antes de liberá-lo.')
+            endpointHash = await sha256Hex(endpointFor(config,kind))
+          }
+          const {error: settingError} = await admin.from('clinica_tiss_servicos_liberados').upsert({tenant_id:profile.tenant_id,convenio_id:convenioId,unidade_id:guide.unidade_id,servico:service,ambiente:environment,habilitado:body.habilitado,hash_endpoint:endpointHash,atualizado_por:user.id,updated_at:nowIso()},{onConflict:'tenant_id,convenio_id,unidade_id,servico,ambiente'})
+          if (settingError) throw settingError
+        }
+        const {data: enabled,error: settingsError} = await settings()
+        if (settingsError) throw settingsError
+        const {data: operations,error: operationsError} = await admin.from('clinica_tiss_operacoes').select('id,servico,estado,ambiente,referencia,recibo,iniciado_em,confirmado_em').eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('unidade_id',guide.unidade_id).eq('guia_id',guide.id).order('iniciado_em',{ascending:false}).limit(30)
+        if (operationsError) throw operationsError
+        return jsonResponse({success:true,data:{ambiente:environment,servicos:enabled||[],operacoes:operations||[]}},200,req)
+      }
+      if (guide.status === 'cancelada') throw new HttpError(409, 'A guia já está cancelada.')
+      // Ambiguous provider scopes must be resolved explicitly by an admin from existing mappings.
+      const codes = configuredProviderCodes(config)
+      const requestedCode = trim(body?.codigo_prestador_operadora)
+      if (requestedCode && !codes.some(item => item.codigo === requestedCode) && requestedCode !== trim(config.codigo_prestador_operadora)) {
+        throw new HttpError(400, 'Código de prestador não configurado para este convênio/unidade.')
+      }
+      if (codes.length > 1 && !requestedCode) throw new HttpError(409, 'Há múltiplos códigos de prestador. Selecione o código correspondente à guia.')
+      const scoped = requestedCode ? withProviderCode(config, requestedCode) : config
+      const providerCode = requestedCode || trim(scoped._codigo_prestador_resolvido || scoped.codigo_prestador_operadora) || (codes.length === 1 ? codes[0].codigo : '')
+      if (!providerCode) throw new HttpError(409,'Código do prestador não identificado para esta operação.')
+      const nature = trim(body?.natureza_guia)
+      if (!['1','2','3'].includes(nature)) throw new HttpError(400, 'Informe a natureza da guia TISS (solicitação, faturamento ou recurso).')
+      const execute = async (service: string, xml: string, reference: Record<string, any>, stableKey: string, preview: Record<string,any>) => {
+        const key = await sha256Hex(stableKey)
+        const confirmation = await sha256Hex(JSON.stringify({key,reference,version,environment,providerCode}))
+        const prepared = { ...preview, versao_tiss:version, validado_xsd:true, hash_sha256:await sha256Hex(xml), confirmacao:confirmation, ambiente:environment, transmitido:false, modo:'preparacao' }
+        if (!send) return jsonResponse({success:true,data:prepared},200,req)
+        if (body?.confirmacao !== confirmation || body?.confirmar_envio !== true) throw new HttpError(409,'Valide novamente os dados e confirme a transmissão.')
+        if (!['1','2'].includes(nature)) throw new HttpError(409,'Envio de documento de recurso exige vínculo específico no módulo Recursos.')
+        if (nature === '2' && (!['enviada','protocolada','processada'].includes(guide.status) || !trim(guide.protocolo))) throw new HttpError(409,'Envio de faturamento exige guia transmitida com protocolo.')
+        if (nature === '1' && !trim(guide.numero_guia_operadora)) throw new HttpError(409,'Solicitação sem número da operadora.')
+        const channel = await loadClinicTransmissionConfig(admin,profile.tenant_id,convenioId)
+        if (channel.tiss_modo_envio !== 'webservice') throw new HttpError(409,'Convênio configurado para portal/XML.')
+        const {data: enabled,error: settingsError} = await settings()
+        if (settingsError) throw settingsError
+        if (!(enabled || []).some((item: any)=>item.servico===service && item.habilitado===true)) throw new HttpError(409,'Serviço não liberado para esta unidade, convênio e ambiente.')
+        // The original and all consolidated attendances must be real.
+        const originIds = Array.isArray(guide.campos_tiss?.consolidacaoAutorizacao?.guiasOrigem) ? [...new Set(guide.campos_tiss.consolidacaoAutorizacao.guiasOrigem.map(trim).filter(Boolean))] : []
+        if (originIds.length > 100) throw new HttpError(409,'Composição consolidada excede o limite.')
+        let attendanceIds = [guide.atendimento_id]
+        if (originIds.length) {
+          const {data: origins,error: originError} = await admin.from('clinica_guias_tiss').select('atendimento_id').eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('unidade_id',guide.unidade_id).eq('paciente_id',guide.paciente_id).in('id',originIds)
+          if (originError) throw originError
+          if ((origins||[]).length!==originIds.length) throw new HttpError(409,'Composição consolidada divergente.')
+          attendanceIds = [...new Set([...attendanceIds,...(origins||[]).map((g:any)=>g.atendimento_id)])]
+        }
+        const {data: attendances,error: attendanceError} = await admin.from('clinica_atendimentos').select('id,metadata').eq('tenant_id',profile.tenant_id).in('id',attendanceIds)
+        if (attendanceError) throw attendanceError
+        if ((attendances||[]).length!==attendanceIds.length || (attendances||[]).some((item:any)=>String(item.metadata?.simulacao_teste)==='true'||String(item.metadata?.nao_enviar_a_operadora)==='true')) throw new HttpError(409,'Operação de simulação não pode ser transmitida.')
+        const endpointField = service === 'envio_documentos' ? 'url_documentos' : 'url_cancelamento'
+        if (!trim(scoped[endpointField]) && !isCarePlusProvider(scoped) && !isOrizonProvider(scoped)) throw new HttpError(409,'Endpoint oficial do serviço não configurado.')
+        const endpoint = endpointFor(scoped,service==='envio_documentos'?'documentos':'cancelamento')
+        const {data: operationId,error: claimError} = await admin.rpc('clinica_iniciar_operacao_tiss',{
+          p_tenant_id:profile.tenant_id,p_convenio_id:convenioId,p_unidade_id:guide.unidade_id,p_guia_id:guide.id,p_guia_updated_at:guide.updated_at,
+          p_servico:service,p_ambiente:environment,p_chave:key,p_hash:prepared.hash_sha256,p_endpoint_hash:await sha256Hex(endpoint),p_versao:version,p_codigo:providerCode,p_referencia:reference,p_user_id:user.id,
+        })
+        if (claimError || !operationId) throw new HttpError(409,'Operação já registrada ou indisponível; confira o histórico. Não reenvie automaticamente.')
+        try {
+          const response = await fetchTiss(endpoint,scoped,xml,{detectProviderFault:false,preventRedirect:true})
+          const text = await response.text()
+          if (!response.ok) throw new HttpError(502,'Resposta HTTP sem confirmação.')
+          const expected = { ans:operatorAns, guide:trim(guide.numero_guia_prestador), operatorGuide:trim(guide.numero_guia_operadora), protocol:trim(guide.protocolo) }
+          const receipt = service==='envio_documentos'
+            ? parseClinicalDocumentReceipt(text,version,{...expected,document:reference.numero_documento,lot:trim(guide.numero_lote)})
+            : parseClinicalCancellationReceipt(text,version,{...expected,nature})
+          const queued = await persistIncomingXml({admin,userId:user.id,tenantId:profile.tenant_id,convenioId,expectedType:'RETORNO_TECNICO_INFORMATIVO',endpoint,httpStatus:response.status,requestedVersion:version,xml:text,origem:'webservice',metadataExtra:{contexto:'clinica',clinica_guia_id:guide.id,unidade_id:guide.unidade_id,operacao_clinica_id:operationId}})
+          const state = service==='envio_documentos' ? 'recebido' : ('cancelamento_confirmado' in receipt && receipt.cancelamento_confirmado) ? 'confirmado' : ('pendente' in receipt && receipt.pendente) ? 'pendente' : 'nao_cancelado'
+          if (queued.convenio_id!==convenioId || queued.tipo_mensagem!=='RETORNO_TECNICO_INFORMATIVO' || (queued.metadata?.operacao_clinica_id && queued.metadata.operacao_clinica_id!==operationId)) throw new HttpError(409,'Recibo arquivado com vínculo divergente.')
+          const {data: updated,error: updateError} = await admin.rpc('clinica_confirmar_operacao_tiss',{p_tenant_id:profile.tenant_id,p_convenio_id:convenioId,p_unidade_id:guide.unidade_id,p_guia_id:guide.id,p_operacao_id:operationId,p_mensagem_id:queued.id,p_hash:queued.hash_sha256,p_recibo:receipt,p_origem:'webservice',p_user_id:user.id})
+          if (updateError || !updated) throw new HttpError(409,'Confirmação local não concluída.')
+          // Cancellation receipt is evidence, never release sessions or mutate a financial record here.
+          return jsonResponse({success:true,data:{...preview,versao_tiss:version,ambiente:environment,validado_xsd:true,transmitido:true,modo:'transmissao',operacao_id:operationId,estado:state,recibo:receipt,alteracao_financeira:false,alteracao_cadastro:false}},200,req)
+        } catch {
+          throw new HttpError(409,'Resultado da transmissão incerto. A tentativa foi registrada; confira a operadora e o histórico. Não reenvie.')
+        }
+      }
+      if (action === 'preparar_cancelamento_clinica' || action === 'enviar_cancelamento_clinica') {
+        if (nature === '3') throw new HttpError(400, 'Cancelamento de recurso exige o fluxo de Recursos de Glosa.')
+        if (nature === '2' && !['enviada','protocolada','processada'].includes(guide.status)) throw new HttpError(409, 'Cancelamento eletrônico de faturamento exige guia já enviada.')
+        if (nature === '1' && !trim(guide.numero_guia_operadora)) throw new HttpError(409, 'Solicitação sem identificação da operadora; confira a autorização antes de preparar cancelamento.')
+        const xml = requestClinicalCancellation(scoped, operatorAns, { guias: [{ tipo_guia: nature, numero_guia_prestador: guide.numero_guia_prestador, numero_guia_operadora: guide.numero_guia_operadora, numero_protocolo: guide.protocolo }] })
+        return execute('cancelamento_guia',xml,{natureza:nature,numero_guia_prestador:guide.numero_guia_prestador,numero_guia_operadora:guide.numero_guia_operadora||null,protocolo:guide.protocolo||null},'cancelamento:'+guide.id+':'+nature,{servico:'cancelamento_guia',guia_id:guide.id,numero_guia_prestador:guide.numero_guia_prestador})
+      }
+      const attachmentId = trim(body?.anexo_id)
+      const { data: attachment, error: attachmentError } = await admin.from('clinica_anexos')
+        .select('id,tenant_id,paciente_id,atendimento_id,storage_path,tamanho_bytes,nome_arquivo')
+        .eq('tenant_id', profile.tenant_id).eq('id', attachmentId).maybeSingle()
+      if (attachmentError) throw attachmentError
+      if (!attachment) throw new HttpError(404, 'Anexo não localizado nesta organização.')
+      const originIds = Array.isArray(guide.campos_tiss?.consolidacaoAutorizacao?.guiasOrigem)
+        ? guide.campos_tiss.consolidacaoAutorizacao.guiasOrigem.map(trim).filter(Boolean).slice(0, 100) : []
+      let originAttendanceIds: string[] = []
+      if (originIds.length) {
+        let originQuery = admin.from('clinica_guias_tiss').select('atendimento_id')
+          .eq('tenant_id', profile.tenant_id).eq('convenio_id', convenioId).eq('paciente_id', guide.paciente_id).in('id', originIds)
+        originQuery = guide.unidade_id ? originQuery.eq('unidade_id', guide.unidade_id) : originQuery.is('unidade_id', null)
+        const { data: origins, error: originsError } = await originQuery
+        if (originsError) throw originsError
+        originAttendanceIds = (origins || []).map((item: any) => trim(item.atendimento_id))
+      }
+      if (!clinicalAttachmentMatchesGuide(attachment, guide, originAttendanceIds)) throw new HttpError(409, 'Documento pertence a outro paciente ou atendimento.')
+      const storagePath = privateClinicalAttachmentPath(attachment)
+      if (!storagePath) throw new HttpError(409, 'Anexo fora do armazenamento clínico privado.')
+      if (Number(attachment.tamanho_bytes || 0) > TISS_DOCUMENT_MAX_BYTES) throw new HttpError(413, 'Documento excede 12 MiB.')
+      const { data: blob, error: downloadError } = await admin.storage.from('anexos').download(storagePath)
+      if (downloadError || !blob) throw new HttpError(404, 'Arquivo privado do anexo indisponível.')
+      if (!blob.size || blob.size > TISS_DOCUMENT_MAX_BYTES) throw new HttpError(413, 'Documento vazio ou superior a 12 MiB.')
+      const bytes = new Uint8Array(await blob.arrayBuffer())
+      const format = detectTissDocumentFormat(bytes)
+      if (!format) throw new HttpError(400, 'Formato não reconhecido. São aceitos PDF, JPEG, PNG ou TIFF não assinados.')
+      const type = trim(body?.tipo_documento)
+      if (!/^(0[1-9]|1[0-7])$/.test(type)) throw new HttpError(400, 'Selecione o tipo oficial de documento TISS.')
+      const documentHash = await sha256Hex(encodeTissDocumentBase64(bytes))
+      const number = (await sha256Hex(documentHash + ':' + guide.id + ':' + type + ':' + nature)).slice(0, 20)
+      const xml = requestClinicalDocument(scoped, operatorAns, {
+        numero_lote: guide.numero_lote, numero_protocolo: guide.protocolo, numero_guia_prestador: guide.numero_guia_prestador, numero_guia_operadora: guide.numero_guia_operadora,
+        numero_documento: number, natureza_guia: nature, formato_documento: format, tipo_documento: type,
+        documento_base64: encodeTissDocumentBase64(bytes),
+      })
+      // Never expose the binary, request XML, credentials or signed storage URL in the response.
+      return execute('envio_documentos',xml,{natureza:nature,numero_guia_prestador:guide.numero_guia_prestador,numero_guia_operadora:guide.numero_guia_operadora||null,protocolo:guide.protocolo||null,numero_lote:guide.numero_lote||null,anexo_id:attachment.id,numero_documento:number,tipo_documento:type,formato_documento:format,hash_documento:documentHash},'documento:'+guide.id+':'+documentHash+':'+type+':'+nature,{servico:'envio_documentos',guia_id:guide.id,numero_guia_prestador:guide.numero_guia_prestador,anexo_id:attachment.id,numero_documento:number,formato_documento:format,tamanho_bytes:bytes.length})
+    }
 
     if (action === 'obter_configuracao') {
       requireRole(profile, ADMIN_ROLES)
@@ -1080,7 +1455,6 @@ Deno.serve(async (req: Request) => {
     }
     if (action === 'reprocessar_mensagem_tiss') return jsonResponse({ success: true, data: await reprocessMessage(admin, profile, user.id, convenioId, trim(body?.mensagem_id)) }, 200, req)
     if (action === 'ignorar_mensagem_tiss') return jsonResponse({ success: true, data: await ignoreMessage(admin, profile, user.id, convenioId, trim(body?.mensagem_id)) }, 200, req)
-    if (action === 'capacidades') return jsonResponse({ success: true, data: { versoes: TISS_SUPPORTED_VERSIONS, schemas: publicTissSchemaCatalog(), validacao_xsd_empacotada: true, compatibilidade_schema: true, oauth2: true, mtls: true, status_autorizacao: true, elegibilidade: true, recurso_glosa: true, pagamento_odontologico: true, sincronizacao_automatica: true, multiplos_codigos_prestador: true, credenciais_por_unidade: true } }, 200, req)
     if (action === 'obter_parametros_tiss') {
       const publicConfig = await loadConfig(admin, profile.tenant_id, convenioId, unidadeId)
       return jsonResponse({ success: true, data: { versao_padrao: publicConfig.versao_padrao || TISS_DEFAULT_VERSION, versoes_aceitas: publicConfig.versoes_aceitas || TISS_SUPPORTED_VERSIONS, ativo: publicConfig.ativo !== false, prestador_codigos: configuredProviderCodes(publicConfig), ...unitMetadata(publicConfig) } }, 200, req)
@@ -1108,6 +1482,7 @@ Deno.serve(async (req: Request) => {
     if (action === 'gerar_xml_lote_clinica') {
       const loteId = trim(body?.clinica_lote_id)
       const lote = await requireClinicalLot(admin, profile.tenant_id, convenioId, loteId)
+      if (!['rascunho','pronto_envio'].includes(trim(lote.status)) || lote.metadata?.envio_webservice?.estado === 'resultado_incerto') throw new HttpError(409, 'Lote fechado ou transmissão pendente de conferência. XML preservado.')
       if (['enviado', 'protocolado', 'processado'].includes(trim(lote.status))) {
         throw new HttpError(409, 'O XML de um lote já enviado/protocolado não pode ser regenerado.')
       }
@@ -1203,6 +1578,7 @@ Deno.serve(async (req: Request) => {
         })
         .eq('id', lote.id)
         .eq('tenant_id', profile.tenant_id)
+        .eq('updated_at', lote.updated_at)
         .select('id,numero_lote,versao_tiss,status,modo_envio,xml_gerado_em,xml_enviado,metadata')
         .single()
       if (updateError) throw updateError
@@ -1224,6 +1600,7 @@ Deno.serve(async (req: Request) => {
     if (action === 'registrar_xml_lote_clinica') {
       const loteId = trim(body?.clinica_lote_id)
       const lote = await requireClinicalLot(admin, profile.tenant_id, convenioId, loteId)
+      if (!['rascunho','pronto_envio'].includes(trim(lote.status)) || lote.metadata?.envio_webservice?.estado === 'resultado_incerto') throw new HttpError(409, 'Lote fechado ou transmissão pendente de conferência. XML preservado.')
       const xml = trim(body?.xml_content)
       if (!xml || !xml.startsWith('<')) throw new HttpError(400, 'XML TISS do lote clínico não informado.')
 
@@ -1247,7 +1624,7 @@ Deno.serve(async (req: Request) => {
       if (linksRegistroError) throw linksRegistroError
       const guideIdsRegistro = [...new Set((linksRegistro || []).map((row: any) => trim(row.guia_id)).filter(Boolean))]
       const { data: guidesRegistro, error: guidesRegistroError } = guideIdsRegistro.length
-        ? await admin.from('clinica_guias_tiss').select('id,campos_tiss').eq('tenant_id', profile.tenant_id).in('id', guideIdsRegistro)
+        ? await admin.from('clinica_guias_tiss').select('id,campos_tiss,numero_guia_prestador,convenio_id,unidade_id').eq('tenant_id', profile.tenant_id).in('id', guideIdsRegistro)
         : { data: [], error: null }
       if (guidesRegistroError) throw guidesRegistroError
       const requiresConsolidatedXsd = (guidesRegistro || []).some((guide: any) => Boolean(guide?.campos_tiss?.consolidacaoAutorizacao))
@@ -1260,6 +1637,8 @@ Deno.serve(async (req: Request) => {
       const xsdValidation = channel.tiss_exigir_validacao_xml || requiresConsolidatedXsd
         ? assertTissPayloadBeforeTransport(xsdConfig, xml)
         : { validated: false, version: xmlVersion, schema: null, source_manifest_sha256: null, root: null }
+      if (!guideIdsRegistro.length || (guidesRegistro || []).length !== guideIdsRegistro.length || (guidesRegistro || []).some((guide: any) => guide.convenio_id !== convenioId || guide.unidade_id !== lote.unidade_id || !trim(guide.numero_guia_prestador))) throw new HttpError(409, 'Guia ausente ou incompatível com o lote.')
+      assertClinicalLotRequest(xml, xmlVersion, { lot: trim(lote.numero_lote), ans: operatorAns, guides: (guidesRegistro || []).map((guide: any) => trim(guide.numero_guia_prestador)) }, channel.tiss_modo_envio)
       await persistClinicalLotXmlVersion({ admin, tenantId: profile.tenant_id, userId: user.id, lote, xml, versaoTiss: xmlVersion, origem: 'registro_manual', validacaoXsd: xsdValidation.validated === true })
 
       const metadata = {
@@ -1284,6 +1663,7 @@ Deno.serve(async (req: Request) => {
         })
         .eq('id', lote.id)
         .eq('tenant_id', profile.tenant_id)
+        .eq('updated_at', lote.updated_at)
         .select('id,numero_lote,versao_tiss,status,modo_envio,xml_gerado_em')
         .single()
       if (updateError) throw updateError
@@ -1302,6 +1682,7 @@ Deno.serve(async (req: Request) => {
     if (action === 'enviar_lote_clinica') {
       const loteId = trim(body?.clinica_lote_id)
       const lote = await requireClinicalLot(admin, profile.tenant_id, convenioId, loteId)
+      if (!['rascunho','pronto_envio'].includes(trim(lote.status)) || trim(lote.protocolo) || lote.metadata?.envio_webservice?.estado === 'resultado_incerto') throw new HttpError(409, 'Lote já enviado ou com transmissão pendente de conferência. Não reenvie automaticamente.')
 
       // Segurança: verificar as guias reais vinculadas antes de qualquer fetchTiss.
       // Geração/download do XML de simulação são permitidos, transmissão não.
@@ -1319,13 +1700,14 @@ Deno.serve(async (req: Request) => {
 
       const { data: guiasEnvio, error: guiasEnvioError } = await admin
         .from('clinica_guias_tiss')
-        .select('id,atendimento_id,campos_tiss')
+        .select('id,atendimento_id,campos_tiss,numero_guia_prestador,convenio_id,unidade_id,status')
         .eq('tenant_id', profile.tenant_id)
         .in('id', idsGuiasEnvio)
       if (guiasEnvioError) throw guiasEnvioError
       if ((guiasEnvio || []).length !== idsGuiasEnvio.length) {
         throw new HttpError(409, 'Há guias indisponíveis no lote TISS.')
       }
+      if ((guiasEnvio || []).some((guide: any) => guide.convenio_id !== convenioId || guide.unidade_id !== lote.unidade_id || guide.status !== 'em_lote' || !trim(guide.numero_guia_prestador))) throw new HttpError(409, 'Guia fora do convênio/unidade, sem número ou com envio anterior.')
       // A validação XSD é executada abaixo sobre o XML exato que será transmitido.
       // Não confiar apenas no marcador salvo durante uma geração anterior.
       const atendimentosEnvio = [...new Set(
@@ -1370,7 +1752,8 @@ Deno.serve(async (req: Request) => {
         contexto: 'clinica',
         clinica_lote_id: lote.id,
       })
-      const xml = trim(body?.xml_content) || trim(lote.xml_enviado)
+      const xml = trim(lote.xml_enviado)
+      if (trim(body?.xml_content) && trim(body.xml_content) !== xml) throw new HttpError(409, 'O XML informado difere do arquivo registrado. Registre e valide antes de enviar.')
       if (!xml || !xml.startsWith('<')) throw new HttpError(400, 'Gere o XML TISS do lote clínico antes de transmitir.')
 
       const compatibility = assertXmlTissCompatibility(xml, config)
@@ -1385,53 +1768,35 @@ Deno.serve(async (req: Request) => {
         throw new HttpError(409, 'Guia SP/SADT consolidada sem validação XSD oficial. Gere ou registre novamente o XML antes de transmitir.')
       }
 
+      assertClinicalLotRequest(xml, compatibility.version, { lot: trim(lote.numero_lote), ans: operatorAns, guides: (guiasEnvio || []).map((guide: any) => trim(guide.numero_guia_prestador)) })
       const endpoint = endpointFor(config, 'lote_guias')
-      const response = await fetchTiss(endpoint, config, xml)
+      const environment = String(config.integration_environment || 'PRODUCTION').toUpperCase()
+      if (!ALLOWED_INTEGRATION_ENVIRONMENTS.includes(environment)) throw new HttpError(409,'Ambiente de transmissão inválido.')
+      const identityHash = await sha256Hex(JSON.stringify([providerIdentityXml(config),providerContractXml(config).xml]))
+      const { data: attempt, error: claimError } = await admin.rpc('clinica_iniciar_transmissao_tiss', {
+        p_tenant_id: profile.tenant_id, p_convenio_id: convenioId, p_lote_id: lote.id,
+        p_updated_at: lote.updated_at, p_xml: xml, p_hash: await sha256Hex(xml),
+        p_guia_ids: (guiasEnvio || []).map((guide: any) => guide.id),
+        p_guia_numeros: (guiasEnvio || []).map((guide: any) => trim(guide.numero_guia_prestador)),
+        p_user_id: user.id,
+      })
+      if (claimError || !attempt?.id) throw new HttpError(409, 'Lote indisponível para transmissão. Confira composição, XML, situação e tentativa anterior.')
+      const response = await fetchTiss(endpoint, config, xml, {preventRedirect:true})
       const text = await response.text()
       requireSoapSuccessOrFault(response, text)
-      const protocolo = extractXmlTag(text, 'numeroProtocolo') || extractXmlTag(text, 'numeroProtocoloRecebimento')
-      const loteStatus = protocolo ? 'protocolado' : 'enviado'
+      if (!response.ok) throw new HttpError(502, 'Falha HTTP; resultado da transmissão precisa de conferência antes de novo envio.')
+      const receipt = parseClinicalLotReceipt(text, compatibility.version, { lot: trim(lote.numero_lote), ans: operatorAns, guides: (guiasEnvio || []).map((guide: any) => trim(guide.numero_guia_prestador)) })
+      const protocolo = receipt.protocolo
+      const queuedReceipt = await persistIncomingXml({ admin, userId: user.id, tenantId: profile.tenant_id, convenioId, requestProtocol: protocolo, expectedType: 'RETORNO_TECNICO_INFORMATIVO', endpoint, httpStatus: response.status, requestedVersion: compatibility.version, xml: text, origem: 'webservice', metadataExtra: { contexto: 'clinica', clinica_lote_id: lote.id, clinica_numero_lote: lote.numero_lote, unidade_id: lote.unidade_id, recibo_lote: true, ambiente:environment, identidade_prestador_sha256:identityHash } })
+      if(queuedReceipt.metadata?.ambiente!==environment||queuedReceipt.metadata?.identidade_prestador_sha256!==identityHash||queuedReceipt.metadata?.clinica_lote_id!==lote.id)throw new HttpError(409,'Recibo arquivado com contexto de transmissão divergente; confira antes de confirmar.')
+      const loteStatus = 'protocolado'
 
-      const { error: loteError } = await admin
-        .from('clinica_lotes_tiss')
-        .update({
-          status: loteStatus,
-          protocolo: protocolo || lote.protocolo || null,
-          data_envio: nowIso(),
-          modo_envio: 'webservice',
-          xml_enviado: xml,
-          xml_gerado_em: lote.xml_enviado ? (lote.xml_gerado_em || nowIso()) : nowIso(),
-          resposta_tiss: {
-            http_status: response.status,
-            protocolo: protocolo || null,
-            recebido_em: nowIso(),
-          },
-          updated_at: nowIso(),
-        })
-        .eq('id', lote.id)
-        .eq('tenant_id', profile.tenant_id)
-      if (loteError) throw loteError
-
-      const { data: links, error: linksError } = await admin
-        .from('clinica_lote_guias')
-        .select('guia_id')
-        .eq('tenant_id', profile.tenant_id)
-        .eq('lote_id', lote.id)
-      if (linksError) throw linksError
-      const guideIds = (links || []).map((item: any) => item.guia_id).filter(Boolean)
-      if (guideIds.length) {
-        const { error: guideError } = await admin
-          .from('clinica_guias_tiss')
-          .update({
-            status: protocolo ? 'protocolada' : 'enviada',
-            protocolo: protocolo || null,
-            xml_enviado: xml,
-            updated_at: nowIso(),
-          })
-          .eq('tenant_id', profile.tenant_id)
-          .in('id', guideIds)
-        if (guideError) throw guideError
-      }
+      const { data: confirmedLot, error: loteError } = await admin.rpc('clinica_confirmar_transmissao_tiss', {
+        p_tenant_id: profile.tenant_id, p_convenio_id: convenioId, p_lote_id: lote.id,
+        p_tentativa_id: attempt.id, p_receipt_id: queuedReceipt.id, p_receipt_hash: queuedReceipt.hash_sha256,
+        p_protocolo: protocolo, p_recibo: receipt, p_user_id: user.id, p_recuperado: false,
+      })
+      if (loteError || !confirmedLot) throw new HttpError(409, 'Recibo arquivado, mas a confirmação local não foi concluída. Recupere pelo XML do recibo; não reenvie.')
 
       await logIntegration(admin, profile.tenant_id, convenioId, 'ENVIO_LOTE_GUIAS_CLINICA', endpoint, response.status, response.ok, xml.length, '', configUnitId(config))
       return jsonResponse({
@@ -1448,6 +1813,32 @@ Deno.serve(async (req: Request) => {
           ...unitMetadata(config),
         },
       }, 200, req)
+    }
+
+
+    if (action === 'recuperar_transmissao_clinica') {
+      requireRole(profile, ADMIN_ROLES)
+      const lote = await requireClinicalLot(admin, profile.tenant_id, convenioId, trim(body?.clinica_lote_id))
+      if (unidadeId && unidadeId !== trim(lote.unidade_id)) throw new HttpError(409, 'Unidade incompatível com o lote.')
+      const attempt = lote.metadata?.envio_webservice
+      if (attempt?.estado !== 'resultado_incerto' || !attempt?.id) throw new HttpError(409, 'Lote não possui tentativa pendente recuperável.')
+      const xml = trim(body?.xml_content)
+      if (!xml) throw new HttpError(400, 'Importe o XML do recibo de recebimento da operadora.')
+      const { data: links, error: linksError } = await admin.from('clinica_lote_guias').select('guia_id').eq('tenant_id',profile.tenant_id).eq('lote_id',lote.id)
+      if (linksError) throw linksError
+      const ids = (links || []).map((link: any) => link.guia_id)
+      if (!ids.length) throw new HttpError(409,'Lote sem guias.')
+      const { data: guides, error: guidesError } = await admin.from('clinica_guias_tiss').select('id,numero_guia_prestador').eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).in('id',ids)
+      if (guidesError) throw guidesError
+      if ((guides || []).length !== ids.length) throw new HttpError(409,'Composição do lote divergente.')
+      const receipt = parseClinicalLotReceipt(xml,lote.versao_tiss,{ lot:trim(lote.numero_lote),ans:operatorAns,guides:(guides || []).map((g: any)=>trim(g.numero_guia_prestador)) })
+      const queued = await persistIncomingXml({ admin,userId:user.id,tenantId:profile.tenant_id,convenioId,requestProtocol:receipt.protocolo,expectedType:'RETORNO_TECNICO_INFORMATIVO',endpoint:'recuperacao_manual_recibo',httpStatus:200,requestedVersion:lote.versao_tiss,xml,origem:'upload_manual',metadataExtra:{contexto:'clinica',clinica_lote_id:lote.id,clinica_numero_lote:lote.numero_lote,unidade_id:lote.unidade_id,recibo_lote:true,recuperacao_manual:true} })
+      const { data: confirmed, error: confirmationError } = await admin.rpc('clinica_confirmar_transmissao_tiss',{
+        p_tenant_id:profile.tenant_id,p_convenio_id:convenioId,p_lote_id:lote.id,p_tentativa_id:attempt.id,
+        p_receipt_id:queued.id,p_receipt_hash:queued.hash_sha256,p_protocolo:receipt.protocolo,p_recibo:receipt,p_user_id:user.id,p_recuperado:true,
+      })
+      if (confirmationError || !confirmed) throw new HttpError(409,'Recibo preservado, mas não foi possível confirmar a tentativa. Confira o vínculo e o histórico.')
+      return jsonResponse({success:true,data:{...confirmed,mensagem_tiss_id:queued.id,alteracao_financeira:false}},200,req)
     }
 
     if (action === 'importar_retorno_portal_clinica') {
@@ -1529,31 +1920,19 @@ Deno.serve(async (req: Request) => {
       const clinicaLote = clinicaLoteId
         ? await requireClinicalLot(admin, profile.tenant_id, convenioId, clinicaLoteId)
         : null
-      if (clinicaLote?.protocolo && trim(clinicaLote.protocolo) !== protocol) {
+      if (trim(body?.contexto) === 'clinica' && !clinicaLote) throw new HttpError(400, 'Selecione o lote clínico.')
+      if (clinicaLote && (!trim(clinicaLote.protocolo) || trim(clinicaLote.protocolo) !== protocol)) {
         throw new HttpError(409, 'O protocolo informado não corresponde ao protocolo registrado no lote da Clínica.')
       }
 
-      const scopedConfig = await configForProtocol(admin, profile.tenant_id, convenioId, protocol, {
-        ...body,
-        unidade_id: trim(body?.unidade_id) || trim(clinicaLote?.unidade_id),
-      })
-      const endpoint = endpointFor(scopedConfig, 'status_protocolo')
-      const requestXml = requestStatusProtocol(scopedConfig, operatorAns, protocol)
-      const response = await fetchTiss(endpoint, scopedConfig, requestXml)
-      const text = await response.text()
-      requireSoapSuccessOrFault(response, text)
-
-      const status = extractXmlTag(text, 'statusProtocolo') || extractXmlTag(text, 'situacaoProtocolo')
-      const numeroLote = extractXmlTag(text, 'numeroLote')
-      const valorProcessado = extractXmlTag(text, 'valorProcessado')
-      const valorGlosa = extractXmlTag(text, 'valorGlosa')
-      const valorLiberado = extractXmlTag(text, 'valorLiberado')
-
+      if (clinicaLote && unidadeId && unidadeId !== trim(clinicaLote.unidade_id)) throw new HttpError(409, 'Unidade incompatível com o lote clínico.')
       let conciliacaoId = trim(body?.conciliacao_id)
-      if (!conciliacaoId && clinicaLote) {
-        conciliacaoId = trim(await resolveClinicalLotConciliation(admin, profile.tenant_id, clinicaLote.id))
+      if (clinicaLote) {
+        const linked = trim(await resolveClinicalLotConciliation(admin, profile.tenant_id, clinicaLote.id))
+        if (conciliacaoId && conciliacaoId !== linked) throw new HttpError(409, 'Conciliação informada não pertence ao lote clínico.')
+        conciliacaoId = linked
       }
-      if (!conciliacaoId) {
+      if (!conciliacaoId && !clinicaLote) {
         const { data: matches, error: matchError } = await admin
           .from('conciliacoes')
           .select('id')
@@ -1564,6 +1943,41 @@ Deno.serve(async (req: Request) => {
         if (matchError) throw matchError
         if ((matches || []).length === 1) conciliacaoId = trim(matches?.[0]?.id)
       }
+
+      let scopedConfig = await configForProtocol(admin, profile.tenant_id, convenioId, protocol, {
+        ...body,
+        unidade_id: trim(body?.unidade_id) || trim(clinicaLote?.unidade_id),
+      })
+      if (clinicaLote) {
+        const version = assertTissVersion(clinicaLote.versao_tiss)
+        if (!TISS_PACKAGED_XSD_VERSIONS.includes(version) || (Array.isArray(scopedConfig.versoes_aceitas) && !scopedConfig.versoes_aceitas.includes(version))) {
+          throw new HttpError(409, 'Versão histórica do lote não habilitada na configuração técnica. Confira o endpoint antes de consultar.')
+        }
+        scopedConfig = { ...scopedConfig, versao_padrao: version }
+        const receiptId=trim(clinicaLote.resposta_tiss?.recibo_lote?.mensagem_tiss_id)
+        if(receiptId){
+          const {data:receiptMessage,error:receiptError}=await admin.from('tiss_mensagens_recebidas').select('metadata,numero_protocolo,versao_tiss').eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('id',receiptId).maybeSingle()
+          if(receiptError)throw receiptError
+          if(!receiptMessage||receiptMessage.numero_protocolo!==protocol||receiptMessage.versao_tiss!==version||receiptMessage.metadata?.clinica_lote_id!==clinicaLote.id)throw new HttpError(409,'Recibo histórico do lote não corresponde ao protocolo consultado.')
+          const historical=receiptMessage.metadata
+          if(historical?.ambiente&&historical.ambiente!==String(scopedConfig.integration_environment||'PRODUCTION').toUpperCase())throw new HttpError(409,'Ambiente atual difere do envio original do lote.')
+          if(historical?.identidade_prestador_sha256&&historical.identidade_prestador_sha256!==await sha256Hex(JSON.stringify([providerIdentityXml(scopedConfig),providerContractXml(scopedConfig).xml])))throw new HttpError(409,'Identidade do prestador difere do envio original do lote.')
+        }
+      }
+      const endpoint = endpointFor(scopedConfig, 'status_protocolo')
+      const requestXml = requestStatusProtocol(scopedConfig, operatorAns, protocol)
+      if(clinicaLote&&!assertTissPayloadBeforeTransport(scopedConfig,requestXml).validated)throw new HttpError(422,'Consulta de protocolo sem validação XSD histórica.')
+      const response = await fetchTiss(endpoint, scopedConfig, requestXml, clinicaLote ? {preventRedirect:true} : {})
+      const text = await response.text()
+      requireSoapSuccessOrFault(response, text)
+
+      if (clinicaLote && !response.ok) throw new HttpError(502, 'Falha HTTP da operadora; situação do lote preservada.')
+      const parsed = clinicaLote ? parseClinicalProtocol(text, scopedConfig.versao_padrao, { protocol, lot: trim(clinicaLote.numero_lote), ans: operatorAns }) : null
+      const status = parsed?.situacao || extractXmlTag(text, 'statusProtocolo') || extractXmlTag(text, 'situacaoProtocolo')
+      const numeroLote = parsed?.numero_lote || extractXmlTag(text, 'numeroLote')
+      const valorProcessado = parsed ? parsed.valor_processado : extractXmlTag(text, 'valorProcessado')
+      const valorGlosa = parsed ? parsed.valor_glosa : extractXmlTag(text, 'valorGlosa')
+      const valorLiberado = parsed ? parsed.valor_liberado : extractXmlTag(text, 'valorLiberado')
 
       const queued = await persistIncomingXml({
         admin,
@@ -1588,9 +2002,14 @@ Deno.serve(async (req: Request) => {
       })
 
       if (clinicaLote) {
+        if (queued.convenio_id !== convenioId || queued.tipo_mensagem !== 'STATUS_PROTOCOLO' || (queued.metadata?.clinica_lote_id && queued.metadata.clinica_lote_id !== clinicaLote.id) || (queued.conciliacao_id && queued.conciliacao_id !== conciliacaoId)) throw new HttpError(409,'Retorno arquivado em outro contexto. Nenhum status local foi alterado.')
         const statusSnapshot = {
           protocolo: protocol,
           situacao: status || null,
+          situacao_label: parsed?.situacao_label || null,
+          terminal: parsed?.terminal === true,
+          validado_xsd: parsed?.validado_xsd === true,
+          alteracao_financeira: false,
           numero_lote: numeroLote || clinicaLote.numero_lote || null,
           valor_processado: valorProcessado || null,
           valor_glosa: valorGlosa || null,
@@ -1599,7 +2018,7 @@ Deno.serve(async (req: Request) => {
           mensagem_tiss_id: queued?.id || null,
           processamento: queued?.status_processamento || null,
         }
-        const { error: clinicStatusError } = await admin
+        const { data: updatedSnapshot, error: clinicStatusError } = await admin
           .from('clinica_lotes_tiss')
           .update({
             resposta_tiss: {
@@ -1610,7 +2029,10 @@ Deno.serve(async (req: Request) => {
           })
           .eq('id', clinicaLote.id)
           .eq('tenant_id', profile.tenant_id)
+          .eq('updated_at', clinicaLote.updated_at)
+          .select('id').maybeSingle()
         if (clinicStatusError) throw clinicStatusError
+        if (!updatedSnapshot) throw new HttpError(409, 'Retorno preservado na caixa TISS; lote atualizado simultaneamente. Atualize a tela e consulte novamente.')
       }
 
       await logIntegration(admin, profile.tenant_id, convenioId, 'STATUS_PROTOCOLO', endpoint, response.status, response.ok, requestXml.length, '', configUnitId(scopedConfig))
@@ -1619,6 +2041,8 @@ Deno.serve(async (req: Request) => {
         data: {
           protocolo: protocol,
           situacao: status,
+          situacao_label: parsed?.situacao_label || null,
+          alteracao_financeira: false,
           numero_lote: numeroLote || null,
           valor_processado: valorProcessado || null,
           valor_glosa: valorGlosa || null,
@@ -1636,6 +2060,9 @@ Deno.serve(async (req: Request) => {
       const guideNumber = trim(body?.numero_guia_prestador)
       if (!guideNumber) throw new HttpError(400, 'Número da guia do prestador não informado.')
       const guide = await resolveGuide(admin, profile.tenant_id, convenioId, guideNumber, unidadeId, trim(body?.clinica_guia_id))
+      const clinical = trim(body?.contexto) === 'clinica' || Boolean(trim(body?.clinica_guia_id))
+      if (clinical && guide?._origem_guia !== 'clinica') throw new HttpError(400, 'Selecione a guia clínica para consultar a autorização.')
+      if (clinical && trim(body?.numero_carteira) && trim(body?.numero_carteira) !== trim(guide?.numero_carteira)) throw new HttpError(409, 'Carteira incompatível com a guia.')
       const guideUnitId = trim(guide?.unidade_id) || unidadeId
       const loadedConfig = assertConfigActive(await loadOperationalConfig(admin, profile.tenant_id, convenioId, guideUnitId, 'Consulta de autorização'))
       const baseConfig = await applyClinicalTissVersion(admin, profile.tenant_id, convenioId, loadedConfig, body)
@@ -1644,13 +2071,15 @@ Deno.serve(async (req: Request) => {
         : (trim(guide?.codigo_prestador_operadora) ? withProviderCode(baseConfig, guide.codigo_prestador_operadora) : baseConfig)
       const requestXml = requestStatusAuthorization(scopedConfig, operatorAns, {
         numero_guia_prestador: guideNumber,
-        numero_carteira: trim(body?.numero_carteira) || guide?.numero_carteira,
+        numero_carteira: clinical ? guide?.numero_carteira : (trim(body?.numero_carteira) || guide?.numero_carteira),
         atendimento_rn: trim(body?.atendimento_rn) || guide?.atendimento_rn || 'N',
         nome_beneficiario: trim(body?.nome_beneficiario) || guide?.nome_beneficiario,
       })
       const endpoint = endpointFor(scopedConfig, 'status_autorizacao')
       const response = await fetchTiss(endpoint, scopedConfig, requestXml)
       const text = await response.text(); requireSoapSuccessOrFault(response, text)
+      if (clinical && !response.ok) throw new HttpError(502, 'Falha HTTP da operadora; autorização preservada.')
+      const parsed = clinical ? parseClinicalAuthorization(text, scopedConfig.versao_padrao, { guide: guideNumber, card: trim(guide?.numero_carteira), ans: operatorAns }) : null
       const data = {
         numero_guia_prestador: guideNumber,
         numero_guia_operadora: extractXmlTag(text, 'numeroGuiaOperadora'),
@@ -1659,12 +2088,44 @@ Deno.serve(async (req: Request) => {
         codigo_glosa: extractXmlTag(text, 'codigoGlosa'), descricao_glosa: extractXmlTag(text, 'descricaoGlosa'), http_status: response.status,
         ...unitMetadata(scopedConfig),
         versao_tiss: scopedConfig.versao_padrao || null,
+        ...(parsed || {}),
       }
       await logIntegration(admin, profile.tenant_id, convenioId, 'STATUS_AUTORIZACAO', endpoint, response.status, response.ok, requestXml.length, '', configUnitId(scopedConfig))
-      return jsonResponse({ success: true, data }, 200, req)
+      // Preserve the linked authorization, guide status, item balances and all previous XML fields.
+      // Only the last verified observation is written to the guide's existing response JSON.
+      let snapshotPersisted = false
+      let observedAt: string | null = null
+      if (clinical && parsed) {
+        const { data: current, error: currentError } = await admin.from('clinica_guias_tiss')
+          .select('id,numero_guia_prestador,beneficiario_id,unidade_id,resposta_tiss,updated_at')
+          .eq('tenant_id', profile.tenant_id).eq('convenio_id', convenioId).eq('id', guide.id).maybeSingle()
+        if (currentError) throw currentError
+        if (current && trim(current.numero_guia_prestador) === guideNumber
+          && current.beneficiario_id === guide.beneficiario_id && current.unidade_id === guide.unidade_id) {
+          observedAt = nowIso()
+          const { data: updated, error: updateError } = await admin.from('clinica_guias_tiss')
+            .update({ resposta_tiss: { ...(current.resposta_tiss || {}), consulta_autorizacao: { ...parsed, versao_tiss: scopedConfig.versao_padrao, consultado_em: observedAt, consultado_por: user.id } }, updated_at: observedAt })
+            .eq('tenant_id', profile.tenant_id).eq('convenio_id', convenioId).eq('id', guide.id)
+            .eq('updated_at', current.updated_at).select('id').maybeSingle()
+          if (updateError) throw updateError
+          snapshotPersisted = Boolean(updated)
+        }
+      }
+      return jsonResponse({ success: true, data: { ...data, consulta_registrada: snapshotPersisted, consultado_em: snapshotPersisted ? observedAt : null } }, 200, req)
     }
 
     if (action === 'verificar_elegibilidade') {
+      const clinical = trim(body?.contexto) === 'clinica' || Boolean(trim(body?.clinica_beneficiario_id))
+      if (clinical) {
+        const beneficiaryId = trim(body?.clinica_beneficiario_id)
+        if (!beneficiaryId) throw new HttpError(400, 'Selecione o beneficiário clínico.')
+        const { data: beneficiary, error } = await admin.from('clinica_beneficiarios')
+          .select('id,numero_carteira,unidade_id,ativo,validade_carteira').eq('tenant_id', profile.tenant_id).eq('convenio_id', convenioId).eq('id', beneficiaryId).maybeSingle()
+        if (error) throw error
+        if (!beneficiary || beneficiary.ativo === false) throw new HttpError(404, 'Beneficiário ativo não encontrado no convênio.')
+        if (trim(beneficiary.numero_carteira) !== trim(body?.numero_carteira)) throw new HttpError(409, 'Carteira incompatível com o beneficiário.')
+        if (beneficiary.unidade_id && unidadeId !== trim(beneficiary.unidade_id)) throw new HttpError(409, 'Unidade incompatível com o beneficiário.')
+      }
       const loadedConfig = assertConfigActive(await loadOperationalConfig(admin, profile.tenant_id, convenioId, unidadeId, 'Verificação de elegibilidade'))
       const baseConfig = await applyClinicalTissVersion(admin, profile.tenant_id, convenioId, loadedConfig, body)
       const scopedConfig = configForInput(baseConfig, body)
@@ -1672,8 +2133,17 @@ Deno.serve(async (req: Request) => {
       const endpoint = endpointFor(scopedConfig, 'elegibilidade')
       const response = await fetchTiss(endpoint, scopedConfig, requestXml)
       const text = await response.text(); requireSoapSuccessOrFault(response, text)
+      if (clinical) {
+        if (!response.ok) throw new HttpError(502, 'Falha HTTP da operadora; elegibilidade preservada.')
+        const parsed = parseClinicalEligibility(text, scopedConfig.versao_padrao, { card: trim(body?.numero_carteira), ans: operatorAns })
+        await logIntegration(admin, profile.tenant_id, convenioId, 'VERIFICA_ELEGIBILIDADE', endpoint, response.status, response.ok, requestXml.length, '', configUnitId(scopedConfig))
+        return jsonResponse({ success: true, data: { ...parsed, http_status: response.status, ...unitMetadata(scopedConfig) } }, 200, req)
+      }
       const resposta = extractXmlTag(text, 'respostaSolicitacao') || extractXmlTag(text, 'situacaoElegibilidade') || extractXmlTag(text, 'elegibilidade')
-      const negativa = extractXmlTag(text, 'motivoNegativa') || extractXmlTag(text, 'descricaoGlosa')
+      const negativa = extractXmlTag(text, 'descricaoGlosa') || extractXmlTag(text, 'motivoNegativa')
+      if (!/^(1|0|S|N|SIM|NAO|NÃO|ELEGIVEL|ELEGÍVEL|AUTORIZADO|INELEGIVEL|INELEGÍVEL|NAO AUTORIZADO|NÃO AUTORIZADO)$/i.test(resposta)) {
+        throw new HttpError(422, 'Retorno de elegibilidade sem resposta conclusiva. A situação cadastral não foi alterada.')
+      }
       await logIntegration(admin, profile.tenant_id, convenioId, 'VERIFICA_ELEGIBILIDADE', endpoint, response.status, response.ok, requestXml.length, '', configUnitId(scopedConfig))
       return jsonResponse({ success: true, data: { numero_carteira: trim(body?.numero_carteira), resposta, elegivel: /^(1|S|SIM|ELEGIVEL|ELEGÍVEL|AUTORIZADO)$/i.test(resposta), motivo_negativa: negativa, codigo_glosa: extractXmlTag(text, 'codigoGlosa'), validade_carteira: extractXmlTag(text, 'validadeCarteira'), http_status: response.status, ...unitMetadata(scopedConfig) } }, 200, req)
     }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AlertCircle, CheckCircle2, ClipboardList, Edit3, FileCode2, Plus, RefreshCw, Save, Search, ShieldCheck, ToggleLeft, X, Settings2, Braces } from 'lucide-react'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
+import { swalConfirm } from '../../../lib/swal'
 import { listarConveniosClinica, listarUnidadesClinica } from '../../../services/clinicaCadastrosService'
 import { desativarRegraPrestadorTiss, listarRegrasPrestadorTiss, salvarRegraPrestadorTiss, listarConfiguracoesXmlTiss, salvarConfiguracaoXmlTiss, desativarConfiguracaoXmlTiss } from '../../../services/clinicaTissRulesService'
 
@@ -86,7 +87,13 @@ export default function RegrasXmlOperadorasClinica() {
     catch (error) { notify.error(error.message || 'Não foi possível salvar a configuração.') } finally { setConfigSaving(false) }
   }
   const desativarConfiguracao = async (row) => {
-    if (!window.confirm('Desativar esta configuração? O histórico será preservado.')) return
+    if (!await swalConfirm({
+      title: 'Desativar configuração XML?',
+      text: 'O histórico será preservado.',
+      confirmText: 'Desativar',
+      icon: 'warning',
+      danger: true,
+    })) return
     try { await desativarConfiguracaoXmlTiss(row.id); notify.success('Configuração desativada.'); await carregar() } catch (error) { notify.error(error.message || 'Não foi possível desativar a configuração.') }
   }
   const openNew = () => {
@@ -126,7 +133,13 @@ export default function RegrasXmlOperadorasClinica() {
   }
 
   const desativar = async (row) => {
-    if (!window.confirm('Desativar esta regra? Ela deixará de ser considerada na montagem dos próximos XMLs.')) return
+    if (!await swalConfirm({
+      title: 'Desativar regra de prestador?',
+      text: 'Ela deixará de ser considerada na montagem dos próximos XMLs. O histórico será preservado.',
+      confirmText: 'Desativar',
+      icon: 'warning',
+      danger: true,
+    })) return
     try {
       await desativarRegraPrestadorTiss(row.id)
       notify.success('Regra desativada. O histórico foi preservado.')

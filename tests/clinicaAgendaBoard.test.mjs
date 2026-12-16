@@ -47,7 +47,10 @@ test('quadro possui filtros avançados e limpeza de filtros', () => {
   assert.match(board, /unitFilter/)
   assert.match(board, /activeFilterCount/)
   assert.match(board, /Limpar filtros/)
-  assert.match(board, /Buscar paciente, CPF, profissional, convênio, observação/)
+  for (const field of ['clinica_pacientes?.nome', 'clinica_pacientes?.cpf', 'clinica_profissionais?.nome', 'convenios?.nome', 'observacao', 'especialidade_atendimento', 'codigo_tuss_previsto']) {
+    assert.ok(board.includes('item.' + field), 'Campo não pesquisável: ' + field)
+  }
+  assert.match(board, /normalizeSearch\(haystack\)\.includes\(term\)/)
 })
 
 test('clique no compromisso abre modal rico de detalhes', () => {
@@ -59,7 +62,7 @@ test('clique no compromisso abre modal rico de detalhes', () => {
 
 test('cancelamento envia motivo para o serviço de agenda', () => {
   assert.match(page, /mudarStatus = async \(id, status, motivoCancelamento = null\)/)
-  assert.match(page, /atualizarStatusAgendaClinica\(\{ tenantId: tenantAtual\.id, id, status, motivoCancelamento \}\)/)
+  assert.match(page, /atualizarStatusAgendaClinica\(\{\s*tenantId: tenantAtual\.id,\s*id,\s*status,\s*motivoCancelamento,?\s*\}\)/)
 })
 
 test('grade dia e semana usa posicionamento proporcional em vez de cards presos à célula inicial', () => {

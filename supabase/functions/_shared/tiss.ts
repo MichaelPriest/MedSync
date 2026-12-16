@@ -395,8 +395,8 @@ export const detectTissMessageType = (xml: string) => {
   if ([
     'recebimentolote', 'recebimentoanexo', 'recebimentorecursoglosa',
     'protocolorecebimento', 'protocolorecebimentoanexo', 'recibocancelaguia',
-    'recibocomunicacao', 'recebimentodocumentos', 'recibodocumento',
-    'respostaelegibilidade', 'reciboelegibilidade', 'autorizacaoservicos',
+    'recibocomunicacao', 'recebimentodocumentos', 'recebimentodocumento', 'recibodocumentos', 'recibodocumento',
+    'respostaelegibilidade', 'reciboelegibilidade', 'autorizacaoservicos', 'autorizacaoservico', 'autorizacaoprocedimento',
     'situacaoautorizacao', 'situacaoprotocoloanexo',
   ].some((tag) => text.includes(tag))) return 'RETORNO_TECNICO_INFORMATIVO'
   if (text.includes('operadoraparaprestador')) return 'RETORNO_TECNICO_INFORMATIVO'

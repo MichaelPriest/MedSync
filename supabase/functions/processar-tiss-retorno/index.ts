@@ -733,6 +733,8 @@ async function processMessage(admin: any, tenantId: string, messageId: string, a
       numero_protocolo: normalized.numero_protocolo || null, numero_demonstrativo: normalized.numero_demonstrativo || null,
       numero_lote: normalized.payload?.numero_lote || null,
       totais: summaryTotals,
+      totais_operacionais: !summaryFinancialBlocked && [TISS_RETURN_TYPES.PAGAMENTO,TISS_RETURN_TYPES.PAGAMENTO_ODONTOLOGICO].includes(normalized.tipo_mensagem)
+        ? summaryPayload.totais_operacionais || null : null,
       ...(isAnalysisMessage || transportBlocked ? {
         totais_informados_operadora: summaryRawTotals,
         analise_pendente: summaryAnalysisPending,

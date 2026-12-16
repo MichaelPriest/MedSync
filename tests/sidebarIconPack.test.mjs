@@ -21,8 +21,9 @@ test('pacote é usado na clínica, conciliação, SaaS e seletor de produto',()=
   assert.match(saas, /MedSyncSidebarIcon href=/)
   assert.match(products, /MedSyncSidebarIcon href=/)
   assert.match(pack, /aria-hidden="true"/)
-  assert.match(pack, /dark:text-blue-300/)
-  assert.match(pack, /active \? 'bg-blue-600 text-white/)
+  assert.match(pack, /color: onDark \? 'var\(--ms-icon-dark-fg\)' : 'var\(--ms-icon-fg\)'/)
+  assert.match(pack, /backgroundColor: onDark \? 'var\(--ms-icon-dark-bg\)' : 'var\(--ms-icon-bg\)'/)
+  assert.match(pack, /const colors = active\s*\? \['#ffffff', '#1d4ed8', '#ffffff', '#1d4ed8'\]/)
 })
 
 test('todos os atalhos e cabeçalhos usam pictogramas próprios exportados',()=>{
