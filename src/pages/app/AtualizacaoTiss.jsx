@@ -56,9 +56,10 @@ export default function AtualizacaoTiss() {
   const { tenantAtual, unidades = [] } = useTenant()
   const [searchParams] = useSearchParams()
   const convenioInicial = searchParams.get('convenio') || ''
+  const unidadeInicial = searchParams.get('unidade') || ''
   const [convenios, setConvenios] = useState([])
   const [convenioId, setConvenioId] = useState('')
-  const [unidadeId, setUnidadeId] = useState('')
+  const [unidadeId, setUnidadeId] = useState(unidadeInicial)
   const [config, setConfig] = useState(null)
   const [configError, setConfigError] = useState('')
   const [conciliacoes, setConciliacoes] = useState([])
@@ -142,7 +143,7 @@ export default function AtualizacaoTiss() {
 
     let mounted = true
     Promise.all([
-      integracaoTissService.obterParametros(convenioId),
+      integracaoTissService.obterParametros(convenioId, unidadeId || null),
       supabase
         .from('conciliacoes')
         .select('id, numero_lote, protocolo, data_competencia, status, unidade_id, codigo_prestador_operadora')
@@ -160,7 +161,7 @@ export default function AtualizacaoTiss() {
     })
 
     return () => { mounted = false }
-  }, [convenioId, tenantAtual?.id])
+  }, [convenioId, tenantAtual?.id, unidadeId])
 
   const conciliacoesFiltradas = useMemo(() => {
     if (!unidadeId) return conciliacoes
@@ -180,7 +181,7 @@ export default function AtualizacaoTiss() {
     }
   }, [conciliacaoAtual])
 
-  const integrationReady = Boolean(config?.ativo && convenioId)
+  const integrationReady = Boolean(config?.ativo && convenioId && (!unidadeId || unidades.some(u => String(u.id) === unidadeId)))
   const demonstrativoReady = integrationReady
   const recursoReady = integrationReady
 
@@ -267,6 +268,7 @@ export default function AtualizacaoTiss() {
       tipoDemonstrativo: config?.tipo_demonstrativo_pagamento_auto || '1',
       competencia,
       conciliacaoId: conciliacaoId || null,
+      unidadeId: unidadeId || conciliacaoAtual?.unidade_id || null,
     })
   })
 
@@ -277,13 +279,14 @@ export default function AtualizacaoTiss() {
       convenioId,
       [numero],
       conciliacaoId || null,
+      { unidadeId: unidadeId || conciliacaoAtual?.unidade_id || null },
     )
   })
 
   const consultarRecurso = () => executar('recurso', () => {
     const numero = String(protocoloRecurso || '').trim()
     if (!numero) throw new Error('Informe o protocolo do recurso de glosa.')
-    return integracaoTissService.consultarStatusRecurso(convenioId, numero, conciliacaoId || null)
+    return integracaoTissService.consultarStatusRecurso(convenioId, numero, conciliacaoId || null, unidadeId || conciliacaoAtual?.unidade_id || null)
   })
 
   return (
