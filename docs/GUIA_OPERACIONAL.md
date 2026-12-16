@@ -1,5 +1,10 @@
 # Guia operacional — Conciliação e Clínica
 
+## Complemento operacional — 16/12/2026
+
+Na Nova Conciliação, selecione múltiplos XMLs de faturamento, confira os dados e totais de cada lote e acompanhe o resultado individual. Reimporte somente arquivos com falha após conferir o registro existente. Em Lotes TISS, falhas na listagem de guias não impedem a exibição dos lotes quando a consulta destes termina com sucesso. Consulte [notas e limites](ATUALIZACOES_20261216.md).
+
+
 Revisão: 24/11/2026. Os fluxos abaixo são orientações; a disponibilidade efetiva depende de tenant, papéis, entitlements, configurações, banco e liberação em produção.
 
 ## 1. Conciliação pós-faturamento
