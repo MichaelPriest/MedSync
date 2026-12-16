@@ -40,3 +40,8 @@ Módulo ambulatorial multi-tenant, com estoque central e por unidade, transferê
 
 ## Limites de validação
 As migrations permanecem apenas no branch. O build frontend está sendo executado no CI; o Quality Gate ainda precisa concluir. Não há dados fictícios, merge, deploy de produção ou aplicação de migration no Supabase. Antes de habilitar em ambiente real, validar as migrations em banco de homologação e executar testes de concorrência, idempotência, isolamento entre tenants e regressão TISS.
+
+
+## Complemento de revisão — 16/12/2026
+
+Manter este documento como plano e registro histórico. A validação de dezembro das PRs #220 e #221 não comprova conclusão de compras/estoque. Antes de atualizar a matriz de implementação, confrontar RPCs, migrations, alçadas e testes de concorrência no ambiente alvo.
