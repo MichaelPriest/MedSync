@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
+import { swalConfirm } from '../../lib/swal'
 import { integracaoTissService } from '../../services/integracaoTissService'
 import { AlertTriangle, Clock3, RefreshCw } from 'lucide-react'
 import { AutomacaoTissIcon as Bot, GuiaAutorizadaIcon as ShieldCheck, AutomacaoTissIcon } from '../../components/layout/MedSyncTissIcons'
@@ -92,7 +93,7 @@ export default function AutomacaoTiss() {
   }, [tenantAtual?.id, autoAtualizar, loading, carregar])
   const pausar = async (item) => {
     const escopo = item.unidade_id ? item.unidade_nome : 'configuração padrão (unidades que herdam o padrão)'
-    if (!window.confirm('Pausar as próximas coletas de ' + item.convenios?.nome + ' — ' + escopo + '? Consultas já iniciadas podem terminar.')) return
+    if (!await swalConfirm({ title: 'Pausar automação TISS?', text: 'Pausar as próximas coletas de ' + item.convenios?.nome + ' — ' + escopo + '? Consultas já iniciadas podem terminar.', confirmText: 'Pausar automação', icon: 'warning' })) return
     setPausando(item.id)
     try {
       await integracaoTissService.pausarAutomacao(item.convenio_id, item.unidade_id)
