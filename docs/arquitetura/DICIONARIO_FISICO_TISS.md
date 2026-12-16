@@ -1,6 +1,6 @@
 # Dicionário físico — núcleo Conciliação e TISS
 
-Snapshot de 16/12/2026, obtido por consulta somente leitura ao catálogo PostgreSQL. Escopo: oito tabelas centrais do schema public. Não contém registros, CNPJs, identificadores de pacientes ou credenciais. RLS habilitada não comprova adequação das políticas. Defaults e demais tabelas ainda requerem inventário.
+Snapshot de 16/12/2026, obtido por consulta somente leitura ao catálogo PostgreSQL. Escopo: oito tabelas centrais do schema public. Não contém registros, CNPJs, identificadores de pacientes ou credenciais. RLS habilitada não comprova adequação das políticas. Defaults foram inventariados abaixo; as demais tabelas constam no [inventário geral](INVENTARIO_TABELAS.md), sem detalhamento individual de colunas.
 
 ## clinica_lote_guias
 
