@@ -169,6 +169,22 @@ export function obterLeituraHumanaTiss(mensagem = {}) {
   const expectedType = String(metadata.tipo_esperado || mensagem.tipo_mensagem || '')
   const technicalDetail = String(mensagem.erro_processamento || review[0]?.motivo || '').trim()
 
+  const diagnostic = asObject(metadata.diagnostico_retorno)
+  const tags = asArray(diagnostic.tags)
+  const headerOnly = diagnostic.raiz === 'demonstrativoRetornoWS' && tags.includes('cabecalho') && tags.includes('hash')
+    && tags.every(tag => ['demonstrativoRetornoWS','cabecalho','identificacaoTransacao','tipoTransacao','sequencialTransacao','dataRegistroTransacao','horaRegistroTransacao','origem','registroANS','destino','identificacaoPrestador','codigoPrestadorNaOperadora','Padrao','hash'].includes(tag))
+    && ['DEMONSTRATIVO_PAGAMENTO','DEMONSTRATIVO_ANALISE_CONTA'].includes(diagnostic.tipo_transacao)
+    && Number(metadata.http_status) === 200
+  if (status === 'erro' && (metadata.classificacao_retorno === 'retorno_sem_demonstrativo' || (headerOnly && /XSD/i.test(technicalDetail) && /hash/i.test(technicalDetail) && /demonstrativoRetorno/i.test(technicalDetail)))) {
+    return {
+      title: 'Operadora respondeu sem demonstrativo',
+      summary: 'A operadora respondeu à consulta, mas não enviou o documento solicitado. Isso não confirma ausência de pagamentos ou glosas.',
+      nextAction: 'Faça uma nova consulta mais tarde. Se persistir, confirme a disponibilidade do demonstrativo com a operadora.',
+      tone: 'warning', nextActionTone: 'amber', technicalDetail, expectedType,
+      effect: 'Nenhuma atualização financeira realizada neste retorno',
+    }
+  }
+
   if (status === 'processado') {
     return {
       ...processedReading(mensagem, application),
