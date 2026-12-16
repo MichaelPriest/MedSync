@@ -1,6 +1,6 @@
 # Dicionário físico — núcleo Conciliação e TISS
 
-Snapshot de 16/12/2026, obtido por consulta somente leitura ao catálogo PostgreSQL. Escopo: oito tabelas centrais do schema public. Não contém registros, CNPJs, identificadores de pacientes ou credenciais. RLS habilitada não comprova adequação das políticas. Defaults, índices e demais tabelas ainda requerem inventário.
+Snapshot de 16/12/2026, obtido por consulta somente leitura ao catálogo PostgreSQL. Escopo: oito tabelas centrais do schema public. Não contém registros, CNPJs, identificadores de pacientes ou credenciais. RLS habilitada não comprova adequação das políticas. Defaults e demais tabelas ainda requerem inventário.
 
 ## clinica_lote_guias
 
@@ -399,3 +399,74 @@ Inventário de PK, FK e UNIQUE declaradas no catálogo, sem valores de registros
 - `tiss_mensagens_recebidas.tiss_mensagens_recebidas_hash_unique`: `UNIQUE (tenant_id, hash_sha256)`
 - `tiss_mensagens_recebidas.tiss_mensagens_recebidas_pkey`: `PRIMARY KEY (id)`
 - `tiss_mensagens_recebidas.tiss_mensagens_recebidas_tenant_id_fkey`: `FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE`
+
+## Índices físicos
+
+Inventário do catálogo, incluindo índices aplicados diretamente no ambiente. A presença de um índice não comprova sua utilização pelo planejador nem sua inclusão nas migrations.
+
+- `clinica_lote_guias.clinica_lote_guias_guia_idx`: `CREATE INDEX clinica_lote_guias_guia_idx ON public.clinica_lote_guias USING btree (tenant_id, guia_id)`
+- `clinica_lote_guias.clinica_lote_guias_pkey`: `CREATE UNIQUE INDEX clinica_lote_guias_pkey ON public.clinica_lote_guias USING btree (id)`
+- `clinica_lote_guias.clinica_lote_guias_unique`: `CREATE UNIQUE INDEX clinica_lote_guias_unique ON public.clinica_lote_guias USING btree (lote_id, guia_id)`
+- `clinica_lotes_tiss.clinica_lotes_tiss_fila_idx`: `CREATE INDEX clinica_lotes_tiss_fila_idx ON public.clinica_lotes_tiss USING btree (tenant_id, unidade_id, convenio_id, status, created_at DESC)`
+- `clinica_lotes_tiss.clinica_lotes_tiss_numero_unique`: `CREATE UNIQUE INDEX clinica_lotes_tiss_numero_unique ON public.clinica_lotes_tiss USING btree (tenant_id, convenio_id, numero_lote)`
+- `clinica_lotes_tiss.clinica_lotes_tiss_pkey`: `CREATE UNIQUE INDEX clinica_lotes_tiss_pkey ON public.clinica_lotes_tiss USING btree (id)`
+- `conciliacoes.conciliacoes_pkey`: `CREATE UNIQUE INDEX conciliacoes_pkey ON public.conciliacoes USING btree (id)`
+- `conciliacoes.idx_conciliacoes_codigo_prestador`: `CREATE INDEX idx_conciliacoes_codigo_prestador ON public.conciliacoes USING btree (codigo_prestador_operadora)`
+- `conciliacoes.idx_conciliacoes_data_pagamento_realizada`: `CREATE INDEX idx_conciliacoes_data_pagamento_realizada ON public.conciliacoes USING btree (data_pagamento_realizada) WHERE (data_pagamento_realizada IS NOT NULL)`
+- `conciliacoes.idx_conciliacoes_fluxo_manual`: `CREATE INDEX idx_conciliacoes_fluxo_manual ON public.conciliacoes USING btree (tenant_id, liberacao_status, divergencia_status, updated_at DESC)`
+- `conciliacoes.idx_conciliacoes_historico_pagamentos`: `CREATE INDEX idx_conciliacoes_historico_pagamentos ON public.conciliacoes USING gin (historico_pagamentos)`
+- `conciliacoes.idx_conciliacoes_metadata_demonstrativos`: `CREATE INDEX idx_conciliacoes_metadata_demonstrativos ON public.conciliacoes USING gin (((metadata -> 'VALOR_MASCARADO'::text)))`
+- `conciliacoes.idx_conciliacoes_numero_lote`: `CREATE INDEX idx_conciliacoes_numero_lote ON public.conciliacoes USING btree (numero_lote)`
+- `conciliacoes.idx_conciliacoes_protocolo_operadora`: `CREATE INDEX idx_conciliacoes_protocolo_operadora ON public.conciliacoes USING btree (tenant_id, convenio_id, protocolo) WHERE (NULLIF(TRIM(BOTH FROM protocolo), 'VALOR_MASCARADO'::text) IS NOT NULL)`
+- `conciliacoes.idx_conciliacoes_status`: `CREATE INDEX idx_conciliacoes_status ON public.conciliacoes USING btree (status)`
+- `conciliacoes.idx_conciliacoes_tenant_competencia`: `CREATE INDEX idx_conciliacoes_tenant_competencia ON public.conciliacoes USING btree (tenant_id, data_competencia)`
+- `conciliacoes.idx_conciliacoes_tenant_id`: `CREATE INDEX idx_conciliacoes_tenant_id ON public.conciliacoes USING btree (tenant_id)`
+- `conciliacoes.idx_conciliacoes_unidade`: `CREATE INDEX idx_conciliacoes_unidade ON public.conciliacoes USING btree (unidade_id)`
+- `conciliacoes.uq_conciliacoes_lote_identidade`: `CREATE UNIQUE INDEX uq_conciliacoes_lote_identidade ON public.conciliacoes USING btree (tenant_id, convenio_id, unidade_id, medsync_normalize_conciliacao_lote((numero_lote)::text)) WHERE (NULLIF(TRIM(BOTH FROM numero_lote), 'VALOR_MASCARADO'::text) IS NOT NULL)`
+- `demonstrativos_importados.demonstrativos_importados_pkey`: `CREATE UNIQUE INDEX demonstrativos_importados_pkey ON public.demonstrativos_importados USING btree (id)`
+- `demonstrativos_importados.idx_demonstrativos_conciliacao`: `CREATE INDEX idx_demonstrativos_conciliacao ON public.demonstrativos_importados USING btree (conciliacao_id)`
+- `demonstrativos_importados.idx_demonstrativos_numero`: `CREATE INDEX idx_demonstrativos_numero ON public.demonstrativos_importados USING btree (numero_demonstrativo)`
+- `demonstrativos_importados.idx_demonstrativos_tenant`: `CREATE INDEX idx_demonstrativos_tenant ON public.demonstrativos_importados USING btree (tenant_id)`
+- `glosas.glosas_pkey`: `CREATE UNIQUE INDEX glosas_pkey ON public.glosas USING btree (id)`
+- `glosas.idx_glosas_conciliacao`: `CREATE INDEX idx_glosas_conciliacao ON public.glosas USING btree (conciliacao_id)`
+- `glosas.idx_glosas_conciliacao_possui`: `CREATE INDEX idx_glosas_conciliacao_possui ON public.glosas USING btree (conciliacao_id, possui_recurso)`
+- `glosas.idx_glosas_convenio`: `CREATE INDEX idx_glosas_convenio ON public.glosas USING btree (convenio_id)`
+- `glosas.idx_glosas_guia_tiss`: `CREATE INDEX idx_glosas_guia_tiss ON public.glosas USING btree (guia_tiss_id)`
+- `glosas.idx_glosas_possui_recurso`: `CREATE INDEX idx_glosas_possui_recurso ON public.glosas USING btree (possui_recurso)`
+- `glosas.idx_glosas_status`: `CREATE INDEX idx_glosas_status ON public.glosas USING btree (status)`
+- `glosas.idx_glosas_tenant_id`: `CREATE INDEX idx_glosas_tenant_id ON public.glosas USING btree (tenant_id)`
+- `glosas.idx_glosas_tenant_status`: `CREATE INDEX idx_glosas_tenant_status ON public.glosas USING btree (tenant_id, status)`
+- `guias_tiss.guias_tiss_pkey`: `CREATE UNIQUE INDEX guias_tiss_pkey ON public.guias_tiss USING btree (id)`
+- `guias_tiss.idx_guias_data_decisao_recurso`: `CREATE INDEX idx_guias_data_decisao_recurso ON public.guias_tiss USING btree (data_decisao_recurso)`
+- `guias_tiss.idx_guias_data_pagamento_realizada`: `CREATE INDEX idx_guias_data_pagamento_realizada ON public.guias_tiss USING btree (data_pagamento_realizada)`
+- `guias_tiss.idx_guias_historico_pagamentos`: `CREATE INDEX idx_guias_historico_pagamentos ON public.guias_tiss USING gin (historico_pagamentos)`
+- `guias_tiss.idx_guias_status_recurso`: `CREATE INDEX idx_guias_status_recurso ON public.guias_tiss USING btree (status_recurso)`
+- `guias_tiss.idx_guias_status_utilizacao`: `CREATE INDEX idx_guias_status_utilizacao ON public.guias_tiss USING btree (status_utilizacao)`
+- `guias_tiss.idx_guias_tiss_codigo_prestador`: `CREATE INDEX idx_guias_tiss_codigo_prestador ON public.guias_tiss USING btree (codigo_prestador)`
+- `guias_tiss.idx_guias_tiss_codigo_prestador_operadora`: `CREATE INDEX idx_guias_tiss_codigo_prestador_operadora ON public.guias_tiss USING btree (codigo_prestador_operadora)`
+- `guias_tiss.idx_guias_tiss_conciliacao`: `CREATE INDEX idx_guias_tiss_conciliacao ON public.guias_tiss USING btree (conciliacao_id)`
+- `guias_tiss.idx_guias_tiss_conciliacao_numero_guia_prestador`: `CREATE INDEX idx_guias_tiss_conciliacao_numero_guia_prestador ON public.guias_tiss USING btree (conciliacao_id, numero_guia_prestador)`
+- `guias_tiss.idx_guias_tiss_data_autorizacao`: `CREATE INDEX idx_guias_tiss_data_autorizacao ON public.guias_tiss USING btree (data_autorizacao)`
+- `guias_tiss.idx_guias_tiss_data_inicio_fat`: `CREATE INDEX idx_guias_tiss_data_inicio_fat ON public.guias_tiss USING btree (data_inicio_fat)`
+- `guias_tiss.idx_guias_tiss_diagnostico`: `CREATE INDEX idx_guias_tiss_diagnostico ON public.guias_tiss USING btree (diagnostico)`
+- `guias_tiss.idx_guias_tiss_numero_lote`: `CREATE INDEX idx_guias_tiss_numero_lote ON public.guias_tiss USING btree (numero_lote)`
+- `guias_tiss.idx_guias_tiss_status`: `CREATE INDEX idx_guias_tiss_status ON public.guias_tiss USING btree (status_conciliacao)`
+- `guias_tiss.idx_guias_tiss_tenant_id`: `CREATE INDEX idx_guias_tiss_tenant_id ON public.guias_tiss USING btree (tenant_id)`
+- `guias_tiss.idx_guias_tiss_tenant_numero_guia_operadora`: `CREATE INDEX idx_guias_tiss_tenant_numero_guia_operadora ON public.guias_tiss USING btree (tenant_id, numero_guia_operadora)`
+- `guias_tiss.idx_guias_tiss_tenant_numero_guia_prestador`: `CREATE INDEX idx_guias_tiss_tenant_numero_guia_prestador ON public.guias_tiss USING btree (tenant_id, numero_guia_prestador)`
+- `recursos.idx_recursos_conciliacao`: `CREATE INDEX idx_recursos_conciliacao ON public.recursos USING btree (conciliacao_id)`
+- `recursos.idx_recursos_glosa`: `CREATE INDEX idx_recursos_glosa ON public.recursos USING btree (glosa_id)`
+- `recursos.idx_recursos_guia_tiss_id`: `CREATE INDEX idx_recursos_guia_tiss_id ON public.recursos USING btree (guia_tiss_id)`
+- `recursos.idx_recursos_status`: `CREATE INDEX idx_recursos_status ON public.recursos USING btree (status)`
+- `recursos.idx_recursos_tenant_id`: `CREATE INDEX idx_recursos_tenant_id ON public.recursos USING btree (tenant_id)`
+- `recursos.idx_recursos_tenant_status`: `CREATE INDEX idx_recursos_tenant_status ON public.recursos USING btree (tenant_id, status)`
+- `recursos.recursos_pkey`: `CREATE UNIQUE INDEX recursos_pkey ON public.recursos USING btree (id)`
+- `tiss_mensagens_recebidas.idx_tiss_recebidas_clinica_lote`: `CREATE INDEX idx_tiss_recebidas_clinica_lote ON public.tiss_mensagens_recebidas USING btree (tenant_id, ((metadata ->> 'VALOR_MASCARADO'::text)), created_at DESC) WHERE ((storage_path IS NOT NULL) AND ((metadata ->> 'VALOR_MASCARADO'::text) IS NOT NULL))`
+- `tiss_mensagens_recebidas.idx_tiss_recebidas_clinica_lote_lookup`: `CREATE INDEX idx_tiss_recebidas_clinica_lote_lookup ON public.tiss_mensagens_recebidas USING btree (tenant_id, ((metadata ->> 'VALOR_MASCARADO'::text)), created_at DESC) WHERE ((metadata ->> 'VALOR_MASCARADO'::text) IS NOT NULL)`
+- `tiss_mensagens_recebidas.tiss_mensagens_recebidas_convenio_idx`: `CREATE INDEX tiss_mensagens_recebidas_convenio_idx ON public.tiss_mensagens_recebidas USING btree (tenant_id, convenio_id, recebido_em DESC)`
+- `tiss_mensagens_recebidas.tiss_mensagens_recebidas_hash_unique`: `CREATE UNIQUE INDEX tiss_mensagens_recebidas_hash_unique ON public.tiss_mensagens_recebidas USING btree (tenant_id, hash_sha256)`
+- `tiss_mensagens_recebidas.tiss_mensagens_recebidas_pendentes_idx`: `CREATE INDEX tiss_mensagens_recebidas_pendentes_idx ON public.tiss_mensagens_recebidas USING btree (tenant_id, status_processamento, recebido_em) WHERE (status_processamento = ANY (ARRAY['VALOR_MASCARADO'::text, 'VALOR_MASCARADO'::text]))`
+- `tiss_mensagens_recebidas.tiss_mensagens_recebidas_pkey`: `CREATE UNIQUE INDEX tiss_mensagens_recebidas_pkey ON public.tiss_mensagens_recebidas USING btree (id)`
+- `tiss_mensagens_recebidas.tiss_mensagens_recebidas_tenant_recebido_idx`: `CREATE INDEX tiss_mensagens_recebidas_tenant_recebido_idx ON public.tiss_mensagens_recebidas USING btree (tenant_id, recebido_em DESC, id DESC)`
+
+Literais textuais das definições foram mascarados preventivamente; consultar o catálogo autorizado para a definição executável.
