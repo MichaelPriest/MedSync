@@ -36,7 +36,7 @@ export default function AutomacaoTiss() {
   const [agora, setAgora] = useState(() => new Date())
   const requestRef = useRef(0)
   const carregar = useCallback(async () => {
-    if (!tenantAtual?.id) return
+    if (!tenantAtual?.id) { setLoading(false); return }
     const request = ++requestRef.current
     setLoading(true)
     setFalha('')
@@ -86,10 +86,10 @@ export default function AutomacaoTiss() {
     return () => clearInterval(timer)
   }, [])
   useEffect(() => {
-    if (!autoAtualizar || loading) return
+    if (!tenantAtual?.id || !autoAtualizar || loading) return
     const timer = setTimeout(carregar, 30000)
     return () => clearTimeout(timer)
-  }, [autoAtualizar, loading, carregar])
+  }, [tenantAtual?.id, autoAtualizar, loading, carregar])
   const pausar = async (item) => {
     const escopo = item.unidade_id ? item.unidade_nome : 'configuração padrão (unidades que herdam o padrão)'
     if (!window.confirm('Pausar as próximas coletas de ' + item.convenios?.nome + ' — ' + escopo + '? Consultas já iniciadas podem terminar.')) return
@@ -153,7 +153,7 @@ export default function AutomacaoTiss() {
                 <div className="rounded-xl bg-gray-50 p-3"><p className="text-xs text-gray-400">Próxima referência</p><p className="mt-1 font-medium text-gray-800">{formatarData(diagnostico.proxima_execucao_em)}</p>{diagnostico.proxima_execucao_em && <p className="text-xs text-gray-500">{diagnostico.devido ? 'Intervalo atingido' : 'Em aproximadamente '+Math.max(0,Math.ceil((Date.parse(diagnostico.proxima_execucao_em)-agora.getTime())/60000))+' min'}</p>}</div>
               </div>
             </div>
-            <div className="mt-3 flex flex-wrap gap-2"><Link className="rounded-lg border px-3 py-2 text-sm" to={'/configuracoes/integracao?convenio='+encodeURIComponent(item.convenio_id)+(item.unidade_id?'&unidade='+encodeURIComponent(item.unidade_id):'')}>{item.sincronizacao_automatica ? 'Configurar' : 'Configurar / ativar'}</Link><Link className="rounded-lg border px-3 py-2 text-sm" to={'/integracoes/tiss/atualizacao?convenio='+encodeURIComponent(item.convenio_id)}>Consultar agora</Link>{item.sincronizacao_automatica && <button type="button" disabled={Boolean(pausando) || loading} onClick={() => pausar(item)} className="rounded-lg border border-amber-300 px-3 py-2 text-sm text-amber-800 disabled:opacity-50">{pausando===item.id?'Pausando...':'Pausar automação'}</button>}</div>
+            <div className="mt-3 flex flex-wrap gap-2"><Link className="rounded-lg border px-3 py-2 text-sm" to={'/configuracoes/integracao?convenio='+encodeURIComponent(item.convenio_id)+(item.unidade_id?'&unidade='+encodeURIComponent(item.unidade_id):'')}>{item.sincronizacao_automatica ? 'Configurar' : 'Configurar / ativar'}</Link><Link className="rounded-lg border px-3 py-2 text-sm" to={'/integracoes/tiss/atualizacao?convenio='+encodeURIComponent(item.convenio_id)+(item.unidade_id?'&unidade='+encodeURIComponent(item.unidade_id):'')}>Consultar agora</Link>{item.sincronizacao_automatica && <button type="button" disabled={Boolean(pausando) || loading} onClick={() => pausar(item)} className="rounded-lg border border-amber-300 px-3 py-2 text-sm text-amber-800 disabled:opacity-50">{pausando===item.id?'Pausando...':'Pausar automação'}</button>}</div>
             {item.ultima_sincronizacao_detalhes?.erro && <div className="mt-3 rounded-xl border border-rose-100 bg-rose-50 p-3 text-xs text-rose-700">{String(item.ultima_sincronizacao_detalhes.erro)}</div>}
           </div>
         })}
