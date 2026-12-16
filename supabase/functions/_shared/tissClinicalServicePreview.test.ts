@@ -1,9 +1,14 @@
 import { TISS_PACKAGED_XSD_VERSIONS } from './tissSchemaAvailability.mjs'
+import { tissServiceMatrix } from './tissWebserviceCatalog.mjs'
 import { simulateClinicalWebservice } from './tissClinicalServicePreview.ts'
 import { requestClinicalCancellation, requestClinicalDocument } from './tissClinicalServiceRequests.ts'
 
 for (const version of TISS_PACKAGED_XSD_VERSIONS) {
-  for (const service of ['elegibilidade', 'status_autorizacao', 'status_protocolo', 'cancelamento_guia', 'envio_documentos', 'solicitacao_procedimento']) {
+  Deno.test(`Catálogo TISS ${version}: dez serviços têm simulação local`, () => {
+    const services = Object.values(tissServiceMatrix(version)).filter(item => item.localGeneration)
+    if (services.length !== 10) throw new Error('Catálogo de simulações divergente')
+  })
+  for (const service of ['recurso_glosa', 'solicitacao_demonstrativo_retorno', 'status_recurso_glosa', 'lote_guias', 'elegibilidade', 'status_autorizacao', 'status_protocolo', 'solicitacao_procedimento', 'cancelamento_guia', 'envio_documentos']) {
     Deno.test(`Simulação TISS ${version}: ${service} valida sem transporte`, () => {
       const result = simulateClinicalWebservice(version, service)
       if (!result.validated || result.transmitido !== false || !result.xml.includes('<tiss:hash>')) throw new Error('Simulação inválida')
