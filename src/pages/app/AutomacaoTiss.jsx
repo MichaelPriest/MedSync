@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, Clock3, RefreshCw } from 'lucide-react'
 import { AutomacaoTissIcon as Bot, GuiaAutorizadaIcon as ShieldCheck, AutomacaoTissIcon } from '../../components/layout/MedSyncTissIcons'
@@ -27,7 +27,9 @@ export default function AutomacaoTiss() {
   const [filtro, setFiltro] = useState('todos')
   const [ultimaLeitura, setUltimaLeitura] = useState(null)
 
-  const carregar = async () => {
+  const [historico, setHistorico] = useState([])
+  const [erroHistorico, setErroHistorico] = useState(false)
+  const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
     setLoading(true)
     setFalha('')
@@ -39,10 +41,16 @@ export default function AutomacaoTiss() {
 
     if (error) { setFalha('Não foi possível consultar as integrações. Tente novamente.'); setConfigs([]) }
     else { setConfigs(data || []); setUltimaLeitura(new Date()) }
+    const { data: mensagens, error: erroMensagens } = await supabase.from('tiss_mensagens_recebidas')
+      .select('id,convenio_id,tipo_mensagem,status_processamento,recebido_em,processado_em,metadata')
+      .eq('tenant_id', tenantAtual.id).gte('recebido_em', new Date(Date.now() - 7 * 86400000).toISOString())
+      .order('recebido_em', { ascending: false }).limit(500)
+    setErroHistorico(Boolean(erroMensagens))
+    setHistorico((mensagens || []).filter(m => m.metadata?.coleta_automatica === true))
     setLoading(false)
-  }
+  }, [tenantAtual?.id])
 
-  useEffect(() => { carregar() }, [tenantAtual?.id])
+  useEffect(() => { setConfigs([]); setHistorico([]); setUltimaLeitura(null); carregar() }, [carregar])
   const resumo = useMemo(() => resumirAutomacoesTiss(configs), [configs])
   const visiveis = resumo.itens.filter(item => (filtro === 'todos' || item.diagnostico.estado === filtro) && (item.convenios?.nome || '').toLowerCase().includes(busca.toLowerCase()))
 
@@ -97,6 +105,15 @@ export default function AutomacaoTiss() {
         {!loading && !visiveis.length && <div className="rounded-2xl border bg-white p-10 text-center text-sm text-gray-500"><Clock3 className="mx-auto mb-3 h-8 w-8 text-gray-300" />Nenhuma integração corresponde à consulta.</div>}
       </div>
 
+      <section className="rounded-2xl border bg-white p-4 shadow-sm">
+        <h2 className="font-semibold">Documentos recebidos automaticamente</h2>
+        <p className="text-xs text-gray-500">Últimos 7 dias, entre os 500 retornos mais recentes. Não representa todas as execuções do agendador.</p>
+        {erroHistorico ? <p role="alert">Não foi possível carregar o histórico.</p> : <>
+          <div className="my-4 grid gap-3 sm:grid-cols-4">{[['Recebidos',historico.length],['Processados',historico.filter(m=>m.status_processamento==='processado').length],['Aguardando',historico.filter(m=>['pendente','processando'].includes(m.status_processamento)).length],['Com erro',historico.filter(m=>m.status_processamento==='erro').length]].map(([label,value])=><div key={label} className="rounded-xl bg-gray-50 p-3"><p className="text-xs text-gray-500">{label}</p><p className="text-2xl font-bold">{value}</p></div>)}</div>
+          <div className="space-y-2">{historico.slice(0,20).map(m=><Link key={m.id} to={'/integracoes/tiss/retornos/'+m.id} className="flex flex-wrap justify-between gap-2 rounded-lg border p-3 text-sm"><span>{configs.find(c=>c.convenio_id===m.convenio_id)?.convenios?.nome || 'Operadora'} · {formatarData(m.recebido_em)}</span><span>{({processado:'Processado',pendente:'Aguardando',processando:'Processando',erro:'Precisa de atenção',ignorado:'Arquivado'})[m.status_processamento] || 'Situação não informada'} · Ver retorno</span></Link>)}</div>
+          {!historico.length && <p className="text-sm text-gray-500">Nenhum documento automático encontrado nesta amostra.</p>}
+        </>}
+      </section>
       <div className="rounded-2xl border border-sky-100 bg-sky-50 p-4 text-sm text-sky-800">A sequência automática permanece a do worker existente: análise de conta → pagamento → recurso de glosa. Este painel apenas diagnostica configuração e periodicidade; não executa o worker.</div>
     </div>
   </div>
