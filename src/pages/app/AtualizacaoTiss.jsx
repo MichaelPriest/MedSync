@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip, BarChart, Bar, XAxis, YAxis, CartesianGrid } from 'recharts'
 import * as XLSX from 'xlsx'
+import { jsPDF } from 'jspdf'
+import autoTable from 'jspdf-autotable'
 import { Link } from 'react-router-dom'
 import { AlertCircle, CheckCircle2, FileSearch, RefreshCw } from 'lucide-react'
 import { FinanceiroClinicoIcon as WalletCards, AtualizacaoTissIcon } from '../../components/layout/MedSyncCoreIcons'
@@ -68,6 +70,7 @@ export default function AtualizacaoTiss() {
   const [retornos, setRetornos] = useState([])
   const [monitorError, setMonitorError] = useState('')
   const [monitorVersion, setMonitorVersion] = useState(0)
+  const [modoVisual, setModoVisual] = useState('cards')
   const [buscaRetorno, setBuscaRetorno] = useState('')
   const [autoMonitor, setAutoMonitor] = useState(true)
   const [ultimaConsulta, setUltimaConsulta] = useState(null)
@@ -210,6 +213,15 @@ export default function AtualizacaoTiss() {
     XLSX.utils.book_append_sheet(workbook, sheet, 'Retornos')
     XLSX.writeFile(workbook, 'retornos-tiss-' + diaRetorno + '.xlsx')
   }
+  const exportarPdf = () => {
+    const doc = new jsPDF({orientation:'landscape'})
+    doc.setFontSize(18)
+    doc.text('MedSync | Central de retornos TISS', 14, 16)
+    doc.setFontSize(10)
+    doc.text('Recebimento: ' + diaRetorno + ' | Registros: ' + visiveis.length, 14, 24)
+    autoTable(doc, {startY:30, head:[['Recebimento','Documento','Protocolo','Situação','Resultado']], body:visiveis.map(r => [new Date(r.recebido_em).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}), TISS_TIPO_LABELS[r.tipo_mensagem] || r.tipo_mensagem, r.numero_protocolo || '—', TISS_STATUS_HUMAN_LABELS[r.status_processamento] || r.status_processamento, obterLeituraHumanaTiss(r).summary]), styles:{fontSize:8,overflow:'linebreak'}, columnStyles:{4:{cellWidth:100}}, headStyles:{fillColor:[49,46,129]}})
+    doc.save('retornos-tiss-' + diaRetorno + '.pdf')
+  }
   const exportarRetornos = () => {
     const rows = visiveis
     const cell = value => {
@@ -335,6 +347,8 @@ export default function AtualizacaoTiss() {
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={autoMonitor} onChange={e => setAutoMonitor(e.target.checked)} /> Atualização automática (15s)</label>
               <span className="text-xs text-gray-500">{ultimaConsulta ? 'Última leitura: ' + ultimaConsulta.toLocaleTimeString('pt-BR') : 'Aguardando leitura'}</span>
               <button type="button" disabled={!visiveis.length || Boolean(monitorError)} onClick={exportarExcel} className="rounded-xl border px-3 py-2 text-sm disabled:opacity-50">Exportar Excel</button>
+              <button type="button" disabled={!visiveis.length || Boolean(monitorError)} onClick={exportarPdf} className="rounded-xl border px-3 py-2 text-sm disabled:opacity-50">Exportar PDF</button>
+              <div role="group" aria-label="Visualização dos retornos" className="inline-flex rounded-xl border p-1">{['cards','tabela'].map(modo => <button type="button" key={modo} aria-pressed={modoVisual === modo} onClick={() => setModoVisual(modo)} className={'rounded-lg px-3 py-1.5 text-sm ' + (modoVisual === modo ? 'bg-indigo-600 text-white' : 'text-gray-600')}>{modo === 'cards' ? 'Cards' : 'Tabela'}</button>)}</div>
               <input aria-label="Buscar retornos" placeholder="Buscar protocolo ou resultado" value={buscaRetorno} onChange={e => setBuscaRetorno(e.target.value)} className="rounded-xl border px-3 py-2 text-sm"/>
               <label className="text-sm">Data de recebimento <input type="date" value={diaRetorno} onChange={e => { setRetornos([]); setDiaRetorno(e.target.value) }} className="rounded-lg border p-2" /></label>
               <label className="text-sm">Status <select value={statusFiltro} onChange={e => setStatusFiltro(e.target.value)} className="rounded-lg border p-2"><option value="todos">Todos</option>{[...new Set(retornos.map(r => r.status_processamento))].map(status => <option key={status} value={status}>{status}</option>)}</select></label>
@@ -348,10 +362,21 @@ export default function AtualizacaoTiss() {
               <div className="rounded-2xl border p-4"><h3 className="font-semibold">Atividade por horário</h3><div className="h-64"><ResponsiveContainer width="100%" height="100%"><BarChart data={porHora}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="hora" interval={3}/><YAxis allowDecimals={false}/><Tooltip/><Bar dataKey="total" name="Retornos recebidos" fill="#6366f1" radius={[4,4,0,0]}/></BarChart></ResponsiveContainer></div></div>
             </div>}
             <p className="text-xs text-gray-600">Processado não significa pagamento confirmado. Consulte os valores efetivos da conciliação. Exibição limitada aos 500 retornos mais recentes do dia.</p>
-            <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b text-gray-600">{['Recebimento / processamento','Mensagem / versão','Protocolo / demonstrativo','Status / tentativas','Detalhes'].map(label => <th key={label} className="p-2">{label}</th>)}</tr></thead><tbody>
+            <div className="flex items-center justify-between text-sm text-gray-600"><span>{visiveis.length} de {retornos.length} retornos</span><button type="button" onClick={() => {setBuscaRetorno('');setStatusFiltro('todos')}} className="text-indigo-700 underline">Limpar filtros</button></div>
+            {modoVisual === 'cards' && <div className="grid gap-3 lg:grid-cols-2">{visiveis.map(r => {
+              const leitura = obterLeituraHumanaTiss(r)
+              return <article key={r.id} className="rounded-2xl border bg-white p-4 shadow-sm transition-shadow hover:shadow-md dark:bg-slate-900 dark:border-slate-700">
+                <div className="flex items-start justify-between gap-3"><div><p className="text-xs text-gray-500">{TISS_TIPO_LABELS[r.tipo_mensagem] || 'Resposta da operadora'}</p><h3 className="mt-1 font-semibold dark:text-white">{leitura.title || TISS_STATUS_HUMAN_LABELS[r.status_processamento]}</h3></div><span className={'rounded-full px-2 py-1 text-xs ' + (r.status_processamento === 'processado' ? 'bg-emerald-100 text-emerald-800' : r.status_processamento === 'erro' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800')}>{TISS_STATUS_HUMAN_LABELS[r.status_processamento]}</span></div>
+                <p className="mt-3 text-sm text-gray-700 dark:text-slate-300">{leitura.summary}</p>
+                <ol className="my-4 space-y-2 border-l-2 border-indigo-200 pl-4 text-xs text-gray-600 dark:text-slate-300"><li>Recebido: {new Date(r.recebido_em).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})}</li><li>{r.processado_em ? 'Processamento registrado: ' + new Date(r.processado_em).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}) : 'Processamento: ' + (TISS_STATUS_HUMAN_LABELS[r.status_processamento] || 'Não confirmado')}</li></ol>
+                <p className="rounded-lg bg-slate-50 p-3 text-xs dark:bg-slate-800 dark:text-slate-200">{leitura.nextAction}</p>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-gray-500">{r.numero_protocolo ? 'Protocolo: ' + r.numero_protocolo : 'Sem protocolo informado'}</span><Link to={'/integracoes/tiss/retornos/' + r.id} className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-medium text-white">Ver resultado</Link></div>
+              </article>
+            })}</div>}
+            {modoVisual === 'tabela' && <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b text-gray-600">{['Recebimento / processamento','Mensagem / versão','Protocolo / demonstrativo','Status / tentativas','Detalhes'].map(label => <th key={label} className="p-2">{label}</th>)}</tr></thead><tbody>
               {visiveis.map(r => <tr key={r.id} className="border-b align-top"><td className="p-2">{new Date(r.recebido_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}<div className="text-xs text-gray-500">{r.processado_em ? new Date(r.processado_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : 'Não processado'}</div></td><td className="p-2">{TISS_TIPO_LABELS[r.tipo_mensagem] || 'Resposta da operadora'}</td><td className="p-2">{r.numero_protocolo || '—'}<div>{r.numero_demonstrativo || '—'}</div></td><td className="p-2"><span className={r.status_processamento === 'erro' ? 'text-red-700' : r.status_processamento === 'processado' ? 'text-emerald-700' : 'text-amber-700'}>{TISS_STATUS_HUMAN_LABELS[r.status_processamento] || 'Situação não identificada'}</span><div>{r.tentativas ?? 0} tentativa(s)</div></td><td className="p-2 max-w-md break-words">{obterLeituraHumanaTiss(r).summary}<div className="mt-1 text-xs text-gray-600">{obterLeituraHumanaTiss(r).nextAction}</div><Link to={'/integracoes/tiss/retornos/' + r.id} className="text-indigo-700 underline">Ver resultado completo</Link>{r.conciliacao_id && <div><Link className="text-indigo-700 underline" to={'/conciliacao/detalhes/' + r.conciliacao_id}>Ver conciliação</Link></div>}<details className="text-xs"><summary>Identificador do retorno</summary>{r.id}</details></td></tr>)}
-            </tbody></table></div>
-            {!retornos.length && !monitorError && <p className="text-sm text-gray-500">Nenhum retorno encontrado ou consulta em andamento.</p>}
+            </tbody></table></div>}
+            {!visiveis.length && !monitorError && <p className="text-sm text-gray-500">Nenhum retorno encontrado ou consulta em andamento.</p>}
           </section>
         )}
 
