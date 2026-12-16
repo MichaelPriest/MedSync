@@ -25,13 +25,17 @@ O cliente Supabase também tenta recuperar o JSON retornado pela Edge Function q
 | `SCHEMA_TISS_INVALIDO` | Layout XML/TISS recusado | Conferir schema, transação e campos obrigatórios |
 | `PROTOCOLO_NAO_LOCALIZADO` | Protocolo não encontrado | Conferir número, prestador e ambiente |
 | `IDENTIDADE_AMBIGUA` | Mais de um código de prestador possível | Exigir escolha explícita; nunca adivinhar |
-| `TIMEOUT_WEBSERVICE` | Operadora demorou para responder | Repetir depois e verificar disponibilidade/timeout |
+| `TIMEOUT_WEBSERVICE` | Operadora demorou para responder | Em leitura, repetir com backoff; em transmissão incerta, bloquear reenvio e conferir recibo/protocolo antes de recuperar |
 | `ENDPOINT_NAO_ENCONTRADO` | URL não corresponde ao serviço | Conferir URL, versão e ambiente |
 | `LIMITE_REQUISICOES` | Muitas chamadas | Reduzir frequência e repetir depois |
 | `TRANSPORTE_TISS` | Falha HTTPS/SOAP ou operadora indisponível | Conferir TLS, DNS, endpoint e disponibilidade |
 | `REQUISICAO_TISS_RECUSADA` | Operadora recebeu mas recusou os dados | Conferir detalhe técnico e parâmetros TISS |
 | `ERRO_INTERNO_MEDSYNC` | Backend não concluiu a operação | Investigar runtime antes de alterar configuração da operadora |
 | `EDGE_FUNCTION_HTTP_ERROR` | SDK ocultou a causa detalhada do non-2xx | Consultar detalhe/log; o cliente tenta substituir pelo JSON real |
+
+## Timeout de banco de dados
+
+`canceling statement due to statement timeout` é falha de execução PostgreSQL, não necessariamente falha SOAP. Em Lotes TISS, foi identificado Sequential Scan no histórico; a consulta indexada passou de 26,875 s para 3,115 ms. Não aumentar o limite global como primeira medida. [Evidência](../ATUALIZACOES_20261216.md).
 
 ## Orizon/Fature
 
