@@ -22,7 +22,7 @@ import { applyResourceReturnGroups } from '../_shared/tissResourceApplication.ts
 
 const ADMIN_ROLES = ['admin_grupo']
 const STORAGE_BUCKET = 'anexos'
-const PROCESSOR_VERSION = '2026-12-16.4'
+const PROCESSOR_VERSION = '2026-12-16.5'
 const nowIso = () => new Date().toISOString()
 const asNumber = (value: unknown) => Number.isFinite(Number(value)) ? Number(value) : 0
 const asObject = (value: unknown): Record<string, any> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, any> : {}
@@ -432,8 +432,8 @@ const paymentGroupPayload = (payload: Record<string, any>, movements: any[], pay
     numero_lote: movements[0]?.numero_lote || payload.numero_lote || null,
     data_pagamento: paymentDate || movements[0]?.data_pagamento || payload.data_pagamento || null,
     tipo_pagamento_tiss: movements[0]?.tipo_pagamento_tiss || payload.tipo_pagamento_tiss || null,
-    totais,
-    movimentos,
+    totais: totals,
+    movimentos: movements,
     guias,
   }
 }
