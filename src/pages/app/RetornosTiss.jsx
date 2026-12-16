@@ -29,7 +29,6 @@ const formatDateTime = (value) => {
   return date.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 }
 
-const shortHash = (value) => value ? `${value.slice(0, 10)}…${value.slice(-6)}` : '—'
 const classificacao = (item) => String(item?.metadata?.classificacao_retorno || '')
 
 const SummaryCard = ({ icon: Icon, label, value, helper, iconClass }) => (
@@ -166,7 +165,7 @@ export default function RetornosTiss() {
       id: 'operadora',
       accessorFn: (item) => item.convenios?.nome || '',
       header: 'Operadora',
-      cell: ({ row }) => <div><p className="font-medium text-gray-900">{row.original.convenios?.nome || '—'}</p><p className="mt-0.5 text-xs text-gray-500">ANS {row.original.convenios?.registro_ans || row.original.convenios?.codigo_ans || '—'}</p></div>,
+      cell: ({ row }) => <div><p className="font-medium text-gray-900">{row.original.convenios?.nome || '—'}</p></div>,
     },
     {
       id: 'mensagem',
@@ -174,12 +173,12 @@ export default function RetornosTiss() {
         const leitura = obterLeituraHumanaTiss(item)
         return `${leitura.title} ${leitura.summary} ${TISS_CLASSIFICACAO_LABELS[classificacao(item)] || classificacao(item)}`
       },
-      header: 'Mensagem',
+      header: 'O que aconteceu',
       cell: ({ row }) => {
         const item = row.original
         const leitura = obterLeituraHumanaTiss(item)
         const classe = classificacao(item)
-        return <div className="max-w-[380px]"><p className="font-semibold text-gray-900">{leitura.title}</p><p className="mt-1 text-xs leading-5 text-gray-600">{leitura.summary}</p>{classe && <p className="mt-1 text-[11px] font-medium text-indigo-600">{TISS_CLASSIFICACAO_LABELS[classe] || classe}</p>}<p className="mt-1 text-[11px] text-gray-400">{TISS_TIPO_LABELS[item.tipo_mensagem] || item.tipo_mensagem} · <span className="font-mono" title={item.hash_sha256}>{shortHash(item.hash_sha256)}</span></p></div>
+        return <div className="max-w-[380px]"><p className="font-semibold text-gray-900">{leitura.title}</p><p className="mt-1 text-xs leading-5 text-gray-600">{leitura.summary}</p>{classe && <p className="mt-1 text-[11px] font-medium text-indigo-600">{TISS_CLASSIFICACAO_LABELS[classe] || classe}</p>}<p className="mt-1 text-xs text-gray-600">{TISS_TIPO_LABELS[item.tipo_mensagem] || 'Resposta da operadora'}</p></div>
       },
     },
     {
@@ -188,7 +187,6 @@ export default function RetornosTiss() {
       header: 'Protocolo / demonstrativo',
       cell: ({ row }) => <div><p className="text-gray-800">{row.original.numero_protocolo || '—'}</p><p className="mt-0.5 text-xs text-gray-500">{row.original.numero_demonstrativo ? `Demo ${row.original.numero_demonstrativo}` : 'Sem nº de demonstrativo'}</p></div>,
     },
-    { accessorKey: 'versao_tiss', header: 'Versão', cell: ({ getValue }) => <span className="whitespace-nowrap font-medium text-gray-700">{getValue() || '—'}</span> },
     {
       accessorKey: 'status_processamento',
       header: 'Status',
@@ -197,7 +195,7 @@ export default function RetornosTiss() {
     {
       id: 'conciliacao',
       accessorFn: (item) => `${item.conciliacoes?.numero_lote || ''} ${item.conciliacoes?.status || ''}`,
-      header: 'Conciliação',
+      header: 'Resultado no financeiro',
       cell: ({ row }) => {
         const leitura = obterLeituraHumanaTiss(row.original)
         return <div><p className="text-gray-800">{row.original.conciliacoes?.numero_lote || 'Não vinculada'}</p>{row.original.conciliacoes?.status && <p className="mt-0.5 text-xs text-gray-500">{row.original.conciliacoes.status}</p>}<p className="mt-1 text-xs font-medium text-indigo-600">{leitura.effect}</p></div>
@@ -208,8 +206,9 @@ export default function RetornosTiss() {
       header: 'Ação',
       enableSorting: false,
       meta: { align: 'right' },
-      cell: ({ row }) => <Link to={`/integracoes/tiss/retornos/${row.original.id}`} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50"><Eye className="h-3.5 w-3.5" />Detalhes</Link>,
+      cell: ({ row }) => <Link to={`/integracoes/tiss/retornos/${row.original.id}`} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50"><Eye className="h-3.5 w-3.5" />Ver resultado</Link>,
     },
+    { id: 'orientacao', header: 'O que fazer agora', enableSorting: false, cell: ({ row }) => <p className="max-w-xs text-sm text-gray-700">{obterLeituraHumanaTiss(row.original).nextAction}</p> },
   ], [])
 
   if (loading) {
@@ -251,11 +250,11 @@ export default function RetornosTiss() {
         <div className="grid gap-2 sm:grid-cols-2">
           <button data-manual-id="retornos-modo-acao" type="button" onClick={() => { setPagina(0); setModo('acao') }} className={`rounded-xl px-4 py-3 text-left transition ${modo === 'acao' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-50'}`}>
             <div className="flex items-center gap-2 text-sm font-semibold"><AlertTriangle className="h-4 w-4" />Ação necessária</div>
-            <p className={`mt-1 text-xs ${modo === 'acao' ? 'text-indigo-100' : 'text-gray-500'}`}>Somente ambiguidades, erros locais e itens que precisam de decisão humana.</p>
+            <p className={`mt-1 text-xs ${modo === 'acao' ? 'text-indigo-100' : 'text-gray-500'}`}>Veja os retornos que precisam da sua atenção.</p>
           </button>
           <button data-manual-id="retornos-modo-auditoria" type="button" onClick={() => { setPagina(0); setModo('auditoria') }} className={`rounded-xl px-4 py-3 text-left transition ${modo === 'auditoria' ? 'bg-slate-800 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-50'}`}>
-            <div className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="h-4 w-4" />Auditoria técnica</div>
-            <p className={`mt-1 text-xs ${modo === 'auditoria' ? 'text-slate-200' : 'text-gray-500'}`}>Exibe também retornos informativos, sem dados, ignorados e erros da operadora.</p>
+            <div className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="h-4 w-4" />Todos os retornos</div>
+            <p className={`mt-1 text-xs ${modo === 'auditoria' ? 'text-slate-200' : 'text-gray-500'}`}>Consulte respostas concluídas, pendentes, arquivadas e com problemas.</p>
           </button>
         </div>
       </section>
@@ -263,7 +262,7 @@ export default function RetornosTiss() {
       <div className="rounded-2xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
         <div className="flex items-start gap-3">
           <ShieldCheck className="mt-0.5 h-5 w-5 flex-none text-blue-700" />
-          <div><span className="font-semibold">Auditoria preservada.</span> O XML original permanece no Storage privado e o SHA-256 impede que o mesmo conteúdo entre como uma nova mensagem.</div>
+          <div><span className="font-semibold">Auditoria preservada.</span> O documento original fica guardado para conferência e suporte.</div>
         </div>
       </div>
 
@@ -279,11 +278,11 @@ export default function RetornosTiss() {
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
           <div className="relative xl:col-span-2">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-            <input data-manual-id="retornos-busca" value={search} onChange={(event) => setSearch(event.target.value)} className="w-full rounded-xl border border-gray-200 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" placeholder="Protocolo, demonstrativo, lote, classificação, operadora ou hash..." />
+            <input data-manual-id="retornos-busca" value={search} onChange={(event) => setSearch(event.target.value)} className="w-full rounded-xl border border-gray-200 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" placeholder="Buscar operadora, lote, protocolo ou demonstrativo..." />
           </div>
           <select data-manual-id="retornos-status" value={status} onChange={(event) => setStatus(event.target.value)} className="rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500">
             <option value="todos">Todos os status</option>
-            {Object.entries(TISS_STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            {Object.entries(TISS_STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{TISS_STATUS_HUMAN_LABELS[value] || label}</option>)}
           </select>
           <select value={tipo} onChange={(event) => setTipo(event.target.value)} className="rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500">
             <option value="todos">Todos os tipos</option>

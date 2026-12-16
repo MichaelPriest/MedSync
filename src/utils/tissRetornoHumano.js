@@ -105,6 +105,12 @@ const processedReading = (mensagem, application) => {
   const type = String(application.tipo || '')
 
   if (type === 'analise_conta') {
+    if (application.valor_glosa == null || !Number.isFinite(Number(application.valor_glosa))) return {
+      title: 'Análise de contas processada',
+      summary: 'O retorno foi processado, mas o resumo não informa um valor consolidado de glosa.',
+      nextAction: 'Confira os detalhes da análise antes de concluir que não houve glosas.',
+      effect: 'Valor de glosa não informado',
+    }
     const glosa = asNumber(application.valor_glosa)
     const inserted = asNumber(application.glosas_inseridas)
     return {
@@ -119,12 +125,20 @@ const processedReading = (mensagem, application) => {
 
   if (type === 'pagamento' || type === 'pagamento_odontologico') {
     const applications = asArray(application.aplicacoes)
+    if (!applications.length || !applications.some(item => item?.valor_pago_adicionado != null && Number.isFinite(Number(item.valor_pago_adicionado)))) {
+      return {
+        title: 'Demonstrativo processado — valor não informado',
+        summary: 'O processamento foi registrado, mas não há valor de pagamento adicionado confirmado nos detalhes disponíveis.',
+        nextAction: 'Confira o demonstrativo e a conciliação antes de confirmar o recebimento.',
+        effect: 'Valor financeiro não informado',
+      }
+    }
     const totalPaid = applications.reduce((sum, item) => sum + asNumber(item?.valor_pago_adicionado), 0)
     const totalGlosa = applications.reduce((sum, item) => sum + asNumber(item?.valor_glosa_retorno), 0)
     const movements = applications.reduce((sum, item) => sum + asNumber(item?.movimentos_novos), 0)
     return {
       title: type === 'pagamento_odontologico' ? 'Pagamento odontológico aplicado' : 'Pagamento aplicado à conciliação',
-      summary: `O demonstrativo foi processado em ${applications.length || 1} conciliação(ões). ${movements} movimento(s) novo(s) adicionaram ${formatCurrencyTiss(totalPaid)} ao recebido${totalGlosa > 0 ? `, com ${formatCurrencyTiss(totalGlosa)} de glosa informada` : ''}.`,
+      summary: `O demonstrativo foi processado em ${applications.length} conciliação(ões). ${movements} movimento(s) novo(s) adicionaram ${formatCurrencyTiss(totalPaid)} ao recebido${totalGlosa > 0 ? `, com ${formatCurrencyTiss(totalGlosa)} de glosa informada` : ''}.`,
       nextAction: totalGlosa > 0 ? 'Confira as glosas remanescentes e os recursos relacionados.' : 'Confira o recebimento e a baixa financeira da conciliação.',
       effect: `Pagamento adicionado: ${formatCurrencyTiss(totalPaid)}`,
     }
@@ -153,8 +167,8 @@ const processedReading = (mensagem, application) => {
   }
 
   return {
-    title: 'Retorno processado com sucesso',
-    summary: 'A mensagem TISS foi validada e aplicada pelo motor de conciliação.',
+    title: 'Retorno processado',
+    summary: 'O processamento foi registrado. Isso não confirma uma alteração financeira.',
     nextAction: 'Abra a conciliação vinculada para conferir o resultado.',
     effect: 'Processamento concluído',
   }
@@ -168,6 +182,22 @@ export function obterLeituraHumanaTiss(mensagem = {}) {
   const status = String(mensagem.status_processamento || 'pendente')
   const expectedType = String(metadata.tipo_esperado || mensagem.tipo_mensagem || '')
   const technicalDetail = String(mensagem.erro_processamento || review[0]?.motivo || '').trim()
+
+  const diagnostic = asObject(metadata.diagnostico_retorno)
+  const tags = asArray(diagnostic.tags)
+  const headerOnly = diagnostic.raiz === 'demonstrativoRetornoWS' && tags.includes('cabecalho') && tags.includes('hash')
+    && tags.every(tag => ['demonstrativoRetornoWS','cabecalho','identificacaoTransacao','tipoTransacao','sequencialTransacao','dataRegistroTransacao','horaRegistroTransacao','origem','registroANS','destino','identificacaoPrestador','codigoPrestadorNaOperadora','Padrao','hash'].includes(tag))
+    && ['DEMONSTRATIVO_PAGAMENTO','DEMONSTRATIVO_ANALISE_CONTA'].includes(diagnostic.tipo_transacao)
+    && Number(metadata.http_status) === 200
+  if (status === 'erro' && (metadata.classificacao_retorno === 'retorno_sem_demonstrativo' || (headerOnly && /XSD/i.test(technicalDetail) && /hash/i.test(technicalDetail) && /demonstrativoRetorno/i.test(technicalDetail)))) {
+    return {
+      title: 'Operadora respondeu sem demonstrativo',
+      summary: 'A operadora respondeu à consulta, mas não enviou o documento solicitado. Isso não confirma ausência de pagamentos ou glosas.',
+      nextAction: 'Faça uma nova consulta mais tarde. Se persistir, confirme a disponibilidade do demonstrativo com a operadora.',
+      tone: 'warning', nextActionTone: 'amber', technicalDetail, expectedType,
+      effect: 'Nenhuma atualização financeira realizada neste retorno',
+    }
+  }
 
   if (status === 'processado') {
     return {
