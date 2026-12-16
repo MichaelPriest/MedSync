@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { AlertTriangle, Clock3, RefreshCw } from 'lucide-react'
 import { AutomacaoTissIcon as Bot, GuiaAutorizadaIcon as ShieldCheck, AutomacaoTissIcon } from '../../components/layout/MedSyncTissIcons'
 import { supabase } from '../../lib/supabase/client'
@@ -21,34 +22,47 @@ export default function AutomacaoTiss() {
   const { tenantAtual } = useTenant()
   const [loading, setLoading] = useState(false)
   const [configs, setConfigs] = useState([])
+  const [falha, setFalha] = useState('')
+  const [busca, setBusca] = useState('')
+  const [filtro, setFiltro] = useState('todos')
+  const [ultimaLeitura, setUltimaLeitura] = useState(null)
 
   const carregar = async () => {
     if (!tenantAtual?.id) return
     setLoading(true)
+    setFalha('')
     const { data, error } = await supabase
       .from('convenios_integracao')
       .select('id,convenio_id,ativo,sincronizacao_automatica,intervalo_sincronizacao_minutos,tipos_demonstrativos,tipo_demonstrativo_pagamento_auto,ultima_sincronizacao_em,ultima_sincronizacao_status,ultima_sincronizacao_detalhes,convenios!inner(id,nome,tenant_id)')
       .eq('convenios.tenant_id', tenantAtual.id)
       .order('updated_at', { ascending: false })
 
-    if (error) console.error('Erro ao carregar automação TISS:', error)
-    setConfigs(data || [])
+    if (error) { setFalha('Não foi possível consultar as integrações. Tente novamente.'); setConfigs([]) }
+    else { setConfigs(data || []); setUltimaLeitura(new Date()) }
     setLoading(false)
   }
 
   useEffect(() => { carregar() }, [tenantAtual?.id])
   const resumo = useMemo(() => resumirAutomacoesTiss(configs), [configs])
+  const visiveis = resumo.itens.filter(item => (filtro === 'todos' || item.diagnostico.estado === filtro) && (item.convenios?.nome || '').toLowerCase().includes(busca.toLowerCase()))
 
   return <div className="min-h-screen bg-gray-50 p-4 md:p-6">
     <div className="mx-auto max-w-7xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2"><Bot className="h-6 w-6 text-indigo-600" /><h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2"><AutomacaoTissIcon className="h-7 w-7 shrink-0 text-blue-700 dark:text-blue-300"/>Automação TISS</h1></div>
-          <p className="mt-1 text-sm text-gray-500">Painel somente leitura da sincronização automática já configurada. Não dispara consultas nem altera dados financeiros.</p>
+          <p className="mt-1 text-sm text-gray-500">Acompanhe as rotinas automáticas e acesse as ações de configuração e consulta.</p>
         </div>
-        <button data-manual-id="automacao-atualizar" type="button" onClick={carregar} className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Atualizar</button>
+        <button data-manual-id="automacao-atualizar" type="button" onClick={carregar} className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Atualizar painel</button>
       </div>
 
+      <div className="grid gap-3 md:grid-cols-3">
+        <Link to="/configuracoes/integracao" className="rounded-xl border bg-white p-4 hover:border-indigo-500"><strong>Configurar automações</strong><p className="text-sm text-gray-500">Ativar, definir intervalo e tipos de retorno. Acesso administrativo.</p></Link>
+        <Link to="/integracoes/tiss/atualizacao" className="rounded-xl border bg-white p-4 hover:border-indigo-500"><strong>Consultar operadora agora</strong><p className="text-sm text-gray-500">Executar consultas manuais sem esperar o agendamento.</p></Link>
+        <Link to="/integracoes/tiss/retornos" className="rounded-xl border bg-white p-4 hover:border-indigo-500"><strong>Conferir resultados</strong><p className="text-sm text-gray-500">Ver documentos recebidos e efeitos financeiros.</p></Link>
+      </div>
+      {falha && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-800">{falha}</div>}
+      <div className="text-xs text-gray-500">Última leitura do painel: {formatarData(ultimaLeitura)}. A leitura não executa o worker.</div>
       <div data-manual-id="automacao-resumo" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border bg-white p-4 shadow-sm"><p className="text-xs font-medium uppercase tracking-wide text-gray-500">Integrações</p><p className="mt-1 text-3xl font-bold text-gray-900">{resumo.total}</p></div>
         <div className="rounded-2xl border border-indigo-100 bg-indigo-50 p-4"><p className="text-xs font-medium uppercase tracking-wide text-indigo-600">Automáticas</p><p className="mt-1 text-3xl font-bold text-indigo-700">{resumo.automaticas}</p></div>
@@ -56,8 +70,9 @@ export default function AutomacaoTiss() {
         <div className="rounded-2xl border border-rose-100 bg-rose-50 p-4"><p className="text-xs font-medium uppercase tracking-wide text-rose-600">Com erro</p><p className="mt-1 text-3xl font-bold text-rose-700">{resumo.erros}</p></div>
       </div>
 
+      <div className="flex flex-wrap gap-3"><input aria-label="Buscar operadora" placeholder="Buscar operadora" value={busca} onChange={e => setBusca(e.target.value)} className="rounded-xl border p-2"/><select aria-label="Filtrar situação" value={filtro} onChange={e => setFiltro(e.target.value)} className="rounded-xl border p-2"><option value="todos">Todas as situações</option>{Object.entries(ROTULOS).map(([key,label]) => <option key={key} value={key}>{label}</option>)}</select></div>
       <div data-manual-id="automacao-integracoes" className="space-y-3">
-        {resumo.itens.map((item) => {
+        {visiveis.map((item) => {
           const diagnostico = item.diagnostico
           const erro = diagnostico.estado === 'erro'
           const alerta = diagnostico.devido || diagnostico.estado === 'aguardando_configuracao'
@@ -79,7 +94,7 @@ export default function AutomacaoTiss() {
             {item.ultima_sincronizacao_detalhes?.erro && <div className="mt-3 rounded-xl border border-rose-100 bg-rose-50 p-3 text-xs text-rose-700">{String(item.ultima_sincronizacao_detalhes.erro)}</div>}
           </div>
         })}
-        {!loading && !resumo.itens.length && <div className="rounded-2xl border bg-white p-10 text-center text-sm text-gray-500"><Clock3 className="mx-auto mb-3 h-8 w-8 text-gray-300" />Nenhuma integração TISS encontrada.</div>}
+        {!loading && !visiveis.length && <div className="rounded-2xl border bg-white p-10 text-center text-sm text-gray-500"><Clock3 className="mx-auto mb-3 h-8 w-8 text-gray-300" />Nenhuma integração corresponde à consulta.</div>}
       </div>
 
       <div className="rounded-2xl border border-sky-100 bg-sky-50 p-4 text-sm text-sky-800">A sequência automática permanece a do worker existente: análise de conta → pagamento → recurso de glosa. Este painel apenas diagnostica configuração e periodicidade; não executa o worker.</div>
