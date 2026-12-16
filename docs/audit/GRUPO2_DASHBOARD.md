@@ -47,3 +47,8 @@ O componente do gráfico mensal não chama mais `setAnoSelecionado()` durante a 
 - separação entre previsão e data efetiva;
 - integração das funções no `Dashboard.jsx`;
 - ausência do antigo `alert()` de exportação e da mutação de estado durante renderização.
+
+
+## Complemento de revisão — 16/12/2026
+
+Revalidar indicadores após pagamentos de recurso: crédito já materializado não deve ser somado novamente quando o recurso individual for conciliado. A auditoria de dezembro não constitui novo teste do Dashboard.
