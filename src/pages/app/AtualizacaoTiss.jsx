@@ -3,7 +3,7 @@ import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip, BarChart, Bar, XAxis
 import * as XLSX from 'xlsx'
 import { jsPDF } from 'jspdf'
 import autoTable from 'jspdf-autotable'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { AlertCircle, CheckCircle2, FileSearch, RefreshCw } from 'lucide-react'
 import { FinanceiroClinicoIcon as WalletCards, AtualizacaoTissIcon } from '../../components/layout/MedSyncCoreIcons'
 import { RetornoTissIcon as Inbox, GuiaAutorizadaIcon as ShieldCheck } from '../../components/layout/MedSyncTissIcons'
@@ -126,9 +126,10 @@ export default function AtualizacaoTiss() {
           return
         }
         setConvenios(data || [])
+        setConvenioId(current => (data || []).some(c => String(c.id) === convenioInicial) ? convenioInicial : (data || []).some(c => String(c.id) === current) ? current : '')
       })
     return () => { mounted = false }
-  }, [tenantAtual?.id])
+  }, [tenantAtual?.id, convenioInicial])
 
   useEffect(() => {
     setConfig(null)
