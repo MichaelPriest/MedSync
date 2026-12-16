@@ -1,5 +1,10 @@
 # MedSync — Conciliação Hospitalar e Clínica Ambulatorial
 
+## Atualizações de 16/12/2026
+
+Importação de múltiplos XMLs na Nova Conciliação e otimização de Lotes TISS integradas à main nas PRs #220 e #221. Consulte [notas técnicas e evidências](docs/ATUALIZACOES_20261216.md).
+
+
 O MedSync reúne dois produtos no mesmo repositório: **Conciliação Hospitalar pós-faturamento**, que acompanha lotes, protocolos, retornos TISS, pagamentos, glosas, recursos e fechamento; e **Clínica Ambulatorial**, com pacientes, profissionais, agenda, atendimento, prontuário, autorizações, faturamento TISS, compras e estoque. O projeto também contém um backoffice SaaS multi-tenant.
 
 > Revisão documental: 30/10/2026. A presença de rotas ou funções no código não confirma deploy, homologação ou disponibilidade em produção. Consulte [status e evidências](docs/STATUS_E_VALIDACAO.md).
