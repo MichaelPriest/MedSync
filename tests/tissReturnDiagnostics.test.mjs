@@ -90,7 +90,7 @@ test('tela oferece alternância explícita entre ação e auditoria', () => {
   const source = read('src/pages/app/RetornosTiss.jsx')
   assert.match(source, /useState\('acao'\)/)
   assert.match(source, />Ação necessária</)
-  assert.match(source, />Auditoria técnica</)
+  assert.match(source, />Todos os retornos</)
   assert.match(source, /listarMensagensTiss\(\{ tenantId: tenantAtual\.id, modo: modoAtual, pagina: paginaAtual, comPaginacao: true \}\)/)
 })
 
