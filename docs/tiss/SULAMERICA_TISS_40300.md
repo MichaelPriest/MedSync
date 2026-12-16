@@ -45,3 +45,8 @@ A migration cria a configuração SulAmérica como **inativa** em homologação.
 - informar código do prestador na operadora para cada unidade/escopo necessário;
 - testar um protocolo real em homologação;
 - somente depois promover para produção.
+
+
+## Complemento documental — 16/12/2026
+
+O fluxo de transmissão descrito é condicionado à liberação e homologação. HTTP 200 não comprova aceite; validar recibo, lote e guias. Após timeout de transmissão, recuperar evidência antes de repetir. Não houve novo teste real nesta revisão.
