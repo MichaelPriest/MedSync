@@ -9,6 +9,7 @@ on:
       - 'supabase/functions/_shared/**'
       - 'supabase/functions/integracao-convenio/**'
       - 'supabase/functions/integracao-tiss/**'
+      - 'supabase/functions/clinica-elegibilidade/**'
       - 'supabase/functions/integracao-orizon/**'
       - 'supabase/functions/processar-tiss-retorno/**'
       - 'supabase/functions/tiss-conciliation-prefill/**'
@@ -55,6 +56,7 @@ jobs:
           set -euo pipefail
           supabase functions deploy integracao-convenio --project-ref "$SUPABASE_PROJECT_REF" --use-api --yes
           supabase functions deploy integracao-tiss --project-ref "$SUPABASE_PROJECT_REF" --use-api --yes
+          supabase functions deploy clinica-elegibilidade --project-ref "$SUPABASE_PROJECT_REF" --use-api --yes
           supabase functions deploy integracao-orizon --project-ref "$SUPABASE_PROJECT_REF" --use-api --yes
           supabase functions deploy processar-tiss-retorno --project-ref "$SUPABASE_PROJECT_REF" --use-api --yes
           supabase functions deploy tiss-conciliation-prefill --project-ref "$SUPABASE_PROJECT_REF" --use-api --yes
