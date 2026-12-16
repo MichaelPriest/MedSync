@@ -54,6 +54,8 @@ function ActionCard({ icon: Icon, title, description, children, disabled, loadin
 
 export default function AtualizacaoTiss() {
   const { tenantAtual, unidades = [] } = useTenant()
+  const [searchParams] = useSearchParams()
+  const convenioInicial = searchParams.get('convenio') || ''
   const [convenios, setConvenios] = useState([])
   const [convenioId, setConvenioId] = useState('')
   const [unidadeId, setUnidadeId] = useState('')
