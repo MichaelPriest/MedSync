@@ -470,3 +470,107 @@ Inventário do catálogo, incluindo índices aplicados diretamente no ambiente. 
 - `tiss_mensagens_recebidas.tiss_mensagens_recebidas_tenant_recebido_idx`: `CREATE INDEX tiss_mensagens_recebidas_tenant_recebido_idx ON public.tiss_mensagens_recebidas USING btree (tenant_id, recebido_em DESC, id DESC)`
 
 Literais textuais das definições foram mascarados preventivamente; consultar o catálogo autorizado para a definição executável.
+
+## Valores padrão
+
+Expressões simples permitidas são exibidas; demais expressões omitidas preventivamente. Colunas não listadas não possuem default no catálogo consultado.
+
+| Tabela | Coluna | Default |
+|---|---|---|
+| clinica_lote_guias | id | `gen_random_uuid()` |
+| clinica_lote_guias | valor_guia | `0` |
+| clinica_lote_guias | created_at | `now()` |
+| clinica_lotes_tiss | id | `gen_random_uuid()` |
+| clinica_lotes_tiss | status | `[expressao omitida]` |
+| clinica_lotes_tiss | quantidade_guias | `0` |
+| clinica_lotes_tiss | valor_total | `0` |
+| clinica_lotes_tiss | resposta_tiss | `[expressao omitida]` |
+| clinica_lotes_tiss | metadata | `[expressao omitida]` |
+| clinica_lotes_tiss | created_by | `[expressao omitida]` |
+| clinica_lotes_tiss | created_at | `now()` |
+| clinica_lotes_tiss | updated_at | `now()` |
+| conciliacoes | id | `gen_random_uuid()` |
+| conciliacoes | valor_cobrado | `0` |
+| conciliacoes | valor_pago | `0` |
+| conciliacoes | valor_glosa | `0` |
+| conciliacoes | valor_recurso | `0` |
+| conciliacoes | status | `[expressao omitida]` |
+| conciliacoes | metadata | `[expressao omitida]` |
+| conciliacoes | created_at | `now()` |
+| conciliacoes | updated_at | `now()` |
+| conciliacoes | notificado_previsao | `false` |
+| conciliacoes | notificado_atraso | `false` |
+| conciliacoes | notificado_sem_recebimento | `false` |
+| conciliacoes | historico_pagamentos | `[expressao omitida]` |
+| conciliacoes | valor_recurso_deferido | `0` |
+| conciliacoes | valor_recurso_indeferido | `0` |
+| conciliacoes | valor_glosa_aceito | `0` |
+| conciliacoes | valor_pago_sem_recurso | `0` |
+| conciliacoes | valor_glosa_original | `0` |
+| conciliacoes | valor_recurso_em_aberto | `0` |
+| conciliacoes | divergencia_status | `[expressao omitida]` |
+| conciliacoes | liberacao_status | `[expressao omitida]` |
+| demonstrativos_importados | id | `gen_random_uuid()` |
+| demonstrativos_importados | total_lotes | `0` |
+| demonstrativos_importados | total_guias | `0` |
+| demonstrativos_importados | valor_total | `0` |
+| demonstrativos_importados | metadata | `[expressao omitida]` |
+| demonstrativos_importados | created_at | `now()` |
+| demonstrativos_importados | updated_at | `now()` |
+| glosas | id | `gen_random_uuid()` |
+| glosas | status | `[expressao omitida]` |
+| glosas | data_identificacao | `CURRENT_DATE` |
+| glosas | possui_recurso | `false` |
+| glosas | created_at | `now()` |
+| glosas | updated_at | `now()` |
+| glosas | metadata | `[expressao omitida]` |
+| guias_tiss | id | `gen_random_uuid()` |
+| guias_tiss | valor_informado_guia | `0` |
+| guias_tiss | valor_processado_guia | `0` |
+| guias_tiss | valor_liberado_guia | `0` |
+| guias_tiss | valor_glosa_guia | `0` |
+| guias_tiss | procedimentos | `[expressao omitida]` |
+| guias_tiss | valor_informado_protocolo | `0` |
+| guias_tiss | valor_processado_protocolo | `0` |
+| guias_tiss | valor_liberado_protocolo | `0` |
+| guias_tiss | valor_glosa_protocolo | `0` |
+| guias_tiss | valor_informado_geral | `0` |
+| guias_tiss | valor_processado_geral | `0` |
+| guias_tiss | valor_liberado_geral | `0` |
+| guias_tiss | valor_glosa_geral | `0` |
+| guias_tiss | status_conciliacao | `[expressao omitida]` |
+| guias_tiss | created_at | `now()` |
+| guias_tiss | updated_at | `now()` |
+| guias_tiss | notificado_pendencia | `false` |
+| guias_tiss | valor_pago_guia | `0` |
+| guias_tiss | status_utilizacao | `[expressao omitida]` |
+| guias_tiss | recurso_utilizado | `false` |
+| guias_tiss | valor_glosa_original | `0` |
+| guias_tiss | valor_recurso_deferido | `0` |
+| guias_tiss | status_recurso | `[expressao omitida]` |
+| guias_tiss | demonstrativo_pagamento | `[expressao omitida]` |
+| guias_tiss | total_debitos_pagamento | `0` |
+| guias_tiss | total_creditos_pagamento | `0` |
+| guias_tiss | valor_liquido_pagamento | `0` |
+| guias_tiss | historico_pagamentos | `[expressao omitida]` |
+| guias_tiss | metadata | `[expressao omitida]` |
+| guias_tiss | valor_recurso_indeferido | `0` |
+| guias_tiss | valor_glosa_aceito | `0` |
+| guias_tiss | valor_pago_sem_recurso | `0` |
+| guias_tiss | valor_recurso_em_aberto | `0` |
+| recursos | id | `gen_random_uuid()` |
+| recursos | data_abertura | `CURRENT_DATE` |
+| recursos | valor_deferido | `0` |
+| recursos | status | `[expressao omitida]` |
+| recursos | created_at | `now()` |
+| recursos | updated_at | `now()` |
+| recursos | metadata | `[expressao omitida]` |
+| recursos | valor_indeferido | `0` |
+| tiss_mensagens_recebidas | id | `gen_random_uuid()` |
+| tiss_mensagens_recebidas | origem | `[expressao omitida]` |
+| tiss_mensagens_recebidas | status_processamento | `[expressao omitida]` |
+| tiss_mensagens_recebidas | tentativas | `0` |
+| tiss_mensagens_recebidas | recebido_em | `now()` |
+| tiss_mensagens_recebidas | metadata | `[expressao omitida]` |
+| tiss_mensagens_recebidas | created_at | `now()` |
+| tiss_mensagens_recebidas | updated_at | `now()` |
