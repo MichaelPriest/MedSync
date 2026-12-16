@@ -81,6 +81,9 @@ export default function AtualizacaoTiss() {
     setRetornos([])
     setLastResult(null)
     setMonitorError('')
+    setUltimaConsulta(null)
+    setStatusFiltro('todos')
+    setBuscaRetorno('')
   }, [tenantAtual?.id, convenioId])
 
   useEffect(() => {
@@ -206,6 +209,24 @@ export default function AtualizacaoTiss() {
   const porHora = useMemo(() => Array.from({length:24}, (_, hora) => ({
     hora: String(hora).padStart(2,'0') + 'h', total: retornos.filter(r => Number(new Date(r.recebido_em).toLocaleString('en-GB',{timeZone:'America/Sao_Paulo',hour:'2-digit',hourCycle:'h23'})) === hora).length
   })), [retornos])
+  const financeiro = useMemo(() => {
+    const result = { pago: 0, movimentos: 0, demonstrativos: 0, incompletos: 0 }
+    for (const retorno of retornos) {
+      if (obterLeituraHumanaTiss(retorno).title === 'Operadora respondeu sem demonstrativo') result.incompletos++
+      const app = retorno.metadata?.aplicacao
+      if (retorno.status_processamento !== 'processado' || !['pagamento','pagamento_odontologico'].includes(app?.tipo) || !Array.isArray(app.aplicacoes)) continue
+      let informado = false
+      for (const item of app.aplicacoes) {
+        if (item?.valor_pago_adicionado != null && Number.isFinite(Number(item.valor_pago_adicionado))) {
+          result.pago += Number(item.valor_pago_adicionado)
+          informado = true
+        }
+        if (item?.movimentos_novos != null && Number.isFinite(Number(item.movimentos_novos))) result.movimentos += Number(item.movimentos_novos)
+      }
+      if (informado) result.demonstrativos++
+    }
+    return result
+  }, [retornos])
   const exportarExcel = () => {
     const workbook = XLSX.utils.book_new()
     const sheet = XLSX.utils.json_to_sheet(visiveis.map(r => ({ Recebimento: r.recebido_em, Documento: TISS_TIPO_LABELS[r.tipo_mensagem] || r.tipo_mensagem, Protocolo: r.numero_protocolo, Demonstrativo: r.numero_demonstrativo, Situacao: TISS_STATUS_HUMAN_LABELS[r.status_processamento], Resultado: obterLeituraHumanaTiss(r).summary, Orientacao: obterLeituraHumanaTiss(r).nextAction })))
@@ -350,12 +371,21 @@ export default function AtualizacaoTiss() {
               <button type="button" disabled={!visiveis.length || Boolean(monitorError)} onClick={exportarPdf} className="rounded-xl border px-3 py-2 text-sm disabled:opacity-50">Exportar PDF</button>
               <div role="group" aria-label="Visualização dos retornos" className="inline-flex rounded-xl border p-1">{['cards','tabela'].map(modo => <button type="button" key={modo} aria-pressed={modoVisual === modo} onClick={() => setModoVisual(modo)} className={'rounded-lg px-3 py-1.5 text-sm ' + (modoVisual === modo ? 'bg-indigo-600 text-white' : 'text-gray-600')}>{modo === 'cards' ? 'Cards' : 'Tabela'}</button>)}</div>
               <input aria-label="Buscar retornos" placeholder="Buscar protocolo ou resultado" value={buscaRetorno} onChange={e => setBuscaRetorno(e.target.value)} className="rounded-xl border px-3 py-2 text-sm"/>
-              <label className="text-sm">Data de recebimento <input type="date" value={diaRetorno} onChange={e => { setRetornos([]); setDiaRetorno(e.target.value) }} className="rounded-lg border p-2" /></label>
+              <label className="text-sm">Data de recebimento <input type="date" value={diaRetorno} onChange={e => { setRetornos([]); setUltimaConsulta(null); setStatusFiltro('todos'); setDiaRetorno(e.target.value) }} className="rounded-lg border p-2" /></label>
               <label className="text-sm">Status <select value={statusFiltro} onChange={e => setStatusFiltro(e.target.value)} className="rounded-lg border p-2"><option value="todos">Todos</option>{[...new Set(retornos.map(r => r.status_processamento))].map(status => <option key={status} value={status}>{status}</option>)}</select></label>
             </div>
             {monitorError && <p role="alert" className="text-sm text-red-700">{monitorError}</p>}
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
               {[['Recebidos', retornos.length], ['Processados', retornos.filter(r => r.status_processamento === 'processado').length], ['Pendentes', retornos.filter(r => r.status_processamento === 'pendente').length], ['Erros', retornos.filter(r => r.status_processamento === 'erro').length]].map(([label, total]) => <div key={label} className="rounded-xl border p-3"><p className="text-xs text-gray-600">{label}</p><p className="text-2xl font-semibold">{total}</p></div>)}
+            </div>
+            <div className="rounded-2xl border border-indigo-100 bg-indigo-50/40 p-4 dark:border-slate-700 dark:bg-slate-800">
+              <h3 className="font-semibold dark:text-white">Impacto financeiro registrado</h3>
+              <p className="mt-1 text-xs text-gray-600 dark:text-slate-300">Movimentos adicionados pelos retornos carregados neste dia de recebimento. Não representa saldo acumulado nem total da competência.</p>
+              <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                <div className="rounded-xl bg-white p-3 dark:bg-slate-900"><p className="text-xs text-gray-500">Pagamento adicionado</p><p className="text-xl font-semibold text-emerald-700 dark:text-emerald-400">{financeiro.demonstrativos ? financeiro.pago.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}) : 'Não informado'}</p></div>
+                <div className="rounded-xl bg-white p-3 dark:bg-slate-900"><p className="text-xs text-gray-500">Movimentos novos registrados</p><p className="text-xl font-semibold dark:text-white">{financeiro.demonstrativos ? financeiro.movimentos : '—'}</p></div>
+                <div className="rounded-xl bg-white p-3 dark:bg-slate-900"><p className="text-xs text-gray-500">Respostas sem demonstrativo</p><p className="text-xl font-semibold text-amber-700 dark:text-amber-400">{financeiro.incompletos}</p></div>
+              </div>
             </div>
             {retornos.length > 0 && <div className="grid gap-4 lg:grid-cols-2">
               <div className="rounded-2xl border p-4"><h3 className="font-semibold">Situação dos retornos</h3><div className="h-52"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={distribuicao} dataKey="value" nameKey="name" innerRadius={55} outerRadius={85} onClick={entry => setStatusFiltro(entry.status || entry.payload?.status || 'todos')}>{distribuicao.map(item => <Cell key={item.status} fill={item.color} cursor="pointer"/>)}</Pie><Tooltip/></PieChart></ResponsiveContainer></div><div className="flex flex-wrap gap-2">{distribuicao.map(item => <button type="button" key={item.status} onClick={() => setStatusFiltro(item.status)} className="rounded-lg border px-2 py-1 text-xs"><span style={{color:item.color}}>●</span> {item.name}: {item.value}</button>)}</div></div>
