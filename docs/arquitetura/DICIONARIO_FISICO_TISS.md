@@ -1,6 +1,6 @@
 # Dicionário físico — núcleo Conciliação e TISS
 
-Snapshot de 16/12/2026, obtido por consulta somente leitura ao catálogo PostgreSQL. Escopo: oito tabelas centrais do schema public. Não contém registros, CNPJs, identificadores de pacientes ou credenciais. RLS habilitada não comprova adequação das políticas. PK/FK, defaults, índices e demais tabelas ainda requerem inventário.
+Snapshot de 16/12/2026, obtido por consulta somente leitura ao catálogo PostgreSQL. Escopo: oito tabelas centrais do schema public. Não contém registros, CNPJs, identificadores de pacientes ou credenciais. RLS habilitada não comprova adequação das políticas. Defaults, índices e demais tabelas ainda requerem inventário.
 
 ## clinica_lote_guias
 
@@ -350,3 +350,52 @@ metadata jsonb NOT NULL
 created_at timestamp with time zone NOT NULL
 updated_at timestamp with time zone NOT NULL
 ```
+
+## Chaves e relacionamentos físicos
+
+Inventário de PK, FK e UNIQUE declaradas no catálogo, sem valores de registros.
+
+- `clinica_lote_guias.clinica_lote_guias_guia_id_fkey`: `FOREIGN KEY (guia_id) REFERENCES clinica_guias_tiss(id) ON DELETE RESTRICT`
+- `clinica_lote_guias.clinica_lote_guias_lote_id_fkey`: `FOREIGN KEY (lote_id) REFERENCES clinica_lotes_tiss(id) ON DELETE CASCADE`
+- `clinica_lote_guias.clinica_lote_guias_pkey`: `PRIMARY KEY (id)`
+- `clinica_lote_guias.clinica_lote_guias_tenant_id_fkey`: `FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE`
+- `clinica_lote_guias.clinica_lote_guias_unique`: `UNIQUE (lote_id, guia_id)`
+- `clinica_lotes_tiss.clinica_lotes_tiss_cancelado_por_fkey`: `FOREIGN KEY (cancelado_por) REFERENCES auth.users(id)`
+- `clinica_lotes_tiss.clinica_lotes_tiss_convenio_id_fkey`: `FOREIGN KEY (convenio_id) REFERENCES convenios(id) ON DELETE RESTRICT`
+- `clinica_lotes_tiss.clinica_lotes_tiss_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE SET NULL`
+- `clinica_lotes_tiss.clinica_lotes_tiss_numero_unique`: `UNIQUE (tenant_id, convenio_id, numero_lote)`
+- `clinica_lotes_tiss.clinica_lotes_tiss_pkey`: `PRIMARY KEY (id)`
+- `clinica_lotes_tiss.clinica_lotes_tiss_tenant_id_fkey`: `FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE`
+- `clinica_lotes_tiss.clinica_lotes_tiss_unidade_id_fkey`: `FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE SET NULL`
+- `conciliacoes.conciliacoes_convenio_id_fkey`: `FOREIGN KEY (convenio_id) REFERENCES convenios(id) ON DELETE SET NULL`
+- `conciliacoes.conciliacoes_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES auth.users(id)`
+- `conciliacoes.conciliacoes_pkey`: `PRIMARY KEY (id)`
+- `conciliacoes.conciliacoes_tenant_id_fkey`: `FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE`
+- `conciliacoes.conciliacoes_unidade_id_fkey`: `FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE CASCADE`
+- `demonstrativos_importados.demonstrativos_importados_conciliacao_id_fkey`: `FOREIGN KEY (conciliacao_id) REFERENCES conciliacoes(id)`
+- `demonstrativos_importados.demonstrativos_importados_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES profiles(id)`
+- `demonstrativos_importados.demonstrativos_importados_pkey`: `PRIMARY KEY (id)`
+- `demonstrativos_importados.demonstrativos_importados_tenant_id_fkey`: `FOREIGN KEY (tenant_id) REFERENCES tenants(id)`
+- `glosas.glosas_conciliacao_id_fkey`: `FOREIGN KEY (conciliacao_id) REFERENCES conciliacoes(id) ON DELETE CASCADE`
+- `glosas.glosas_convenio_id_fkey`: `FOREIGN KEY (convenio_id) REFERENCES convenios(id) ON DELETE SET NULL`
+- `glosas.glosas_guia_tiss_id_fkey`: `FOREIGN KEY (guia_tiss_id) REFERENCES guias_tiss(id) ON DELETE SET NULL`
+- `glosas.glosas_pkey`: `PRIMARY KEY (id)`
+- `glosas.glosas_tenant_id_fkey`: `FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE`
+- `glosas.glosas_unidade_id_fkey`: `FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE CASCADE`
+- `guias_tiss.guias_tiss_conciliacao_id_fkey`: `FOREIGN KEY (conciliacao_id) REFERENCES conciliacoes(id) ON DELETE CASCADE`
+- `guias_tiss.guias_tiss_convenio_id_fkey`: `FOREIGN KEY (convenio_id) REFERENCES convenios(id) ON DELETE SET NULL`
+- `guias_tiss.guias_tiss_glosa_id_fkey`: `FOREIGN KEY (glosa_id) REFERENCES glosas(id) ON DELETE SET NULL`
+- `guias_tiss.guias_tiss_pkey`: `PRIMARY KEY (id)`
+- `guias_tiss.guias_tiss_tenant_id_fkey`: `FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE`
+- `guias_tiss.guias_tiss_unidade_id_fkey`: `FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE SET NULL`
+- `recursos.recursos_conciliacao_id_fkey`: `FOREIGN KEY (conciliacao_id) REFERENCES conciliacoes(id) ON DELETE CASCADE`
+- `recursos.recursos_glosa_id_fkey`: `FOREIGN KEY (glosa_id) REFERENCES glosas(id) ON DELETE CASCADE`
+- `recursos.recursos_guia_tiss_id_fkey`: `FOREIGN KEY (guia_tiss_id) REFERENCES guias_tiss(id) ON DELETE SET NULL`
+- `recursos.recursos_pkey`: `PRIMARY KEY (id)`
+- `recursos.recursos_tenant_id_fkey`: `FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE`
+- `recursos.recursos_unidade_id_fkey`: `FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE CASCADE`
+- `tiss_mensagens_recebidas.tiss_mensagens_recebidas_conciliacao_id_fkey`: `FOREIGN KEY (conciliacao_id) REFERENCES conciliacoes(id) ON DELETE SET NULL`
+- `tiss_mensagens_recebidas.tiss_mensagens_recebidas_convenio_id_fkey`: `FOREIGN KEY (convenio_id) REFERENCES convenios(id) ON DELETE CASCADE`
+- `tiss_mensagens_recebidas.tiss_mensagens_recebidas_hash_unique`: `UNIQUE (tenant_id, hash_sha256)`
+- `tiss_mensagens_recebidas.tiss_mensagens_recebidas_pkey`: `PRIMARY KEY (id)`
+- `tiss_mensagens_recebidas.tiss_mensagens_recebidas_tenant_id_fkey`: `FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE`
