@@ -1606,3 +1606,8 @@ A regra central de todo o motor é:
 > **Preservar o que a fonte informou, separar documento de interpretação, exigir evidência para movimentar dinheiro e preferir revisão humana a uma decisão automática ambígua.**
 
 Essa regra deve prevalecer sobre atalhos de implementação.
+
+
+## Complemento de revisão — 16/12/2026
+
+A atomicidade de importação deve ser por lote, não necessariamente por conjunto de arquivos. A atualização de recurso cujo pagamento já consta no histórico deve reconciliar o item sem novo incremento do recebido. Preservar a identidade da operadora e bloquear ambiguidades.
