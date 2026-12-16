@@ -236,30 +236,40 @@ export async function persistIncomingXml({
     metadataExtra,
   })
 
-  const { error: uploadError } = await admin.storage.from('anexos').upload(
+  // O caminho contém o hash e o tenant. Reutilize somente conteúdo idêntico.
+  const bucket = admin.storage.from('anexos')
+  const { error: uploadError } = await bucket.upload(
     storagePath,
     new Blob([xml], { type: 'application/xml;charset=utf-8' }),
     { contentType: 'application/xml', upsert: false, cacheControl: '3600' },
   )
-  if (uploadError) throw uploadError
+  if (uploadError) {
+    const { data: stored, error: readError } = await bucket.download(storagePath)
+    if (readError || !stored || await sha256Hex(await stored.text()) !== hash) throw uploadError
+  }
 
-  const { data: attachment, error: attachmentError } = await admin.from('anexos').insert({
-    tenant_id: tenantId,
-    conciliacao_id: conciliacaoId || null,
-    categoria: 'xml_tiss_webservice',
-    nome: fileName,
-    descricao: importacaoManual
-      ? `XML TISS importado manualmente (${messageType}).`
-      : `XML TISS recebido automaticamente da operadora (${messageType}).`,
-    url: null,
-    storage_path: storagePath,
-    tipo: 'application/xml',
-    tamanho: new TextEncoder().encode(xml).byteLength,
-    created_by: userId || null,
-  }).select('id').single()
-  if (attachmentError) {
-    await admin.storage.from('anexos').remove([storagePath])
-    throw attachmentError
+  const { data: priorAttachment, error: lookupError } = await admin.from('anexos')
+    .select('id').eq('tenant_id', tenantId).eq('storage_path', storagePath)
+    .limit(1).maybeSingle()
+  if (lookupError) throw lookupError
+  let attachment = priorAttachment
+  if (!attachment) {
+    const { data: created, error: attachmentError } = await admin.from('anexos').insert({
+      tenant_id: tenantId,
+      conciliacao_id: conciliacaoId || null,
+      categoria: 'xml_tiss_webservice',
+      nome: fileName,
+      descricao: importacaoManual
+        ? `XML TISS importado manualmente (${messageType}).`
+        : `XML TISS recebido automaticamente da operadora (${messageType}).`,
+      url: null,
+      storage_path: storagePath,
+      tipo: 'application/xml',
+      tamanho: new TextEncoder().encode(xml).byteLength,
+      created_by: userId || null,
+    }).select('id').single()
+    if (attachmentError) throw attachmentError
+    attachment = created
   }
 
   const { data: queued, error: queueError } = await admin.from('tiss_mensagens_recebidas').insert({
@@ -292,8 +302,7 @@ export async function persistIncomingXml({
   }).select('id, tenant_id, convenio_id, conciliacao_id, status_processamento, storage_path, tipo_mensagem, versao_tiss, numero_protocolo, numero_demonstrativo, metadata').single()
 
   if (queueError) {
-    await admin.from('anexos').delete().eq('id', attachment.id)
-    await admin.storage.from('anexos').remove([storagePath])
+    // Preserve o arquivo e o anexo para nova tentativa, inclusive em concorrência.
     throw queueError
   }
   return { ...queued, duplicate: false, hash_sha256: hash }
