@@ -811,9 +811,18 @@ async function processMessage(admin: any, tenantId: string, messageId: string, a
         ? [error?.message, error?.details, error?.hint, error?.code].filter(Boolean).join(' | ')
         : String(error || '')
     const message = (rawMessage || 'Falha ao processar retorno TISS.').slice(0, 2000)
+    const originalMetadata = asObject(queue.metadata)
+    const diagnostic = asObject(originalMetadata.diagnostico_retorno)
+    const tags = asArray(diagnostic.tags).map(String)
+    const headerOnly = diagnostic.raiz === 'demonstrativoRetornoWS'
+      && tags.includes('cabecalho') && tags.includes('hash')
+      && tags.every(tag => ['demonstrativoRetornoWS','cabecalho','identificacaoTransacao','tipoTransacao','sequencialTransacao','dataRegistroTransacao','horaRegistroTransacao','origem','registroANS','destino','identificacaoPrestador','codigoPrestadorNaOperadora','Padrao','hash'].includes(tag))
+      && ['DEMONSTRATIVO_PAGAMENTO','DEMONSTRATIVO_ANALISE_CONTA'].includes(String(diagnostic.tipo_transacao))
+      && Number(originalMetadata.http_status) === 200
+      && /XSD/i.test(message) && /hash/i.test(message) && /demonstrativoRetorno/i.test(message)
     await admin.from('tiss_mensagens_recebidas').update({
       status_processamento: 'erro', erro_processamento: message, updated_at: nowIso(),
-      metadata: { ...asObject(queue.metadata), processamento_falhou_em: nowIso(), processador_versao: PROCESSOR_VERSION },
+      metadata: { ...originalMetadata, ...(headerOnly ? { classificacao_retorno: 'retorno_sem_demonstrativo', motivo_classificacao: 'A operadora respondeu sem enviar o demonstrativo obrigatório.', aplicacao: { tipo: 'retorno_sem_demonstrativo', alteracao_financeira: false }, requer_acao_humana: true } : {}), processamento_falhou_em: nowIso(), processador_versao: PROCESSOR_VERSION },
     }).eq('id', queue.id).eq('tenant_id', queue.tenant_id)
     throw error instanceof HttpError ? error : new HttpError(422, message)
   }
