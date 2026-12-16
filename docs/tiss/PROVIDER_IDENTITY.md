@@ -38,13 +38,13 @@ A seleção da identidade do prestador para o WebService segue estas regras dete
 | --- | --- | --- | --- |
 | BRADESCO SAÚDE OPERADORA DE PLANOS | `421715` | Código na operadora | `975249` ou `56509` |
 | BRADESCO SAÚDE S/A | `005711` | Código na operadora | `975249` ou `56509` |
-| MEDISERVICE ADMINISTRADORA/OPERADORA DE PLANOS DE SAÚDE | `333689` | CNPJ | `20384928000124` |
-| OMINT SERVIÇOS DE SAÚDE LTDA | `359661` | CNPJ | `20384928000124` |
+| MEDISERVICE ADMINISTRADORA/OPERADORA DE PLANOS DE SAÚDE | `333689` | CNPJ | `CNPJ_EXEMPLO` |
+| OMINT SERVIÇOS DE SAÚDE LTDA | `359661` | CNPJ | `CNPJ_EXEMPLO` |
 
 ### Regras específicas da Orizon
 
 - Nos Bradesco, o MedSync não grava um dos dois códigos como identidade global porque existem duas identificações válidas. A operação deve usar o código determinado pela guia, procedimento, conciliação ou seleção explícita. Se o contexto não determinar qual código usar, a chamada é bloqueada para revisão em vez de escolher automaticamente.
-- No Mediservice e no Omint, `20384928000124` é tratado como **CNPJ do prestador**, portanto o cabeçalho envia `<tiss:CNPJ>20384928000124</tiss:CNPJ>` e nunca `<tiss:codigoPrestadorNaOperadora>20384928000124</tiss:codigoPrestadorNaOperadora>`.
+- No Mediservice e no Omint, `CNPJ_EXEMPLO` é tratado como **CNPJ do prestador**, portanto o cabeçalho envia `<tiss:CNPJ>CNPJ_EXEMPLO</tiss:CNPJ>` e nunca `<tiss:codigoPrestadorNaOperadora>CNPJ_EXEMPLO</tiss:codigoPrestadorNaOperadora>`.
 - O cadastro da identidade não ativa sincronização automática nem altera credenciais, conciliações ou valores financeiros.
 
 ### Unidade, contrato, procedimento e vigência
@@ -65,14 +65,14 @@ A evidência operacional revisada em 11/09/2026 mostra que **Santana e Tatuapé 
 
 Configuração:
 
-- CNPJ: `20384928000124`
+- CNPJ: `CNPJ_EXEMPLO`
 - Código na operadora: vazio ou igual ao próprio CNPJ
 
 Cabeçalho TISS:
 
 ```xml
 <tiss:identificacaoPrestador>
-  <tiss:CNPJ>20384928000124</tiss:CNPJ>
+  <tiss:CNPJ>CNPJ_EXEMPLO</tiss:CNPJ>
 </tiss:identificacaoPrestador>
 ```
 
@@ -80,7 +80,7 @@ Corpo TISS 4.x:
 
 ```xml
 <tiss:dadosPrestador>
-  <tiss:cnpjContratado>20384928000124</tiss:cnpjContratado>
+  <tiss:cnpjContratado>CNPJ_EXEMPLO</tiss:cnpjContratado>
 </tiss:dadosPrestador>
 ```
 
@@ -88,13 +88,13 @@ Corpo TISS 4.x:
 
 Configuração:
 
-- CNPJ: `20384928000124`
-- Código na operadora: `09888000108027`
+- CNPJ: `CNPJ_EXEMPLO`
+- Código na operadora: `CNPJ_EXEMPLO`
 
 A identidade enviada é:
 
 ```xml
-<tiss:codigoPrestadorNaOperadora>09888000108027</tiss:codigoPrestadorNaOperadora>
+<tiss:codigoPrestadorNaOperadora>CNPJ_EXEMPLO</tiss:codigoPrestadorNaOperadora>
 ```
 
 ### CNPJ global com códigos por escopo
