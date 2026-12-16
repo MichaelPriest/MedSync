@@ -61,6 +61,42 @@ export default function AtualizacaoTiss() {
   const [protocoloRecurso, setProtocoloRecurso] = useState('')
   const [loadingKey, setLoadingKey] = useState('')
   const [lastResult, setLastResult] = useState(null)
+  const [retornos, setRetornos] = useState([])
+  const [monitorError, setMonitorError] = useState('')
+  const [monitorVersion, setMonitorVersion] = useState(0)
+  const [statusFiltro, setStatusFiltro] = useState('todos')
+  const [diaRetorno, setDiaRetorno] = useState(() => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }))
+
+  useEffect(() => {
+    setRetornos([])
+    setLastResult(null)
+    setMonitorError('')
+  }, [tenantAtual?.id, convenioId])
+
+  useEffect(() => {
+    if (!tenantAtual?.id || !convenioId || !diaRetorno) return
+    let active = true
+    let busy = false
+    const carregar = async () => {
+      if (busy) return
+      busy = true
+      try {
+        const inicio = new Date(`${diaRetorno}T00:00:00-03:00`)
+        const fim = new Date(inicio.getTime() + 86400000)
+        const { data, error } = await supabase.from('tiss_mensagens_recebidas')
+          .select('id, tipo_mensagem, versao_tiss, numero_protocolo, numero_demonstrativo, status_processamento, tentativas, recebido_em, processado_em, erro_processamento, conciliacao_id')
+          .eq('tenant_id', tenantAtual.id).eq('convenio_id', convenioId)
+          .gte('recebido_em', inicio.toISOString()).lt('recebido_em', fim.toISOString())
+          .order('recebido_em', { ascending: false }).limit(500)
+        if (error) throw error
+        if (active) { setRetornos(data || []); setMonitorError('') }
+      } catch (error) { if (active) setMonitorError(error.message || 'Falha ao carregar retornos.') }
+      finally { busy = false }
+    }
+    carregar()
+    const timer = setInterval(carregar, 15000)
+    return () => { active = false; clearInterval(timer) }
+  }, [tenantAtual?.id, convenioId, diaRetorno, monitorVersion])
 
   useEffect(() => {
     if (!tenantAtual?.id) return
@@ -138,13 +174,14 @@ export default function AtualizacaoTiss() {
     try {
       const result = await action()
       setLastResult({ key, success: true, text: formatResult(result), raw: result })
-      toast.success('Consulta TISS concluída.')
+      toast.success('Resposta recebida. Confira o processamento abaixo.')
     } catch (error) {
       const message = error?.message || 'Falha ao consultar o webservice TISS.'
       setLastResult({ key, success: false, text: message })
       toast.error(message)
     } finally {
       setLoadingKey('')
+      setMonitorVersion(v => v + 1)
     }
   }
 
@@ -222,7 +259,7 @@ export default function AtualizacaoTiss() {
         </div>
 
         <div className="grid gap-5 lg:grid-cols-2">
-          <ActionCard icon={WalletCards} title="Demonstrativo de pagamentos" description="Solicita à operadora os pagamentos de uma competência. O retorno pode atualizar pagamento real, tributos e demonstrativos somente quando o XML trouxer esses dados." disabled={!demonstrativoReady} loading={loadingKey === 'pagamento'} onSubmit={solicitarPagamento} buttonLabel="Solicitar demonstrativo de pagamento">
+          <ActionCard icon={WalletCards} title="Demonstrativo de pagamentos" description="Solicita à operadora os pagamentos de uma competência. O retorno pode atualizar pagamento real, tributos e demonstrativos somente quando o XML trouxer esses dados." disabled={!demonstrativoReady || Boolean(loadingKey)} loading={loadingKey === 'pagamento'} onSubmit={solicitarPagamento} buttonLabel="Solicitar demonstrativo de pagamento">
             <label className="block text-sm text-gray-700">Competência
               <input type="month" value={competencia} onChange={(e) => setCompetencia(e.target.value)} className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-2.5" />
             </label>
@@ -240,19 +277,41 @@ export default function AtualizacaoTiss() {
             </label>
           </ActionCard>
 
-          <ActionCard icon={RefreshCw} title="Status de recurso de glosa" description="Consulta o protocolo do recurso de glosa no endpoint de status da operadora. O retorno fica auditável e pode atualizar o recurso quando houver resposta TISS válida." disabled={!recursoReady} loading={loadingKey === 'recurso'} onSubmit={consultarRecurso} buttonLabel="Consultar status do recurso">
+          <ActionCard icon={RefreshCw} title="Status de recurso de glosa" description="Consulta o protocolo do recurso de glosa no endpoint de status da operadora. O retorno fica auditável e pode atualizar o recurso quando houver resposta TISS válida." disabled={!recursoReady || Boolean(loadingKey)} loading={loadingKey === 'recurso'} onSubmit={consultarRecurso} buttonLabel="Consultar status do recurso">
             <label className="block text-sm text-gray-700">Protocolo do recurso
               <input value={protocoloRecurso} onChange={(e) => setProtocoloRecurso(e.target.value)} placeholder="Número do protocolo do recurso" className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-2.5" />
             </label>
           </ActionCard>
         </div>
 
+        {convenioId && (
+          <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div><h2 className="font-semibold text-gray-900">Monitor de retornos TISS</h2><p className="text-sm text-gray-600">Atualização automática a cada 15 segundos. Histórico por convênio e dia de recebimento, abrangendo todas as unidades e competências.</p></div>
+              <button type="button" onClick={() => setMonitorVersion(v => v + 1)} className="rounded-xl border px-3 py-2 text-sm">Atualizar monitor</button>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <label className="text-sm">Data de recebimento <input type="date" value={diaRetorno} onChange={e => { setRetornos([]); setDiaRetorno(e.target.value) }} className="rounded-lg border p-2" /></label>
+              <label className="text-sm">Status <select value={statusFiltro} onChange={e => setStatusFiltro(e.target.value)} className="rounded-lg border p-2"><option value="todos">Todos</option>{[...new Set(retornos.map(r => r.status_processamento))].map(status => <option key={status} value={status}>{status}</option>)}</select></label>
+            </div>
+            {monitorError && <p role="alert" className="text-sm text-red-700">{monitorError}</p>}
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              {[['Recebidos', retornos.length], ['Processados', retornos.filter(r => r.status_processamento === 'processado').length], ['Pendentes', retornos.filter(r => r.status_processamento === 'pendente').length], ['Erros', retornos.filter(r => r.status_processamento === 'erro').length]].map(([label, total]) => <div key={label} className="rounded-xl border p-3"><p className="text-xs text-gray-600">{label}</p><p className="text-2xl font-semibold">{total}</p></div>)}
+            </div>
+            <p className="text-xs text-gray-600">Processado não significa pagamento confirmado. Consulte os valores efetivos da conciliação. Exibição limitada aos 500 retornos mais recentes do dia.</p>
+            <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b text-gray-600">{['Recebimento / processamento','Mensagem / versão','Protocolo / demonstrativo','Status / tentativas','Detalhes'].map(label => <th key={label} className="p-2">{label}</th>)}</tr></thead><tbody>
+              {retornos.filter(r => statusFiltro === 'todos' || r.status_processamento === statusFiltro).map(r => <tr key={r.id} className="border-b align-top"><td className="p-2">{new Date(r.recebido_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}<div className="text-xs text-gray-500">{r.processado_em ? new Date(r.processado_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : 'Não processado'}</div></td><td className="p-2">{r.tipo_mensagem}<div>TISS {r.versao_tiss || '—'}</div></td><td className="p-2">{r.numero_protocolo || '—'}<div>{r.numero_demonstrativo || '—'}</div></td><td className="p-2"><span className={r.status_processamento === 'erro' ? 'text-red-700' : r.status_processamento === 'processado' ? 'text-emerald-700' : 'text-amber-700'}>{r.status_processamento}</span><div>{r.tentativas ?? 0} tentativa(s)</div></td><td className="p-2 max-w-md break-words">{r.erro_processamento || 'Sem erro registrado'}{r.conciliacao_id && <div><Link className="text-indigo-700 underline" to={'/conciliacao/detalhes/' + r.conciliacao_id}>Ver conciliação</Link></div>}<details className="text-xs"><summary>Identificador do retorno</summary>{r.id}</details></td></tr>)}
+            </tbody></table></div>
+            {!retornos.length && !monitorError && <p className="text-sm text-gray-500">Nenhum retorno encontrado ou consulta em andamento.</p>}
+          </section>
+        )}
+
         {lastResult && (
           <div className={`rounded-2xl border p-4 ${lastResult.success ? 'border-emerald-200 bg-emerald-50' : 'border-red-200 bg-red-50'}`}>
             <div className="flex items-start gap-3">
               {lastResult.success ? <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" /> : <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />}
               <div>
-                <p className={`font-medium ${lastResult.success ? 'text-emerald-900' : 'text-red-900'}`}>{lastResult.success ? 'Consulta concluída' : 'Falha na consulta'}</p>
+                <p className={`font-medium ${lastResult.success ? 'text-emerald-900' : 'text-red-900'}`}>{lastResult.success ? 'Resposta da consulta recebida — processamento a confirmar' : 'Falha na consulta'}</p>
                 <p className={`mt-1 text-sm ${lastResult.success ? 'text-emerald-800' : 'text-red-800'}`}>{lastResult.text}</p>
                 {lastResult.success && <Link to="/integracoes/tiss/retornos" className="mt-2 inline-flex text-sm font-medium text-indigo-700 hover:text-indigo-900">Ver retorno e processamento TISS</Link>}
               </div>
