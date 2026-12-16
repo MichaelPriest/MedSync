@@ -69,3 +69,6 @@ O workflow [Quality Gate](../.github/workflows/quality.yml) possui seus próprio
 - [ ] Evidências de operadora/ambiente e aprovação para release registradas.
 
 Veja [Arquitetura](ARQUITETURA_ATUAL.md) e [Status e validação](STATUS_E_VALIDACAO.md).
+## Desempenho e rastreabilidade de migrations
+
+Usar EXPLAIN inicialmente sem ANALYZE em consultas potencialmente caras; executar medição real de forma controlada. Registrar plano, cardinalidade, buffers e tempo, com identificadores anonimizados. Índices CONCURRENTLY exigem execução fora de transação. Registrar alterações emergenciais do banco no repositório e verificar drift. [Caso Lotes TISS](ATUALIZACOES_20261216.md).
