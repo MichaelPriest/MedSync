@@ -73,3 +73,8 @@ O cadastro manual permanece disponível para que indisponibilidade ou limitaçã
 ## Segurança
 
 A Edge Function `tiss-conciliation-prefill` exige JWT de usuário autenticado, valida tenant, unidade e convênio, usa apenas credenciais já armazenadas no backend e nunca devolve senha, chave, hash ou XML bruto ao navegador.
+
+
+## Complemento de revisão — 16/12/2026
+
+A consulta assistida não substitui a validação individual da importação multi-XML. Conferir lote, protocolo, unidade e convênio antes da persistência; falha de um arquivo não deve induzir repetição dos lotes já gravados.
