@@ -16,7 +16,7 @@ import {
   TISS_STATUS_LABELS,
   TISS_TIPO_LABELS,
 } from '../../services/tissMensagensService'
-import { obterLeituraHumanaTiss, TISS_STATUS_HUMAN_LABELS } from '../../utils/tissRetornoHumano'
+import { obterLeituraHumanaTiss, TISS_STATUS_HUMAN_LABELS, formatCurrencyTiss } from '../../utils/tissRetornoHumano'
 
 const STATUS_STYLES = {
   pendente: 'border-amber-200 bg-amber-50 text-amber-800',
@@ -228,6 +228,14 @@ export default function DetalheRetornoTiss() {
         </dl>
         {mensagem.conciliacao_id && <Link to={`/conciliacao/detalhes/${mensagem.conciliacao_id}`} className="mt-4 inline-flex rounded-xl border px-3 py-2 text-sm text-blue-700">Conferir lote e valores</Link>}
       </Section>
+      {mensagem.status_processamento === 'processado' && Array.isArray(metadata.aplicacao?.aplicacoes) && metadata.aplicacao.aplicacoes.length > 0 && (
+        <Section title="Valores registrados nesta atualização" icon={History}>
+          <p className="mb-4 text-sm text-gray-600">Valores informados pelo processamento deste retorno, não o saldo acumulado dos lotes. Campos não informados aparecem como indisponíveis.</p>
+          <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b">{['Conciliação','Pagamento acrescentado','Glosa informada','Novos movimentos'].map(label => <th key={label} className="p-2">{label}</th>)}</tr></thead><tbody>
+            {metadata.aplicacao.aplicacoes.map((item, index) => <tr key={index} className="border-b"><td className="p-2">{item.conciliacao_id ? <Link to={'/conciliacao/detalhes/' + item.conciliacao_id} className="text-blue-700 underline">{item.numero_lote || 'Conferir lote'}</Link> : item.numero_lote || 'Não informado'}</td><td className="p-2">{item.valor_pago_adicionado == null ? 'Não informado' : formatCurrencyTiss(item.valor_pago_adicionado)}</td><td className="p-2">{item.valor_glosa_retorno == null ? 'Não informado' : formatCurrencyTiss(item.valor_glosa_retorno)}</td><td className="p-2">{item.movimentos_novos ?? 'Não informado'}</td></tr>)}
+          </tbody></table></div>
+        </Section>
+      )}
       <details className="rounded-2xl border border-gray-200 bg-white p-5">
         <summary className="cursor-pointer font-semibold text-gray-700">Informações técnicas e arquivo original (suporte)</summary>
         <div className="mt-4 flex flex-wrap gap-2">
