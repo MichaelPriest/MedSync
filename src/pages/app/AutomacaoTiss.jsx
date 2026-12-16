@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, Clock3, RefreshCw } from 'lucide-react'
 import { AutomacaoTissIcon as Bot, GuiaAutorizadaIcon as ShieldCheck, AutomacaoTissIcon } from '../../components/layout/MedSyncTissIcons'
@@ -29,8 +29,12 @@ export default function AutomacaoTiss() {
 
   const [historico, setHistorico] = useState([])
   const [erroHistorico, setErroHistorico] = useState(false)
+  const [autoAtualizar, setAutoAtualizar] = useState(true)
+  const [agora, setAgora] = useState(() => new Date())
+  const requestRef = useRef(0)
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
+    const request = ++requestRef.current
     setLoading(true)
     setFalha('')
     const { data, error } = await supabase
@@ -39,19 +43,30 @@ export default function AutomacaoTiss() {
       .eq('convenios.tenant_id', tenantAtual.id)
       .order('updated_at', { ascending: false })
 
+    if (request !== requestRef.current) return
     if (error) { setFalha('Não foi possível consultar as integrações. Tente novamente.'); setConfigs([]) }
     else { setConfigs(data || []); setUltimaLeitura(new Date()) }
     const { data: mensagens, error: erroMensagens } = await supabase.from('tiss_mensagens_recebidas')
       .select('id,convenio_id,tipo_mensagem,status_processamento,recebido_em,processado_em,metadata')
       .eq('tenant_id', tenantAtual.id).gte('recebido_em', new Date(Date.now() - 7 * 86400000).toISOString())
       .order('recebido_em', { ascending: false }).limit(500)
+    if (request !== requestRef.current) return
     setErroHistorico(Boolean(erroMensagens))
     setHistorico((mensagens || []).filter(m => m.metadata?.coleta_automatica === true))
     setLoading(false)
   }, [tenantAtual?.id])
 
-  useEffect(() => { setConfigs([]); setHistorico([]); setUltimaLeitura(null); carregar() }, [carregar])
-  const resumo = useMemo(() => resumirAutomacoesTiss(configs), [configs])
+  useEffect(() => { setConfigs([]); setHistorico([]); setUltimaLeitura(null); carregar(); return () => { requestRef.current++ } }, [carregar])
+  useEffect(() => {
+    const timer = setInterval(() => setAgora(new Date()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+  useEffect(() => {
+    if (!autoAtualizar || loading) return
+    const timer = setTimeout(carregar, 30000)
+    return () => clearTimeout(timer)
+  }, [autoAtualizar, loading, carregar])
+  const resumo = useMemo(() => resumirAutomacoesTiss(configs, agora), [configs, agora])
   const visiveis = resumo.itens.filter(item => (filtro === 'todos' || item.diagnostico.estado === filtro) && (item.convenios?.nome || '').toLowerCase().includes(busca.toLowerCase()))
 
   return <div className="min-h-screen bg-gray-50 p-4 md:p-6">
@@ -61,7 +76,7 @@ export default function AutomacaoTiss() {
           <div className="flex items-center gap-2"><Bot className="h-6 w-6 text-indigo-600" /><h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2"><AutomacaoTissIcon className="h-7 w-7 shrink-0 text-blue-700 dark:text-blue-300"/>Automação TISS</h1></div>
           <p className="mt-1 text-sm text-gray-500">Acompanhe as rotinas automáticas e acesse as ações de configuração e consulta.</p>
         </div>
-        <button data-manual-id="automacao-atualizar" type="button" onClick={carregar} className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Atualizar painel</button>
+        <button data-manual-id="automacao-atualizar" type="button" onClick={carregar} disabled={loading} className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Atualizar painel</button>
       </div>
 
       <div className="grid gap-3 md:grid-cols-3">
@@ -70,6 +85,7 @@ export default function AutomacaoTiss() {
         <Link to="/integracoes/tiss/retornos" className="rounded-xl border bg-white p-4 hover:border-indigo-500"><strong>Conferir resultados</strong><p className="text-sm text-gray-500">Ver documentos recebidos e efeitos financeiros.</p></Link>
       </div>
       {falha && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-800">{falha}</div>}
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={autoAtualizar} onChange={e=>setAutoAtualizar(e.target.checked)}/>Atualizar painel automaticamente a cada 30 segundos</label>
       <div className="text-xs text-gray-500">Última leitura do painel: {formatarData(ultimaLeitura)}. A leitura não executa o worker.</div>
       <div data-manual-id="automacao-resumo" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border bg-white p-4 shadow-sm"><p className="text-xs font-medium uppercase tracking-wide text-gray-500">Integrações</p><p className="mt-1 text-3xl font-bold text-gray-900">{resumo.total}</p></div>
@@ -96,7 +112,7 @@ export default function AutomacaoTiss() {
               </div>
               <div className="grid gap-2 text-sm sm:grid-cols-2 lg:min-w-[470px]">
                 <div className="rounded-xl bg-gray-50 p-3"><p className="text-xs text-gray-400">Última sincronização</p><p className="mt-1 font-medium text-gray-800">{formatarData(item.ultima_sincronizacao_em)}</p></div>
-                <div className="rounded-xl bg-gray-50 p-3"><p className="text-xs text-gray-400">Próxima referência</p><p className="mt-1 font-medium text-gray-800">{formatarData(diagnostico.proxima_execucao_em)}</p></div>
+                <div className="rounded-xl bg-gray-50 p-3"><p className="text-xs text-gray-400">Próxima referência</p><p className="mt-1 font-medium text-gray-800">{formatarData(diagnostico.proxima_execucao_em)}</p>{diagnostico.proxima_execucao_em && <p className="text-xs text-gray-500">{diagnostico.devido ? 'Intervalo atingido' : 'Em aproximadamente '+Math.max(0,Math.ceil((Date.parse(diagnostico.proxima_execucao_em)-agora.getTime())/60000))+' min'}</p>}</div>
               </div>
             </div>
             <div className="mt-3 flex flex-wrap gap-2"><Link className="rounded-lg border px-3 py-2 text-sm" to={'/configuracoes/integracao?convenio='+encodeURIComponent(item.convenio_id)}>Configurar esta operadora</Link><Link className="rounded-lg border px-3 py-2 text-sm" to={'/integracoes/tiss/atualizacao?convenio='+encodeURIComponent(item.convenio_id)}>Consultar agora</Link></div>
