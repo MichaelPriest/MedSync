@@ -1777,7 +1777,9 @@ export async function listarGuiasClinica({
     .order('created_at', { ascending: false })
   if (unidadeId) query = query.eq('unidade_id', unidadeId)
   if (pacienteId) query = query.eq('paciente_id',pacienteId)
-  if (somenteFaturamentoAberto) {
+  if (somenteDisponiveisParaLote) {
+    query = query.eq('status', 'pronta_envio')
+  } else if (somenteFaturamentoAberto) {
     query = query.in('status', ['rascunho', 'pendencia', 'pronta_envio'])
   }
   const guias = await listarPaginasClinica(query)
@@ -2072,7 +2074,7 @@ export async function listarArquivosHistoricoLoteClinica({ tenantId, loteId }) {
       .eq('tenant_id', tenantId).eq('lote_id', loteId).order('numero_versao', { ascending: false }),
     supabase.from('tiss_mensagens_recebidas')
       .select('id,tipo_mensagem,versao_tiss,status_processamento,storage_path,hash_sha256,created_at,metadata')
-      .eq('tenant_id', tenantId).contains('metadata', { clinica_lote_id: loteId })
+      .eq('tenant_id', tenantId).eq('metadata->>clinica_lote_id', loteId)
       .not('storage_path', 'is', null).order('created_at', { ascending: false }),
   ])
   if (versoesError) throw clinicRuntimeError(versoesError)
