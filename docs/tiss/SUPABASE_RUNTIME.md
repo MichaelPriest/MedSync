@@ -8,6 +8,10 @@ Snapshot operacional atualizado em **2026-09-10** para o projeto Supabase `ocgew
 
 > Este documento não contém segredos. Credenciais, chaves, certificados e tokens não devem ser versionados.
 
+## Evidência adicional — 16/12/2026
+
+`processar-tiss-retorno`: revisão 68, versão interna 2026-12-16.5, JWT ativo, observada após deploy corretivo. Dois demonstrativos foram processados; a auditoria dos agregados não comprova aplicação individual dos recursos. As demais funções não foram reinventariadas nesta revisão. [Registro de dezembro](../ATUALIZACOES_20261216.md).
+
 ## Edge Functions observadas antes do deploy da PR 51
 
 | Função | Versão observada | verify_jwt | Papel |
