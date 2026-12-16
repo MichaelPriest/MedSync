@@ -11,3 +11,8 @@ A tela `/conciliacao/upload-nota-fiscal/:id` mantém o padrão visual do MedSync
 - Quando uma NF é compartilhada com outras conciliações, cada conciliação recebe um registro de anexo que referencia o mesmo `storage_path`; o anexo original não é movido.
 - Tributos de Nota Fiscal permanecem em `metadata.nota_fiscal.tributos` e não alimentam os tributos da operadora/TISS.
 - OCR apenas sugere dados; os campos podem ser revisados antes de salvar.
+
+
+## Complemento de revisão — 16/12/2026
+
+Ao documentar o fluxo, usar NF e CNPJ fictícios; não publicar anexos reais. Conferir que edição sem novo arquivo preserva o vínculo e que a URL assinada respeita o tenant.
