@@ -22,7 +22,7 @@ import { applyResourceReturnGroups } from '../_shared/tissResourceApplication.ts
 
 const ADMIN_ROLES = ['admin_grupo']
 const STORAGE_BUCKET = 'anexos'
-const PROCESSOR_VERSION = '2026-12-16.3'
+const PROCESSOR_VERSION = '2026-12-16.4'
 const nowIso = () => new Date().toISOString()
 const asNumber = (value: unknown) => Number.isFinite(Number(value)) ? Number(value) : 0
 const asObject = (value: unknown): Record<string, any> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, any> : {}
@@ -485,6 +485,20 @@ async function applyPaymentReturn(admin: any, queue: any, normalized: any, allow
       if (targetError) throw targetError
       if (!target || !lotMatchesConciliation(target, movement.numero_lote)) throw error
       resolved = { row: target, criterion: 'lote+guias_operadora' }
+    }
+    // O protocolo de recurso recebido substitui o identificador interno somente
+    // quando lote, conciliação e sufixo do protocolo identificam o mesmo recurso.
+    if (String(movement.tipo_pagamento_tiss || payload.tipo_pagamento_tiss || '') === '2') {
+      const external = String(movementProtocol || '').trim()
+      if (/^\d{12}$/.test(external) && incomingLot.reference && lotMatchesConciliation(resolved.row, movement.numero_lote)) {
+        const internal = external.slice(-8)
+        const { error: protocolError } = await admin.from('recursos')
+          .update({ numero_protocolo: external, updated_at: nowIso() })
+          .eq('tenant_id', queue.tenant_id)
+          .eq('conciliacao_id', resolved.row.id)
+          .eq('numero_protocolo', internal)
+        if (protocolError) throw protocolError
+      }
     }
     const current = groups.get(resolved.row.id) || { conciliation: resolved.row, criterion: resolved.criterion, movements: [] }
     current.movements.push(movement)
