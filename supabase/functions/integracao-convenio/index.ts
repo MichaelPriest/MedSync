@@ -22,6 +22,8 @@ import {
   TISS_SUPPORTED_VERSIONS,
 } from '../_shared/tiss.ts'
 
+import { assertTissPayloadBeforeTransport } from '../_shared/tissSchemaValidation.ts'
+
 const ADMIN_ROLES = ['admin_grupo']
 const ALLOWED_AUTH_TYPES = ['BASIC', 'API_KEY', 'NONE', 'CERTIFICATE', 'OAUTH2']
 const ALLOWED_DEMO_TYPES = ['ANALISE_CONTA', 'PAGAMENTO', 'RETORNO_RECURSO_GLOSA']
@@ -95,6 +97,7 @@ const fetchSoap = async (endpoint: string, config: any, body: string) => {
   if (String(config?.versao_padrao || '') === '4.01.00') {
     throw new HttpError(409, 'Operações TISS 4.01.00 devem usar o conector integracao-tiss, que aplica validação XSD oficial antes do transporte.')
   }
+  assertTissPayloadBeforeTransport(config, body)
   const controller = new AbortController()
   const timeout = Math.min(180, Math.max(5, Number(config?.timeout_segundos || 60))) * 1000
   const timer = setTimeout(() => controller.abort(), timeout)
@@ -104,7 +107,7 @@ const fetchSoap = async (endpoint: string, config: any, body: string) => {
       headers: authHeaders(config),
       body,
       signal: controller.signal,
-      redirect: 'follow',
+      redirect: 'error',
     })
   } catch (error) {
     if ((error as Error)?.name === 'AbortError') throw new HttpError(504, 'Tempo limite excedido ao chamar o webservice da operadora.')

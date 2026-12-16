@@ -408,3 +408,35 @@ Deno.test('TISS: versão sem XSD oficial incorporado é bloqueada', () => {
   }
   assert(rejected, 'Versões sem XSD oficial não podem ser liberadas.')
 })
+
+Deno.test('TISS: cabeçalho SOAP não pode sobrescrever a versão do payload', () => {
+  const valid = requestStatusProtocol(portoConfig, '000582', '1234567890')
+  const injected = valid.replace('<soap:Header/>', '<soap:Header><tiss:Padrao>4.03.00</tiss:Padrao></soap:Header>')
+  assert(assertTissPayloadBeforeTransport(portoConfig, injected).validated, 'A versão deve vir somente do cabeçalho TISS.')
+  let rejected = false
+  try { assertTissPayloadBeforeTransport({ ...portoConfig, versao_padrao: '4.03.00' }, injected) } catch { rejected = true }
+  assert(rejected, 'Cabeçalho SOAP não pode encobrir a versão real.')
+})
+
+Deno.test('TISS: múltiplos payloads e namespace falso devem ser bloqueados', () => {
+  const valid = requestStatusProtocol(portoConfig, '000582', '1234567890')
+  const variants = [
+    valid.replace('</soap:Body>', '<tiss:extra/></soap:Body>'),
+    valid.replace('http://www.ans.gov.br/padroes/tiss/schemas', 'urn:invalid'),
+    valid.replace('</soap:Body>', 'extra</soap:Body>'),
+    valid.replace('http://schemas.xmlsoap.org/soap/envelope/', 'urn:invalid'),
+  ]
+  for (const xml of variants) {
+    let rejected = false
+    try { assertTissPayloadBeforeTransport(portoConfig, xml) } catch { rejected = true }
+    assert(rejected, 'Envelope ambíguo ou namespace inválido deveria ser rejeitado.')
+  }
+})
+
+Deno.test('TISS: validação direta não aceita versão divergente', () => {
+  const valid = requestStatusProtocol(portoConfig, '000582', '1234567890')
+  const invalid = valid.replace('<tiss:Padrao>4.01.00</tiss:Padrao>', '<tiss:Padrao>4.03.00</tiss:Padrao>')
+  let rejected = false
+  try { validateTiss401Payload(invalid) } catch { rejected = true }
+  assert(rejected, 'Mesmo a API de validação direta deve conferir a versão do cabeçalho.')
+})

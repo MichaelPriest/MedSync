@@ -95,7 +95,7 @@ const ensureInputProvider = () => {
     close: (descriptor: number) => fileDescriptors.delete(descriptor),
   }
   if (!xmlRegisterInputProvider(provider)) {
-    throw new Error('Não foi possível registrar o provedor local dos schemas TISS 4.01.00.')
+    throw new Error('Não foi possível registrar o provedor local dos schemas TISS.')
   }
   inputProviderReady = true
 }
@@ -128,38 +128,42 @@ const normalizeVersion = (value: unknown) => {
   return match ? `${Number(match[1])}.${match[2]}.${match[3]}` : ''
 }
 
-const detectPayloadVersion = (xml: string) => {
-  const padrao = xml.match(/<(?:[\w.-]+:)?Padrao\b[^>]*>\s*([^<]+?)\s*<\/(?:[\w.-]+:)?Padrao>/i)?.[1]
-  return normalizeVersion(padrao)
+// Resolve the real payload by XML namespace and location, never by searching text.
+// A SOAP header or comment cannot choose the version; multiple body payloads fail closed.
+const payloadNamespaces = {
+  t: TISS_NAMESPACE,
+  s11: 'http://schemas.xmlsoap.org/soap/envelope/',
+  s12: 'http://www.w3.org/2003/05/soap-envelope',
 }
-
-const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-
-const ensureTissNamespaceOnRoot = (xml: string) => {
-  const open = xml.match(/^\s*(?:<\?xml[^>]*>\s*)?<([\w.-]+):([\w.-]+)\b[^>]*>/i)
-  if (!open) return xml
-  const [tag, prefix] = open
-  if (new RegExp(`\\bxmlns:${escapeRegex(prefix)}\\s*=`, 'i').test(tag)) return xml
-  const position = tag.indexOf('>')
-  if (position < 0) return xml
-  const replacement = `${tag.slice(0, position)} xmlns:${prefix}="${TISS_NAMESPACE}"${tag.slice(position)}`
-  return xml.replace(tag, replacement)
-}
-
-const extractSoapPayload = (xml: string) => {
-  const bodyMatch = xml.match(/<(?:[\w.-]+:)?Body\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?Body\s*>/i)
-  if (!bodyMatch) return xml.trim()
-  let content = bodyMatch[1].trim()
-  content = content.replace(/^<!--[^]*?-->\s*/, '').trim()
-  const open = content.match(/^<((?:[\w.-]+:)?[\w.-]+)\b[^>]*>/)
-  if (!open) throw new HttpError(400, 'Envelope SOAP TISS sem payload XML no Body.')
-  const qualifiedName = open[1]
-  const closing = new RegExp(`<\/${escapeRegex(qualifiedName)}\s*>`, 'ig')
-  let last: RegExpExecArray | null = null
-  for (let match = closing.exec(content); match; match = closing.exec(content)) last = match
-  if (!last) throw new HttpError(400, 'Payload TISS no SOAP Body não possui fechamento XML válido.')
-  const payload = content.slice(0, last.index + last[0].length)
-  return ensureTissNamespaceOnRoot(payload)
+const inspectPayload = (xml: string) => {
+  const raw = trim(xml)
+  if (/<!DOCTYPE|<!ENTITY/i.test(raw)) throw new HttpError(400, 'DTD e entidades XML não são permitidas.')
+  if (!raw.startsWith('<')) throw new HttpError(400, 'Payload TISS não é um XML válido para validação XSD.')
+  let document: XmlDocument
+  try { document = XmlDocument.fromString(raw) } catch {
+    throw new HttpError(400, 'XML TISS malformado; confira a estrutura do documento.')
+  }
+  try {
+    const isSoap = document.find('/s11:Envelope | /s12:Envelope', payloadNamespaces).length === 1
+    const bodies = document.find('/s11:Envelope/s11:Body | /s12:Envelope/s12:Body', payloadNamespaces)
+    const payloads = isSoap
+      ? (bodies.length === 1 ? bodies[0].find('./*', payloadNamespaces) : [])
+      : document.find('/*', payloadNamespaces)
+    if (payloads.length !== 1 || payloads[0].find('self::t:*', payloadNamespaces).length !== 1) {
+      throw new HttpError(400, 'XML TISS deve conter um único payload no namespace oficial da ANS.')
+    }
+    const payload = payloads[0]
+    if (isSoap && bodies[0].find('./text()[normalize-space(.) != ""]', payloadNamespaces).length) {
+      throw new HttpError(400, 'SOAP Body contém texto fora do payload TISS.')
+    }
+    const headers = payload.find('./t:cabecalho/t:Padrao', payloadNamespaces)
+    const version = headers.length === 1 ? normalizeVersion(headers[0].content) : ''
+    const isFault = payload.find('self::t:tissFaultWS', payloadNamespaces).length === 1
+    if (!version && !isFault) throw new HttpError(400, 'XML TISS sem versão única e válida no cabeçalho.')
+    const canonical = payload.canonicalizeToString()
+    const root = canonical.match(/^<((?:[\w.-]+:)?[\w.-]+)/)?.[1] || null
+    return { payload: isSoap ? canonical : raw, root, version }
+  } finally { document.dispose() }
 }
 
 const firstValidationDetail = (error: any) => {
@@ -206,11 +210,10 @@ export const validateTissPayload = (xml: string, version: string): TissSchemaVal
   const supportedVersion = normalizeVersion(version)
   const bundle = availableBundle(supportedVersion)
   if (!bundle) throw new HttpError(400, `Validação XSD oficial não disponível para TISS ${version}.`)
-  const raw = trim(xml)
-  if (/<!DOCTYPE|<!ENTITY/i.test(raw)) throw new HttpError(400, 'DTD e entidades XML não são permitidas.')
-  if (!raw.startsWith('<')) throw new HttpError(400, 'Payload TISS não é um XML válido para validação XSD.')
-  const payload = extractSoapPayload(raw)
-  const root = payload.match(/^\s*(?:<\?xml[^>]*>\s*)?<((?:[\w.-]+:)?[\w.-]+)/i)?.[1] || null
+  const { payload, root, version: detectedVersion } = inspectPayload(xml)
+  if (detectedVersion && detectedVersion !== supportedVersion) {
+    throw new HttpError(400, `XML TISS ${detectedVersion} incompatível com a integração configurada em ${supportedVersion}.`)
+  }
   const localRoot = String(root || '').split(':').pop() || ''
   const mainSchema = localRoot === 'mensagemTISS' ? bundle.message : bundle.ws
   const document = XmlDocument.fromString(payload)
@@ -241,14 +244,10 @@ export const validateTiss401Payload = (xml: string): TissSchemaValidationResult 
 
 export const assertTissPayloadBeforeTransport = (config: any, xml: string): TissSchemaValidationResult => {
   const configuredVersion = normalizeVersion(config?.versao_padrao)
-  const detectedVersion = detectPayloadVersion(xml)
-  if (configuredVersion && detectedVersion && configuredVersion !== detectedVersion) {
-    throw new HttpError(
-      400,
-      `XML TISS ${detectedVersion} incompatível com a integração configurada em ${configuredVersion}.`,
-    )
+  if (trim(config?.versao_padrao) && !configuredVersion) {
+    throw new HttpError(400, 'Versão TISS configurada inválida.')
   }
-  const effectiveVersion = detectedVersion || configuredVersion
+  const effectiveVersion = configuredVersion || inspectPayload(xml).version
   if (!availableBundle(effectiveVersion)) {
     throw new HttpError(400, `Validação XSD oficial indisponível para TISS ${effectiveVersion || 'não identificada'}. O XML não pode ser liberado nem transmitido sem o schema exato da ANS.`)
   }
