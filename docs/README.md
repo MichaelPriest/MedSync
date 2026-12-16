@@ -99,3 +99,11 @@ Ao editar um comportamento, atualizar o documento da área, este índice quando 
 ## Política de anonimização documental
 
 Não publicar CNPJ ou CPF reais de terceiros, dados de pacientes, carteiras, códigos de prestador reais, credenciais, tokens ou certificados. Usar placeholders como `CNPJ_EXEMPLO` e `PRESTADOR_EXEMPLO`. Preservar códigos técnicos públicos ANS, TUSS e CBO. Revisar exemplos, logs, imagens e anexos antes de publicar. A remoção do conteúdo atual não elimina versões históricas do Git.
+
+
+## Catálogo físico do banco
+
+- [Inventário de tabelas públicas](arquitetura/INVENTARIO_TABELAS.md)
+- [Dicionário físico do núcleo TISS](arquitetura/DICIONARIO_FISICO_TISS.md)
+
+Snapshots estruturais, sem dados de terceiros.
