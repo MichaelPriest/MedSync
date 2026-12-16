@@ -22,7 +22,7 @@ import { applyResourceReturnGroups } from '../_shared/tissResourceApplication.ts
 
 const ADMIN_ROLES = ['admin_grupo']
 const STORAGE_BUCKET = 'anexos'
-const PROCESSOR_VERSION = '2026-12-16.2'
+const PROCESSOR_VERSION = '2026-12-16.3'
 const nowIso = () => new Date().toISOString()
 const asNumber = (value: unknown) => Number.isFinite(Number(value)) ? Number(value) : 0
 const asObject = (value: unknown): Record<string, any> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, any> : {}
@@ -458,21 +458,33 @@ async function applyPaymentReturn(admin: any, queue: any, normalized: any, allow
     const movementProtocol = movement.numero_protocolo || normalized.numero_protocolo
     const normalizedProtocol = normalizeIdentifier(movementProtocol)
     const incomingLot = parseLotIdentity(movement.numero_lote)
-    if (allowedSet.size) {
-      const compatible = candidates.some((row) =>
-        (!normalizedProtocol || protocolsFromConciliation(row).includes(normalizedProtocol)) &&
-        (!incomingLot.reference || lotMatchesConciliation(row, movement.numero_lote))
-      )
-      if (!compatible) {
-        skippedOutsideScope += 1
-        continue
-      }
+    if (allowedSet.size && !candidates.some(row => incomingLot.reference ? lotMatchesConciliation(row, movement.numero_lote) : protocolsFromConciliation(row).includes(normalizedProtocol))) {
+      skippedOutsideScope += 1
+      continue
     }
     let resolved
     try {
       resolved = resolveConciliation({ candidates, explicitId: movements.length === 1 ? queue.conciliacao_id : null, protocol: movementProtocol, lot: movement.numero_lote })
     } catch (error) {
-      throw new Error(`Demonstrativo ${normalized.numero_demonstrativo || '-'}: protocolo ${movementProtocol || '-'}, lote ${movement.numero_lote || '-'}: ${error instanceof Error ? error.message : String(error)} (${candidates.length} conciliações pesquisadas).`)
+      // Protocolos de pagamento complementar podem divergir do protocolo original.
+      // Exigir todas as guias do movimento em uma única conciliação do mesmo tenant.
+      const guides = asArray(movement.guias)
+      const numbers = [...new Set(guides.map(g => String(g.numero_guia_operadora || '').trim()).filter(Boolean))]
+      if (!incomingLot.reference || !numbers.length || guides.some(g => !String(g.numero_guia_operadora || '').trim())) throw error
+      const { data: guideRows, error: guideError } = await admin.from('guias_tiss')
+        .select('conciliacao_id, numero_guia_operadora')
+        .eq('tenant_id', queue.tenant_id).in('numero_guia_operadora', numbers)
+      if (guideError) throw guideError
+      const ids = [...new Set((guideRows || []).map((g: any) => String(g.conciliacao_id || '')).filter(Boolean))]
+      const matchingIds = ids.filter(id => numbers.every(n => (guideRows || []).some((g: any) => String(g.conciliacao_id) === id && String(g.numero_guia_operadora) === n)))
+      if (matchingIds.length !== 1 || ids.length !== 1) throw error
+      const id = matchingIds[0]
+      if ((allowedSet.size && !allowedSet.has(id)) || (movements.length === 1 && queue.conciliacao_id && String(queue.conciliacao_id) !== id)) throw error
+      const { data: target, error: targetError } = await admin.from('conciliacoes').select('*')
+        .eq('tenant_id', queue.tenant_id).eq('id', id).maybeSingle()
+      if (targetError) throw targetError
+      if (!target || !lotMatchesConciliation(target, movement.numero_lote)) throw error
+      resolved = { row: target, criterion: 'lote+guias_operadora' }
     }
     const current = groups.get(resolved.row.id) || { conciliation: resolved.row, criterion: resolved.criterion, movements: [] }
     current.movements.push(movement)
