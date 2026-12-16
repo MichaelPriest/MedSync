@@ -4,6 +4,8 @@ import { AlertCircle, CheckCircle2, FileSearch, RefreshCw } from 'lucide-react'
 import { FinanceiroClinicoIcon as WalletCards, AtualizacaoTissIcon } from '../../components/layout/MedSyncCoreIcons'
 import { RetornoTissIcon as Inbox, GuiaAutorizadaIcon as ShieldCheck } from '../../components/layout/MedSyncTissIcons'
 import toast from 'react-hot-toast'
+import { obterLeituraHumanaTiss, TISS_STATUS_HUMAN_LABELS } from '../../utils/tissRetornoHumano'
+import { TISS_TIPO_LABELS } from '../../services/tissMensagensService'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
 import { integracaoTissService } from '../../services/integracaoTissService'
@@ -84,7 +86,7 @@ export default function AtualizacaoTiss() {
         const inicio = new Date(`${diaRetorno}T00:00:00-03:00`)
         const fim = new Date(inicio.getTime() + 86400000)
         const { data, error } = await supabase.from('tiss_mensagens_recebidas')
-          .select('id, tipo_mensagem, versao_tiss, numero_protocolo, numero_demonstrativo, status_processamento, tentativas, recebido_em, processado_em, erro_processamento, conciliacao_id')
+          .select('id, tipo_mensagem, versao_tiss, numero_protocolo, numero_demonstrativo, status_processamento, tentativas, recebido_em, processado_em, erro_processamento, conciliacao_id, metadata')
           .eq('tenant_id', tenantAtual.id).eq('convenio_id', convenioId)
           .gte('recebido_em', inicio.toISOString()).lt('recebido_em', fim.toISOString())
           .order('recebido_em', { ascending: false }).limit(500)
@@ -183,6 +185,21 @@ export default function AtualizacaoTiss() {
       setLoadingKey('')
       setMonitorVersion(v => v + 1)
     }
+  }
+
+  const exportarRetornos = () => {
+    const rows = retornos.filter(r => statusFiltro === 'todos' || r.status_processamento === statusFiltro)
+    const cell = value => {
+      const text = String(value ?? '')
+      return '"' + (/^[\s]*[=+@-]/.test(text) ? "'" + text : text).replaceAll('"', '""') + '"'
+    }
+    const csv = [['Recebido em','Processado em','Tipo','Protocolo','Demonstrativo','Situação','Tentativas','Observação'], ...rows.map(r => [r.recebido_em, r.processado_em, r.tipo_mensagem, r.numero_protocolo, r.numero_demonstrativo, r.status_processamento, r.tentativas, r.erro_processamento])].map(row => row.map(cell).join(';')).join('\r\n')
+    const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'retornos-tiss-' + diaRetorno + '.csv'
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
 
   const solicitarPagamento = () => executar('pagamento', () => {
@@ -289,6 +306,7 @@ export default function AtualizacaoTiss() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div><h2 className="font-semibold text-gray-900">Monitor de retornos TISS</h2><p className="text-sm text-gray-600">Atualização automática a cada 15 segundos. Histórico por convênio e dia de recebimento, abrangendo todas as unidades e competências.</p></div>
               <button type="button" onClick={() => setMonitorVersion(v => v + 1)} className="rounded-xl border px-3 py-2 text-sm">Atualizar monitor</button>
+              <button type="button" disabled={!retornos.length || Boolean(monitorError)} onClick={exportarRetornos} className="rounded-xl border px-3 py-2 text-sm disabled:opacity-50">Exportar CSV</button>
             </div>
             <div className="flex flex-wrap gap-3">
               <label className="text-sm">Data de recebimento <input type="date" value={diaRetorno} onChange={e => { setRetornos([]); setDiaRetorno(e.target.value) }} className="rounded-lg border p-2" /></label>
@@ -300,7 +318,7 @@ export default function AtualizacaoTiss() {
             </div>
             <p className="text-xs text-gray-600">Processado não significa pagamento confirmado. Consulte os valores efetivos da conciliação. Exibição limitada aos 500 retornos mais recentes do dia.</p>
             <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b text-gray-600">{['Recebimento / processamento','Mensagem / versão','Protocolo / demonstrativo','Status / tentativas','Detalhes'].map(label => <th key={label} className="p-2">{label}</th>)}</tr></thead><tbody>
-              {retornos.filter(r => statusFiltro === 'todos' || r.status_processamento === statusFiltro).map(r => <tr key={r.id} className="border-b align-top"><td className="p-2">{new Date(r.recebido_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}<div className="text-xs text-gray-500">{r.processado_em ? new Date(r.processado_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : 'Não processado'}</div></td><td className="p-2">{r.tipo_mensagem}<div>TISS {r.versao_tiss || '—'}</div></td><td className="p-2">{r.numero_protocolo || '—'}<div>{r.numero_demonstrativo || '—'}</div></td><td className="p-2"><span className={r.status_processamento === 'erro' ? 'text-red-700' : r.status_processamento === 'processado' ? 'text-emerald-700' : 'text-amber-700'}>{r.status_processamento}</span><div>{r.tentativas ?? 0} tentativa(s)</div></td><td className="p-2 max-w-md break-words">{r.erro_processamento || 'Sem erro registrado'}{r.conciliacao_id && <div><Link className="text-indigo-700 underline" to={'/conciliacao/detalhes/' + r.conciliacao_id}>Ver conciliação</Link></div>}<details className="text-xs"><summary>Identificador do retorno</summary>{r.id}</details></td></tr>)}
+              {retornos.filter(r => statusFiltro === 'todos' || r.status_processamento === statusFiltro).map(r => <tr key={r.id} className="border-b align-top"><td className="p-2">{new Date(r.recebido_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}<div className="text-xs text-gray-500">{r.processado_em ? new Date(r.processado_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : 'Não processado'}</div></td><td className="p-2">{TISS_TIPO_LABELS[r.tipo_mensagem] || 'Resposta da operadora'}</td><td className="p-2">{r.numero_protocolo || '—'}<div>{r.numero_demonstrativo || '—'}</div></td><td className="p-2"><span className={r.status_processamento === 'erro' ? 'text-red-700' : r.status_processamento === 'processado' ? 'text-emerald-700' : 'text-amber-700'}>{TISS_STATUS_HUMAN_LABELS[r.status_processamento] || 'Situação não identificada'}</span><div>{r.tentativas ?? 0} tentativa(s)</div></td><td className="p-2 max-w-md break-words">{obterLeituraHumanaTiss(r).summary}<div className="mt-1 text-xs text-gray-600">{obterLeituraHumanaTiss(r).nextAction}</div><Link to={'/integracoes/tiss/retornos/' + r.id} className="text-indigo-700 underline">Ver resultado completo</Link>{r.conciliacao_id && <div><Link className="text-indigo-700 underline" to={'/conciliacao/detalhes/' + r.conciliacao_id}>Ver conciliação</Link></div>}<details className="text-xs"><summary>Identificador do retorno</summary>{r.id}</details></td></tr>)}
             </tbody></table></div>
             {!retornos.length && !monitorError && <p className="text-sm text-gray-500">Nenhum retorno encontrado ou consulta em andamento.</p>}
           </section>
