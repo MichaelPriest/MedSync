@@ -1217,3 +1217,8 @@ Agregados são permitidos para performance, mas devem ser:
 - deriváveis;
 - recalculáveis;
 - auditáveis.
+
+
+## Complemento documental — 16/12/2026
+
+Separar protocolo original de faturamento, protocolo de recurso atribuído pela operadora e identificador interno. Preservar vínculo histórico quando houver substituição. A chave de movimento financeiro deve distinguir natureza do pagamento, documento e identidade inequívoca do lote; não confundir este modelo canônico com o schema físico.
