@@ -198,6 +198,13 @@ export async function persistIncomingXml({
   origem = 'webservice',
   metadataExtra = {},
 }: any) {
+  // A coluna origem aceita apenas os valores canônicos do banco.
+  // Preserve o canal específico no metadata, sem criar categorias incompatíveis.
+  const origemRegistrada = origem === 'upload_manual' || origem === 'portal_xml' ? 'upload' : origem
+  if (!['webservice', 'upload', 'reprocessamento'].includes(origemRegistrada)) {
+    throw new Error('Origem do retorno TISS inválida.')
+  }
+  const importacaoManual = origemRegistrada === 'upload'
   const hash = await sha256Hex(xml)
   const { data: existing, error: existingError } = await admin
     .from('tiss_mensagens_recebidas')
@@ -209,9 +216,9 @@ export async function persistIncomingXml({
   if (existing) return { ...existing, duplicate: true, hash_sha256: hash }
 
   const dateFolder = new Date().toISOString().slice(0, 10)
-  const storageFolder = origem === 'upload_manual' ? 'tiss-manual' : 'tiss-auto'
+  const storageFolder = importacaoManual ? 'tiss-manual' : 'tiss-auto'
   const storagePath = `${tenantId}/${storageFolder}/${dateFolder}/${hash}.xml`
-  const fileName = `tiss_${origem === 'upload_manual' ? 'manual' : (expectedType || 'retorno')}_${hash.slice(0, 12)}.xml`
+  const fileName = `tiss_${importacaoManual ? 'manual' : (expectedType || 'retorno')}_${hash.slice(0, 12)}.xml`
   const version = detectTissVersion(xml) || requestedVersion || null
   const detectedType = detectTissMessageType(xml)
   const messageType = classifyDemonstrativeResponse(xml, detectedType, expectedType)
@@ -241,7 +248,7 @@ export async function persistIncomingXml({
     conciliacao_id: conciliacaoId || null,
     categoria: 'xml_tiss_webservice',
     nome: fileName,
-    descricao: origem === 'upload_manual'
+    descricao: importacaoManual
       ? `XML TISS importado manualmente (${messageType}).`
       : `XML TISS recebido automaticamente da operadora (${messageType}).`,
     url: null,
@@ -259,7 +266,7 @@ export async function persistIncomingXml({
     tenant_id: tenantId,
     convenio_id: convenioId,
     conciliacao_id: conciliacaoId || null,
-    origem,
+    origem: origemRegistrada,
     tipo_mensagem: messageType,
     versao_tiss: version,
     numero_protocolo: protocol || null,
@@ -280,6 +287,7 @@ export async function persistIncomingXml({
       protocolo_origem: responseProtocol ? 'resposta' : (requestProtocol ? 'solicitacao' : null),
       diagnostico_retorno: responseDiagnostics(xml),
       ...metadataExtra,
+      origem_recebimento: origem,
     },
   }).select('id, tenant_id, convenio_id, conciliacao_id, status_processamento, storage_path, tipo_mensagem, versao_tiss, numero_protocolo, numero_demonstrativo, metadata').single()
 
