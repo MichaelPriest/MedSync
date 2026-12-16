@@ -1,5 +1,10 @@
 # Documentação MedSync
 
+## Atualização de 16/12/2026
+
+- [Notas técnicas, operação e evidências de dezembro](ATUALIZACOES_20261216.md): importação em massa, retornos de pagamento e desempenho clínico.
+
+
 **Revisão do índice:** 24/11/2026. **Referência:** código da branch `main` consultado nesta revisão.  
 A existência de uma rota, migration ou Edge Function no repositório **não confirma deploy, homologação com operadora nem liberação para o tenant**.
 
