@@ -2,8 +2,7 @@
 
 O catálogo compartilhado expõe os 12 serviços oficiais. A presença no catálogo não significa disponibilidade na operadora nem autorização para transmissão. O laboratório da Central de Anexos usa as ações autenticadas `capacidades`, `validar_xml_webservice_clinica` e `simular_webservice_clinica`, sem consultar endpoints de operadoras, credenciais ou gravar dados de produção.
 
-- 4.01.00 e 4.03.00: XSD empacotado.
-- 4.02.00: pacote XSD e referências WSDL documentados em `schemas/tiss/4.02.00/`. Conferir manifesto e artefatos do runtime antes de transmitir; sem fallback para outro XSD. A existência dos arquivos não comprova homologação.
+- 4.01.00, 4.02.00 e 4.03.00: XSD e WSDL oficiais empacotados; sem fallback entre versões. A presença dos arquivos não comprova deploy nem homologação.
 - WSDL: nomes de referência e estado de empacotamento oficial; não equivale à homologação de bindings/SOAPAction por operadora.
 - Cancelamento, documento Base64 e solicitação SP/SADT: construtores com validação, simulador com dados fictícios; sem transmissão e sem atualização de estados clínicos. O fluxo operacional exige vínculo por tenant/unidade, aprovação, tratamento de retorno, idempotência e auditoria antes de ativação.
 - Anexo clínico estruturado (loteAnexo) não equivale a documento binário (envioDocumento).
@@ -65,3 +64,13 @@ O worker TISS existente, após validar a chave interna, seleciona até três sol
 ### Identidade histórica dos protocolos de faturamento
 
 Novos recibos de lote enviados por WebService armazenam o ambiente e o SHA-256 da identidade técnica de remetente/contratado. A consulta manual confere o vínculo do recibo arquivado com tenant, convênio, lote, protocolo e versão, compara os metadados históricos disponíveis com a configuração efetiva e valida o XML de consulta antes do transporte. O envio de lote não segue redirecionamentos HTTP. Lotes anteriores e recuperações manuais sem evidência de ambiente/identidade não são considerados automaticamente homologados: o monitoramento automático de protocolos requer uma liberação específica e a confirmação do contexto histórico. O status é informativo; somente os demonstrativos financeiros adequados devem alimentar o motor da Conciliação.
+
+## Verificação offline dos contratos
+
+Executar `python3 scripts/validate-tiss-contracts.py` na raiz (Node e Python disponíveis). A verificação confere os 21 arquivos XSD e 36 WSDL contra seus manifestos SHA-256, a equivalência dos bundles compactados do runtime, as 72 raízes de solicitação/resposta, imports, operações, bindings document/literal e SOAPAction dos WSDL oficiais. Não acessa operadoras, credenciais ou registros de pacientes. O SOAPAction do WSDL oficial é vazio; adaptações de operadora exigem homologação separada.
+
+A validação central exige um único payload no namespace oficial ANS, considera a versão apenas no cabeçalho TISS e bloqueia divergência de versão, DTD, XML malformado e SOAP Body ambíguo. O conector legado também passa pela validação antes de iniciar transporte e não segue redirecionamentos. O fluxo atual mantém o bloqueio do transporte legado 4.01.00, que deve utilizar o conector principal.
+
+A CI executa regressões de validação e os testes clínicos de solicitações/respostas nas três versões. O resultado não atesta aceitação pela operadora nem autoriza automaticamente serviços catalogados ou ainda incompletos.
+
+O laboratório oferece simulação local de dez serviços por versão (30 combinações), incluindo lote de guias, recurso de glosa, status de recurso e demonstrativos. Lote de anexos estruturados e comunicação ao beneficiário continuam disponíveis apenas para validação de XML existente; sua geração e transmissão dependem de desenvolvimento adicional.
