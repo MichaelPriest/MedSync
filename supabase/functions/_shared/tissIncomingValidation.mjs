@@ -6,7 +6,7 @@ const DESCRIPTION_ERROR = /Element '\{http:\/\/www\.ans\.gov\.br\/padroes\/tiss\
 // atributos ou instruções de processamento. A normalização só aceita texto simples.
 const XML_TOKEN = /<!--[^]*?-->|<!\[CDATA\[[^]*?\]\]>|<\?[^]*?\?>|<(?:[^<>"']|"[^"]*"|'[^']*')*>|[^<]+/g
 const DESCRIPTION_OPEN = /^<((?:[\w.-]+:)?descricaoDbCr)\s*>$/
-const XML_CHARACTER = /&(?:amp|lt|gt|quot|apos|#\d+|#x[\da-fA-F]+);|[^&]/gu
+const XML_CHARACTER = /&(?:amp|lt|gt|quot|apos|#\d+|#x[\da-fA-F]+);|\r\n|[^&]/gu
 
 function projectPaymentDescriptions(xml) {
   const tokens = Array.from(xml.matchAll(XML_TOKEN), (match) => match[0])
