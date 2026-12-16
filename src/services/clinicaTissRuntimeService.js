@@ -1777,7 +1777,9 @@ export async function listarGuiasClinica({
     .order('created_at', { ascending: false })
   if (unidadeId) query = query.eq('unidade_id', unidadeId)
   if (pacienteId) query = query.eq('paciente_id',pacienteId)
-  if (somenteFaturamentoAberto) {
+  if (somenteDisponiveisParaLote) {
+    query = query.eq('status', 'pronta_envio')
+  } else if (somenteFaturamentoAberto) {
     query = query.in('status', ['rascunho', 'pendencia', 'pronta_envio'])
   }
   const guias = await listarPaginasClinica(query)
