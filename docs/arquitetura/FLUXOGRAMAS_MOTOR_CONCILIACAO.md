@@ -533,3 +533,35 @@ não aplicar automaticamente
 ```
 
 Essa regra deve prevalecer em todo o sistema.
+
+
+## Complemento de revisão — 16/12/2026
+
+### Importação em massa (contrato)
+
+```mermaid
+flowchart TD
+ A[Selecionar XMLs] --> B[Validar cada arquivo]
+ B --> C{Identidade e totais válidos?}
+ C -- Não --> D[Registrar falha individual]
+ C -- Sim --> E[Persistir lote atomicamente]
+ E --> F[Resultado individual]
+ D --> G[Conferir antes de reimportar]
+ F --> G
+```
+
+### Pagamento de recurso (controle requerido)
+
+```mermaid
+flowchart TD
+ A[Demonstrativo de pagamento] --> B{Natureza do pagamento}
+ B -- Produção --> C[Aplicar movimento idempotente]
+ B -- Recurso --> D[Conferir protocolo e guias]
+ D --> E{Crédito já registrado?}
+ E -- Sim --> F[Não somar novamente]
+ E -- Não --> C
+ F --> G[Conciliar recurso individual]
+ C --> G
+```
+
+O segundo diagrama representa o controle requerido; a aplicação individual do recurso ainda não está homologada.
