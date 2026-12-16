@@ -139,7 +139,7 @@ export default function LotesClinicaTiss() {
     if (!tenantAtual?.id) return
     setLoading(true)
     try {
-      const [g, l] = await Promise.all([
+      const [g, l] = await Promise.allSettled([
         listarGuiasClinica({
           tenantId: tenantAtual.id,
           unidadeId: unidadeAtual?.id || null,
@@ -147,9 +147,20 @@ export default function LotesClinicaTiss() {
         }),
         listarLotesClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null }),
       ])
-      setGuias(g.filter((item) => item.status === 'pronta_envio'))
-      setLotes(l)
-      setLoteSelecionado((current) => l.find((x) => x.id === current?.id) || l[0] || null)
+      if (g.status === 'fulfilled') {
+        setGuias(g.value.filter((item) => item.status === 'pronta_envio'))
+      } else {
+        setGuias([])
+        notify.error(g.reason?.message || 'Falha ao carregar guias disponíveis. Atualize para tentar novamente.')
+      }
+      if (l.status === 'fulfilled') {
+        setLotes(l.value)
+        setLoteSelecionado((current) => l.value.find((x) => x.id === current?.id) || l.value[0] || null)
+      } else {
+        setLotes([])
+        setLoteSelecionado(null)
+        notify.error(l.reason?.message || 'Falha ao carregar lotes TISS.')
+      }
     } catch (error) {
       notify.error(error.message || 'Falha ao carregar lotes TISS.')
     } finally {
