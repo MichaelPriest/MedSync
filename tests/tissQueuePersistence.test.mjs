@@ -8,12 +8,19 @@ function mockAdmin() {
   const messages = []
   const attachments = []
   const uploads = []
+  const stored = new Map()
   const allowed = ['upload', 'webservice', 'reprocessamento']
   const admin = {
     storage: { from(bucket) {
       assert.equal(bucket, 'anexos')
       return {
-        async upload(path) { uploads.push(path); return { error: null } },
+        async upload(path, blob) {
+          uploads.push(path)
+          if (stored.has(path)) return { error: new Error('Resource already exists') }
+          stored.set(path, blob)
+          return { error: null }
+        },
+        async download(path) { return { data: stored.get(path) || null, error: stored.has(path) ? null : new Error('Not found') } },
         async remove() { return { error: null } },
       }
     } },
@@ -24,6 +31,7 @@ function mockAdmin() {
           const filters = {}
           const query = {
             eq(key, value) { filters[key] = value; return query },
+            limit(count) { assert.equal(count, 1); return query },
             async maybeSingle() {
               return { data: records.find(row => Object.entries(filters).every(([key, value]) => row[key] === value)) || null, error: null }
             },
@@ -84,4 +92,17 @@ test('origem não suportada falha antes de produzir arquivos ou registros', asyn
   assert.equal(messages.length, 0)
   assert.equal(attachments.length, 0)
   assert.equal(uploads.length, 0)
+})
+
+test('reimportação reutiliza XML e anexo existentes após remoção da fila', async () => {
+  const { admin, messages, attachments, uploads } = mockAdmin()
+  const first = await persistIncomingXml({ ...input, admin, origem: 'upload_manual' })
+  messages.splice(0)
+  const second = await persistIncomingXml({ ...input, admin, origem: 'upload_manual' })
+  assert.equal(second.duplicate, false)
+  assert.equal(second.metadata.anexo_id, first.metadata.anexo_id)
+  assert.equal(second.hash_sha256, first.hash_sha256)
+  assert.equal(messages.length, 1)
+  assert.equal(attachments.length, 1)
+  assert.equal(uploads.length, 2)
 })
