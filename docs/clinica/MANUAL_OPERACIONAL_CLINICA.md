@@ -1,5 +1,10 @@
 # Manual operacional — MedSync Clínica
 
+## Complemento — Lotes TISS (16/12/2026)
+
+A elaboração lista guias prontas para envio e exclui vínculos com lotes ativos. A listagem dos lotes e das guias possui tratamento independente de falhas. Se houver erro, confira a mensagem e atualize antes de criar outro lote; não duplique guias. [Desempenho e validação](../ATUALIZACOES_20261216.md).
+
+
 **Revisão:** 24/11/2026. **Escopo:** Clínica ambulatorial, branch main. A disponibilidade depende das permissões, unidade, plano, migrations e publicação. Os exemplos são fictícios.
 
 [Índice de documentação](../README.md) · [Baixa sequencial e autorizações](BAIXA_SEQUENCIAL_AUTORIZACOES.md) · [Central de Ajuda](../../src/data/manualUsuario.js)
