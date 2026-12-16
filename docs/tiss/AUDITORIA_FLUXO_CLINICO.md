@@ -36,3 +36,7 @@ Implementados envio de documento e solicitação de cancelamento com opt-in por 
 Recuperação de documentos/cancelamentos: implementado histórico imutável por recibo e confirmação transacional; importação administrativa sem retransmissão, usando a referência e versão da tentativa original. Mantido bloqueio de aplicação financeira/local automática. Corrigidas as expectativas de regressão do status operacional e da preservação de glosas já registradas em análise pendente.
 
 Solicitação SP/SADT: adicionado fluxo de preparação/transmissão a partir de rascunho de autorização prévia, com identificação profissional, opt-in explícito, chave única, validação de itens e recuperação de retorno incerto. O saldo permanece no fluxo de registro/vinculação manual existente. Monitoramento pendente.
+
+## Complemento de 16/12/2026
+
+A PR #221 foi integrada à main com CI aprovado e otimização de histórico medida no Supabase. Isso não fecha pendências de homologação, monitoramento ou aplicação de autorizações e recursos. [Evidências](../ATUALIZACOES_20261216.md).
