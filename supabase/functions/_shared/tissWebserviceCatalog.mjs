@@ -40,7 +40,7 @@ export function tissServiceMetadata(version, service) {
     // Operator configuration and actual WSDL/response validation remain separate.
     transportImplemented: Boolean(definition.action),
     // Local generation alone must not be presented as an electronic transmission.
-    localGeneration: ['elegibilidade', 'status_autorizacao', 'status_protocolo', 'solicitacao_procedimento', 'cancelamento_guia', 'envio_documentos'].includes(service),
+    localGeneration: ['recurso_glosa', 'solicitacao_demonstrativo_retorno', 'status_recurso_glosa', 'lote_guias', 'elegibilidade', 'status_autorizacao', 'status_protocolo', 'solicitacao_procedimento', 'cancelamento_guia', 'envio_documentos'].includes(service),
   }
 }
 export function tissServiceMatrix(version) {
