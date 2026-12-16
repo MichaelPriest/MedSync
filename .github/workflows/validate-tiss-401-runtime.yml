@@ -1,16 +1,21 @@
-name: Validate TISS 4.01 Runtime
+name: Validate TISS Runtime (4.01–4.03)
 
 on:
   pull_request:
     branches:
       - main
     paths:
-      - schemas/tiss/4.01.00/**
+      - schemas/tiss/**
+      - supabase/functions/integracao-convenio/index.ts
+      - supabase/functions/_shared/tissClinical*.ts
+      - supabase/functions/_shared/tissSchemaAvailability.mjs
+      - supabase/functions/_shared/tissWebserviceCatalog.mjs
       - supabase/functions/_shared/tiss.ts
       - supabase/functions/_shared/tissRequests.ts
+      - supabase/functions/_shared/tissResourceRequest.ts
       - supabase/functions/_shared/tissTransport.ts
       - supabase/functions/_shared/tissSchemaValidation.ts
-      - supabase/functions/_shared/tissSchemas401.generated.ts
+      - supabase/functions/_shared/tissSchemas*.generated.ts
       - supabase/functions/_shared/tissSchemaValidation.test.ts
       - .github/workflows/validate-tiss-401-runtime.yml
   workflow_dispatch:
@@ -36,11 +41,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cd schemas/tiss/4.01.00
-          sha256sum --check SHA256SUMS
+          for version in 4.01.00 4.02.00 4.03.00; do
+            (cd "schemas/tiss/$version"; sha256sum --check SHA256SUMS; sha256sum --check WSDL_SHA256SUMS)
+          done
 
       - name: Deno XSD runtime regression
         run: deno test --node-modules-dir=auto --allow-read supabase/functions/_shared/tissSchemaValidation.test.ts
+
+      - name: Clinical request and response matrix
+        run: deno test --no-check --node-modules-dir=auto --allow-read supabase/functions/_shared/tissClinicalServicePreview.test.ts supabase/functions/_shared/tissClinicalResponse.test.ts
 
 
   clinical-lot-xsd:
