@@ -124,7 +124,7 @@ export default function DetalheRetornoTiss() {
     try {
       setActionLoading('processar')
       await processarMensagemTiss({ mensagemId: mensagem.id })
-      notify.success('Retorno TISS processado.')
+      notify.success('Solicitação finalizada. Confira a situação atual abaixo.')
       await carregar()
     } catch (error) {
       notify.error(error?.message || 'Não foi possível processar o retorno TISS.')
@@ -139,7 +139,7 @@ export default function DetalheRetornoTiss() {
     try {
       setActionLoading('reativar')
       await reativarEProcessarMensagemTiss({ mensagemId: mensagem.id, convenioId: mensagem.convenio_id })
-      notify.success('Mensagem reativada e processada.')
+      notify.success('Mensagem reativada. Confira o resultado abaixo.')
       await carregar()
     } catch (error) {
       notify.error(error?.message || 'Não foi possível reativar e processar a mensagem.')
@@ -189,12 +189,10 @@ export default function DetalheRetornoTiss() {
             <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2"><RetornoTissIcon className="h-7 w-7 shrink-0 text-blue-700"/>{leitura.title}</h1>
             <span className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${statusStyle}`}>{TISS_STATUS_HUMAN_LABELS[mensagem.status_processamento] || TISS_STATUS_LABELS[mensagem.status_processamento] || mensagem.status_processamento}</span>
           </div>
-          <p className="mt-2 text-sm text-gray-500">{TISS_TIPO_LABELS[mensagem.tipo_mensagem] || mensagem.tipo_mensagem} · Recebido em {formatDateTime(mensagem.recebido_em)} · TISS {mensagem.versao_tiss || 'não identificada'}</p>
+          <p className="mt-2 text-sm text-gray-500">{TISS_TIPO_LABELS[mensagem.tipo_mensagem] || mensagem.tipo_mensagem} · Recebido em {formatDateTime(mensagem.recebido_em)}</p>
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={abrirXml} disabled={Boolean(actionLoading)} className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50">{actionLoading === 'abrir' ? <Loader2 className="h-4 w-4 animate-spin" /> : <ExternalLink className="h-4 w-4" />}Abrir XML</button>
-          <button type="button" onClick={baixarXml} disabled={Boolean(actionLoading)} className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50">{actionLoading === 'baixar' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}Baixar XML</button>
           {podeProcessar && <button type="button" onClick={processar} disabled={Boolean(actionLoading)} className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">{actionLoading === 'processar' ? <Loader2 className="h-4 w-4 animate-spin" /> : <PlayCircle className="h-4 w-4" />}Processar agora</button>}
           {mensagem.status_processamento === 'ignorado' && <button type="button" onClick={reativarEProcessar} disabled={Boolean(actionLoading)} className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">{actionLoading === 'reativar' ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}Reativar e processar</button>}
           {podeProcessar && <button type="button" onClick={ignorar} disabled={Boolean(actionLoading)} className="inline-flex items-center gap-2 rounded-xl border border-red-200 bg-white px-4 py-2.5 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50">{actionLoading === 'ignorar' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Ban className="h-4 w-4" />}Ignorar</button>}
@@ -213,13 +211,31 @@ export default function DetalheRetornoTiss() {
         </div>
       </div>
 
-      {leitura.technicalDetail && (
-        <details className="rounded-2xl border border-gray-200 bg-white p-4 text-sm text-gray-700">
-          <summary className="cursor-pointer font-medium text-gray-800">Ver detalhe técnico</summary>
-          <p className="mt-3 whitespace-pre-wrap font-mono text-xs leading-5 text-gray-600">{leitura.technicalDetail}</p>
-        </details>
-      )}
-
+      <Section title="O que aconteceu com esta atualização?" icon={History}>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className="rounded-xl border p-4"><p className="text-sm font-semibold text-emerald-700">1. Resposta recebida</p><p className="mt-2 text-sm">{formatDateTime(mensagem.recebido_em)}</p></div>
+          <div className="rounded-xl border p-4"><p className="text-sm font-semibold">2. Conferência do retorno</p><p className="mt-2 text-sm">{TISS_STATUS_HUMAN_LABELS[mensagem.status_processamento] || 'Situação não identificada'}</p></div>
+          <div className="rounded-xl border p-4"><p className="text-sm font-semibold">3. Resultado na conciliação</p><p className="mt-2 text-sm">{leitura.effect || 'Sem confirmação de alteração financeira'}</p></div>
+        </div>
+        <p className="mt-3 text-sm text-gray-600">Receber uma resposta da operadora não significa que houve pagamento. Os valores só são atualizados quando o retorno permite confirmar a movimentação.</p>
+      </Section>
+      <Section title="Dados principais" icon={Link2}>
+        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Info label="Operadora" value={mensagem.convenios?.nome || 'Não identificada'} />
+          <Info label="Lote" value={mensagem.conciliacoes?.numero_lote || 'Ainda não vinculado'} />
+          <Info label="Protocolo" value={mensagem.numero_protocolo || 'Não informado pela operadora'} />
+          <Info label="Demonstrativo" value={mensagem.numero_demonstrativo || 'Não informado pela operadora'} />
+        </dl>
+        {mensagem.conciliacao_id && <Link to={`/conciliacao/detalhes/${mensagem.conciliacao_id}`} className="mt-4 inline-flex rounded-xl border px-3 py-2 text-sm text-blue-700">Conferir lote e valores</Link>}
+      </Section>
+      <details className="rounded-2xl border border-gray-200 bg-white p-5">
+        <summary className="cursor-pointer font-semibold text-gray-700">Informações técnicas e arquivo original (suporte)</summary>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button type="button" onClick={abrirXml} disabled={Boolean(actionLoading)} className="rounded-xl border px-4 py-2 text-sm">Abrir arquivo XML</button>
+          <button type="button" onClick={baixarXml} disabled={Boolean(actionLoading)} className="rounded-xl border px-4 py-2 text-sm">Baixar arquivo XML</button>
+        </div>
+        {leitura.technicalDetail && <p className="my-4 whitespace-pre-wrap break-words font-mono text-xs">{leitura.technicalDetail}</p>}
+        <div className="mt-4">
       <div className="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
         <div className="space-y-6">
           <Section title="Identificação da mensagem" icon={FileCode2}>
@@ -290,6 +306,8 @@ export default function DetalheRetornoTiss() {
           </div>
         </div>
       </div>
+        </div>
+      </details>
     </div>
   )
 }
