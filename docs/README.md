@@ -94,3 +94,8 @@ Os documentos abaixo são **contratos de domínio e material de referência**, n
 6. **Validação:** `npm run check` e evidências da CI; documentação não substitui esses testes.
 
 Ao editar um comportamento, atualizar o documento da área, este índice quando a estrutura mudar e a Central de Ajuda quando o fluxo do usuário mudar. Evitar segredos, CPF, dados clínicos reais e payloads de pacientes na documentação.
+
+
+## Política de anonimização documental
+
+Não publicar CNPJ ou CPF reais de terceiros, dados de pacientes, carteiras, códigos de prestador reais, credenciais, tokens ou certificados. Usar placeholders como `CNPJ_EXEMPLO` e `PRESTADOR_EXEMPLO`. Preservar códigos técnicos públicos ANS, TUSS e CBO. Revisar exemplos, logs, imagens e anexos antes de publicar. A remoção do conteúdo atual não elimina versões históricas do Git.
