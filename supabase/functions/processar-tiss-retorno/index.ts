@@ -22,7 +22,7 @@ import { applyResourceReturnGroups } from '../_shared/tissResourceApplication.ts
 
 const ADMIN_ROLES = ['admin_grupo']
 const STORAGE_BUCKET = 'anexos'
-const PROCESSOR_VERSION = '2026-12-16.1'
+const PROCESSOR_VERSION = '2026-12-16.2'
 const nowIso = () => new Date().toISOString()
 const asNumber = (value: unknown) => Number.isFinite(Number(value)) ? Number(value) : 0
 const asObject = (value: unknown): Record<string, any> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, any> : {}
@@ -103,11 +103,18 @@ const lotMatchesConciliation = (row: Record<string, any>, lot: unknown) => {
 }
 
 async function loadConciliationCandidates(admin: any, tenantId: string, convenioId: string) {
-  const { data, error } = await admin.from('conciliacoes')
-    .select('id, tenant_id, unidade_id, convenio_id, numero_lote, protocolo, codigo_prestador_operadora, data_pagamento, valor_cobrado, valor_pago, valor_glosa, valor_recurso, valor_recurso_deferido, valor_recurso_indeferido, valor_recurso_em_aberto, valor_glosa_original, valor_pago_sem_recurso, status, metadata, historico_pagamentos')
-    .eq('tenant_id', tenantId).eq('convenio_id', convenioId).limit(2000)
-  if (error) throw error
-  return data || []
+  const rows: Record<string, any>[] = []
+  const pageSize = 500
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await admin.from('conciliacoes')
+      .select('id, tenant_id, unidade_id, convenio_id, numero_lote, protocolo, codigo_prestador_operadora, data_pagamento, valor_cobrado, valor_pago, valor_glosa, valor_recurso, valor_recurso_deferido, valor_recurso_indeferido, valor_recurso_em_aberto, valor_glosa_original, valor_pago_sem_recurso, status, metadata, historico_pagamentos')
+      .eq('tenant_id', tenantId).eq('convenio_id', convenioId)
+      .order('id', { ascending: true }).range(offset, offset + pageSize - 1)
+    if (error) throw error
+    rows.push(...(data || []))
+    if (!data || data.length < pageSize) break
+  }
+  return rows
 }
 
 function resolveConciliation({ candidates, explicitId, protocol, lot }: { candidates: Record<string, any>[]; explicitId?: string | null; protocol?: unknown; lot?: unknown }) {
@@ -461,7 +468,12 @@ async function applyPaymentReturn(admin: any, queue: any, normalized: any, allow
         continue
       }
     }
-    const resolved = resolveConciliation({ candidates, explicitId: movements.length === 1 ? queue.conciliacao_id : null, protocol: movementProtocol, lot: movement.numero_lote })
+    let resolved
+    try {
+      resolved = resolveConciliation({ candidates, explicitId: movements.length === 1 ? queue.conciliacao_id : null, protocol: movementProtocol, lot: movement.numero_lote })
+    } catch (error) {
+      throw new Error(`Demonstrativo ${normalized.numero_demonstrativo || '-'}: protocolo ${movementProtocol || '-'}, lote ${movement.numero_lote || '-'}: ${error instanceof Error ? error.message : String(error)} (${candidates.length} conciliações pesquisadas).`)
+    }
     const current = groups.get(resolved.row.id) || { conciliation: resolved.row, criterion: resolved.criterion, movements: [] }
     current.movements.push(movement)
     groups.set(resolved.row.id, current)
