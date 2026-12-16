@@ -71,3 +71,8 @@ A ordem segura de implantação é:
 6. validar protocolo, demonstrativo e sincronização automática por unidade antes de cadastrar demais credenciais.
 
 Não deve ser implantado somente o código das funções sem a migration correspondente, pois os runtimes passam a consultar `convenios_integracao_unidades`.
+
+
+## Complemento documental — 16/12/2026
+
+A liberação de serviços clínicos eletrônicos deve considerar também operação, ambiente e endpoint homologado; uma credencial válida não libera todos os serviços. Mudança de endpoint requer nova conferência. Em tentativa de transmissão incerta, preservar o contexto original para recuperação do recibo.

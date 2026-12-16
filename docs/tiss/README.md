@@ -231,3 +231,7 @@ Uma solicitação enviada pelo prestador, como `recursoGlosa`, não é confundid
 A entrada financeira passa pelo XSD oficial empacotado no runtime antes de qualquer aplicação. Hoje o runtime valida automaticamente TISS `4.01.00` e `4.03.00`. As versões `3.05.00`, `4.00.00`, `4.00.01` e `4.02.00` continuam reconhecidas pelo normalizador de compatibilidade, mas não recebem aplicação financeira automática enquanto seus pacotes XSD oficiais não estiverem incluídos e testados no runtime. Nesses casos, a mensagem fica em erro/revisão, sem alteração financeira.
 
 A versão de comunicação vigente publicada pela ANS em setembro de 2026 é `04.03.00`; o pacote vigente também publica os componentes de conteúdo/estrutura e comunicação separadamente. Antes de habilitar uma nova versão, devem ser atualizados o bundle XSD, os testes de todos os tipos de retorno e o registro de versão.
+
+## Atualização de dezembro
+
+Consulte [evidências de importação, retornos e desempenho](../ATUALIZACOES_20261216.md) e [catálogo clínico](CLINICA_WEBSERVICES.md). O catálogo e os schemas não substituem homologação individual por operadora.

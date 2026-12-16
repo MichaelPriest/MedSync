@@ -875,3 +875,8 @@ Todo teste financeiro deve responder três perguntas:
 3. **É possível reprocessar sem duplicar?**
 
 Se uma implementação não consegue responder às três, a regra ainda não está suficientemente auditável.
+
+
+## Complemento documental — 16/12/2026
+
+Cenários adicionais de aceite: importação multi-XML com falha isolada por lote; reimportação de arquivo armazenado com hash idêntico; pagamento de recurso já recebido sem duplicar caixa; protocolo externo distinto do original; consulta de histórico clínico indexada. Estes cenários são requisitos de teste, não resultados executados.

@@ -41,3 +41,8 @@ Referência operacional para homologação do Bradesco/Bloomy.
 ## Correção da referência antiga
 
 A anotação anterior indicava `wsp-hom.orizonbrasil.com.br` (com hífen) para recurso de glosa. O manual oficial 4.02.00 atual usa **`wsp.hom.orizonbrasil.com.br`** (com ponto) para todos esses serviços de homologação. O adapter e o trigger de configuração foram atualizados para seguir o manual atual.
+
+
+## Complemento documental — 16/12/2026
+
+Na auditoria de dezembro, importação de demonstrativos XML Bradesco 4.02.00 foi validada; isso não comprova transmissão SOAP Orizon. Distinguir ANS 005711 e 421715, identidade do prestador e escopo de consulta/terapia.

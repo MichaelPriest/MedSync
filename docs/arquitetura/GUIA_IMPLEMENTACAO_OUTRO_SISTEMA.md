@@ -866,3 +866,8 @@ Ao terminar, o novo sistema deve ser capaz de receber o mesmo conjunto de docume
 - os mesmos critérios de fechamento;
 
 mesmo que a interface e a tecnologia sejam completamente diferentes.
+
+
+## Complemento de revisão — 16/12/2026
+
+Implementar importação de vários arquivos com resultado por lote, transação atômica por agregado, validação de totais no servidor e deduplicação concorrente. Separar protocolo de cobrança e recurso; preservar histórico ao substituir identificadores internos. Testar reprocessamento sem duplicar caixa.

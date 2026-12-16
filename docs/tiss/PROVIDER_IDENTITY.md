@@ -38,13 +38,13 @@ A seleção da identidade do prestador para o WebService segue estas regras dete
 | --- | --- | --- | --- |
 | BRADESCO SAÚDE OPERADORA DE PLANOS | `421715` | Código na operadora | `975249` ou `56509` |
 | BRADESCO SAÚDE S/A | `005711` | Código na operadora | `975249` ou `56509` |
-| MEDISERVICE ADMINISTRADORA/OPERADORA DE PLANOS DE SAÚDE | `333689` | CNPJ | `20384928000124` |
-| OMINT SERVIÇOS DE SAÚDE LTDA | `359661` | CNPJ | `20384928000124` |
+| MEDISERVICE ADMINISTRADORA/OPERADORA DE PLANOS DE SAÚDE | `333689` | CNPJ | `CNPJ_EXEMPLO` |
+| OMINT SERVIÇOS DE SAÚDE LTDA | `359661` | CNPJ | `CNPJ_EXEMPLO` |
 
 ### Regras específicas da Orizon
 
 - Nos Bradesco, o MedSync não grava um dos dois códigos como identidade global porque existem duas identificações válidas. A operação deve usar o código determinado pela guia, procedimento, conciliação ou seleção explícita. Se o contexto não determinar qual código usar, a chamada é bloqueada para revisão em vez de escolher automaticamente.
-- No Mediservice e no Omint, `20384928000124` é tratado como **CNPJ do prestador**, portanto o cabeçalho envia `<tiss:CNPJ>20384928000124</tiss:CNPJ>` e nunca `<tiss:codigoPrestadorNaOperadora>20384928000124</tiss:codigoPrestadorNaOperadora>`.
+- No Mediservice e no Omint, `CNPJ_EXEMPLO` é tratado como **CNPJ do prestador**, portanto o cabeçalho envia `<tiss:CNPJ>CNPJ_EXEMPLO</tiss:CNPJ>` e nunca `<tiss:codigoPrestadorNaOperadora>CNPJ_EXEMPLO</tiss:codigoPrestadorNaOperadora>`.
 - O cadastro da identidade não ativa sincronização automática nem altera credenciais, conciliações ou valores financeiros.
 
 ### Unidade, contrato, procedimento e vigência
@@ -65,14 +65,14 @@ A evidência operacional revisada em 11/09/2026 mostra que **Santana e Tatuapé 
 
 Configuração:
 
-- CNPJ: `20384928000124`
+- CNPJ: `CNPJ_EXEMPLO`
 - Código na operadora: vazio ou igual ao próprio CNPJ
 
 Cabeçalho TISS:
 
 ```xml
 <tiss:identificacaoPrestador>
-  <tiss:CNPJ>20384928000124</tiss:CNPJ>
+  <tiss:CNPJ>CNPJ_EXEMPLO</tiss:CNPJ>
 </tiss:identificacaoPrestador>
 ```
 
@@ -80,7 +80,7 @@ Corpo TISS 4.x:
 
 ```xml
 <tiss:dadosPrestador>
-  <tiss:cnpjContratado>20384928000124</tiss:cnpjContratado>
+  <tiss:cnpjContratado>CNPJ_EXEMPLO</tiss:cnpjContratado>
 </tiss:dadosPrestador>
 ```
 
@@ -88,13 +88,13 @@ Corpo TISS 4.x:
 
 Configuração:
 
-- CNPJ: `20384928000124`
-- Código na operadora: `09888000108027`
+- CNPJ: `CNPJ_EXEMPLO`
+- Código na operadora: `CNPJ_EXEMPLO`
 
 A identidade enviada é:
 
 ```xml
-<tiss:codigoPrestadorNaOperadora>09888000108027</tiss:codigoPrestadorNaOperadora>
+<tiss:codigoPrestadorNaOperadora>CNPJ_EXEMPLO</tiss:codigoPrestadorNaOperadora>
 ```
 
 ### CNPJ global com códigos por escopo
@@ -110,3 +110,8 @@ Um convênio pode reconhecer o remetente pelo CNPJ e, ao mesmo tempo, ter códig
 Esta regra altera somente a construção da identidade XML enviada ao WebService. Ela não lança pagamentos, glosas ou recursos e não altera conciliações por inferência. O retorno continua passando pelo mesmo pipeline auditável e pelas regras de vínculo por tenant, convênio, unidade, prestador, lote e protocolo.
 
 Referência normativa: Padrão TISS da ANS, Componente de Comunicação 04.03.00 e respectivos schemas XML vigentes em 2026.
+
+
+## Complemento documental — 16/12/2026
+
+Para os contratos Bradesco discutidos em dezembro, a classificação de consulta inclui os procedimentos 84250895, 84250909 e 84005793; demais procedimentos seguem a regra contratual de terapia. A classificação é aplicada na montagem XML, não exige transformar o agendamento em consulta. Conferir configuração e vigência por operadora/unidade; não generalizar para outros contratos.

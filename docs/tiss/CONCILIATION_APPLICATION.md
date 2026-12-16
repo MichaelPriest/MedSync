@@ -1,5 +1,10 @@
 # Aplicação dos retornos TISS na conciliação
 
+## Complemento — pagamentos e reprocessamento (16/12/2026)
+
+Distinguir `tipoPagamento=1` (produção) e `tipoPagamento=2` (recurso de glosa) no fluxo Bradesco auditado. Não somar novamente crédito já registrado. A auditoria de nove lotes confirmou um movimento por lote e ausência de duplicidade no total recebido; a atualização dos recursos individuais ainda requer validação e correção. A reutilização de XML armazenado exige conferência de hash. A correspondência alternativa por lote e guias exige unicidade e deve ser revisada quanto ao escopo de operadora. [Registro de evidências](../ATUALIZACOES_20261216.md).
+
+
 > **Estado documental — 30/10/2026:** Contrato financeiro do processamento de retorno TISS. Análise materializa guias/glosas, demonstrativo de pagamento evidencia recebimento e retorno de recurso atualiza seu estágio; reemissões não somam valores de novo. Ambiguidade suspende escrita financeira. [Índice de documentação](../README.md).
 >
 > **Rastreabilidade:** `supabase/functions/processar-tiss-retorno/`, `supabase/functions/_shared/tissAutoConciliation.ts` e testes TISS.

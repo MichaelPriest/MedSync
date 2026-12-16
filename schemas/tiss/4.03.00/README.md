@@ -17,3 +17,8 @@ Arquivos-base versionados:
 
 Os XSDs são mantidos nos bytes fornecidos pela ANS. Não devem ser reformatados ou convertidos.
 `SHA256SUMS` registra a integridade do conjunto versionado.
+
+
+## Operational review (2026-12-16)
+
+Validate the exact message and version against the packaged schema and verify checksum manifests. WSDL availability does not certify operator-specific SOAPAction, authentication, endpoint or production acceptance. No new external homologation was performed.

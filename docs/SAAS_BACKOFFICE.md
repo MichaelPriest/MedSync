@@ -37,3 +37,8 @@
 ## Dados simulados
 
 As rotas SaaS de Dashboard, Assinaturas, Faturamento, Planos e Relatórios não usam mais preços hardcoded nem clientes/receitas mock. Quando não existem registros reais, as telas exibem estado vazio.
+
+
+## Complemento de revisão — 16/12/2026
+
+Checklist de revalidação: testar acesso negativo de admin_grupo às rotas e RPCs globais, segregação entre tenants, entitlements e eventos de billing idempotentes. Conferir gateway e enforcement no ambiente alvo antes de publicar oferta. Estado comercial e runtime não foram revalidados em dezembro.

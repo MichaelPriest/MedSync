@@ -1,5 +1,10 @@
 # Arquitetura atual do MedSync
 
+## Complemento arquitetural — 16/12/2026
+
+A Nova Conciliação utiliza RPC `medsync_import_xml_tiss_conciliacao` para persistência atômica por lote. O serviço `clinicaTissRuntimeService.js` filtra guias prontas antes da paginação e pesquisa o histórico por `metadata->>clinica_lote_id`; a página Lotes TISS usa `Promise.allSettled`. O índice parcial correspondente foi aplicado diretamente no banco; migration de rastreabilidade ainda pendente. [Evidências](ATUALIZACOES_20261216.md).
+
+
 Revisão: 30/10/2026. Este documento descreve a **estrutura identificada no código**, não o estado de uma implantação específica.
 
 ## Produtos e fronteiras

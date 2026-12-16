@@ -1,5 +1,12 @@
 # Histórico das documentações
 
+## 16/12/2026 — Importação em massa e desempenho TISS
+
+- PR #220: importação de vários XMLs com persistência atômica por lote e validação de totais; CI aprovado.
+- PR #221: filtragem de guias prontas, carregamento independente e pesquisa indexável do histórico; CI aprovado.
+- Índice de histórico validado em produção por EXPLAIN ANALYZE. Ver [evidências e pendências](ATUALIZACOES_20261216.md).
+
+
 ## 10/12/2026 — Gestão de autorizações na Central do Paciente
 
 - Implementada gestão de autorizações TISS com atualização de dados e itens, cancelamento com justificativa e exclusão estritamente condicionada à ausência de vínculos.

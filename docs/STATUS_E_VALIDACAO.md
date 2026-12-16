@@ -1,5 +1,10 @@
 # Status de implementação, homologação e validação
 
+## Evidências adicionais — 16/12/2026
+
+PRs #220 e #221 integradas à main com quatro workflows aprovados em cada PR. Índice clínico validado no banco de produção (26,875 s para 3,115 ms na consulta medida). Deploy Vercel e teste autenticado da interface não confirmados. Ver [registro detalhado](ATUALIZACOES_20261216.md). A matriz histórica abaixo mantém sua data original.
+
+
 Revisão documental e correções CI: **30/10/2026**. Fonte: arquivos da `main` e GitHub Actions da PR #204. **Não** houve leitura do banco de produção, teste real com operadoras nem comprovação de deploy da Vercel nesta revisão.
 
 ## Como interpretar a documentação

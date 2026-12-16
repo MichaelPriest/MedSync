@@ -130,7 +130,7 @@ Identidades fornecidas pelos XMLs:
 
 Esses códigos não substituem a homologação individual do WebService. Login e senha/chave de transmissão são segredos operacionais: não ficam neste documento, em migrations, commits ou logs. Devem ser provisionados apenas na configuração segura do Supabase.
 
-A migration `20260906020500_tiss_porto_provider_identity.sql` registra somente os códigos não secretos, versão `4.01.00`, canal `DIRECT` e modo `TISS_HEADER`.
+A migration `IDENTIFICADOR_EXEMPLO_tiss_porto_provider_identity.sql` registra somente os códigos não secretos, versão `4.01.00`, canal `DIRECT` e modo `TISS_HEADER`.
 
 ## Rollout seguro
 
@@ -156,3 +156,7 @@ Antes de ligar a sincronização automática de cada registro ANS:
 9. somente depois habilitar `sincronizacao_automatica` naquele convênio.
 
 No caso de Porto Seguros Itaú Saúde e PortoMed, os passos 5–8 ainda estão pendentes no snapshot de 2026-09-10.
+
+## Complemento documental — 16/12/2026
+
+Distinguir lote de anexo estruturado de envio de documento binário. Para o fluxo 4.01.00, validar o tipo de mensagem e o XSD exato antes de enviar. Não presumir que ZIP de XMLs ou XML único seja aceito pelo portal sem contrato específico. Não houve nova homologação nesta revisão.

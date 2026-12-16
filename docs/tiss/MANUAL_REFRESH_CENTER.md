@@ -30,3 +30,8 @@ Respostas de transporte, falhas de endpoint ou ausência de conteúdo financeiro
 ## Auditoria
 
 Os XMLs recebidos seguem para a fila TISS existente e podem ser acompanhados na **Caixa de Retornos TISS** (`/integracoes/tiss/retornos`).
+
+
+## Complemento de revisão — 16/12/2026
+
+Antes de repetir atualização manual, conferir a Caixa TISS e o histórico de pagamento. Arquivo já armazenado pode ser reutilizado mediante hash idêntico; isso não autoriza novo lançamento financeiro. Erros de identidade exigem revisão, não troca arbitrária de operadora.

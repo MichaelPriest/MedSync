@@ -17,3 +17,8 @@ Este branch concentra correções de segurança, integridade financeira, TISS, r
 - tributos da operadora e tributos estimados de NF devem permanecer conceitos separados;
 - processamento de demonstrativos deve ser idempotente e preservar múltiplos demonstrativos legítimos;
 - `npm run check` é o gate mínimo: lint + testes + build.
+
+
+## Complemento de revisão — 16/12/2026
+
+Complemento de governança: não elevar statement_timeout global nem desativar RLS para resolver consultas lentas. Registrar índices emergenciais em migration, verificar escopo de tenant e executar regressão autenticada. CI verde não equivale a auditoria de segurança completa. Ver docs/ATUALIZACOES_20261216.md.

@@ -62,3 +62,8 @@ Antes do primeiro teste autenticado, no MedSync:
 - Implementar/validar corpo de mensagens de lote de anexos, cancelamento e retornos
   antes de disponibilizar ações específicas na interface.
 - Validar assinatura, hash, timezone e esquema XSD da versão 4.03.00 antes de transmitir guias.
+
+
+## Complemento documental — 16/12/2026
+
+A geração de lote XML e o envio eletrônico são capacidades distintas. O estado de integração descrito acima é histórico de 23/11; não houve nova validação de credenciais ou endpoint nesta revisão.

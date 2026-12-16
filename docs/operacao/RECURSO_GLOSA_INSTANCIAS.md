@@ -86,3 +86,8 @@ No agregado por item usar a **última decisão aplicável ao saldo residual** se
 ## Estado de implementação
 
 Este documento define **o comportamento pretendido** e não representa funcionalidade implantada. Implementar em branch própria com migrações revisadas e testes, sem alterar retroativamente recursos já protocolados.
+
+
+## Complemento de revisão — 16/12/2026
+
+A auditoria de dezembro da primeira instância identificou créditos já recebidos sem atualização individual dos recursos. Corrigir essa aplicação sem duplicar recebimentos antes de homologar instâncias posteriores. Não inferir implementação de réplica/tréplica a partir do processamento de pagamento.

@@ -136,3 +136,8 @@ Regra: não copiar/reutilizar credenciais de ANS 005711 para ANS 421715 sem comp
 - O domínio de status e demonstrativos é ANS/TISS; a operadora não ganha mapa de códigos próprio salvo extensão comprovadamente proprietária.
 - Novos endpoints só entram como preset depois de WSDL/manual ou teste confiável; nunca adivinhar URL por semelhança de nome.
 - Testes de produção que criem autorização, lote ou recurso precisam de autorização explícita; consultas de status podem ser usadas como validação de leitura quando solicitadas.
+
+
+## Complemento documental — 16/12/2026
+
+Os estados de ativação e sincronização desta matriz são históricos; divergências com snapshots de setembro não representam a configuração atual. Bradesco Saúde 005711 e Bradesco Operadora 421715 são identidades distintas. Não unificar pelo nome comercial. Conferir contrato, unidade, escopo consulta/terapia e versão antes de transmitir.

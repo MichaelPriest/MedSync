@@ -1,5 +1,10 @@
 # MedSync — Conciliação Hospitalar e Clínica Ambulatorial
 
+## Atualizações de 16/12/2026
+
+Importação de múltiplos XMLs na Nova Conciliação e otimização de Lotes TISS integradas à main nas PRs #220 e #221. Consulte [notas técnicas e evidências](docs/ATUALIZACOES_20261216.md).
+
+
 O MedSync reúne dois produtos no mesmo repositório: **Conciliação Hospitalar pós-faturamento**, que acompanha lotes, protocolos, retornos TISS, pagamentos, glosas, recursos e fechamento; e **Clínica Ambulatorial**, com pacientes, profissionais, agenda, atendimento, prontuário, autorizações, faturamento TISS, compras e estoque. O projeto também contém um backoffice SaaS multi-tenant.
 
 > Revisão documental: 30/10/2026. A presença de rotas ou funções no código não confirma deploy, homologação ou disponibilidade em produção. Consulte [status e evidências](docs/STATUS_E_VALIDACAO.md).
@@ -75,7 +80,7 @@ O código em `main` é a referência do runtime TISS. Quando uma mudança em `su
 
 As APIs TISS usadas por usuário/admin mantêm `verify_jwt=true`. As funções internas `tiss-sync-worker` e `tiss-orizon-smoke` usam `verify_jwt=false` somente porque exigem `x-medsync-sync-key`, validada no banco. `tiss-email-notifier` também não usa JWT, mas só aceita um `evento_id` acompanhado do token de capacidade aleatório persistido para aquele evento. O relay Gmail da Vercel valida novamente o evento/token e limita o destinatário a um perfil ativo do mesmo tenant.
 
-A identidade do prestador no WebService respeita o `choice` da ANS: CNPJ e `codigoPrestadorNaOperadora` são alternativas e nunca são serializados como se fossem o mesmo campo. No cadastro Orizon confirmado em 10/09/2026, Bradesco ANS `421715` e `005711` usam código na operadora (`975249` ou `56509`), enquanto Mediservice ANS `333689` e Omint ANS `359661` usam o CNPJ `20384928000124`. Quando há mais de um código válido e o contexto não determina qual utilizar, o MedSync bloqueia a chamada em vez de escolher por aproximação.
+A identidade do prestador no WebService respeita o `choice` da ANS: CNPJ e `codigoPrestadorNaOperadora` são alternativas e nunca são serializados como se fossem o mesmo campo. No cadastro Orizon confirmado em 10/09/2026, Bradesco ANS `421715` e `005711` usam código na operadora (`975249` ou `56509`), enquanto Mediservice ANS `333689` e Omint ANS `359661` usam o CNPJ `CNPJ_EXEMPLO`. Quando há mais de um código válido e o contexto não determina qual utilizar, o MedSync bloqueia a chamada em vez de escolher por aproximação.
 
 Porto Seguros Itaú Saúde (ANS `312126`) e PortoMed (ANS `417491`) permanecem fora da sincronização automática enquanto os respectivos WebServices não tiverem retorno real TISS validado. A evidência da Porto Seguro Saúde (ANS `000582`) não deve ser reaproveitada como homologação das outras duas operadoras.
 

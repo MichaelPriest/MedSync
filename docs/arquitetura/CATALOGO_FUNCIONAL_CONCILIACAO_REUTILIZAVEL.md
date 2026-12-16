@@ -944,3 +944,8 @@ cadastro
 ```
 
 com os mesmos bloqueios e resultados definidos nos demais documentos.
+
+
+## Complemento de revisão — 16/12/2026
+
+Acrescentar ao catálogo: seleção multi-XML, resultado individual, reimportação controlada por hash, histórico indexável de documentos e distinção entre crédito de produção e recurso. Conferir evidências e limites em ../ATUALIZACOES_20261216.md.

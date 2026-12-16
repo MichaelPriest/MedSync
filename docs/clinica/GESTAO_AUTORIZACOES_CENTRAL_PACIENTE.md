@@ -16,3 +16,8 @@ As operações críticas são executadas por RPCs SECURITY DEFINER, com validaç
 ## Validação
 
 A suíte tests/clinicaGestaoAutorizacoesPaciente.test.mjs verifica os contratos de segurança e a presença das ações na interface. A execução de migration e homologação visual dependem do pipeline e do ambiente conectado.
+
+
+## Complemento de revisão — 16/12/2026
+
+Consulta eletrônica de autorização e concessão efetiva são etapas distintas. A resposta consultada não deve sobrescrever automaticamente autorização compartilhada ou saldo. Cancelamento eletrônico confirmado não equivale a cancelamento local; conferir vínculos e consumo antes de aplicar. Ver ../tiss/CLINICA_WEBSERVICES.md.

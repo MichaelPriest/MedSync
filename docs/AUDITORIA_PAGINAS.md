@@ -119,3 +119,8 @@ Esses itens serão tratados somente quando houver ganho claro e baixo risco de r
 ## Quality Gate
 
 Cada pacote da auditoria deve executar `npm run check` (lint + testes + build) no CI antes do merge e validar o Vercel Preview quando houver alteração no frontend.
+
+
+## Complemento de revisão — 16/12/2026
+
+Evidências incrementais de dezembro: PR #220 (multi-XML) e #221 (Lotes TISS) integradas com CI aprovado; desempenho SQL do histórico medido. Não encerrar achados históricos sem revalidação específica. Ver ATUALIZACOES_20261216.md.

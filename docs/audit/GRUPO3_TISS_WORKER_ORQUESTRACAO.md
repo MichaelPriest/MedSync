@@ -38,3 +38,8 @@ O resumo é persistido em `ultima_sincronizacao_detalhes.resumo_sincronizacao`, 
 - somente demonstrativo de pagamento processado com vínculo seguro pode atualizar valores pagos;
 - ambiguidades permanecem para revisão humana;
 - o worker não escolhe código de prestador quando há mais de uma possibilidade.
+
+
+## Complemento de revisão — 16/12/2026
+
+A revisão 68 do processador foi publicada em dezembro, mas não houve novo inventário do worker nesta revisão. Confirmar versão efetiva de cada função que importa módulos compartilhados. Não repetir transmissão incerta como se fosse consulta de leitura.

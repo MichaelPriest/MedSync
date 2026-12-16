@@ -53,6 +53,7 @@ export const manualCapitulos = [
     resumo: 'Registre uma conta já faturada/apresentada e inicie o acompanhamento financeiro.',
     passos: [
       explicar('A tela Nova Conciliação reúne os dados necessários para iniciar o acompanhamento pós-faturamento.'),
+      explicar('Na importação de faturamento por XML, selecione um ou vários arquivos, confira os dados e totais de cada lote e acompanhe o resultado individual. Reimporte somente falhas após conferir se o lote já existe.'),
       apontar('Selecione unidade e convênio.', 'nova-conciliacao-convenio', { zoom: 1.14 }),
       apontar('Informe lote/pré-nota, protocolo, competência e demais identificadores disponíveis.', 'nova-conciliacao-lote', { zoom: 1.14 }),
       apontar('Informe o valor cobrado/apresentado.', 'nova-conciliacao-valor', { zoom: 1.14 }),
@@ -120,7 +121,7 @@ export const manualCapitulos = [
       apontar('Confirme a glosa registrada e o valor associado antes de abrir o recurso.', 'glosas-recursos-tabela', { zoom: 1.05, cursorAnchor: { x: 0.48, y: 0.3 } }),
       apontar('Quando a glosa já estiver disponível no pagamento, análise de contas ou importação anterior, utilize o registro existente em vez de exigir nova importação.', 'glosas-recursos-tabela', { zoom: 1.05, cursorAnchor: { x: 0.3, y: 0.45 } }),
       apontar('Registre/protocole o recurso e acompanhe o status até o retorno.', 'glosas-recursos-tabela', { zoom: 1.05, cursorAnchor: { x: 0.72, y: 0.45 } }),
-      apontar('Quando houver deferimento ou pagamento do recurso, registre o valor recebido e confira o reflexo no saldo da conciliação.', 'glosas-recursos-tabela', { zoom: 1.05, cursorAnchor: { x: 0.8, y: 0.55 } })
+      apontar('Diferencie deferimento de recebimento efetivo. Antes de registrar pagamento de recurso, confira o histórico para não duplicar crédito já importado.', 'glosas-recursos-tabela', { zoom: 1.05, cursorAnchor: { x: 0.8, y: 0.55 } })
     ],
     dicas: ['O saldo a receber considera também valores de recurso ainda sem retorno, conforme a situação financeira da conciliação.']
   },

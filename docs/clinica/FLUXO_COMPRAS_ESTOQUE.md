@@ -50,3 +50,8 @@ Toda compra deve percorrer um processo rastreável, desde a necessidade da unida
 - Divergência de unidade/tenant, quantidade excedida, lote/validade inválidos e saldo inconsistente são bloqueados no banco.
 - Cada transição deixa trilha auditável; cancelamentos não apagam registros.
 - Testes cobrem as transições permitidas e proibidas, isolamento, idempotência, concorrência e regressão TISS.
+
+
+## Complemento de revisão — 16/12/2026
+
+Critérios de regressão: recebimento parcial concorrente, repetição da mesma NF, transferência entre unidades autorizadas, rejeição de quantidade excedente e reversão auditada. Conferir saldo e título a pagar após cada operação. Não houve execução desses cenários nesta revisão.

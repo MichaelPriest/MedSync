@@ -23,3 +23,8 @@ Arquivos-base versionados:
 Os XSDs são mantidos nos bytes fornecidos pela ANS. Não devem ser reformatados ou convertidos. `SHA256SUMS` registra a integridade do conjunto versionado.
 
 No MedSync, esta pasta é a referência de schema da versão TISS `4.01.00`, inclusive para Porto Seguro Saúde (ANS 000582), Porto Seguros Itaú Saúde (ANS 312126) e PortoMed (ANS 417491). A presença do schema no repositório não ativa a sincronização automática de nenhum convênio.
+
+
+## Operational review
+
+Operational review (2026-12-16): validate the exact message and version against the packaged schema and verify the checksum manifest before release. WSDL availability does not certify operator-specific SOAPAction, authentication, endpoint or production acceptance. No new external homologation was performed in this documentation review.
