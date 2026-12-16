@@ -120,3 +120,8 @@ A visão executiva oferece filtros por período, convênio e unidade; tendência
 ## Regra de release
 
 A presença dos componentes na `main` **não libera automaticamente** as funcionalidades para produção. Antes de habilitar persistência bancária, executar migrations ou liberar módulos financeiros, concluir o checklist, validar RLS e evidências de recebimento em ambiente isolado, registrar aprovação explícita e confirmar o estado real da implantação. Consulte [status e evidências](../STATUS_E_VALIDACAO.md).
+
+
+## Complemento documental — 16/12/2026
+
+Pagamentos de recurso já materializados no histórico não podem ser somados novamente ao atualizar o recurso individual. A auditoria de dezembro confirmou ausência de duplicidade no agregado de nove lotes, mas a aplicação individual permanece pendente. Ver ../ATUALIZACOES_20261216.md.
