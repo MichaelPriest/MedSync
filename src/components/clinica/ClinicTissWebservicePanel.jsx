@@ -13,7 +13,6 @@ const labels = {
   cancelamento_guia: 'Cancelamento de guia/lote', lote_anexo: 'Lote de anexos clínicos',
   envio_documentos: 'Envio de documentos', comunicacao_beneficiario: 'Comunicação do beneficiário',
 }
-const simulations = ['elegibilidade', 'status_autorizacao', 'status_protocolo', 'solicitacao_procedimento', 'cancelamento_guia', 'envio_documentos']
 
 export default function ClinicTissWebservicePanel() {
   const [version, setVersion] = useState('4.01.00')
@@ -56,7 +55,7 @@ export default function ClinicTissWebservicePanel() {
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <input type="file" accept=".xml,text/xml,application/xml" disabled={busy} onChange={e => { setFile(e.target.files?.[0] || null); reset() }} className="text-sm" />
         <button type="button" disabled={busy || !file || !metadata?.xsdPackaged} onClick={() => void run(false)} className={clinicSecondaryButtonClass}>Validar XML</button>
-        <button type="button" disabled={busy || !metadata?.xsdPackaged || !simulations.includes(service)} onClick={() => void run(true)} className={clinicSecondaryButtonClass}>Simular com dados fictícios</button>
+        <button type="button" disabled={busy || !metadata?.xsdPackaged || !metadata?.localGeneration || direction !== 'envio'} onClick={() => void run(true)} className={clinicSecondaryButtonClass}>Simular com dados fictícios</button>
       </div>
       {busy && <p role="status" className="mt-3 text-sm">Validando localmente no servidor...</p>}
       {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
