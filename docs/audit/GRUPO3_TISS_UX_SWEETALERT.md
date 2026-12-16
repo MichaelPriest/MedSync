@@ -49,3 +49,8 @@ A Caixa de Retornos TISS reutiliza o mesmo catálogo por meio de `tissRetornoHum
 ## Próxima etapa
 
 A revisão do `tiss-sync-worker` é tratada em pacote separado para validar explicitamente a progressão operacional dos lotes e evitar misturar uma mudança ampla de UX com alterações de orquestração TISS.
+
+
+## Complemento de revisão — 16/12/2026
+
+Distinguir timeout PostgreSQL, timeout de leitura SOAP e transmissão incerta. Exibir causa e ação segura sem expor identificadores pessoais ou credenciais. Ver ../tiss/WEBSERVICE_ERRORS.md.
