@@ -80,3 +80,8 @@ Envio de lote, retorno TISS e conciliação são fluxos posteriores. Não confun
 ## 7. Evidências e limites
 
 Testes SQL com reversão: baixa individual pendente sem duplicação, ativação antecipada com consumo de duas entre três unidades, concessão parcial, vínculo sem baixa e reserva, bloqueio de seleção duplicada, bloqueio de sessão fora do período mesmo com saldo, preservação da cobertura no histórico. Não houve persistência de registros de teste. A compilação, navegação real e homologação por operadora precisam de evidência própria. Nenhuma transmissão real foi feita nesses testes.
+
+
+## Complemento de revisão — 16/12/2026
+
+Requisitos operacionais de dezembro: excluir sessões canceladas e já baixadas da seleção; permitir conferência de múltiplas autorizações elegíveis e distinguir vínculo antecipado de consumo efetivo. Para estagiários supervisionados, conferir identificação do supervisor no XML conforme contrato e XSD. A validade sugerida de 60 dias não substitui a validade real concedida. Validar esses cenários antes de declarar homologação.
