@@ -1,3 +1,4 @@
+import { descricaoProcedimentoRecurso, descricaoProcedimentoSalvo } from '../../utils/recursoDescricoes'
 import { swalConfirmText } from '../../lib/swal'
 // =============================================
 // Recursos.jsx - COMPLETO COM TODOS OS COMPONENTES
@@ -696,6 +697,7 @@ const SidebarGuiasComGlosa = ({
                                 {item.codigo_glosa && (
                                   <p className="text-[9px] text-red-500 truncate">
                                     Cód. Glosa: {item.codigo_glosa}
+                                    {item.descricao_glosa && ` — ${item.descricao_glosa}`}
                                   </p>
                                 )}
                               </div>
@@ -799,7 +801,7 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, glosaParaPreencher, jus
         valorRecursado: valorGlosa.toString(),
         justificativa: justificativaPreenchida || '',
         codigoProcedimento: glosa.metadata?.codigo_procedimento || '',
-        descricaoProcedimento: glosa.descricao || '',
+        descricaoProcedimento: descricaoProcedimentoRecurso(glosa),
         dataRealizacao: glosa.data_identificacao || prev.dataRealizacao,
         sequencialItem: glosa.sequencial_item || '1'
       }))
@@ -1657,7 +1659,7 @@ const RelatorioRecursosRecursados = ({ recursos, conciliacao, glosas: _glosas, o
     { key: 'guia_origem', label: 'Guia Origem', formatter: (_, row) => row.metadata?.numero_guia_origem || 'N/A' },
     { key: 'guia_operadora', label: 'Guia Operadora', formatter: (_, row) => row.metadata?.numero_guia_operadora || 'N/A' },
     { key: 'senha', label: 'Senha', formatter: (_, row) => row.metadata?.senha || 'N/A' },
-    { key: 'procedimento', label: 'Procedimento', formatter: (_, row) => row.metadata?.descricao_procedimento || row.metadata?.descricao_glosa || 'N/A' },
+    { key: 'procedimento', label: 'Procedimento', formatter: (_, row) => descricaoProcedimentoSalvo(row) || 'N/A' },
     { key: 'codigo_glosa', label: 'Cód. Glosa', formatter: (_, row) => row.metadata?.cod_glosa || 'N/A' },
     { key: 'valor_solicitado', label: 'Solicitado', alinhamento: 'right', formatter: (v) => formatarMoeda(v) },
     { key: 'valor_deferido', label: 'Deferido', alinhamento: 'right', formatter: (v) => Number(v) > 0 ? formatarMoeda(v) : '-' },
@@ -2165,7 +2167,7 @@ export default function Recursos() {
         registroANS: guiaInfo?.registroANS || '',
         sequencial_item: glosa.sequencial_item || itemEncontrado?.sequencial_item || '1',
         codigo_procedimento: itemEncontrado?.codigo_procedimento || glosa?.metadata?.codigo_procedimento || '',
-        descricao_procedimento: itemEncontrado?.descricao_procedimento || glosa.descricao || '',
+        descricao_procedimento: descricaoProcedimentoRecurso(glosa, itemEncontrado),
         data_realizacao: itemEncontrado?.data_realizacao || glosa.data_identificacao || '',
         codigo_tabela: itemEncontrado?.codigo_tabela || glosa?.metadata?.codigo_tabela || '00',
         grau_participacao: itemEncontrado?.grau_participacao || glosa?.metadata?.grau_participacao || '00',
@@ -2214,7 +2216,7 @@ export default function Recursos() {
               unidade_id: conciliacao.unidade_id,
               convenio_id: conciliacao.convenio_id,
               codigo_glosa: item.codigo_glosa || '',
-              descricao: item.descricao_procedimento || `Glosa código ${item.codigo_glosa}`,
+              descricao: item.descricao_glosa || `Glosa código ${item.codigo_glosa}`,
               motivo: item.justificativa?.substring(0, 500),
               valor: valorSolicitado,
               status: 'em_recurso',
@@ -2225,6 +2227,7 @@ export default function Recursos() {
                 numero_guia: item.numeroGuia,
                 senha: item.senha,
                 codigo_procedimento: item.codigo_procedimento,
+                descricao_procedimento: item.descricao_procedimento,
                 codigo_prestador: item.codigoPrestador || '',
                 nome_operadora: item.nomeOperadora || '',
                 registro_ans: item.registroANS || ''
@@ -2324,7 +2327,7 @@ export default function Recursos() {
             unidade_id: conciliacao.unidade_id,
             convenio_id: conciliacao.convenio_id,
             codigo_glosa: formData.codigoGlosa,
-            descricao: formData.descricaoGlosa || formData.descricaoProcedimento || `Glosa código ${formData.codigoGlosa}`,
+            descricao: formData.descricaoGlosa || `Glosa código ${formData.codigoGlosa}`,
             motivo: formData.justificativa?.substring(0, 500),
             valor: valor,
             status: 'em_recurso',
@@ -2332,6 +2335,8 @@ export default function Recursos() {
             possui_recurso: true,
             sequencial_item: formData.sequencialItem || '1',
             metadata: {
+              codigo_procedimento: formData.codigoProcedimento,
+              descricao_procedimento: formData.descricaoProcedimento,
               codigo_prestador: formData.codigoPrestador || '',
               nome_operadora: formData.nomeOperadora || '',
               registro_ans: formData.registroANS || ''
