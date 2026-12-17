@@ -465,3 +465,26 @@ test('normaliza débitos, retenções e líquido conforme os campos do demonstra
   assert.equal(result.payload.totais.valor_liquido, 850)
   assert.equal(result.payload.debitos_creditos[0].tipo_debito_credito, '01')
 })
+
+test('análise 4.02 normaliza rótulo de protocolo sem criar movimento de pagamento', () => {
+  const xml = `<mensagemTISS xmlns="http://www.ans.gov.br/padroes/tiss/schemas">
+    <cabecalho><Padrao>4.02.00</Padrao></cabecalho>
+    <demonstrativoAnaliseConta><numeroDemonstrativo>100</numeroDemonstrativo>
+      <dadosConta><dadosProtocolo><numeroProtocolo>123</numeroProtocolo>
+      <situacaoProtocolo>Pagamento Efetuado</situacaoProtocolo>
+      <valorInformadoProtocolo>100</valorInformadoProtocolo>
+      <valorProcessadoProtocolo>80</valorProcessadoProtocolo>
+      <valorLiberadoProtocolo>80</valorLiberadoProtocolo>
+      <valorGlosaProtocolo>20</valorGlosaProtocolo>
+      </dadosProtocolo></dadosConta></demonstrativoAnaliseConta></mensagemTISS>`
+  const result = normalizeTissReturnXml(xml)
+  assert.equal(result.tipo_mensagem, TISS_RETURN_TYPES.ANALISE_CONTA)
+  assert.equal(result.payload.situacao_protocolo, '6')
+  assert.equal(result.payload.analises[0].situacao_protocolo, '6')
+  assert.equal(isTissAnalysisFinalized(result.payload.situacao_protocolo), true)
+  assert.equal(result.payload.totais.valor_glosa, 20)
+  assert.equal(result.payload.totais.valor_liberado, 80)
+  assert.equal(result.payload.totais.valor_pago, undefined)
+  assert.equal(result.payload.movimentos, undefined)
+  assert.equal(normalizeTissReturnXml(xml.replace('Pagamento Efetuado','Pagamento pendente')).payload.situacao_protocolo,'Pagamento pendente')
+})

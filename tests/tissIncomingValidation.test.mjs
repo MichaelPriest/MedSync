@@ -88,3 +88,45 @@ test('falha sem resposta JSON preserva diagnóstico de rede e HTTP', async () =>
   const error = await tissFunctionError({ message: 'Falha de rede', context: new Response('Bad Gateway', { status: 502 }) })
   assert.equal(error.message, 'HTTP 502: Falha de rede')
 })
+
+const analysis = 'DEMONSTRATIVO_ANALISE_CONTA'
+const invalidStatus = new Error("XML TISS 4.02.00 inválido conforme o XSD oficial da ANS (linha 41). Motivo XSD: Element '{http://www.ans.gov.br/padroes/tiss/schemas}situacaoProtocolo': [facet 'enumeration'] The value '[valor]' is not an element of the set.")
+const statusField = value => '<ans:situacaoProtocolo>' + value + '</ans:situacaoProtocolo>'
+
+test('análise 4.02 aceita revisão XSD do rótulo exato de pagamento sem alterar valor ou original', () => {
+  const original = prefix + statusField('Pagamento Efetuado') + '<ans:situacaoGuia>4</ans:situacaoGuia>' + suffix
+  const seen = []
+  const result = validateIncomingTissReturn(original, '4.02.00', analysis, xml => {
+    seen.push(xml)
+    if (seen.length === 1) throw invalidStatus
+    return approved
+  })
+  assert.equal(seen[1], original.replace(statusField('Pagamento Efetuado'), statusField('6')))
+  assert.equal(result.validated, false)
+  assert.equal(result.projection_validated, true)
+  assert.deepEqual(result.adjustments, [{ campo:'situacaoProtocolo', valor_original:'Pagamento Efetuado', codigo_ans:'6' }])
+  assert.ok(original.includes('Pagamento Efetuado'))
+})
+
+test('rótulos desconhecidos, versão diferente, outro tipo, comentários, CDATA e DTD nunca são liberados', () => {
+  for (const [xml, version, type] of [
+    [prefix + statusField('Pagamento pendente') + suffix, '4.02.00', analysis],
+    [prefix + statusField('Pagamento Efetuado') + suffix, '4.03.00', analysis],
+    [prefix + statusField('Pagamento Efetuado') + suffix, '4.02.00', payment],
+    [prefix + '<!--' + statusField('Pagamento Efetuado') + '-->' + suffix, '4.02.00', analysis],
+    [prefix + '<![CDATA[' + statusField('Pagamento Efetuado') + ']]>' + suffix, '4.02.00', analysis],
+    ['<!DOCTYPE mensagemTISS>' + prefix + statusField('Pagamento Efetuado') + suffix, '4.02.00', analysis],
+  ]) {
+    let calls = 0
+    assert.throws(() => validateIncomingTissReturn(xml, version, type, () => { calls++; throw invalidStatus }), invalidStatus)
+    assert.equal(calls, 1)
+  }
+})
+
+test('se outro erro XSD restar após normalizar protocolo, a análise permanece bloqueada', () => {
+  let calls = 0
+  assert.throws(() => validateIncomingTissReturn(prefix + statusField('Pagamento Efetuado') + suffix, '4.02.00', analysis, () => {
+    if (++calls === 1) throw invalidStatus
+    throw new Error('valorGlosaProtocolo inválido')
+  }), /valorGlosaProtocolo inválido/)
+})
