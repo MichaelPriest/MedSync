@@ -2162,6 +2162,41 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({ success: true, data: { numero_carteira: trim(body?.numero_carteira), resposta, elegivel: /^(1|S|SIM|ELEGIVEL|ELEGÍVEL|AUTORIZADO)$/i.test(resposta), motivo_negativa: negativa, codigo_glosa: extractXmlTag(text, 'codigoGlosa'), validade_carteira: extractXmlTag(text, 'validadeCarteira'), http_status: response.status, ...unitMetadata(scopedConfig) } }, 200, req)
     }
 
+    // Geração para portal: usa a mesma evidência do Web Service, mas nunca
+    // inclui login/senha nem chama endpoint da operadora.
+    if (action === 'gerar_xml_recurso_glosa') {
+      const conciliacaoId = trim(body?.conciliacao_id)
+      const conciliacao = await requireConciliacao(admin, profile.tenant_id, conciliacaoId, convenioId)
+      const loaded = await loadResourceGlosaInput({
+        admin, tenantId: profile.tenant_id, convenioId, conciliation: conciliacao,
+        resourceIds: body?.recurso_ids, operatorName: convenio.nome,
+      })
+      let config: any = null
+      try {
+        config = await loadConfig(admin, profile.tenant_id, convenioId, trim(conciliacao.unidade_id))
+      } catch (error: any) {
+        if (error?.status !== 404) throw error
+      }
+      const version = assertTissVersion(config?.versao_padrao || (loaded.sourceVersions.length === 1 ? loaded.sourceVersions[0] : ''))
+      let providerCode = trim(loaded.providerCode || config?.codigo_prestador_operadora)
+      if (!providerCode && conciliacao.unidade_id) {
+        const { data: unit, error: unitError } = await admin.from('convenios_unidades').select('codigo_prestador')
+          .eq('convenio_id', convenioId).eq('unidade_id', conciliacao.unidade_id).maybeSingle()
+        if (unitError) throw unitError
+        providerCode = trim(unit?.codigo_prestador)
+      }
+      if (!providerCode) throw new HttpError(422, 'Código do prestador na operadora não localizado para esta conciliação.')
+      const generated = buildResourceGlosaRequest({
+        versao_padrao: version, codigo_prestador_operadora: providerCode, auth_type: 'CERTIFICATE',
+        nome_prestador: config?.nome_prestador,
+      }, operatorAns, loaded.input, 'portal')
+      const validation = assertTissPayloadBeforeTransport({ versao_padrao: version }, generated.xml)
+      if (!validation.validated || String(validation.root).split(':').pop() !== 'mensagemTISS') {
+        throw new HttpError(422, 'O XML do recurso para portal não foi validado no XSD oficial.')
+      }
+      return jsonResponse({ success: true, data: { ...generated, validacao_xsd: validation, transmitido: false } }, 200, req)
+    }
+
     if (action === 'enviar_recurso_glosa') {
       const conciliacaoId = trim(body?.conciliacao_id)
       const conciliacao = await requireConciliacao(admin, profile.tenant_id, conciliacaoId, convenioId)
@@ -2198,6 +2233,10 @@ Deno.serve(async (req: Request) => {
 
       if (Array.isArray(scopedConfig.versoes_aceitas) && !scopedConfig.versoes_aceitas.includes(xmlVersion)) {
         throw new HttpError(400, `A operadora não está configurada para aceitar TISS ${xmlVersion}.`)
+      }
+      const validation = assertTissPayloadBeforeTransport({ versao_padrao: xmlVersion }, xml)
+      if (!validation.validated || !['mensagemTISS', 'loteRecursoGlosaWS'].includes(String(validation.root).split(':').pop() || '') || extractXmlTag(xml, 'tipoTransacao') !== 'RECURSO_GLOSA') {
+        throw new HttpError(422, 'O XML informado não é um recurso de glosa válido no XSD oficial.')
       }
       const endpoint = endpointFor(scopedConfig, 'recurso_glosa')
       const response = await fetchTiss(endpoint, scopedConfig, xml)
