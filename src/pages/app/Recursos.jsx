@@ -1,3 +1,5 @@
+import { integracaoTissService } from '../../services/integracaoTissService'
+import { filtrarRecursosPendentesEnvioTiss } from '../../utils/recursoEnvioTiss'
 import { descricaoProcedimentoRecurso, descricaoProcedimentoSalvo } from '../../utils/recursoDescricoes'
 import { swalConfirmText } from '../../lib/swal'
 // =============================================
@@ -803,8 +805,8 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, glosaParaPreencher, jus
         justificativa: justificativaPreenchida || '',
         codigoProcedimento: glosa.metadata?.codigo_procedimento || '',
         descricaoProcedimento: descricaoProcedimentoRecurso(glosa),
-        dataRealizacao: glosa.data_identificacao || prev.dataRealizacao,
-        sequencialItem: glosa.sequencial_item || '1'
+        dataRealizacao: glosa.metadata?.data_realizacao || '',
+        sequencialItem: glosa.metadata?.sequencial_item || glosa.sequencial_item || ''
       }))
       
       if (glosa.codigo_glosa) {
@@ -1994,6 +1996,8 @@ export default function Recursos() {
   const [conciliacao, setConciliacao] = useState(null)
   const [glosas, setGlosas] = useState([])
   const [recursosExistentes, setRecursosExistentes] = useState([])
+  const [gerandoXml, setGerandoXml] = useState(false)
+  const recursosPendentesXml = filtrarRecursosPendentesEnvioTiss(recursosExistentes)
   const [showManualForm, setShowManualForm] = useState(false)
   const [glosaSelecionada, setGlosaSelecionada] = useState(null)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
@@ -2133,27 +2137,18 @@ export default function Recursos() {
 
     for (const glosa of glosasList) {
       const guiaInfo = glosa?.guia_tiss_id ? guiasInfo[glosa.guia_tiss_id] : null
-      const numeroGuia = guiaInfo?.numero || glosa.metadata?.numero_guia || 'SEM GUIA'
+      const numeroGuia = glosa.metadata?.numero_guia_prestador || guiaInfo?.numero || glosa.metadata?.numero_guia || 'SEM GUIA'
 
-      let itemEncontrado = null
-      if (guiaInfo && guiaInfo.itens && guiaInfo.itens.length > 0) {
-        if (glosa.sequencial_item) {
-          itemEncontrado = guiaInfo.itens.find(item =>
-            String(item.sequencial_item) === String(glosa.sequencial_item)
-          )
-        }
-        if (!itemEncontrado && glosa.codigo_glosa) {
-          itemEncontrado = guiaInfo.itens.find(item =>
-            item.codigo_glosa === glosa.codigo_glosa
-          )
-        }
-        if (!itemEncontrado) {
-          itemEncontrado = guiaInfo.itens.find(item => item.valor_glosa > 0) || guiaInfo.itens[0]
-        }
-      }
-
-      const valorGlosa = glosa.valor || itemEncontrado?.valor_glosa || 0
-      const idUnico = `${glosa.id}_${glosa.sequencial_item || '1'}`
+      const meta = glosa.metadata || {}
+      const seq = meta.sequencial_item || glosa.sequencial_item
+      const candidatos = (guiaInfo?.itens || []).filter(item =>
+        (seq || meta.codigo_procedimento) &&
+        (!seq || String(item.sequencial_item) === String(seq)) &&
+        (!meta.codigo_procedimento || String(item.codigo_procedimento) === String(meta.codigo_procedimento))
+      )
+      const itemEncontrado = candidatos.length === 1 ? candidatos[0] : null
+      const valorGlosa = glosa.valor ?? 0
+      const idUnico = glosa.id
 
       itens.push({
         id: idUnico,
@@ -2166,10 +2161,10 @@ export default function Recursos() {
         codigoPrestador: guiaInfo?.codigoPrestador || '',
         nomeOperadora: guiaInfo?.nomeOperadora || '',
         registroANS: guiaInfo?.registroANS || '',
-        sequencial_item: glosa.sequencial_item || itemEncontrado?.sequencial_item || '1',
-        codigo_procedimento: itemEncontrado?.codigo_procedimento || glosa?.metadata?.codigo_procedimento || '',
+        sequencial_item: seq || itemEncontrado?.sequencial_item || '',
+        codigo_procedimento: meta.codigo_procedimento || itemEncontrado?.codigo_procedimento || '',
         descricao_procedimento: descricaoProcedimentoRecurso(glosa, itemEncontrado),
-        data_realizacao: itemEncontrado?.data_realizacao || glosa.data_identificacao || '',
+        data_realizacao: meta.data_realizacao || itemEncontrado?.data_realizacao || '',
         codigo_tabela: itemEncontrado?.codigo_tabela || glosa?.metadata?.codigo_tabela || '00',
         grau_participacao: itemEncontrado?.grau_participacao || glosa?.metadata?.grau_participacao || '00',
         valor: valorGlosa,
@@ -2261,6 +2256,7 @@ export default function Recursos() {
             cod_glosa: item.codigo_glosa,
             descricao_procedimento: item.descricao_procedimento,
             numero_guia_origem: item.numeroGuia,
+            numero_guia_operadora: item.numeroGuiaOperadora,
             senha: item.senha,
             sequencial_item: item.sequencial_item,
             codigo_procedimento: item.codigo_procedimento,
@@ -2422,7 +2418,16 @@ export default function Recursos() {
   // GERADOR DE XML DE RECURSO (SIMPLIFICADO)
   // =============================================
   const gerarXMLRecurso = async () => {
-    notify.info('Função de gerar XML disponível na aba "Gerenciar Recursos"')
+    if (gerandoXml || !recursosPendentesXml.length) return
+    setGerandoXml(true)
+    try {
+      await integracaoTissService.baixarXmlRecursoGlosa(id, conciliacao?.convenio_id, recursosPendentesXml.map(r => r.id))
+      notify.success('XML de recurso validado pelo XSD e baixado.')
+    } catch (error) {
+      notify.error(error.message || 'Não foi possível gerar o XML de recurso.')
+    } finally {
+      setGerandoXml(false)
+    }
   }
 
   // =============================================
@@ -2507,9 +2512,9 @@ export default function Recursos() {
               {recursosComProtocolo > 0 && (
                 <span className="text-xs text-green-600 bg-green-50 px-2 py-1 rounded-full flex items-center gap-1"><Check className="w-3 h-3" />{recursosComProtocolo} com protocolo</span>
               )}
-              {recursosExistentes.filter(r => r.status === 'aberto').length > 0 && (
-                <button onClick={gerarXMLRecurso} className="flex w-full items-center justify-center gap-1 rounded-lg bg-green-600 px-3 py-2 text-xs text-white hover:bg-green-700 sm:w-auto sm:py-1.5">
-                  <Download className="w-3.5 h-3.5" />Gerar XML ({recursosExistentes.filter(r => r.status === 'aberto').length})
+              {recursosPendentesXml.length > 0 && (
+                <button onClick={gerarXMLRecurso} disabled={gerandoXml} className="flex w-full items-center justify-center gap-1 rounded-lg bg-green-600 px-3 py-2 text-xs text-white hover:bg-green-700 sm:w-auto sm:py-1.5">
+                  <Download className="w-3.5 h-3.5" />{gerandoXml ? 'Validando XML…' : `Gerar XML (${recursosPendentesXml.length})`}
                 </button>
               )}
             </div>
