@@ -659,9 +659,9 @@ async function processMessage(admin: any, tenantId: string, messageId: string, a
     const transportHttpStatus = Number(queueMetadata.http_status ?? 200)
     const transportClassification = String(queueMetadata.classificacao_retorno || '').trim().toLowerCase()
     const transportBlocked = transportHttpStatus >= 400 || transportClassification === 'erro_operadora'
-    // Validação XSD antes de qualquer aplicação. Apenas a descrição de débito/crédito
-    // em um demonstrativo de pagamento admite projeção textual, revalidada no XSD.
-    // O processamento sempre usa o XML original; outros erros continuam impeditivos.
+    // Validação XSD antes de qualquer aplicação. Apenas desvios conhecidos de
+    // descrição de débito/crédito e situação de protocolo admitem projeção revalidada.
+    // O processamento usa o XML original; outros erros continuam impeditivos.
     const isSoapFault = /<(?:[A-Za-z0-9_.-]+:)?Fault\b/i.test(xml)
     const schemaValidation = normalized.tipo_mensagem === TISS_RETURN_TYPES.ERRO_NEGOCIO && isSoapFault
       ? {
