@@ -115,7 +115,9 @@ export default function BatchRecursoModule({
   onSubmit, 
   submitting = false, 
   recursosSalvos = [],
-  onRefresh = null 
+  onRefresh = null,
+  sugestaoRecurso = null,
+  onSugestaoConsumida = null
 }) {
   const [selectedMap, setSelectedMap] = useState({})
   const [formById, setFormById] = useState({})
@@ -334,6 +336,28 @@ export default function BatchRecursoModule({
     console.log('📊 Itens individuais montados:', itens.length)
     return itens
   }, [glosas, guiasInfo, formById, selectedMap, recursosSalvos, aceiteMap])
+
+  // A minuta só chega aqui após clique explícito; não seleciona a glosa,
+  // não sobrescreve justificativas existentes e não salva nada no banco.
+  useEffect(() => {
+    if (!sugestaoRecurso || loadingGuias) return
+    const item = itensIndividuais.find(i => i.glosaId === sugestaoRecurso.glosaId)
+    const texto = String(sugestaoRecurso.texto || '').trim()
+    if (!item || !texto || texto.length > 500) {
+      notify.warning('Não foi possível aplicar a minuta ao item disponível.')
+    } else if (String(formById[item.id]?.justificativa || '').trim()) {
+      notify.warning('Já existe uma justificativa para esta glosa. O texto atual foi preservado.')
+    } else {
+      setFormById(prev => ({
+        ...prev,
+        [item.id]: { ...prev[item.id], justificativa: texto }
+      }))
+      setGuiasExpandidas(prev => ({ ...prev, [item.numeroGuia]: true }))
+      setExpanded(true)
+      notify.info('Minuta preenchida. Revise o texto e selecione o item somente se desejar recursar.')
+    }
+    onSugestaoConsumida?.(null)
+  }, [sugestaoRecurso, loadingGuias, itensIndividuais, formById, onSugestaoConsumida])
 
   // LISTA DE GLOSAS PARA ACEITE
   const glosasParaAceite = useMemo(() => {

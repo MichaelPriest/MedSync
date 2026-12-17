@@ -2004,6 +2004,7 @@ export default function Recursos() {
   const [itensDisponiveis, setItensDisponiveis] = useState([])
   const [indiceItemAtual, setIndiceItemAtual] = useState(0)
   const [justificativasPorItem, _setJustificativasPorItem] = useState({})
+  const [sugestaoRecurso, setSugestaoRecurso] = useState(null)
   const [abaAtiva, setAbaAtiva] = useState('recursos')
   const [modalProtocoloOpen, setModalProtocoloOpen] = useState(false)
   const [recursoProtocolo, setRecursoProtocolo] = useState(null)
@@ -2560,7 +2561,7 @@ export default function Recursos() {
                   </div>
                 </div>
 
-                <AuditoriaGlosaContrato conciliacao={conciliacao} glosas={glosas} />
+                <AuditoriaGlosaContrato conciliacao={conciliacao} glosas={glosas} onAplicarSugestao={sugestao => setSugestaoRecurso({ ...sugestao, conciliacaoId: id })} />
 
                 <UploadXMLRecurso
                   conciliacaoId={id}
@@ -2618,6 +2619,8 @@ export default function Recursos() {
                   submitting={saving}
                   recursosSalvos={recursosExistentes}
                   onRefresh={carregarDados}
+                  sugestaoRecurso={sugestaoRecurso?.conciliacaoId === id ? sugestaoRecurso : null}
+                  onSugestaoConsumida={setSugestaoRecurso}
                 />
 
                 <div className="bg-white rounded-lg border mt-4">

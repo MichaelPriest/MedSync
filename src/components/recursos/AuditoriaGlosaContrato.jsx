@@ -1,3 +1,4 @@
+import AssistenteRecursoGlosa from './AssistenteRecursoGlosa'
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabase/client'
 import { inputAuditoriaGlosa, referenciaContratual } from '../../utils/auditoriaGlosaContrato'
@@ -37,7 +38,7 @@ async function carregarReferencias(tenantId, convenioId, inputs) {
   return { contracts: contracts || [], items: [...items.values()] }
 }
 
-export default function AuditoriaGlosaContrato({ conciliacao, glosas }) {
+export default function AuditoriaGlosaContrato({ conciliacao, glosas, onAplicarSugestao }) {
   const { tenant_id: tenantId, convenio_id: convenioId, unidade_id: unidadeId, data_competencia: competencia } = conciliacao || {}
   const inputs = useMemo(() => glosas.filter(g => !g.data_aceite && g.status !== 'aceita' && g.possui_recurso !== true)
     .map(g => inputAuditoriaGlosa(g, competencia)), [glosas, competencia])
@@ -57,6 +58,8 @@ export default function AuditoriaGlosaContrato({ conciliacao, glosas }) {
     return () => { current = false }
   }, [tenantId, convenioId, unidadeId, inputs, attempt])
   if (!inputs.length || !tenantId || !convenioId) return null
+  const rowsById = new Map(state.rows.map(row => [row.id, row]))
+  const assistantRows = inputs.map(input => !state.loading && !state.error && rowsById.has(input.id) ? rowsById.get(input.id) : input)
   const compared = state.rows.filter(r => r.status === 'comparado').length
   return (
     <details className="mb-4 rounded-lg border border-sky-200 bg-white" open>
@@ -67,6 +70,7 @@ export default function AuditoriaGlosaContrato({ conciliacao, glosas }) {
         <p className="text-xs text-gray-600">Comparação consultiva por convênio, unidade, vigência e procedimento. Não aceita glosas nem gera recursos automaticamente. Tarifa indicativa não confirma direito ao recebimento.</p>
         {state.error && <p role="alert" className="text-xs text-red-700">{state.error} <button type="button" className="underline" onClick={() => setAttempt(n => n + 1)}>Tentar novamente</button></p>}
         {state.loading && <p role="status" className="text-xs text-gray-500">Verificando contratos e tarifas…</p>}
+        {!state.loading && <AssistenteRecursoGlosa rows={assistantRows} glosas={glosas} onAplicar={onAplicarSugestao} />}
         {!state.loading && !state.error && state.rows.length > 0 && <div className="overflow-x-auto">
           <table className="w-full text-xs text-left">
             <thead className="bg-sky-50 text-gray-700"><tr>
