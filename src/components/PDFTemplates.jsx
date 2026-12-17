@@ -774,9 +774,13 @@ export const TemplatePagamentosPDF = ({ data, periodo, tenant, unidade, anexos =
 // TEMPLATE 3: RELATÓRIO DE RECURSOS EM ABERTO
 // =============================================
 export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade, anexos = [] }) => {
-  const dadosRecursos = data.filter(item => item.status === 'aberto' || item.status === 'em_analise' || item.status === 'em_recurso')
+  const dadosRecursos = data.filter(item => item.status === 'aberto' || item.status === 'em_analise' || item.status === 'em_recurso' || item.status === 'protocolado')
   const totalGeral = dadosRecursos.reduce((sum, item) => sum + normalizarNumero(item.valor_solicitado ?? item.valor_recurso), 0)
   const grupos = new Map()
+  const camposFinanceiros = ['valor_cobrado','valor_glosa_original','valor_glosa_aceito','valor_recurso','valor_recurso_deferido','valor_recurso_indeferido']
+  const financeiro = item => camposFinanceiros.map(k=>item.conciliacoes?.[k] ?? null)
+  const moeda = v => v == null ? '—' : formatarValor(normalizarNumero(v))
+  const somarCampo = (items,k) => items.some(i=>financeiro(i)[k]==null) ? null : items.reduce((s,i)=>s+normalizarNumero(financeiro(i)[k]),0)
   const esc = v => String(v ?? '').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))
   for (const item of dadosRecursos) {
     const key = JSON.stringify([item.unidades?.id || item.unidade_id, item.conciliacoes?.convenio_id || item.convenio_id, item.conciliacao_id || item.id])
@@ -846,7 +850,7 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade, anexos = [
                   <tr>
                     <th>Lote / Pré-Nota</th>
                     <th>Protocolos de recurso</th><th>Itens</th>
-                    <th class="text-right">Valor</th>
+                    ${["Faturamento","Glosa inicial","Aceito","Recurso","Deferido","Indeferido"].map(n=>`<th class="text-right">${n}</th>`).join("")}<th class="text-right">Em aberto</th>
                     <th>Data Apresentação</th>
                     <th>Previsão Pagamento</th>
                   </tr>
@@ -854,12 +858,12 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade, anexos = [
                 <tbody>
                   ${competencia.itens.map(item => {
                     const original = item.item_original
-                    const previsoes = original.previsoes.map(d=>{const p=getStatusPrevisao(d);return `<span class="${p.class}">${esc(p.text)}</span>`}).join('<br>')
+                    const previsoes = original.previsoes.map(d=>{const p=getStatusPrevisao(d);return `<span class="${p.class}">${esc(formatarData(d))+' · '+esc(p.text)}</span>`}).join('<br>')
                     return `
                       <tr>
                         <td><strong>${esc(item.numero_lote)}</strong></td>
                         <td>${original.protocolos.map(esc).join('<br>') || 'Não informado'}${original.sem_protocolo && original.protocolos.length ? '<br>Parcial' : ''}</td><td>${original.quantidade_itens}</td>
-                        <td class="text-right">${formatarValor(item.valor_solicitado)}</td>
+                        ${financeiro(original).map(v=>`<td class="text-right">${moeda(v)}</td>`).join("")}<td class="text-right">${formatarValor(item.valor_solicitado)}</td>
                         <td>${original.apresentacoes.map(d=>esc(formatarData(d))).join('<br>') || '—'}</td>
                         <td>${previsoes || 'Sem previsão'}${original.sem_previsao && previsoes ? '<br>Parcial sem previsão' : ''}</td>
                       </tr>
@@ -869,7 +873,7 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade, anexos = [
                 <tfoot>
                   <tr>
                     <td colspan="3" class="text-right"><strong>Subtotal</strong></td>
-                    <td class="text-right"><strong>${formatarValor(competencia.total)}</strong></td>
+                    ${camposFinanceiros.map((_,k)=>`<td class="text-right">${moeda(somarCampo(competencia.itens.map(i=>i.item_original),k))}</td>`).join("")}<td class="text-right"><strong>${formatarValor(competencia.total)}</strong></td>
                     <td colspan="2"></td>
                   </tr>
                 </tfoot>
@@ -985,7 +989,8 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade, anexos = [
         
         .footer { margin-top: 25px; padding-top: 15px; border-top: 1px solid #e2e8f0; text-align: center; color: #94a3b8; font-size: 12px; }
         
-        @media print { body { background: white; padding: 20px; } .header { background: #7c3aed; } }
+        @page { size: A4 landscape; margin: 8mm; }
+        @media print { body { background: white; padding: 0; } table { font-size: 8px; } th, td { padding: 4px; } tr { break-inside: avoid; } tfoot { display: table-row-group; } .header { background: #7c3aed; } }
       </style>
     </head>
     <body onload="window.print(); setTimeout(() => window.close(), 1000);">
@@ -1005,7 +1010,7 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade, anexos = [
 
       <div class="resumo">
         <h3>📊 Resumo Geral</h3>
-        <div class="resumo-grid">
+        <div class="resumo-grid">${camposFinanceiros.map((_,k)=>`<div class="resumo-card"><div class="label">${["Faturamento","Glosa inicial","Aceito","Recurso","Deferido","Indeferido"][k]}</div><div class="value">${moeda(somarCampo(lotes,k))}</div></div>`).join("")}
           <div class="resumo-card">
             <div class="label">Total de Lotes</div>
             <div class="value">${lotes.length}</div>
