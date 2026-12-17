@@ -1,3 +1,4 @@
+import { calcularPrevisaoPagamentoConvenio } from '../../lib/operacao/prazosConvenio'
 // =============================================
 // ARQUIVO: Dashboard.jsx (COMPLETO E CORRIGIDO - EVOLUÇÃO DO FATURAMENTO)
 // =============================================
@@ -1464,12 +1465,14 @@ const buscarDadosSemPeriodo = async (tenantId, unidadeId, convenioId) => {
         valor_solicitado,
         status,
         numero_protocolo,
+        data_envio,
+        data_protocolo,
         justificativa,
         created_at,
         conciliacao_id,
         unidades (id, nome),
         glosas (valor, descricao),
-        conciliacoes!inner(convenio_id, numero_lote, data_competencia, convenios(id, nome))
+        conciliacoes!inner(convenio_id, numero_lote, data_competencia, convenios(id, nome, prazo_pagamento_dias))
       `)
       .eq('tenant_id', tenantId)
       .in('status', ['aberto', 'em_analise'])
@@ -1888,12 +1891,14 @@ export default function Dashboard() {
         valor_solicitado,
         status,
         numero_protocolo,
+        data_envio,
+        data_protocolo,
         justificativa,
         created_at,
         conciliacao_id,
         unidades (id, nome),
         glosas (valor, descricao),
-        conciliacoes!inner(convenio_id, numero_lote, data_competencia, convenios(id, nome))
+        conciliacoes!inner(convenio_id, numero_lote, data_competencia, convenios(id, nome, prazo_pagamento_dias))
       `)
       .eq('tenant_id', tenantId)
       .in('status', statusList)
@@ -3159,6 +3164,9 @@ function RecursosAbertosPreview({ data, periodo, tenant, unidade }) {
   const moeda = v => Number(v || 0).toLocaleString('pt-BR', {style:'currency',currency:'BRL'})
   const valor = r => Number(r.valor_solicitado || 0)
   const protocolo = r => String(r.numero_protocolo || '').trim()
+  const previsao = r => protocolo(r) ? calcularPrevisaoPagamentoConvenio(r.conciliacoes?.convenios, String(r.data_protocolo || r.data_envio || '').slice(0,10)) : ''
+  const hoje = new Date().toLocaleDateString('sv-SE', {timeZone:'America/Sao_Paulo'})
+  const dataBR = d => d ? d.split('-').reverse().join('/') : 'Sem previsão'
   const dias = r => { const d = Date.parse(r.created_at); return Number.isFinite(d) ? Math.max(0,Math.floor((Date.now()-d)/86400000)) : null }
   const aging = r => { const d = dias(r); return d === null ? 'Sem data' : d <= 30 ? '0–30' : d <= 60 ? '31–60' : d <= 90 ? '61–90' : d <= 120 ? '91–120' : '120+' }
   const faixas = ['0–30','31–60','61–90','91–120','120+','Sem data']
@@ -3179,12 +3187,12 @@ function RecursosAbertosPreview({ data, periodo, tenant, unidade }) {
   }
   const exportar = () => {
     const cell = v => '"' + String(v ?? '').replace(/^[=+@-]/,"'$&").replace(/"/g,'""') + '"'
-    const csv = [['Unidade','Convenio','Lote','Protocolo recurso','Valor solicitado','Status','Data cadastro','Dias em aberto'],...rows.map(r=>[r.unidades?.nome,r.conciliacoes?.convenios?.nome,r.conciliacoes?.numero_lote,protocolo(r),valor(r).toFixed(2).replace('.',','),r.status,r.created_at,dias(r)])].map(r=>r.map(cell).join(';')).join('\r\n')
+    const csv = [['Unidade','Convenio','Lote','Protocolo recurso','Valor solicitado','Status','Data cadastro','Dias em aberto','Previsão de pagamento'],...rows.map(r=>[r.unidades?.nome,r.conciliacoes?.convenios?.nome,r.conciliacoes?.numero_lote,protocolo(r),valor(r).toFixed(2).replace('.',','),r.status,r.created_at,dias(r),previsao(r)])].map(r=>r.map(cell).join(';')).join('\r\n')
     const url = URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}))
     const a = document.createElement('a'); a.href=url; a.download='recursos-abertos.csv'; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000)
   }
   return <div className="space-y-4">
-    <p className="text-sm text-gray-500">Carteira atual • Contagem por lote vinculado. Um lote pode aparecer em mais de uma faixa ou situação de protocolo. Aging por cadastro dos itens.</p>
+    <p className="text-sm text-gray-500">Carteira atual • Contagem por lote vinculado. Um lote pode aparecer em mais de uma faixa ou situação de protocolo. Aging por cadastro dos itens. Previsão estimada pelo prazo de pagamento do convênio e data de protocolo ou envio.</p>
     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
       {[['Valor solicitado',moeda(total)],['Lotes em recurso',contarLotes(rows)],['Lotes com protocolo',contarLotes(rows.filter(r=>protocolo(r)))],['Lotes sem protocolo',contarLotes(rows.filter(r=>!protocolo(r)))]].map(([label,v])=><div key={label} className="border rounded-xl p-3"><p className="text-xs text-gray-500">{label}</p><p className="font-bold text-lg">{v}</p></div>)}
     </div>
@@ -3192,10 +3200,10 @@ function RecursosAbertosPreview({ data, periodo, tenant, unidade }) {
       <input aria-label="Buscar recursos" className="border rounded-lg p-2 flex-1" placeholder="Buscar protocolo, lote, convênio..." value={busca} onChange={e=>setBusca(e.target.value)}/>
       <select aria-label="Protocolo" className="border rounded-lg p-2" value={filtro} onChange={e=>setFiltro(e.target.value)}><option value="todos">Todos</option><option value="com">Com protocolo</option><option value="sem">Sem protocolo</option></select>
       <button className="border rounded-lg p-2" onClick={exportar}>Exportar CSV</button>
-      <PrintPDFButton template="recursos" data={rows} periodo={periodo} tenant={tenant} unidade={unidade}/>
+      <PrintPDFButton template="recursos" data={rows.map(r=>({...r,data_previsao_pagamento:previsao(r),data_apresentacao:r.data_protocolo || r.data_envio}))} periodo={periodo} tenant={tenant} unidade={unidade}/>
     </div>
     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">{faixas.map(f=>{const rs=rows.filter(r=>aging(r)===f);return <button key={f} onClick={()=>setFaixa(faixa===f?'todos':f)} className={'border rounded-lg p-2 text-left '+(faixa===f?'border-indigo-500 bg-indigo-50':'')}><div className="text-xs">{f} dias · {contarLotes(rs)} lote(s)</div><strong>{moeda(rs.reduce((s,r)=>s+valor(r),0))}</strong></button>})}</div>
-    {Array.from(grupos.entries()).map(([key,rs])=><details key={key} className="border rounded-xl p-3"><summary className="cursor-pointer"><strong>{rs[0].conciliacoes?.numero_lote || 'Lote não informado'}</strong> · {rs[0].unidades?.nome || 'Sem unidade'} · {rs[0].conciliacoes?.convenios?.nome || 'Convênio não informado'} <span className="float-right font-semibold">{moeda(rs.reduce((s,r)=>s+valor(r),0))}</span><div className="text-xs text-gray-500">{rs.length} item(ns) · Protocolos: {[...new Set(rs.map(protocolo).filter(Boolean))].join(', ') || 'Sem protocolo'}</div></summary><div className="mt-2 divide-y">{rs.map(r=><div key={r.id} className="py-2 text-sm">{r.conciliacoes?.numero_lote || 'Lote não informado'} · {r.glosas?.descricao || 'Motivo não informado'} · {moeda(valor(r))}</div>)}</div></details>)}
+    {Array.from(grupos.entries()).map(([key,rs])=><details key={key} className="border rounded-xl p-3"><summary className="cursor-pointer"><strong>{rs[0].conciliacoes?.numero_lote || 'Lote não informado'}</strong> · {rs[0].unidades?.nome || 'Sem unidade'} · {rs[0].conciliacoes?.convenios?.nome || 'Convênio não informado'} <span className="float-right font-semibold">{moeda(rs.reduce((s,r)=>s+valor(r),0))}</span><div className="text-xs text-gray-500">{rs.length} item(ns) · Protocolos: {[...new Set(rs.map(protocolo).filter(Boolean))].join(', ') || 'Sem protocolo'}</div></summary><div className="mt-2 divide-y">{rs.map(r=><div key={r.id} className="py-2 text-sm">{r.conciliacoes?.numero_lote || 'Lote não informado'} · {r.glosas?.descricao || 'Motivo não informado'} · {moeda(valor(r))} · <span className={previsao(r) && previsao(r)<hoje ? 'text-red-600 font-semibold' : 'text-gray-600'}>Previsão: {dataBR(previsao(r))}{previsao(r) && previsao(r)<hoje ? ' (atrasado)' : ''}</span></div>)}</div></details>)}
     {!rows.length && <p className="text-center text-gray-500">Nenhum recurso encontrado.</p>}
   </div>
 }
