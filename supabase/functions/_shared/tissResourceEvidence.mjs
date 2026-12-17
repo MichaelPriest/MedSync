@@ -62,9 +62,9 @@ export function groupResourceItems(items) {
     const modes = unique(group.items.map(i => i.escopoRecurso || 'item'))
     if (modes.length !== 1) err('A mesma guia contém escopos incompatíveis. Revise o demonstrativo original.')
     if (modes[0] !== 'guia') return { ...group, mode:'item', reasons:[] }
-    const totals = unique(group.items.map(i => cents(i.valorGlosaGuia)))
+    const totals = group.items.map(i => cents(i.valorGlosaGuia))
     const sourceReasons = group.items.map(i => unique(i.codigosGlosaGuia || []).sort().join('|'))
-    if (totals.length !== 1 || !(Number(totals[0]) > 0) || unique(sourceReasons).length !== 1 || !sourceReasons[0]) err('Motivo ou total integral da guia divergente.')
+    if (!(totals[0] > 0) || totals.some(total => total !== totals[0]) || !sourceReasons[0] || sourceReasons.some(reason => reason !== sourceReasons[0])) err('Motivo ou total integral da guia divergente.')
     if (group.items.reduce((sum,i)=>sum+cents(i.valorRecursado),0) !== Number(totals[0])) err('Recurso de guia completa exige selecionar o valor integral glosado da guia; não é permitido enviar apenas parte.')
     const justification = unique(group.items.map(i => text(i.justificativa))).join(' | ')
     if (!justification || justification.length > 500) err('Justificativas da guia completa devem totalizar até 500 caracteres. Revise os textos.')
