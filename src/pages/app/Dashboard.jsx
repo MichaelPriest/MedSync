@@ -3171,6 +3171,10 @@ function RecursosAbertosPreview({ data, periodo, tenant, unidade }) {
   const [busca, setBusca] = useState('')
   const [filtro, setFiltro] = useState('todos')
   const [faixa, setFaixa] = useState('todos')
+  const [operadora, setOperadora] = useState('')
+  const [unidadeFiltro, setUnidadeFiltro] = useState('')
+  const [competencia, setCompetencia] = useState('')
+  const opcoes = fn => [...new Set((data || []).map(fn).filter(Boolean))].sort()
   const moeda = v => Number(v || 0).toLocaleString('pt-BR', {style:'currency',currency:'BRL'})
   const valor = r => Number(r.valor_solicitado || 0)
   const protocolo = r => String(r.numero_protocolo || '').trim()
@@ -3183,11 +3187,14 @@ function RecursosAbertosPreview({ data, periodo, tenant, unidade }) {
   const rows = (data || []).filter(r => {
     const p = protocolo(r)
     const texto = [p,r.unidades?.nome,r.conciliacoes?.convenios?.nome,r.conciliacoes?.numero_lote].join(' ').toLowerCase()
-    return texto.includes(busca.toLowerCase()) && (filtro === 'todos' || (filtro === 'com' ? !!p : !p)) && (faixa === 'todos' || aging(r) === faixa)
+    return (!operadora || r.conciliacoes?.convenios?.nome === operadora) && (!unidadeFiltro || r.unidades?.nome === unidadeFiltro) && (!competencia || String(r.conciliacoes?.data_competencia || '').slice(0,7) === competencia) && texto.includes(busca.toLowerCase()) && (filtro === 'todos' || (filtro === 'com' ? !!p : !p)) && (faixa === 'todos' || aging(r) === faixa)
   })
   const loteKey = r => JSON.stringify([r.unidades?.id, r.conciliacoes?.convenio_id, r.conciliacao_id || r.id])
   const contarLotes = rs => new Set(rs.map(loteKey)).size
   const total = rows.reduce((s,r)=>s+valor(r),0)
+  const vencido = rows.filter(r=>previsao(r) && previsao(r)<hoje).reduce((s,r)=>s+valor(r),0)
+  const aVencer = rows.filter(r=>previsao(r) && previsao(r)>=hoje).reduce((s,r)=>s+valor(r),0)
+  const semPrevisao = rows.filter(r=>!previsao(r)).reduce((s,r)=>s+valor(r),0)
   const grupos = new Map()
   for (const r of rows) {
     const p = protocolo(r)
@@ -3206,7 +3213,9 @@ function RecursosAbertosPreview({ data, periodo, tenant, unidade }) {
     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
       {[['Valor solicitado',moeda(total)],['Lotes em recurso',contarLotes(rows)],['Lotes com protocolo',contarLotes(rows.filter(r=>protocolo(r)))],['Lotes sem protocolo',contarLotes(rows.filter(r=>!protocolo(r)))]].map(([label,v])=><div key={label} className="border rounded-xl p-3"><p className="text-xs text-gray-500">{label}</p><p className="font-bold text-lg">{v}</p></div>)}
     </div>
+    <div className="grid grid-cols-3 gap-2">{[['Vencido estimado',vencido],['A vencer',aVencer],['Sem previsão',semPrevisao]].map(([label,v])=><div key={label} className="border rounded-xl p-3"><p className="text-xs text-gray-500">{label}</p><strong>{moeda(v)}</strong></div>)}</div>
     <div className="flex flex-wrap gap-2">
+      {[['Operadora',operadora,setOperadora,opcoes(r=>r.conciliacoes?.convenios?.nome)],['Unidade',unidadeFiltro,setUnidadeFiltro,opcoes(r=>r.unidades?.nome)],['Competência',competencia,setCompetencia,opcoes(r=>String(r.conciliacoes?.data_competencia || '').slice(0,7))]].map(([label,v,set,opts])=><select key={label} aria-label={label} className="border rounded-lg p-2" value={v} onChange={e=>set(e.target.value)}><option value="">{label}: todas</option>{opts.map(o=><option key={o} value={o}>{o}</option>)}</select>)}
       <input aria-label="Buscar recursos" className="border rounded-lg p-2 flex-1" placeholder="Buscar protocolo, lote, convênio..." value={busca} onChange={e=>setBusca(e.target.value)}/>
       <select aria-label="Protocolo" className="border rounded-lg p-2" value={filtro} onChange={e=>setFiltro(e.target.value)}><option value="todos">Todos</option><option value="com">Com protocolo</option><option value="sem">Sem protocolo</option></select>
       <button className="border rounded-lg p-2" onClick={exportar}>Exportar CSV</button>
