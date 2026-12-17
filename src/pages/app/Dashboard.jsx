@@ -3153,9 +3153,9 @@ export default function Dashboard() {
 
 
 function RecursosAbertosPreview({ data, periodo, tenant, unidade }) {
-  const [busca, setBusca] = React.useState('')
-  const [filtro, setFiltro] = React.useState('todos')
-  const [faixa, setFaixa] = React.useState('todos')
+  const [busca, setBusca] = useState('')
+  const [filtro, setFiltro] = useState('todos')
+  const [faixa, setFaixa] = useState('todos')
   const moeda = v => Number(v || 0).toLocaleString('pt-BR', {style:'currency',currency:'BRL'})
   const valor = r => Number(r.valor_solicitado || 0)
   const protocolo = r => String(r.numero_protocolo || '').trim()
