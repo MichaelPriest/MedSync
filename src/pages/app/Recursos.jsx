@@ -2289,11 +2289,7 @@ export default function Recursos() {
       }
 
       if (valorTotalLote > 0) {
-        const { error: protocoloError } = await supabase
-          .from('conciliacoes')
-          .update({ protocolo: protocoloGeral })
-          .eq('id', id)
-        if (protocoloError) throw protocoloError
+        // O protocolo do recurso não substitui o protocolo de faturamento.
         await recalcularRecursosConciliacao(supabase, id)
       }
 
