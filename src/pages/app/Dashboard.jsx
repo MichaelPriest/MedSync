@@ -1481,7 +1481,7 @@ const buscarDadosSemPeriodo = async (tenantId, unidadeId, convenioId) => {
         created_at,
         conciliacao_id,
         unidades (id, nome),
-        glosas (valor, descricao, codigo_glosa, guia_tiss_id, metadata, guias_tiss(id, numero_guia_prestador, numero_guia_operadora, nome_beneficiario)),
+        glosas (valor, descricao, codigo_glosa, guia_tiss_id, metadata),
         conciliacoes!inner(convenio_id, numero_lote, data_competencia, convenios(*))
       `)
       .eq('tenant_id', tenantId)
@@ -1496,6 +1496,17 @@ const buscarDadosSemPeriodo = async (tenantId, unidadeId, convenioId) => {
     }
     
     const recursos = await seguro('recursos', () => paginarDashboard(queryRecursos))
+    // Enriquecimento opcional: falha na consulta de guias não impede a carteira.
+    const idsGuias = [...new Set(recursos.map(r=>r.glosas?.guia_tiss_id).filter(Boolean))]
+    const guiasMap = new Map()
+    try {
+      for(let i=0;i<idsGuias.length;i+=100){
+        const {data,error}=await supabase.from('guias_tiss').select('id, numero_guia_prestador, numero_guia_operadora, nome_beneficiario').eq('tenant_id',tenantId).in('id',idsGuias.slice(i,i+100))
+        if(error) throw error
+        for(const g of data || []) guiasMap.set(g.id,g)
+      }
+    } catch(error){console.warn('Detalhamento de guias indisponível',error)}
+    for(const r of recursos) if(r.glosas) r.glosas={...r.glosas,guias_tiss:guiasMap.get(r.glosas.guia_tiss_id)}
     
     // Buscar conciliações SEM nota fiscal (sem filtro de data)
     let queryNotas = supabase
