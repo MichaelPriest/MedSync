@@ -22,7 +22,7 @@ import { applyResourceReturnGroups } from '../_shared/tissResourceApplication.ts
 
 const ADMIN_ROLES = ['admin_grupo']
 const STORAGE_BUCKET = 'anexos'
-const PROCESSOR_VERSION = '2026-12-16.5'
+const PROCESSOR_VERSION = '2026-12-17.1'
 const nowIso = () => new Date().toISOString()
 const asNumber = (value: unknown) => Number.isFinite(Number(value)) ? Number(value) : 0
 const asObject = (value: unknown): Record<string, any> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, any> : {}
@@ -320,18 +320,38 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any, opti
   // Nunca inventa uma glosa genérica pelo saldo entre informado e liberado.
   // Só materializa itens que tenham valor e origem/código identificável no XML.
   const glosaItems = glosaBlocked ? [] : detailedGlosas
+  // A descrição do procedimento e o motivo de glosa pertencem a domínios diferentes.
+  // Consulta o catálogo ANS somente para os códigos dos itens que podem ser materializados.
+  const codigosGlosa = [...new Set(glosaItems.map(item => String(item?.codigo_glosa || '').trim()).filter(Boolean))]
+  const descricaoPorCodigo = new Map<string, string>()
+  for (let i = 0; i < codigosGlosa.length; i += 100) {
+    const { data, error } = await admin.from('glosas_ans').select('codigo,descricao').in('codigo', codigosGlosa.slice(i, i + 100))
+    if (error) {
+      console.warn('Catálogo de motivos de glosa ANS indisponível; usando descrição explícita ou código TISS.')
+      continue
+    }
+    for (const row of data || []) {
+      const descricao = String(row.descricao || '').trim()
+      if (descricao) descricaoPorCodigo.set(String(row.codigo || '').trim(), descricao)
+    }
+  }
   const inserts: any[] = []
   for (const raw of glosaItems) {
     const item = asObject(raw)
     const key = semanticGlosaKey(item, normalized.numero_protocolo)
     if (!key || existingKeys.has(key)) continue
     existingKeys.add(key)
+    const codigoGlosa = String(item.codigo_glosa || '').trim()
+    const descricaoCatalogo = descricaoPorCodigo.get(codigoGlosa) || ''
+    const descricaoXml = String(item.descricao_glosa || '').trim()
+    const descricaoProcedimento = String(item.descricao_procedimento || '').trim()
+    const motivoGlosa = descricaoCatalogo || (descricaoXml && descricaoXml !== descricaoProcedimento ? descricaoXml : '') || (codigoGlosa ? `Glosa TISS ${codigoGlosa}` : 'Glosa informada no demonstrativo TISS')
     inserts.push({
       tenant_id: queue.tenant_id, conciliacao_id: conciliation.id, unidade_id: conciliation.unidade_id,
       convenio_id: queue.convenio_id, guia_tiss_id: guideIdForGlosa(guideResult.idsByKey, item),
       codigo_glosa: item.codigo_glosa || null,
-      descricao: item.descricao_glosa || item.descricao_procedimento || null,
-      motivo: item.codigo_glosa ? `Glosa TISS ${item.codigo_glosa}` : (item.descricao_glosa || 'Glosa informada no demonstrativo TISS'),
+      descricao: motivoGlosa,
+      motivo: motivoGlosa,
       valor: Math.max(0, asNumber(item.valor_glosa)), status: 'pendente',
       data_identificacao: validDate(payload.data_emissao) || new Date().toISOString().slice(0, 10),
       metadata: {
@@ -341,6 +361,7 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any, opti
         numero_guia_prestador: item.numero_guia_prestador || null, numero_guia_operadora: item.numero_guia_operadora || null,
         codigo_tabela: item.codigo_tabela || null, codigo_procedimento: item.codigo_procedimento || null,
         codigo_glosa: item.codigo_glosa || null, descricao_glosa: item.descricao_glosa || null,
+        descricao_glosa_catalogo: descricaoCatalogo || null, descricao_procedimento: descricaoProcedimento || null,
         valor_informado: asNumber(item.valor_informado), valor_processado: asNumber(item.valor_processado),
         valor_liberado: asNumber(item.valor_liberado), sem_detalhamento: false,
       },
