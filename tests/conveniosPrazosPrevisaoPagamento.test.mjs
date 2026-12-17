@@ -11,6 +11,7 @@ import {
 const convenios = fs.readFileSync(new URL('../src/pages/app/Convenios.jsx', import.meta.url), 'utf8')
 const nova = fs.readFileSync(new URL('../src/pages/app/NovaConciliacao.jsx', import.meta.url), 'utf8')
 const migration = fs.readFileSync(new URL('../supabase/migrations/20261002203000_convenios_prazos_limites_previsao_pagamento.sql', import.meta.url), 'utf8')
+const resourcePaymentMigration = fs.readFileSync(new URL('../supabase/migrations/20261217150000_convenios_prazo_pagamento_recurso.sql', import.meta.url), 'utf8')
 const minimumMigration = fs.readFileSync(new URL('../supabase/migrations/20261006164500_convenios_faturamento_minimo_contratual.sql', import.meta.url), 'utf8')
 const unitMinimumMigration = fs.readFileSync(new URL('../supabase/migrations/20261006203000_convenios_unidades_faturamento_minimo.sql', import.meta.url), 'utf8')
 
@@ -39,7 +40,11 @@ test('snapshot preserva prazos e limites usados pela conciliação', () => {
 })
 
 test('cadastro geral do convênio permite editar prazos e limites', () => {
-  assert.match(convenios, /Prazo de pagamento \(dias\)/)
+  assert.match(convenios, /Prazo de pagamento inicial \(dias\)/)
+  assert.match(convenios, /Prazo de pagamento de recurso \(dias\)/)
+  assert.match(convenios, /value=\{formData\.prazo_pagamento_dias\}/)
+  assert.match(convenios, /value=\{formData\.prazo_pagamento_recurso_dias\}/)
+  assert.match(convenios, /prazo_pagamento_recurso_dias: formData\.prazo_pagamento_recurso_dias === '' \? null : Number\(formData\.prazo_pagamento_recurso_dias\)/)
   assert.match(convenios, /Prazo para recurso de glosa \(dias\)/)
   assert.match(convenios, /Limite de glosa \(%\)/)
   assert.match(convenios, /Limite diferença de pagamento \(%\)/)
@@ -119,4 +124,10 @@ test('migration cria overrides por unidade e configura Salto e Itu', () => {
   assert.match(unitMinimumMigration, /'faturamento_minimo_mensal', v_minimo/)
   assert.match(unitMinimumMigration, /'faturamento_minimo_origem', v_minimo_origem/)
   assert.match(unitMinimumMigration, /'procedimentos_fora_faturamento_minimo'/)
+})
+
+
+test('migration separa prazo de pagamento do recurso e valida seu intervalo', () => {
+  assert.match(resourcePaymentMigration, /add column if not exists prazo_pagamento_recurso_dias integer/)
+  assert.match(resourcePaymentMigration, /prazo_pagamento_recurso_dias between 1 and 3650/)
 })

@@ -1,3 +1,4 @@
+import { calcularPrevisaoPagamentoConvenio } from '../../lib/operacao/prazosConvenio'
 // =============================================
 // ARQUIVO: Dashboard.jsx (COMPLETO E CORRIGIDO - EVOLUÇÃO DO FATURAMENTO)
 // =============================================
@@ -1392,7 +1393,20 @@ const enriquecerGlosasComConciliacoes = async (glosas = []) => {
 // =============================================
 // FUNÇÃO: buscar dados SEM filtro de período para os modais
 // =============================================
+const paginarDashboard = async query => {
+    const rows = []
+    const ordered = query.order('id')
+    for (let offset = 0; ; offset += 500) {
+      const { data, error } = await ordered.range(offset, offset + 499)
+      if (error) throw error
+      rows.push(...(data || []))
+      if ((data || []).length < 500) return rows
+    }
+  }
+
 const buscarDadosSemPeriodo = async (tenantId, unidadeId, convenioId) => {
+  const erros = {}
+  const seguro = async (chave, fn) => { try { return await fn() } catch (error) { console.error('Erro no atalho '+chave, error); erros[chave] = true; return [] } }
   try {
     // Buscar TODAS as glosas pendentes (sem filtro de data)
     let queryGlosas = supabase
@@ -1420,9 +1434,7 @@ const buscarDadosSemPeriodo = async (tenantId, unidadeId, convenioId) => {
       queryGlosas = queryGlosas.eq('convenio_id', convenioId)
     }
     
-    const { data: glosas, error: glosasError } = await queryGlosas
-    if (glosasError) throw glosasError
-    const glosasComLotes = await enriquecerGlosasComConciliacoes(glosas || [])
+    const glosasComLotes = await seguro('glosas', async () => enriquecerGlosasComConciliacoes(await paginarDashboard(queryGlosas)))
     
     // Buscar TODAS as conciliações pendentes (sem filtro de data)
     let queryConciliacoes = supabase
@@ -1453,8 +1465,7 @@ const buscarDadosSemPeriodo = async (tenantId, unidadeId, convenioId) => {
       queryConciliacoes = queryConciliacoes.eq('convenio_id', convenioId)
     }
     
-    const { data: conciliacoes, error: conciliacoesError } = await queryConciliacoes
-    if (conciliacoesError) throw conciliacoesError
+    const conciliacoes = await seguro('pagamentos', () => paginarDashboard(queryConciliacoes))
     
     // Buscar TODOS os recursos em aberto (sem filtro de data)
     let queryRecursos = supabase
@@ -1464,15 +1475,17 @@ const buscarDadosSemPeriodo = async (tenantId, unidadeId, convenioId) => {
         valor_solicitado,
         status,
         numero_protocolo,
+        data_envio,
+        data_protocolo,
         justificativa,
         created_at,
         conciliacao_id,
         unidades (id, nome),
-        glosas (valor, descricao),
-        conciliacoes!inner(convenio_id)
+        glosas (valor, descricao, codigo_glosa, guia_tiss_id, metadata),
+        conciliacoes!inner(convenio_id, numero_lote, protocolo, data_competencia, valor_cobrado, valor_glosa_original, valor_glosa_aceito, valor_recurso, valor_recurso_deferido, valor_recurso_indeferido, valor_recurso_em_aberto, convenios(*))
       `)
       .eq('tenant_id', tenantId)
-      .in('status', ['aberto', 'em_analise'])
+      .in('status', ['aberto', 'em_analise', 'protocolado'])
       .order('created_at', { ascending: false })
     
     if (unidadeId) {
@@ -1482,8 +1495,18 @@ const buscarDadosSemPeriodo = async (tenantId, unidadeId, convenioId) => {
       queryRecursos = queryRecursos.eq('conciliacoes.convenio_id', convenioId)
     }
     
-    const { data: recursos, error: recursosError } = await queryRecursos
-    if (recursosError) throw recursosError
+    const recursos = await seguro('recursos', () => paginarDashboard(queryRecursos))
+    // Enriquecimento opcional: falha na consulta de guias não impede a carteira.
+    const idsGuias = [...new Set(recursos.map(r=>r.glosas?.guia_tiss_id).filter(Boolean))]
+    const guiasMap = new Map()
+    try {
+      for(let i=0;i<idsGuias.length;i+=100){
+        const {data,error}=await supabase.from('guias_tiss').select('id, numero_guia_prestador, numero_guia_operadora, nome_beneficiario').eq('tenant_id',tenantId).in('id',idsGuias.slice(i,i+100))
+        if(error) throw error
+        for(const g of data || []) guiasMap.set(g.id,g)
+      }
+    } catch(error){console.warn('Detalhamento de guias indisponível',error)}
+    for(const r of recursos) if(r.glosas) r.glosas={...r.glosas,guias_tiss:guiasMap.get(r.glosas.guia_tiss_id)}
     
     // Buscar conciliações SEM nota fiscal (sem filtro de data)
     let queryNotas = supabase
@@ -1509,11 +1532,11 @@ const buscarDadosSemPeriodo = async (tenantId, unidadeId, convenioId) => {
       queryNotas = queryNotas.eq('convenio_id', convenioId)
     }
     
-    const { data: concNotas, error: concNotasError } = await queryNotas
-    if (concNotasError) throw concNotasError
+    const concNotas = await seguro('notas', () => paginarDashboard(queryNotas))
     
     const semNota = (concNotas || []).filter(conc => {
-      const metadata = typeof conc.metadata === 'string' ? JSON.parse(conc.metadata || '{}') : conc.metadata || {}
+      let metadata = conc.metadata || {}
+      if (typeof metadata === 'string') { try { metadata = JSON.parse(metadata) } catch { erros.notas = true; return false } }
       const notaFiscal = metadata?.nota_fiscal
       if (!notaFiscal) return true
       const temNumero = notaFiscal.numero && notaFiscal.numero.toString().trim() !== ''
@@ -1522,9 +1545,11 @@ const buscarDadosSemPeriodo = async (tenantId, unidadeId, convenioId) => {
     })
     
     // Buscar conciliações SEM protocolo (sem filtro de data)
-    const semProtocolo = (conciliacoes || []).filter(conc => !conc.protocolo || conc.protocolo.trim() === '')
+    const semProtocolo = (conciliacoes || []).filter(conc => !conc.protocolo || String(conc.protocolo).trim() === '')
     
+    if (erros.pagamentos) erros.protocolos = true
     return {
+      erros,
       glosas: glosasComLotes || [],
       conciliacoesPendentes: conciliacoes || [],
       recursos: recursos || [],
@@ -1889,12 +1914,14 @@ export default function Dashboard() {
         valor_solicitado,
         status,
         numero_protocolo,
+        data_envio,
+        data_protocolo,
         justificativa,
         created_at,
         conciliacao_id,
         unidades (id, nome),
         glosas (valor, descricao),
-        conciliacoes!inner(convenio_id)
+        conciliacoes!inner(convenio_id, numero_lote, protocolo, data_competencia, valor_cobrado, valor_glosa_original, valor_glosa_aceito, valor_recurso, valor_recurso_deferido, valor_recurso_indeferido, valor_recurso_em_aberto, convenios(*))
       `)
       .eq('tenant_id', tenantId)
       .in('status', statusList)
@@ -2093,16 +2120,6 @@ export default function Dashboard() {
     return resultado
   }
 
-  const paginarDashboard = async query => {
-    const rows = []
-    const ordered = query.order('id')
-    for (let offset = 0; ; offset += 500) {
-      const { data, error } = await ordered.range(offset, offset + 499)
-      if (error) throw error
-      rows.push(...(data || []))
-      if ((data || []).length < 500) return rows
-    }
-  }
 
   const buscarTotaisGerais = async (tenantId, unidadeId) => {
       let queryGlosas = supabase
@@ -2142,9 +2159,9 @@ export default function Dashboard() {
       
       let queryRecursos = supabase
         .from('recursos')
-        .select('id, conciliacoes!inner(convenio_id)', { count: 'exact' })
+        .select('id, conciliacao_id, conciliacoes!inner(convenio_id)', { count: 'exact' })
         .eq('tenant_id', tenantId)
-        .in('status', ['aberto', 'em_analise'])
+        .in('status', ['aberto', 'em_analise', 'protocolado'])
       
       if (unidadeId) {
         queryRecursos = queryRecursos.eq('unidade_id', unidadeId)
@@ -2155,7 +2172,7 @@ export default function Dashboard() {
       
       const recursos = await paginarDashboard(queryRecursos)
       
-      const totalRecursos = recursos?.length || 0
+      const totalRecursos = new Set((recursos || []).map(r => r.conciliacao_id || r.id)).size
       
       let queryNotas = supabase
         .from('conciliacoes')
@@ -2355,7 +2372,7 @@ export default function Dashboard() {
         buscarStats(tenantId, unidadeId),
         buscarConciliacoesRecentes(tenantId, unidadeId, 5),
         buscarGlosasRecentes(tenantId, unidadeId, 10),
-        buscarRecursos(tenantId, unidadeId, ['aberto', 'em_analise']),
+        buscarRecursos(tenantId, unidadeId, ['aberto', 'em_analise', 'protocolado']),
         buscarFaturamentoPorConvenio(tenantId, unidadeId),
         buscarFaturamentoPorUnidade(tenantId),
         buscarEvolucaoMensal(tenantId, unidadeId),
@@ -2460,6 +2477,14 @@ export default function Dashboard() {
   }
 
   const handleQuickStatClick = (type) => {
+    if (dadosModais.erros?.[type]) {
+      setModalTitle('Falha ao carregar detalhes')
+      setModalNavigateTo(null)
+      setModalPrintButton(null)
+      setModalContent(<p className="p-4 text-red-700">Não foi possível consultar todos os registros deste atalho. Atualize a dashboard e tente novamente.</p>)
+      setModalOpen(true)
+      return
+    }
     const periodo = getPeriodo()
     
     switch(type) {
@@ -2584,76 +2609,13 @@ export default function Dashboard() {
       }
         
       case 'recursos': {
-        const printButton = (
-          <PrintPDFButton
-            template="recursos"
-            data={dadosModais.recursos}
-            periodo={periodo}
-            tenant={tenantAtual}
-            unidade={unidadeAtual}
-            title="Relatório de Recursos em Aberto"
-          />
-        )
-        
-        setModalTitle(`Recursos em Aberto (${dadosModais.recursos.length})`)
+        setModalTitle('Central de Recursos em Aberto')
         setModalNavigateTo('/conciliacao')
-        setModalPrintButton(printButton)
-        setModalContent(
-          <div className="space-y-3">
-            {dadosModais.recursos.map((recurso) => {
-              const dataAbertura = recurso.created_at ? new Date(recurso.created_at) : null
-              let diasAberto = ''
-              if (dataAbertura) {
-                const diffTime = new Date() - dataAbertura
-                const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24))
-                diasAberto = `Aberto há ${diffDays} dias`
-              }
-              
-              return (
-                <div 
-                  key={recurso.id} 
-                  className="p-3 border border-gray-100 rounded-xl hover:bg-gray-50 cursor-pointer transition"
-                  onClick={() => {
-                    setModalOpen(false)
-                    if (recurso.conciliacao_id) {
-                      navigate(`/conciliacao/recursos/${recurso.conciliacao_id}`)
-                    }
-                  }}
-                >
-                  <div className="flex items-start justify-between mb-2">
-                    <div>
-                      <p className="font-medium text-gray-900">{recurso.unidades?.nome || 'N/A'}</p>
-                      <p className="text-xs text-gray-500">Protocolo: {recurso.numero_protocolo || 'N/A'}</p>
-                      {diasAberto && <p className="text-xs text-gray-400 mt-1">📅 {diasAberto}</p>}
-                    </div>
-                    <span className={`text-xs px-2 py-0.5 rounded-full ${
-                      recurso.status === 'aberto' ? 'bg-amber-100 text-amber-700' : 'bg-sky-100 text-sky-700'
-                    }`}>
-                      {recurso.status === 'aberto' ? 'Aberto' : 'Em Análise'}
-                    </span>
-                  </div>
-                  <div className="bg-gray-50 p-2 rounded-lg text-sm mb-2">
-                    <p className="text-gray-600 line-clamp-2">{recurso.justificativa || 'Sem justificativa'}</p>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-sm text-gray-600">
-                      Glosa original: R$ {recurso.glosas?.valor?.toLocaleString('pt-BR') || '0'}
-                    </span>
-                    <p className="font-semibold text-emerald-600">
-                      Solicitação: R$ {recurso.valor_solicitado?.toLocaleString('pt-BR') || '0'}
-                    </p>
-                  </div>
-                </div>
-              )
-            })}
-            {dadosModais.recursos.length === 0 && (
-              <p className="text-center text-gray-500 py-8">Nenhum recurso em aberto</p>
-            )}
-          </div>
-        )
+        setModalPrintButton(null)
+        setModalContent(<RecursosAbertosPreview data={dadosModais.recursos} periodo={periodo} tenant={tenantAtual} unidade={unidadeAtual} />)
         break
       }
-        
+
       case 'notas': {
         const printButton = (
           <PrintPDFButton
@@ -3213,4 +3175,74 @@ export default function Dashboard() {
       />
     </div>
   )
+}
+
+
+function RecursosAbertosPreview({ data, periodo, tenant, unidade }) {
+  const [busca, setBusca] = useState('')
+  const [filtro, setFiltro] = useState('todos')
+  const [faixa, setFaixa] = useState('todos')
+  const [operadora, setOperadora] = useState('')
+  const [unidadeFiltro, setUnidadeFiltro] = useState('')
+  const [competencia, setCompetencia] = useState('')
+  const opcoes = fn => [...new Set((data || []).map(fn).filter(Boolean))].sort()
+  const moeda = v => Number(v || 0).toLocaleString('pt-BR', {style:'currency',currency:'BRL'})
+  const valor = r => Number(r.valor_solicitado || 0)
+  const protocolo = r => String(r.numero_protocolo || '').trim()
+  const previsao = r => protocolo(r) ? calcularPrevisaoPagamentoConvenio({prazo_pagamento_dias:r.conciliacoes?.convenios?.prazo_pagamento_recurso_dias}, String(r.data_protocolo || r.data_envio || '').slice(0,10)) : ''
+  const hoje = new Date().toLocaleDateString('sv-SE', {timeZone:'America/Sao_Paulo'})
+  const dataBR = d => d ? d.split('-').reverse().join('/') : 'Sem previsão'
+  const dias = r => { const d = Date.parse(r.created_at); return Number.isFinite(d) ? Math.max(0,Math.floor((Date.now()-d)/86400000)) : null }
+  const aging = r => { const d = dias(r); return d === null ? 'Sem data' : d <= 30 ? '0–30' : d <= 60 ? '31–60' : d <= 90 ? '61–90' : d <= 120 ? '91–120' : '120+' }
+  const faixas = ['0–30','31–60','61–90','91–120','120+','Sem data']
+  const loteKey = r => JSON.stringify([r.unidades?.id, r.conciliacoes?.convenio_id, r.conciliacao_id || r.id])
+  const base = (data || []).filter(r => {
+    const p = protocolo(r)
+    const texto = [p,r.conciliacoes?.protocolo,r.unidades?.nome,r.conciliacoes?.convenios?.nome,r.conciliacoes?.numero_lote].join(' ').toLowerCase()
+    return (!operadora || r.conciliacoes?.convenios?.nome === operadora) && (!unidadeFiltro || r.unidades?.nome === unidadeFiltro) && (!competencia || String(r.conciliacoes?.data_competencia || '').slice(0,7) === competencia) && texto.includes(busca.toLowerCase())
+  })
+  const baseGrupos = new Map()
+  for (const r of base) { const k=loteKey(r); if (!baseGrupos.has(k)) baseGrupos.set(k,[]); baseGrupos.get(k).push(r) }
+  const statusLote = rs => rs.every(r=>protocolo(r)) ? 'com' : rs.some(r=>protocolo(r)) ? 'parcial' : 'sem'
+  const faixaLote = rs => { const validos=rs.filter(r=>dias(r)!==null); return validos.length ? aging(validos.reduce((a,b)=>dias(a)>=dias(b)?a:b)) : 'Sem data' }
+  const gruposFiltrados = [...baseGrupos.values()].filter(rs=>filtro==='todos'||statusLote(rs)===filtro)
+  const rows = gruposFiltrados.filter(rs=>faixa==='todos'||faixaLote(rs)===faixa).flat()
+  const contarLotes = rs => new Set(rs.map(loteKey)).size
+  const total = rows.reduce((s,r)=>s+valor(r),0)
+  const vencido = rows.filter(r=>previsao(r) && previsao(r)<hoje).reduce((s,r)=>s+valor(r),0)
+  const aVencer = rows.filter(r=>previsao(r) && previsao(r)>=hoje).reduce((s,r)=>s+valor(r),0)
+  const semPrevisao = rows.filter(r=>!previsao(r)).reduce((s,r)=>s+valor(r),0)
+  const grupos = new Map()
+  for (const r of rows) {
+    const key = loteKey(r)
+    if (!grupos.has(key)) grupos.set(key,[])
+    grupos.get(key).push(r)
+  }
+  const prazoFaixa = r => { const p=previsao(r); if (!p) return 'Sem previsão'; const d=Math.round((Date.parse(p)-Date.parse(hoje))/86400000); return d<0?'Vencidos':d<=7?'Até 7 dias':d<=15?'8–15 dias':d<=30?'16–30 dias':'Acima de 30 dias' }
+  const guiaInfo = r => { const g=Array.isArray(r.glosas?.guias_tiss)?r.glosas.guias_tiss[0]:r.glosas?.guias_tiss; return {id:g?.id || r.glosas?.guia_tiss_id, prestador:g?.numero_guia_prestador || r.glosas?.metadata?.numero_guia_prestador || r.glosas?.metadata?.numero_guia, operadora:g?.numero_guia_operadora || r.glosas?.metadata?.numero_guia_operadora, beneficiario:g?.nome_beneficiario} }
+  const agruparGuias = rs => {const m=new Map(); for(const r of rs){const g=guiaInfo(r);const k=g.id || g.prestador || g.operadora || r.id;if(!m.has(k))m.set(k,{...g,rs:[]});m.get(k).rs.push(r)}return [...m.values()]}
+  const exportar = () => {
+    const cell = v => '"' + String(v ?? '').replace(/^[=+@-]/,"'$&").replace(/"/g,'""') + '"'
+    const csv = [['Unidade','Convenio','Lote','Protocolo faturamento','Protocolo recurso','Valor solicitado','Status','Data cadastro','Dias em aberto','Previsão de pagamento'],...rows.map(r=>[r.unidades?.nome,r.conciliacoes?.convenios?.nome,r.conciliacoes?.numero_lote,r.conciliacoes?.protocolo,protocolo(r),valor(r).toFixed(2).replace('.',','),r.status,r.created_at,dias(r),previsao(r)])].map(r=>r.map(cell).join(';')).join('\r\n')
+    const url = URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}))
+    const a = document.createElement('a'); a.href=url; a.download='recursos-abertos.csv'; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000)
+  }
+  return <div className="space-y-4">
+    <p className="text-sm text-gray-500">Carteira atual • Contagem por lote vinculado. Cada lote ocupa uma única faixa de aging, pela data de cadastro mais antiga, e uma única situação de protocolo. Previsão estimada pelo prazo de pagamento de recurso do convênio e data de protocolo ou envio.</p>
+    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+      {[['Valor solicitado',moeda(total)],['Lotes em recurso',contarLotes(rows)],['Lotes com protocolo',[...grupos.values()].filter(rs=>statusLote(rs)==='com').length],['Lotes sem protocolo',[...grupos.values()].filter(rs=>statusLote(rs)==='sem').length],['Lotes parcialmente protocolados',[...grupos.values()].filter(rs=>statusLote(rs)==='parcial').length]].map(([label,v])=><div key={label} className="border rounded-xl p-3"><p className="text-xs text-gray-500">{label}</p><p className="font-bold text-lg">{v}</p></div>)}
+    </div>
+    <div className="grid grid-cols-3 gap-2">{[['Vencido estimado',vencido],['A vencer',aVencer],['Sem previsão',semPrevisao]].map(([label,v])=><div key={label} className="border rounded-xl p-3"><p className="text-xs text-gray-500">{label}</p><strong>{moeda(v)}</strong></div>)}</div>
+    <div className="border rounded-xl p-3"><h3 className="font-semibold mb-2">Cronograma estimado de recebimentos</h3><div className="grid grid-cols-2 sm:grid-cols-3 gap-2">{['Vencidos','Até 7 dias','8–15 dias','16–30 dias','Acima de 30 dias','Sem previsão'].map(f=><div key={f} className="bg-gray-50 rounded-lg p-2"><p className="text-xs">{f}</p><strong>{moeda(rows.filter(r=>prazoFaixa(r)===f).reduce((s,r)=>s+valor(r),0))}</strong></div>)}</div></div>
+    <div className="flex flex-wrap gap-2">
+      {[['Operadora',operadora,setOperadora,opcoes(r=>r.conciliacoes?.convenios?.nome)],['Unidade',unidadeFiltro,setUnidadeFiltro,opcoes(r=>r.unidades?.nome)],['Competência',competencia,setCompetencia,opcoes(r=>String(r.conciliacoes?.data_competencia || '').slice(0,7))]].map(([label,v,set,opts])=><select key={label} aria-label={label} className="border rounded-lg p-2" value={v} onChange={e=>set(e.target.value)}><option value="">{label}: todas</option>{opts.map(o=><option key={o} value={o}>{o}</option>)}</select>)}
+      <input aria-label="Buscar recursos" className="border rounded-lg p-2 flex-1" placeholder="Buscar protocolo, lote, convênio..." value={busca} onChange={e=>setBusca(e.target.value)}/>
+      <select aria-label="Protocolo" className="border rounded-lg p-2" value={filtro} onChange={e=>setFiltro(e.target.value)}><option value="todos">Todos</option><option value="com">Com protocolo</option><option value="sem">Sem protocolo</option><option value="parcial">Parcialmente protocolado</option></select>
+      <button className="border rounded-lg p-2" onClick={exportar}>Exportar CSV</button>
+      <PrintPDFButton template="recursos" data={rows.map(r=>({...r,data_previsao_pagamento:previsao(r),data_apresentacao:r.data_protocolo || r.data_envio}))} periodo={periodo} tenant={tenant} unidade={unidade}/>
+    </div>
+    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">{faixas.map(f=>{const rs=gruposFiltrados.filter(g=>faixaLote(g)===f).flat();return <button key={f} onClick={()=>setFaixa(faixa===f?'todos':f)} className={'border rounded-lg p-2 text-left '+(faixa===f?'border-indigo-500 bg-indigo-50':'')}><div className="text-xs">{f} dias · {contarLotes(rs)} lote(s)</div><strong>{moeda(rs.reduce((s,r)=>s+valor(r),0))}</strong></button>})}</div>
+    {Array.from(grupos.entries()).map(([key,rs])=><details key={key} className="border rounded-xl p-3"><summary className="cursor-pointer"><strong>{rs[0].conciliacoes?.numero_lote || 'Lote não informado'}</strong> · {rs[0].unidades?.nome || 'Sem unidade'} · {rs[0].conciliacoes?.convenios?.nome || 'Convênio não informado'} <span className="float-right font-semibold">{moeda(rs.reduce((s,r)=>s+valor(r),0))}</span><div className="text-xs text-gray-500">{agruparGuias(rs).filter(g=>g.id || g.prestador || g.operadora).length} guia(s) identificada(s) · {rs.length} item(ns) · Abrir detalhamento · Protocolo faturamento: {rs[0].conciliacoes?.protocolo || 'Não informado'} · Protocolos de recurso: {[...new Set(rs.map(protocolo).filter(Boolean))].join(', ') || 'Sem protocolo'}</div></summary><div className="mt-3 space-y-2">{agruparGuias(rs).map(g=><details key={g.rs[0].id} className="border rounded-lg p-2"><summary className="cursor-pointer text-sm"><strong>Guia prestador: {g.prestador || 'Não identificada'}</strong> · Guia operadora: {g.operadora || '—'} · {g.beneficiario || 'Beneficiário não informado'} <span className="float-right font-semibold">{moeda(g.rs.reduce((s,r)=>s+valor(r),0))}</span><div className="text-xs text-gray-500">{g.rs.length} item(ns) recursado(s)</div></summary><div className="overflow-x-auto mt-2"><table className="w-full text-xs text-left"><thead><tr>{['Código glosa','Motivo','Protocolo','Valor recursado','Previsão'].map(h=><th key={h} className="p-2">{h}</th>)}</tr></thead><tbody>{g.rs.map(r=><tr key={r.id} className="border-t"><td className="p-2">{r.glosas?.codigo_glosa || '—'}</td><td className="p-2">{r.glosas?.descricao || '—'}</td><td className="p-2">{protocolo(r) || '—'}</td><td className="p-2">{moeda(valor(r))}</td><td className="p-2">{dataBR(previsao(r))}</td></tr>)}</tbody></table></div></details>)}</div></details>)}
+    {!rows.length && <p className="text-center text-gray-500">Nenhum recurso encontrado.</p>}
+  </div>
 }

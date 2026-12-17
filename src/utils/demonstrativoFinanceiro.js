@@ -194,10 +194,21 @@ export const mesmoMovimentoDemonstrativo = (a = {}, b = {}) => {
     if (baseA !== baseB) return false
     const guiasA = obterGuiasMovimento(a)
     const guiasB = obterGuiasMovimento(b)
-    // Registros legados não tinham lista de guias. Quando uma das versões ainda
-    // não possui esse detalhe, a chave lote/data/tipo permite migrar sem duplicar.
-    if (!guiasA.length || !guiasB.length) return true
-    return guiasA.join('|') === guiasB.join('|')
+    if (guiasA.length && guiasB.length) return guiasA.join('|') === guiasB.join('|')
+
+    // Lote, data e tipo não identificam sozinhos um pagamento: uma operadora
+    // pode dividir o mesmo protocolo em vários demonstrativos (SulAmérica).
+    const documentoA = extrairNumeroDemonstrativo(a)
+    const documentoB = extrairNumeroDemonstrativo(b)
+    if (documentoA && documentoB && documentoA === documentoB) return true
+    const mensagemA = String(a?.tiss_mensagem_id || '').trim()
+    const mensagemB = String(b?.tiss_mensagem_id || '').trim()
+    // Dois XMLs individualmente registrados não são reemissões comprovadas
+    // sem identificação da mesma guia. Até valores iguais podem ser parcelas.
+    if (mensagemA && mensagemB) return mensagemA === mensagemB
+
+    // Compatibilidade apenas com evidência financeira, não só estrutural.
+    return mesmaReemissaoFinanceira(a, b)
   }
 
   // Compatibilidade com históricos antigos: muitos registros têm lote, data e
@@ -208,8 +219,13 @@ export const mesmoMovimentoDemonstrativo = (a = {}, b = {}) => {
   if (estruturalA && estruturalB && estruturalA === estruturalB) {
     const guiasA = obterGuiasMovimento(a)
     const guiasB = obterGuiasMovimento(b)
-    if (!guiasA.length || !guiasB.length) return true
-    return guiasA.join('|') === guiasB.join('|')
+    if (guiasA.length && guiasB.length) return guiasA.join('|') === guiasB.join('|')
+    if (a?.tiss_mensagem_id && b?.tiss_mensagem_id) {
+      return a.tiss_mensagem_id === b.tiss_mensagem_id
+        || (extrairNumeroDemonstrativo(a) !== '' && extrairNumeroDemonstrativo(a) === extrairNumeroDemonstrativo(b))
+    }
+    // Sem tipo em um dos registros, preserva a migração histórica conhecida.
+    return true
   }
 
   // Alguns portais criam um novo número de demonstrativo e até um novo protocolo

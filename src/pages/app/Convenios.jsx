@@ -259,7 +259,7 @@ const ModalVisualizarConvenio = ({ isOpen, onClose, convenio, associacaoInfo }) 
               </div>
             )}
 
-            {(convenio?.prazo_pagamento_dias != null
+            {(convenio?.prazo_pagamento_dias != null || convenio?.prazo_pagamento_recurso_dias != null
               || convenio?.prazo_faturamento_dias != null
               || convenio?.prazo_recurso_glosa_dias != null
               || convenio?.limite_glosa_percentual != null
@@ -272,7 +272,7 @@ const ModalVisualizarConvenio = ({ isOpen, onClose, convenio, associacaoInfo }) 
                   Prazos, limites e regras contratuais
                 </h4>
                 <div className="grid grid-cols-2 gap-3 rounded-xl bg-violet-50/60 p-4 md:grid-cols-3">
-                  <div><p className="text-xs text-gray-500">Pagamento</p><p className="font-semibold text-gray-900">{convenio.prazo_pagamento_dias ?? '—'} dias</p></div>
+                  <div><p className="text-xs text-gray-500">Pagamento de recurso</p><p className="font-semibold text-gray-900">{convenio.prazo_pagamento_recurso_dias ?? '—'} dias</p></div><div><p className="text-xs text-gray-500">Pagamento inicial</p><p className="font-semibold text-gray-900">{convenio.prazo_pagamento_dias ?? '—'} dias</p></div>
                   <div><p className="text-xs text-gray-500">Faturamento</p><p className="font-semibold text-gray-900">{convenio.prazo_faturamento_dias ?? '—'} dias</p></div>
                   <div><p className="text-xs text-gray-500">Recurso de glosa</p><p className="font-semibold text-gray-900">{convenio.prazo_recurso_glosa_dias ?? '—'} dias</p></div>
                   <div><p className="text-xs text-gray-500">Tolerância atraso</p><p className="font-semibold text-gray-900">{convenio.tolerancia_atraso_dias ?? 0} dias</p></div>
@@ -811,7 +811,7 @@ const ModalConvenio = ({ isOpen, onClose, convenio, onSave }) => {
     site: '',
     status: 'ativo',
     logo_url: '',
-    prazo_pagamento_dias: '',
+    prazo_pagamento_dias: '', prazo_pagamento_recurso_dias: '',
     prazo_faturamento_dias: '',
     prazo_recurso_glosa_dias: '',
     tolerancia_atraso_dias: '0',
@@ -843,6 +843,7 @@ const ModalConvenio = ({ isOpen, onClose, convenio, onSave }) => {
         status: convenio.status || 'ativo',
         logo_url: convenio.logo_url || '',
         prazo_pagamento_dias: convenio.prazo_pagamento_dias ?? '',
+        prazo_pagamento_recurso_dias: convenio.prazo_pagamento_recurso_dias ?? '',
         prazo_faturamento_dias: convenio.prazo_faturamento_dias ?? '',
         prazo_recurso_glosa_dias: convenio.prazo_recurso_glosa_dias ?? '',
         tolerancia_atraso_dias: convenio.tolerancia_atraso_dias ?? '0',
@@ -859,7 +860,7 @@ const ModalConvenio = ({ isOpen, onClose, convenio, onSave }) => {
       setFormData({
         nome: '', cnpj: '', codigo_ans: '', registro_ans: '',
         tipo: 'operadora', telefone: '', email: '', site: '', status: 'ativo', logo_url: '',
-        prazo_pagamento_dias: '', prazo_faturamento_dias: '', prazo_recurso_glosa_dias: '',
+        prazo_pagamento_dias: '', prazo_pagamento_recurso_dias: '', prazo_faturamento_dias: '', prazo_recurso_glosa_dias: '',
         tolerancia_atraso_dias: '0', limite_glosa_percentual: '', limite_diferenca_pagamento_percentual: '',
         faturamento_minimo_mensal: '', procedimentos_fora_faturamento_minimo: ''
       })
@@ -942,6 +943,7 @@ const ModalConvenio = ({ isOpen, onClose, convenio, onSave }) => {
         tipo: formData.tipo,
         status: formData.status,
         prazo_pagamento_dias: formData.prazo_pagamento_dias === '' ? null : Number(formData.prazo_pagamento_dias),
+        prazo_pagamento_recurso_dias: formData.prazo_pagamento_recurso_dias === '' ? null : Number(formData.prazo_pagamento_recurso_dias),
         prazo_faturamento_dias: formData.prazo_faturamento_dias === '' ? null : Number(formData.prazo_faturamento_dias),
         prazo_recurso_glosa_dias: formData.prazo_recurso_glosa_dias === '' ? null : Number(formData.prazo_recurso_glosa_dias),
         tolerancia_atraso_dias: Number(formData.tolerancia_atraso_dias || 0),
@@ -1225,11 +1227,16 @@ const ModalConvenio = ({ isOpen, onClose, convenio, onSave }) => {
               </p>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">Prazo de pagamento (dias)</label>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Prazo de pagamento inicial (dias)</label>
                   <input type="number" min="0" max="3650" value={formData.prazo_pagamento_dias} onChange={(e) => setFormData({...formData, prazo_pagamento_dias: e.target.value})} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm" placeholder="Ex.: 30 ou 45" />
                   <p className="mt-1 text-[10px] text-gray-400">A previsão usa a data de apresentação + este prazo.</p>
                 </div>
                 <div>
+<label className="block text-xs font-medium text-gray-700 mb-1">Prazo de pagamento de recurso (dias)</label>
+<input type="number" min="1" max="3650" step="1" value={formData.prazo_pagamento_recurso_dias} onChange={e=>setFormData({...formData,prazo_pagamento_recurso_dias:e.target.value})} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm" placeholder="Ex.: 60" />
+<p className="mt-1 text-[10px] text-gray-400">Prazo contado a partir da apresentação do recurso de glosa.</p>
+</div>
+<div>
                   <label className="block text-xs font-medium text-gray-700 mb-1">Prazo de faturamento (dias)</label>
                   <input type="number" min="0" max="3650" value={formData.prazo_faturamento_dias} onChange={(e) => setFormData({...formData, prazo_faturamento_dias: e.target.value})} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm" placeholder="Ex.: 60" />
                 </div>

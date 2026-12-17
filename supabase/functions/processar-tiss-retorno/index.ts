@@ -20,10 +20,11 @@ import {
   semanticAnalysisKey,
 } from '../_shared/tissAnalysisApplication.ts'
 import { applyResourceReturnGroups } from '../_shared/tissResourceApplication.ts'
+import { allocatePaymentFinance, consolidatePaymentTaxes, paymentFinanceFromDetails, consolidateProductionEvidence, TAX_FIELDS } from '../_shared/tissPaymentFinance.mjs'
 
 const ADMIN_ROLES = ['admin_grupo']
 const STORAGE_BUCKET = 'anexos'
-const PROCESSOR_VERSION = '2026-12-17.1'
+const PROCESSOR_VERSION = '2026-12-17.3'
 const nowIso = () => new Date().toISOString()
 const asNumber = (value: unknown) => Number.isFinite(Number(value)) ? Number(value) : 0
 const asObject = (value: unknown): Record<string, any> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, any> : {}
@@ -86,6 +87,26 @@ const semanticPaymentKey = (item: Record<string, any>) => [
   asNumber(item.valor_liberado ?? item.valor_pago).toFixed(2),
 ].join('|')
 
+const samePaymentMovement = (a: any, b: any) => {
+  if (semanticPaymentKey(asObject(a)) !== semanticPaymentKey(asObject(b))) return false
+  const guidesA = [...new Set(asArray(a.guias_movimento).map(String))].sort()
+  const guidesB = [...new Set(asArray(b.guias_movimento).map(String))].sort()
+  if (guidesA.length && guidesB.length) return guidesA.join('|') === guidesB.join('|')
+  if (a.numero_demonstrativo && b.numero_demonstrativo) return String(a.numero_demonstrativo) === String(b.numero_demonstrativo)
+  if (a.tiss_mensagem_id && b.tiss_mensagem_id) return a.tiss_mensagem_id === b.tiss_mensagem_id
+  // Compatibilidade apenas para histórico sem identificação documental.
+  return true
+}
+const mergePaymentHistory = (items: any[], additions: any[]) => {
+  const result: any[] = []
+  for (const item of [...items, ...additions]) {
+    const index = result.findIndex(current => samePaymentMovement(current, item))
+    if (index === -1) result.push(item)
+    else result[index] = { ...result[index], ...item }
+  }
+  return result
+}
+
 const protocolsFromConciliation = (row: Record<string, any>) => {
   const metadata = asObject(row.metadata)
   const metadataProtocols = asArray(metadata.protocolos).map((item) => typeof item === 'object' ? item?.numero : item)
@@ -108,7 +129,7 @@ async function loadConciliationCandidates(admin: any, tenantId: string, convenio
   const pageSize = 500
   for (let offset = 0; ; offset += pageSize) {
     const { data, error } = await admin.from('conciliacoes')
-      .select('id, tenant_id, unidade_id, convenio_id, numero_lote, protocolo, codigo_prestador_operadora, data_pagamento, valor_cobrado, valor_pago, valor_glosa, valor_recurso, valor_recurso_deferido, valor_recurso_indeferido, valor_recurso_em_aberto, valor_glosa_original, valor_pago_sem_recurso, status, metadata, historico_pagamentos')
+      .select('id, tenant_id, unidade_id, convenio_id, numero_lote, protocolo, codigo_prestador_operadora, data_pagamento, valor_cobrado, valor_pago, valor_glosa, valor_recurso, valor_recurso_deferido, valor_recurso_indeferido, valor_recurso_em_aberto, valor_glosa_original, valor_pago_sem_recurso, valor_tributos, valor_irrf, valor_iss, valor_inss, valor_pis, valor_cofins, valor_csll, status, metadata, historico_pagamentos')
       .eq('tenant_id', tenantId).eq('convenio_id', convenioId)
       .order('id', { ascending: true }).range(offset, offset + pageSize - 1)
     if (error) throw error
@@ -171,6 +192,7 @@ async function ensureImportedDemonstrative({ admin, queue, conciliation, normali
       metadata: {
         ...previousMetadata,
         totais: auditTotals,
+        ...(Array.isArray(payload.debitos_creditos) ? { debitos_creditos: payload.debitos_creditos } : {}),
         ...(isAnalysis ? {
           totais_informados_operadora: totals,
           analise_pendente: analysisPending,
@@ -199,6 +221,7 @@ async function ensureImportedDemonstrative({ admin, queue, conciliation, normali
       tipo_mensagem: normalized.tipo_mensagem, tipo_demonstrativo_ans: payload.tipo_demonstrativo_ans || null,
       numero_protocolo: normalized.numero_protocolo || null, numero_lote: payload.numero_lote || null,
       totais: auditTotals,
+      ...(Array.isArray(payload.debitos_creditos) ? { debitos_creditos: payload.debitos_creditos } : {}),
       ...(isAnalysis ? {
         totais_informados_operadora: totals,
         analise_pendente: analysisPending,
@@ -401,30 +424,51 @@ async function applyPaymentGuides(
   replaceProvisional = false,
 ) {
   const guides = asArray(payload.guias).filter((guide) => guideLookupKeys(asObject(guide)).length)
-  if (!guides.length) return { atualizadas: 0 }
+  if (!guides.length) return { atualizadas: 0, recebidas: asArray(payload.guias).length, nao_vinculadas: asArray(payload.guias).length }
   const { data: rows, error } = await admin.from('guias_tiss')
-    .select('id, numero_guia_prestador, numero_guia_operadora, valor_pago_guia, metadata')
+    .select('id, numero_guia_prestador, numero_guia_operadora, valor_informado_guia, valor_pago_guia, valor_recurso_deferido, valor_recurso_indeferido, valor_recurso_em_aberto, historico_pagamentos, metadata')
     .eq('tenant_id', queue.tenant_id).eq('conciliacao_id', conciliation.id).limit(5000)
   if (error) throw error
-  const byKey = new Map<string, any>()
-  for (const row of rows || []) for (const key of guideLookupKeys(row)) byKey.set(key, row)
+  const byKey = new Map<string, any[]>()
+  for (const row of rows || []) for (const key of guideLookupKeys(row)) byKey.set(key, [...(byKey.get(key) || []), row])
   let updated = 0
   for (const raw of guides) {
     const guide = asObject(raw)
-    const matches = [...new Set(guideLookupKeys(guide).map((key) => byKey.get(key)?.id).filter(Boolean))]
+    const matches = [...new Set(guideLookupKeys(guide).flatMap(key => (byKey.get(key) || []).map(row => row.id)).filter(Boolean))]
     if (matches.length !== 1) continue
     const row = (rows || []).find((item: any) => item.id === matches[0])
     const rowMetadata = asObject(row?.metadata)
+    const guidePaymentDate = validDate(guide.data_pagamento) || paymentDate
     const provisionalGuide = Boolean(rowMetadata.pagamento_confirmado_usuario_provisorio)
-    const paid = (replaceProvisional || provisionalGuide)
-      ? Math.max(0, asNumber(guide.valor_liberado))
-      : Math.max(asNumber(row?.valor_pago_guia), asNumber(guide.valor_liberado))
+    const incomingPaid = Math.max(0, asNumber(guide.valor_liberado))
+    const incomingGlosa = Math.max(0, asNumber(guide.valor_glosa))
+    const completeProductionGuide = String(guide.tipo_pagamento_tiss || '') === '1'
+      && asNumber(row.valor_informado_guia) > 0
+      && Math.round((incomingPaid + incomingGlosa) * 100) === Math.round(asNumber(row.valor_informado_guia) * 100)
+      && ![row.valor_recurso_deferido, row.valor_recurso_indeferido, row.valor_recurso_em_aberto].some(value => asNumber(value) > 0)
+      && !asArray(row.historico_pagamentos).some(old => validDate(old.data_pagamento) && validDate(old.data_pagamento) !== guidePaymentDate)
+    const paid = (replaceProvisional || provisionalGuide || completeProductionGuide)
+      ? incomingPaid
+      : Math.max(asNumber(row?.valor_pago_guia), incomingPaid)
+    const guideTaxes = Object.fromEntries(TAX_FIELDS.filter(field => guide[field] !== undefined && guide[field] !== null).map(field => [field, guide[field]]))
+    const proof = {
+      origem: 'webservice_tiss', tiss_mensagem_id: queue.id, numero_demonstrativo: guide.numero_demonstrativo || null,
+      numero_protocolo: guide.numero_protocolo || null, data_pagamento: guidePaymentDate,
+      tipo_pagamento_tiss: '1', valor_pago: paid, valor_liberado: paid, valor_glosa: incomingGlosa, ...guideTaxes,
+    }
+    const previousGuideHistory = asArray(row.historico_pagamentos).filter(old => old.numero_demonstrativo !== proof.numero_demonstrativo || old.valor_pago !== proof.valor_pago)
     const { error: updateError } = await admin.from('guias_tiss').update({
       valor_pago_guia: paid,
-      data_pagamento: paymentDate || undefined,
-      data_pagamento_realizada: paymentDate || undefined,
+      ...(completeProductionGuide ? {
+        valor_pago_sem_recurso: paid, valor_glosa_guia: incomingGlosa, valor_glosa_original: incomingGlosa,
+        ...guideTaxes, ...(guide.valor_liquido !== undefined ? { valor_liquido_pagamento: guide.valor_liquido } : {}),
+        historico_pagamentos: [proof],
+      } : {}),
+      data_pagamento: guidePaymentDate || undefined,
+      data_pagamento_realizada: guidePaymentDate || undefined,
       metadata: {
         ...rowMetadata,
+        ...(completeProductionGuide && previousGuideHistory.length ? { historico_pagamentos_substituidos_tiss: [...asArray(rowMetadata.historico_pagamentos_substituidos_tiss), ...previousGuideHistory] } : {}),
         ultimo_pagamento_tiss_mensagem_id: queue.id,
         pagamento_tiss_atualizado_em: nowIso(),
         ...((replaceProvisional || provisionalGuide) ? {
@@ -437,24 +481,37 @@ async function applyPaymentGuides(
     if (updateError) throw updateError
     updated += 1
   }
-  return { atualizadas: updated }
+  return { atualizadas: updated, recebidas: asArray(payload.guias).length, nao_vinculadas: Math.max(0, asArray(payload.guias).length - updated) }
 }
 
 const paymentGroupPayload = (payload: Record<string, any>, movements: any[], paymentDate: string | null) => {
-  const guias = movements.flatMap((movement) => asArray(movement?.guias))
+  const guias = movements.flatMap((movement) => {
+    const items = asArray(movement?.guias).map(guide => ({ ...guide,
+      data_pagamento: guide.data_pagamento || movement.data_pagamento || paymentDate,
+      numero_protocolo: guide.numero_protocolo || movement.numero_protocolo,
+      numero_demonstrativo: movement.numero_demonstrativo || payload.numero_demonstrativo,
+      tipo_pagamento_tiss: guide.tipo_pagamento_tiss || movement.tipo_pagamento_tiss,
+    }))
+    const sum = items.reduce((s,g) => s + Math.round(asNumber(g.valor_liberado) * 100), 0)
+    if (!items.length || sum !== Math.round(asNumber(movement.valor_liberado) * 100)) return items
+    return allocatePaymentFinance(items, movement.debitos_creditos).movements
+  })
   const totals = {
     valor_informado: movements.reduce((sum, item) => sum + Math.max(0, asNumber(item?.valor_informado)), 0),
     valor_processado: movements.reduce((sum, item) => sum + Math.max(0, asNumber(item?.valor_processado)), 0),
     valor_liberado: movements.reduce((sum, item) => sum + Math.max(0, asNumber(item?.valor_liberado)), 0),
     valor_glosa: movements.reduce((sum, item) => sum + Math.max(0, asNumber(item?.valor_glosa)), 0),
   }
+  const details = movements.flatMap(m => asArray(m.debitos_creditos))
+  const { debitos_creditos: _details, ...finance } = details.length ? paymentFinanceFromDetails(details, totals.valor_liberado) : { debitos_creditos: [] }
   return {
     ...payload,
+    debitos_creditos: details,
     numero_protocolo: movements[0]?.numero_protocolo || payload.numero_protocolo || null,
     numero_lote: movements[0]?.numero_lote || payload.numero_lote || null,
     data_pagamento: paymentDate || movements[0]?.data_pagamento || payload.data_pagamento || null,
     tipo_pagamento_tiss: movements[0]?.tipo_pagamento_tiss || payload.tipo_pagamento_tiss || null,
-    totais: totals,
+    totais: { ...totals, ...finance },
     movimentos: movements,
     guias,
   }
@@ -467,13 +524,14 @@ async function applyPaymentReturn(admin: any, queue: any, normalized: any, allow
   const payload = asObject(normalized.payload)
   const isDental = normalized.tipo_mensagem === TISS_RETURN_TYPES.PAGAMENTO_ODONTOLOGICO
   const rawMovements = asArray(payload.movimentos)
-  const movements = rawMovements.length ? rawMovements : [{
+  const baseMovements = rawMovements.length ? rawMovements : [{
     numero_protocolo: normalized.numero_protocolo || payload.numero_protocolo, numero_lote: payload.numero_lote,
     tipo_pagamento_tiss: payload.tipo_pagamento_tiss || (isDental ? '3' : ''), data_pagamento: payload.data_pagamento,
     valor_informado: asNumber(payload?.totais?.valor_informado), valor_processado: asNumber(payload?.totais?.valor_processado),
     valor_liberado: asNumber(payload?.totais?.valor_liberado || payload?.totais?.valor_recebido), valor_glosa: asNumber(payload?.totais?.valor_glosa),
     guias: asArray(payload.guias),
   }]
+  const { movements, unallocated } = allocatePaymentFinance(baseMovements, payload.debitos_creditos)
   const groups = new Map<string, { conciliation: any; criterion: string; movements: any[] }>()
   let skippedOutsideScope = 0
   for (const movement of movements) {
@@ -540,14 +598,20 @@ async function applyPaymentReturn(admin: any, queue: any, normalized: any, allow
       valor_informado: asNumber(movement.valor_informado), valor_processado: asNumber(movement.valor_processado),
       valor_liberado: asNumber(movement.valor_liberado), valor_pago: asNumber(movement.valor_liberado), valor_glosa: asNumber(movement.valor_glosa),
       versao_tiss: normalized.versao_tiss, storage_path: queue.storage_path,
+      ...(Array.isArray(movement.debitos_creditos) ? paymentFinanceFromDetails(movement.debitos_creditos, movement.valor_liberado) : {}),
+      ...(asArray(movement.guias).length ? {
+        guias_movimento: [...new Set(asArray(movement.guias).map(g => String(g.numero_guia_operadora || g.numero_guia_prestador || '').trim()).filter(Boolean))].sort(),
+        total_guias: asArray(movement.guias).length,
+      } : {}),
     })).map((item) => ({ ...item, chave_movimento: semanticPaymentKey(item) }))
 
     const provisionalPayment = Boolean(metadata?.pagamento_confirmado_usuario?.aguardando_demonstrativo)
     const previous = [...asArray(metadata.demonstrativos_pagamento), ...asArray(conciliation.historico_pagamentos)]
-    const existingKeys = new Set(previous.map((item) => semanticPaymentKey(asObject(item))).filter(Boolean))
-    const trulyNew = incoming.filter((item) => !existingKeys.has(semanticPaymentKey(item)))
-    const demonstratives = appendUnique(asArray(metadata.demonstrativos_pagamento), incoming, (item) => semanticPaymentKey(asObject(item)))
-    const history = appendUnique(asArray(conciliation.historico_pagamentos), incoming, (item) => semanticPaymentKey(asObject(item)))
+    const trulyNew = mergePaymentHistory([], incoming).filter(item => !previous.some(old => samePaymentMovement(old, item)))
+    let demonstratives = mergePaymentHistory(asArray(metadata.demonstrativos_pagamento), incoming)
+    let history = mergePaymentHistory(asArray(conciliation.historico_pagamentos), incoming)
+    const previousUnique = mergePaymentHistory([], previous)
+    const completeHistory = mergePaymentHistory(demonstratives, history)
     const newPaid = trulyNew.reduce((sum, item) => sum + Math.max(0, asNumber(item.valor_pago)), 0)
     const newProductionPaid = trulyNew.filter((item) => String(item.tipo_pagamento_tiss || '') !== '2').reduce((sum, item) => sum + Math.max(0, asNumber(item.valor_pago)), 0)
     const incomingPaid = incoming.reduce((sum, item) => sum + Math.max(0, asNumber(item.valor_pago)), 0)
@@ -558,15 +622,27 @@ async function applyPaymentReturn(admin: any, queue: any, normalized: any, allow
       asNumber(item.valor_processado) > 0 || asNumber(item.valor_pago) > 0 || asNumber(item.valor_glosa) > 0
     )
     const replaceProvisional = provisionalPayment && hasFinancialDetail
-    const nextPaid = replaceProvisional ? incomingPaid : asNumber(conciliation.valor_pago) + newPaid
-    const nextProductionPaid = replaceProvisional ? incomingProductionPaid : asNumber(conciliation.valor_pago_sem_recurso) + newProductionPaid
-    const nextGlosa = Math.max(asNumber(conciliation.valor_glosa), returnedGlosa)
+    const productionEvidence = consolidateProductionEvidence(conciliation, previousUnique, completeHistory, incoming)
+    const nextPaid = productionEvidence?.paid ?? (replaceProvisional ? incomingPaid : asNumber(conciliation.valor_pago) + newPaid)
+    const nextProductionPaid = productionEvidence?.productionPaid ?? (replaceProvisional ? incomingProductionPaid : asNumber(conciliation.valor_pago_sem_recurso) + newProductionPaid)
+    const initialGlosaFromHistory = completeHistory.filter(m => ['1', '3'].includes(String(m.tipo_pagamento_tiss || ''))).reduce((sum,m) => sum + Math.max(0, asNumber(m.valor_glosa)), 0)
+    const nextGlosa = productionEvidence?.complete ? productionEvidence.glosa : Math.max(asNumber(conciliation.valor_glosa), initialGlosaFromHistory, incoming.some(m => !m.tipo_pagamento_tiss) ? returnedGlosa : 0)
 
+    // A source-backed complete production ledger replaces overlapping manual/
+    // legacy aggregates, keeping the original material for audit.
+    const taxUpdate = productionEvidence
+      ? consolidatePaymentTaxes(conciliation, [], productionEvidence.authoritative, [], productionEvidence.complete)
+      : consolidatePaymentTaxes(conciliation, previousUnique, completeHistory, trulyNew, replaceProvisional)
+    if (productionEvidence?.complete) {
+      demonstratives = productionEvidence.authoritative
+      history = productionEvidence.authoritative
+    }
     const { error: updateError } = await admin.from('conciliacoes').update({
+      ...taxUpdate,
       valor_pago: nextPaid,
       valor_pago_sem_recurso: nextProductionPaid,
       valor_glosa: nextGlosa,
-      valor_glosa_original: Math.max(asNumber(conciliation.valor_glosa_original), nextGlosa),
+      valor_glosa_original: productionEvidence?.complete ? nextGlosa : Math.max(asNumber(conciliation.valor_glosa_original), nextGlosa),
       data_pagamento: paymentDate || conciliation.data_pagamento,
       data_pagamento_realizada: paymentDate || undefined,
       historico_pagamentos: history,
@@ -574,7 +650,11 @@ async function applyPaymentReturn(admin: any, queue: any, normalized: any, allow
       metadata: {
         ...metadata,
         demonstrativos_pagamento: demonstratives,
-        ...(isDental ? { demonstrativos_pagamento_odontologico: appendUnique(asArray(metadata.demonstrativos_pagamento_odontologico), incoming, (item) => semanticPaymentKey(asObject(item))) } : {}),
+        ...(productionEvidence?.complete && productionEvidence.legacy.length ? {
+          historico_pagamentos_substituidos_tiss: [...asArray(metadata.historico_pagamentos_substituidos_tiss), ...productionEvidence.legacy],
+          consolidacao_pagamento_tiss: { origem: 'xml_guias_valores_conferidos', data: nowIso(), valor_pago: nextPaid, valor_glosa: nextGlosa },
+        } : {}),
+        ...(isDental ? { demonstrativos_pagamento_odontologico: mergePaymentHistory(asArray(metadata.demonstrativos_pagamento_odontologico), incoming) } : {}),
         ...(replaceProvisional ? {
           pagamento_confirmado_usuario: {
             ...asObject(metadata.pagamento_confirmado_usuario),
@@ -601,10 +681,15 @@ async function applyPaymentReturn(admin: any, queue: any, normalized: any, allow
       criterio_vinculo: group.criterion,
       movimentos_novos: trulyNew.length,
       pagamento_provisorio_substituido: replaceProvisional,
-      valor_pago_adicionado: replaceProvisional ? nextPaid - asNumber(conciliation.valor_pago) : newPaid,
+      valor_pago_adicionado: nextPaid - asNumber(conciliation.valor_pago),
+      total_producao_reconciliado: productionEvidence?.complete === true,
       valor_pago_aplicado: nextPaid,
       valor_glosa_retorno: returnedGlosa,
       guias_pagamento_atualizadas: guidePayment.atualizadas,
+      guias_pagamento_recebidas: guidePayment.recebidas,
+      guias_pagamento_nao_vinculadas: guidePayment.nao_vinculadas,
+      tributos_aplicados: taxUpdate,
+      requer_revisao: guidePayment.nao_vinculadas > 0 || unallocated.length > 0 || productionEvidence?.requiresReview === true,
       demonstrativo_importado_id: demonstrative.id,
     })
   }
@@ -613,6 +698,8 @@ async function applyPaymentReturn(admin: any, queue: any, normalized: any, allow
     conciliacoes: applied.map((item) => item.conciliacao_id),
     aplicacoes: applied,
     movimentos_ignorados_fora_escopo: skippedOutsideScope,
+    debitos_creditos_sem_rateio: unallocated,
+    requer_revisao: applied.some(item => item.requer_revisao),
     escopo_conciliacoes: allowedSet.size ? [...allowedSet] : [],
   }
 }
@@ -821,7 +908,7 @@ async function processMessage(admin: any, tenantId: string, messageId: string, a
       numero_protocolo: normalized.numero_protocolo || queue.numero_protocolo || null,
       numero_demonstrativo: normalized.numero_demonstrativo || queue.numero_demonstrativo || null,
       processado_em: completedAt, erro_processamento: null, updated_at: completedAt,
-      metadata: { ...asObject(queue.metadata), processador_versao: PROCESSOR_VERSION, processamento_concluido_em: completedAt, resumo_normalizado: summary, aplicacao: application },
+      metadata: { ...asObject(queue.metadata), processador_versao: PROCESSOR_VERSION, processamento_concluido_em: completedAt, resumo_normalizado: summary, aplicacao: application, ...(application?.requer_revisao ? { requer_acao_humana: true } : {}) },
     }).eq('id', queue.id).eq('tenant_id', queue.tenant_id).eq('status_processamento', 'processando')
       .select('id, status_processamento, tentativas, processado_em, tipo_mensagem, versao_tiss, numero_protocolo, numero_demonstrativo, metadata').single()
     if (error) throw error

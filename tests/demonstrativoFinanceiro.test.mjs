@@ -237,3 +237,17 @@ test('pagamentos realmente diferentes no mesmo lote e dia continuam separados', 
   assert.equal(mesmoMovimentoDemonstrativo(a, b), false)
   assert.equal(deduplicarDemonstrativos([a, b]).length, 2)
 })
+
+test('SulAmérica: dois XMLs de mesmo lote, protocolo, data e tipo não eliminam a primeira parcela', () => {
+  const comum = { numero_lote: '260810004538', numero_protocolo: '6300000012', data_pagamento: '2026-09-24', tipo_pagamento_tiss: '1', origem: 'webservice_tiss' }
+  const primeiro = { ...comum, numero_demonstrativo: '262452212101', tiss_mensagem_id: 'msg-1', valor_informado: 66200, valor_liberado: 65800, valor_glosa: 400, valor_tributos: 4046.70 }
+  const segundo = { ...comum, numero_demonstrativo: '262452212105', tiss_mensagem_id: 'msg-2', valor_informado: 11600, valor_liberado: 11600, valor_glosa: 0, valor_tributos: 713.40 }
+  assert.equal(mesmoMovimentoDemonstrativo(primeiro, segundo), false)
+  assert.equal(deduplicarDemonstrativos([primeiro, segundo, primeiro, segundo]).length, 2)
+  assert.equal(upsertDemonstrativo(upsertDemonstrativo([], primeiro), segundo).length, 2)
+  assert.deepEqual(somarDemonstrativosUnicos([primeiro, segundo]), {
+    valorApresentado: 77800, valorGlosa: 400, tributosOperadora: 4760.10, valorLiberado: 77400
+  })
+  assert.equal(mesmoMovimentoDemonstrativo(primeiro, { ...primeiro, numero_demonstrativo: 'outro', tiss_mensagem_id: 'msg-3' }), false)
+  assert.equal(mesmoMovimentoDemonstrativo(primeiro, { ...primeiro, guias_movimento: ['A'] }), true)
+})

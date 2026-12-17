@@ -773,10 +773,27 @@ export const TemplatePagamentosPDF = ({ data, periodo, tenant, unidade, anexos =
 // =============================================
 // TEMPLATE 3: RELATÓRIO DE RECURSOS EM ABERTO
 // =============================================
-export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade, anexos = [] }) => {
-  const dadosRecursos = data.filter(item => item.status === 'aberto' || item.status === 'em_analise' || item.status === 'em_recurso')
+export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade }) => {
+  const dadosRecursos = data.filter(item => item.status === 'aberto' || item.status === 'em_analise' || item.status === 'em_recurso' || item.status === 'protocolado')
   const totalGeral = dadosRecursos.reduce((sum, item) => sum + normalizarNumero(item.valor_solicitado ?? item.valor_recurso), 0)
-  const unidades = agruparHierarquico(dadosRecursos.map(item => ({
+  const grupos = new Map()
+  const camposFinanceiros = ['valor_cobrado','valor_glosa_original','valor_glosa_aceito','valor_recurso','valor_recurso_deferido','valor_recurso_indeferido']
+  const financeiro = item => camposFinanceiros.map(k=>item.conciliacoes?.[k] ?? null)
+  const moeda = v => v == null ? '—' : formatarValor(normalizarNumero(v))
+  const somarCampo = (items,k) => items.some(i=>financeiro(i)[k]==null) ? null : items.reduce((s,i)=>s+normalizarNumero(financeiro(i)[k]),0)
+  const esc = v => String(v ?? '').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))
+  for (const item of dadosRecursos) {
+    const key = JSON.stringify([item.unidades?.id || item.unidade_id, item.conciliacoes?.convenio_id || item.convenio_id, item.conciliacao_id || item.id])
+    if (!grupos.has(key)) grupos.set(key,[])
+    grupos.get(key).push(item)
+  }
+  const lotes = [...grupos.values()].map(rs=>{
+    const item=rs[0]
+    const unicos=fn=>[...new Set(rs.map(fn).filter(Boolean))].sort()
+    const previsoes=unicos(r=>r.data_previsao_pagamento)
+    return {...item, data_competencia:item.conciliacoes?.data_competencia || item.data_competencia, valor_solicitado:rs.reduce((sum,r)=>sum+normalizarNumero(r.valor_solicitado ?? r.valor_recurso),0), quantidade_itens:rs.length, protocolos:unicos(r=>String(r.numero_protocolo || '').trim()), apresentacoes:unicos(r=>r.data_apresentacao), previsoes, sem_previsao:rs.some(r=>!r.data_previsao_pagamento), sem_protocolo:rs.some(r=>!String(r.numero_protocolo || '').trim())}
+  })
+  const unidades = agruparHierarquico(lotes.map(item => ({
     ...item,
     unidades: item.unidades || item.conciliacoes?.unidades,
     convenios: item.convenios || item.conciliacoes?.convenios,
@@ -826,36 +843,38 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade, anexos = [
               <div class="competencia-header">
                 <span class="competencia-nome">📅 ${competencia.nome}</span>
                 <span class="competencia-total">${formatarValor(competencia.total)}</span>
-                <span style="font-size: 10px; color: #94a3b8; margin-left: 8px;">${competencia.itens.length} recurso(s)</span>
+                <span style="font-size: 10px; color: #94a3b8; margin-left: 8px;">${competencia.itens.length} lote(s)</span>
               </div>
               <table>
                 <thead>
                   <tr>
-                    <th>Pré-Nota</th>
-                    <th>Protocolo de recurso</th>
-                    <th class="text-right">Valor</th>
+                    <th>Lote / Pré-Nota</th>
+                    <th>Protocolo faturamento</th><th>Protocolos de recurso</th><th>Itens</th>
+                    ${["Faturamento","Glosa inicial","Aceito","Recurso","Deferido","Indeferido"].map(n=>`<th class="text-right">${n}</th>`).join("")}<th class="text-right">Em aberto</th>
                     <th>Data Apresentação</th>
                     <th>Previsão Pagamento</th>
                   </tr>
                 </thead>
                 <tbody>
                   ${competencia.itens.map(item => {
-                    const previsao = getStatusPrevisao(item.item_original?.data_previsao_pagamento)
+                    const original = item.item_original
+                    const previsoes = original.previsoes.map(d=>{const p=getStatusPrevisao(d);return `<span class="${p.class}">${esc(formatarData(d))+' · '+esc(p.text)}</span>`}).join('<br>')
                     return `
                       <tr>
-                        <td><strong>${item.numero_lote}</strong></td>
-                        <td>${String(item.item_original?.numero_protocolo || 'Não informado').replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}</td>
-                        <td class="text-right">${formatarValor(item.valor_solicitado)}</td>
-                        <td>${formatarData(item.item_original?.data_apresentacao)}</td>
-                        <td class="${previsao.class}">${previsao.text}</td>
+                        <td><strong>${esc(item.numero_lote)}</strong></td>
+                        <td class="protocolo-faturamento">${esc(original.conciliacoes?.protocolo || 'Não informado')}</td>
+                         <td>${original.protocolos.map(esc).join('<br>') || 'Não informado'}${original.sem_protocolo && original.protocolos.length ? '<br>Parcial' : ''}</td><td>${original.quantidade_itens}</td>
+                        ${financeiro(original).map(v=>`<td class="text-right">${moeda(v)}</td>`).join("")}<td class="text-right">${formatarValor(item.valor_solicitado)}</td>
+                        <td>${original.apresentacoes.map(d=>esc(formatarData(d))).join('<br>') || '—'}</td>
+                        <td>${previsoes || 'Sem previsão'}${original.sem_previsao && previsoes ? '<br>Parcial sem previsão' : ''}</td>
                       </tr>
                     `
                   }).join('')}
                 </tbody>
                 <tfoot>
                   <tr>
-                    <td colspan="2" class="text-right"><strong>Subtotal</strong></td>
-                    <td class="text-right"><strong>${formatarValor(competencia.total)}</strong></td>
+                    <td colspan="4" class="text-right"><strong>Subtotal</strong></td>
+                    ${camposFinanceiros.map((_,k)=>`<td class="text-right">${moeda(somarCampo(competencia.itens.map(i=>i.item_original),k))}</td>`).join("")}<td class="text-right"><strong>${formatarValor(competencia.total)}</strong></td>
                     <td colspan="2"></td>
                   </tr>
                 </tfoot>
@@ -971,7 +990,8 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade, anexos = [
         
         .footer { margin-top: 25px; padding-top: 15px; border-top: 1px solid #e2e8f0; text-align: center; color: #94a3b8; font-size: 12px; }
         
-        @media print { body { background: white; padding: 20px; } .header { background: #7c3aed; } }
+        @page { size: A4 landscape; margin: 8mm; }
+        @media print { body { background: white; padding: 0; } table { font-size: 8px; } th, td { padding: 3px; } th { font-size: 8px; } .convenio-section, .competencia-section { padding-left: 0; padding-right: 0; } .protocolo-faturamento { white-space: nowrap; } tr { break-inside: avoid; } tfoot { display: table-row-group; } .header { background: #7c3aed; } }
       </style>
     </head>
     <body onload="window.print(); setTimeout(() => window.close(), 1000);">
@@ -980,7 +1000,7 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade, anexos = [
         <div class="subtitle">${tenant?.nome || 'Grupo Hospitalar'} • ${unidade?.nome || 'Todas as Unidades'}</div>
         <div class="subtitle">Filtro da dashboard: ${periodo.inicio} a ${periodo.fim} • Carteira em aberto</div>
         <div class="info">
-          <span><strong>Total de Recursos:</strong> ${dadosRecursos.length}</span>
+          <span><strong>Total de Lotes:</strong> ${lotes.length}</span>
           <span><strong>Valor Total:</strong> ${formatarValor(totalGeral)}</span>
           <span><strong>Unidades:</strong> ${unidades.length}</span>
           <span><strong>Data Emissão:</strong> ${new Date().toLocaleString('pt-BR')}</span>
@@ -991,22 +1011,22 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade, anexos = [
 
       <div class="resumo">
         <h3>📊 Resumo Geral</h3>
-        <div class="resumo-grid">
+        <div class="resumo-grid">${camposFinanceiros.map((_,k)=>`<div class="resumo-card"><div class="label">${["Faturamento","Glosa inicial","Aceito","Recurso","Deferido","Indeferido"][k]}</div><div class="value">${moeda(somarCampo(lotes,k))}</div></div>`).join("")}
           <div class="resumo-card">
-            <div class="label">Total de Recursos</div>
-            <div class="value">${dadosRecursos.length}</div>
+            <div class="label">Total de Lotes</div>
+            <div class="value">${lotes.length}</div>
           </div>
           <div class="resumo-card">
             <div class="label">Valor Total</div>
             <div class="value">${formatarValor(totalGeral)}</div>
           </div>
           <div class="resumo-card">
-            <div class="label">Média por Recurso</div>
-            <div class="value">${formatarValor(dadosRecursos.length > 0 ? totalGeral / dadosRecursos.length : 0)}</div>
+            <div class="label">Média por Lote</div>
+            <div class="value">${formatarValor(lotes.length > 0 ? totalGeral / lotes.length : 0)}</div>
           </div>
           <div class="resumo-card">
-            <div class="label">Com Previsão</div>
-            <div class="value">${dadosRecursos.filter(item => item.data_pagamento).length}</div>
+            <div class="label">Lotes com previsão</div>
+            <div class="value">${lotes.filter(item => item.previsoes.length > 0).length}</div>
           </div>
         </div>
       </div>
