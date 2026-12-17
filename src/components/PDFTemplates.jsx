@@ -849,7 +849,7 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade, anexos = [
                 <thead>
                   <tr>
                     <th>Lote / Pré-Nota</th>
-                    <th>Protocolos de recurso</th><th>Itens</th>
+                    <th>Protocolo faturamento</th><th>Protocolos de recurso</th><th>Itens</th>
                     ${["Faturamento","Glosa inicial","Aceito","Recurso","Deferido","Indeferido"].map(n=>`<th class="text-right">${n}</th>`).join("")}<th class="text-right">Em aberto</th>
                     <th>Data Apresentação</th>
                     <th>Previsão Pagamento</th>
@@ -862,7 +862,8 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade, anexos = [
                     return `
                       <tr>
                         <td><strong>${esc(item.numero_lote)}</strong></td>
-                        <td>${original.protocolos.map(esc).join('<br>') || 'Não informado'}${original.sem_protocolo && original.protocolos.length ? '<br>Parcial' : ''}</td><td>${original.quantidade_itens}</td>
+                        <td class="protocolo-faturamento">${esc(original.conciliacoes?.protocolo || 'Não informado')}</td>
+                         <td>${original.protocolos.map(esc).join('<br>') || 'Não informado'}${original.sem_protocolo && original.protocolos.length ? '<br>Parcial' : ''}</td><td>${original.quantidade_itens}</td>
                         ${financeiro(original).map(v=>`<td class="text-right">${moeda(v)}</td>`).join("")}<td class="text-right">${formatarValor(item.valor_solicitado)}</td>
                         <td>${original.apresentacoes.map(d=>esc(formatarData(d))).join('<br>') || '—'}</td>
                         <td>${previsoes || 'Sem previsão'}${original.sem_previsao && previsoes ? '<br>Parcial sem previsão' : ''}</td>
@@ -872,7 +873,7 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade, anexos = [
                 </tbody>
                 <tfoot>
                   <tr>
-                    <td colspan="3" class="text-right"><strong>Subtotal</strong></td>
+                    <td colspan="4" class="text-right"><strong>Subtotal</strong></td>
                     ${camposFinanceiros.map((_,k)=>`<td class="text-right">${moeda(somarCampo(competencia.itens.map(i=>i.item_original),k))}</td>`).join("")}<td class="text-right"><strong>${formatarValor(competencia.total)}</strong></td>
                     <td colspan="2"></td>
                   </tr>
@@ -990,7 +991,7 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade, anexos = [
         .footer { margin-top: 25px; padding-top: 15px; border-top: 1px solid #e2e8f0; text-align: center; color: #94a3b8; font-size: 12px; }
         
         @page { size: A4 landscape; margin: 8mm; }
-        @media print { body { background: white; padding: 0; } table { font-size: 8px; } th, td { padding: 4px; } tr { break-inside: avoid; } tfoot { display: table-row-group; } .header { background: #7c3aed; } }
+        @media print { body { background: white; padding: 0; } table { font-size: 8px; } th, td { padding: 3px; } th { font-size: 8px; } .convenio-section, .competencia-section { padding-left: 0; padding-right: 0; } .protocolo-faturamento { white-space: nowrap; } tr { break-inside: avoid; } tfoot { display: table-row-group; } .header { background: #7c3aed; } }
       </style>
     </head>
     <body onload="window.print(); setTimeout(() => window.close(), 1000);">

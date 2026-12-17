@@ -1482,7 +1482,7 @@ const buscarDadosSemPeriodo = async (tenantId, unidadeId, convenioId) => {
         conciliacao_id,
         unidades (id, nome),
         glosas (valor, descricao, codigo_glosa, guia_tiss_id, metadata),
-        conciliacoes!inner(convenio_id, numero_lote, data_competencia, valor_cobrado, valor_glosa_original, valor_glosa_aceito, valor_recurso, valor_recurso_deferido, valor_recurso_indeferido, valor_recurso_em_aberto, convenios(*))
+        conciliacoes!inner(convenio_id, numero_lote, protocolo, data_competencia, valor_cobrado, valor_glosa_original, valor_glosa_aceito, valor_recurso, valor_recurso_deferido, valor_recurso_indeferido, valor_recurso_em_aberto, convenios(*))
       `)
       .eq('tenant_id', tenantId)
       .in('status', ['aberto', 'em_analise', 'protocolado'])
@@ -1921,7 +1921,7 @@ export default function Dashboard() {
         conciliacao_id,
         unidades (id, nome),
         glosas (valor, descricao),
-        conciliacoes!inner(convenio_id, numero_lote, data_competencia, valor_cobrado, valor_glosa_original, valor_glosa_aceito, valor_recurso, valor_recurso_deferido, valor_recurso_indeferido, valor_recurso_em_aberto, convenios(*))
+        conciliacoes!inner(convenio_id, numero_lote, protocolo, data_competencia, valor_cobrado, valor_glosa_original, valor_glosa_aceito, valor_recurso, valor_recurso_deferido, valor_recurso_indeferido, valor_recurso_em_aberto, convenios(*))
       `)
       .eq('tenant_id', tenantId)
       .in('status', statusList)
@@ -3198,7 +3198,7 @@ function RecursosAbertosPreview({ data, periodo, tenant, unidade }) {
   const loteKey = r => JSON.stringify([r.unidades?.id, r.conciliacoes?.convenio_id, r.conciliacao_id || r.id])
   const base = (data || []).filter(r => {
     const p = protocolo(r)
-    const texto = [p,r.unidades?.nome,r.conciliacoes?.convenios?.nome,r.conciliacoes?.numero_lote].join(' ').toLowerCase()
+    const texto = [p,r.conciliacoes?.protocolo,r.unidades?.nome,r.conciliacoes?.convenios?.nome,r.conciliacoes?.numero_lote].join(' ').toLowerCase()
     return (!operadora || r.conciliacoes?.convenios?.nome === operadora) && (!unidadeFiltro || r.unidades?.nome === unidadeFiltro) && (!competencia || String(r.conciliacoes?.data_competencia || '').slice(0,7) === competencia) && texto.includes(busca.toLowerCase())
   })
   const baseGrupos = new Map()
@@ -3224,7 +3224,7 @@ function RecursosAbertosPreview({ data, periodo, tenant, unidade }) {
   const agruparGuias = rs => {const m=new Map(); for(const r of rs){const g=guiaInfo(r);const k=g.id || g.prestador || g.operadora || r.id;if(!m.has(k))m.set(k,{...g,rs:[]});m.get(k).rs.push(r)}return [...m.values()]}
   const exportar = () => {
     const cell = v => '"' + String(v ?? '').replace(/^[=+@-]/,"'$&").replace(/"/g,'""') + '"'
-    const csv = [['Unidade','Convenio','Lote','Protocolo recurso','Valor solicitado','Status','Data cadastro','Dias em aberto','Previsão de pagamento'],...rows.map(r=>[r.unidades?.nome,r.conciliacoes?.convenios?.nome,r.conciliacoes?.numero_lote,protocolo(r),valor(r).toFixed(2).replace('.',','),r.status,r.created_at,dias(r),previsao(r)])].map(r=>r.map(cell).join(';')).join('\r\n')
+    const csv = [['Unidade','Convenio','Lote','Protocolo faturamento','Protocolo recurso','Valor solicitado','Status','Data cadastro','Dias em aberto','Previsão de pagamento'],...rows.map(r=>[r.unidades?.nome,r.conciliacoes?.convenios?.nome,r.conciliacoes?.numero_lote,r.conciliacoes?.protocolo,protocolo(r),valor(r).toFixed(2).replace('.',','),r.status,r.created_at,dias(r),previsao(r)])].map(r=>r.map(cell).join(';')).join('\r\n')
     const url = URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}))
     const a = document.createElement('a'); a.href=url; a.download='recursos-abertos.csv'; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000)
   }
@@ -3243,7 +3243,7 @@ function RecursosAbertosPreview({ data, periodo, tenant, unidade }) {
       <PrintPDFButton template="recursos" data={rows.map(r=>({...r,data_previsao_pagamento:previsao(r),data_apresentacao:r.data_protocolo || r.data_envio}))} periodo={periodo} tenant={tenant} unidade={unidade}/>
     </div>
     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">{faixas.map(f=>{const rs=gruposFiltrados.filter(g=>faixaLote(g)===f).flat();return <button key={f} onClick={()=>setFaixa(faixa===f?'todos':f)} className={'border rounded-lg p-2 text-left '+(faixa===f?'border-indigo-500 bg-indigo-50':'')}><div className="text-xs">{f} dias · {contarLotes(rs)} lote(s)</div><strong>{moeda(rs.reduce((s,r)=>s+valor(r),0))}</strong></button>})}</div>
-    {Array.from(grupos.entries()).map(([key,rs])=><details key={key} className="border rounded-xl p-3"><summary className="cursor-pointer"><strong>{rs[0].conciliacoes?.numero_lote || 'Lote não informado'}</strong> · {rs[0].unidades?.nome || 'Sem unidade'} · {rs[0].conciliacoes?.convenios?.nome || 'Convênio não informado'} <span className="float-right font-semibold">{moeda(rs.reduce((s,r)=>s+valor(r),0))}</span><div className="text-xs text-gray-500">{agruparGuias(rs).filter(g=>g.id || g.prestador || g.operadora).length} guia(s) identificada(s) · {rs.length} item(ns) · Abrir detalhamento · Protocolos: {[...new Set(rs.map(protocolo).filter(Boolean))].join(', ') || 'Sem protocolo'}</div></summary><div className="mt-3 space-y-2">{agruparGuias(rs).map(g=><details key={g.rs[0].id} className="border rounded-lg p-2"><summary className="cursor-pointer text-sm"><strong>Guia prestador: {g.prestador || 'Não identificada'}</strong> · Guia operadora: {g.operadora || '—'} · {g.beneficiario || 'Beneficiário não informado'} <span className="float-right font-semibold">{moeda(g.rs.reduce((s,r)=>s+valor(r),0))}</span><div className="text-xs text-gray-500">{g.rs.length} item(ns) recursado(s)</div></summary><div className="overflow-x-auto mt-2"><table className="w-full text-xs text-left"><thead><tr>{['Código glosa','Motivo','Protocolo','Valor recursado','Previsão'].map(h=><th key={h} className="p-2">{h}</th>)}</tr></thead><tbody>{g.rs.map(r=><tr key={r.id} className="border-t"><td className="p-2">{r.glosas?.codigo_glosa || '—'}</td><td className="p-2">{r.glosas?.descricao || '—'}</td><td className="p-2">{protocolo(r) || '—'}</td><td className="p-2">{moeda(valor(r))}</td><td className="p-2">{dataBR(previsao(r))}</td></tr>)}</tbody></table></div></details>)}</div></details>)}
+    {Array.from(grupos.entries()).map(([key,rs])=><details key={key} className="border rounded-xl p-3"><summary className="cursor-pointer"><strong>{rs[0].conciliacoes?.numero_lote || 'Lote não informado'}</strong> · {rs[0].unidades?.nome || 'Sem unidade'} · {rs[0].conciliacoes?.convenios?.nome || 'Convênio não informado'} <span className="float-right font-semibold">{moeda(rs.reduce((s,r)=>s+valor(r),0))}</span><div className="text-xs text-gray-500">{agruparGuias(rs).filter(g=>g.id || g.prestador || g.operadora).length} guia(s) identificada(s) · {rs.length} item(ns) · Abrir detalhamento · Protocolo faturamento: {rs[0].conciliacoes?.protocolo || 'Não informado'} · Protocolos de recurso: {[...new Set(rs.map(protocolo).filter(Boolean))].join(', ') || 'Sem protocolo'}</div></summary><div className="mt-3 space-y-2">{agruparGuias(rs).map(g=><details key={g.rs[0].id} className="border rounded-lg p-2"><summary className="cursor-pointer text-sm"><strong>Guia prestador: {g.prestador || 'Não identificada'}</strong> · Guia operadora: {g.operadora || '—'} · {g.beneficiario || 'Beneficiário não informado'} <span className="float-right font-semibold">{moeda(g.rs.reduce((s,r)=>s+valor(r),0))}</span><div className="text-xs text-gray-500">{g.rs.length} item(ns) recursado(s)</div></summary><div className="overflow-x-auto mt-2"><table className="w-full text-xs text-left"><thead><tr>{['Código glosa','Motivo','Protocolo','Valor recursado','Previsão'].map(h=><th key={h} className="p-2">{h}</th>)}</tr></thead><tbody>{g.rs.map(r=><tr key={r.id} className="border-t"><td className="p-2">{r.glosas?.codigo_glosa || '—'}</td><td className="p-2">{r.glosas?.descricao || '—'}</td><td className="p-2">{protocolo(r) || '—'}</td><td className="p-2">{moeda(valor(r))}</td><td className="p-2">{dataBR(previsao(r))}</td></tr>)}</tbody></table></div></details>)}</div></details>)}
     {!rows.length && <p className="text-center text-gray-500">Nenhum recurso encontrado.</p>}
   </div>
 }
