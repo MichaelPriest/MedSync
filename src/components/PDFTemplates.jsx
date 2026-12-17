@@ -775,8 +775,17 @@ export const TemplatePagamentosPDF = ({ data, periodo, tenant, unidade, anexos =
 // =============================================
 export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade, anexos = [] }) => {
   const dadosRecursos = data.filter(item => item.status === 'aberto' || item.status === 'em_analise' || item.status === 'em_recurso')
-  const totalGeral = dadosRecursos.reduce((sum, item) => sum + (item.valor_solicitado || item.valor_recurso || 0), 0)
-  const unidades = agruparHierarquico(dadosRecursos, anexos)
+  const totalGeral = dadosRecursos.reduce((sum, item) => sum + normalizarNumero(item.valor_solicitado ?? item.valor_recurso), 0)
+  const unidades = agruparHierarquico(dadosRecursos.map(item => ({
+    ...item,
+    unidades: item.unidades || item.conciliacoes?.unidades,
+    convenios: item.convenios || item.conciliacoes?.convenios,
+    valor_cobrado: normalizarNumero(item.valor_solicitado ?? item.valor_recurso),
+    valor_solicitado: normalizarNumero(item.valor_solicitado ?? item.valor_recurso)
+  })), [])
+  for (const unidade of unidades) for (const convenio of unidade.convenios) for (const competencia of convenio.competencias) {
+    competencia.total = competencia.itens.reduce((sum, item) => sum + item.valor_solicitado, 0)
+  }
 
   let conteudoTabelas = unidades.map(unidadeGroup => {
     const unidadeLogoHTML = gerarLogoHTML(unidadeGroup.logo, unidadeGroup.nome, 'hospital')
@@ -817,13 +826,13 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade, anexos = [
               <div class="competencia-header">
                 <span class="competencia-nome">📅 ${competencia.nome}</span>
                 <span class="competencia-total">${formatarValor(competencia.total)}</span>
-                <span style="font-size: 10px; color: #94a3b8; margin-left: 8px;">${competencia.itens.length} lote(s)</span>
+                <span style="font-size: 10px; color: #94a3b8; margin-left: 8px;">${competencia.itens.length} recurso(s)</span>
               </div>
               <table>
                 <thead>
                   <tr>
                     <th>Pré-Nota</th>
-                    <th>Protocolo</th>
+                    <th>Protocolo de recurso</th>
                     <th class="text-right">Valor</th>
                     <th>Data Apresentação</th>
                     <th>Previsão Pagamento</th>
@@ -831,13 +840,13 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade, anexos = [
                 </thead>
                 <tbody>
                   ${competencia.itens.map(item => {
-                    const previsao = getStatusPrevisao(item.data_pagamento)
+                    const previsao = getStatusPrevisao(item.item_original?.data_previsao_pagamento)
                     return `
                       <tr>
                         <td><strong>${item.numero_lote}</strong></td>
-                        <td>${item.protocolo}</td>
+                        <td>${String(item.item_original?.numero_protocolo || 'Não informado').replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}</td>
                         <td class="text-right">${formatarValor(item.valor_solicitado)}</td>
-                        <td>${formatarData(item.data_apresentacao)}</td>
+                        <td>${formatarData(item.item_original?.data_apresentacao)}</td>
                         <td class="${previsao.class}">${previsao.text}</td>
                       </tr>
                     `
@@ -969,7 +978,7 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade, anexos = [
       <div class="header">
         <h1>⚖️ Relatório de Recursos em Aberto</h1>
         <div class="subtitle">${tenant?.nome || 'Grupo Hospitalar'} • ${unidade?.nome || 'Todas as Unidades'}</div>
-        <div class="subtitle">Período: ${periodo.inicio} a ${periodo.fim}</div>
+        <div class="subtitle">Filtro da dashboard: ${periodo.inicio} a ${periodo.fim} • Carteira em aberto</div>
         <div class="info">
           <span><strong>Total de Recursos:</strong> ${dadosRecursos.length}</span>
           <span><strong>Valor Total:</strong> ${formatarValor(totalGeral)}</span>
