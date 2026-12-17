@@ -189,3 +189,14 @@ test('dois demonstrativos modernos iguais no mesmo dia não são fundidos sem ev
   const pagamentos = extrairPagamentosPorDemonstrativo(metadata)
   assert.equal(pagamentos.length, 2)
 })
+
+test('SulAmérica: relatório consolida as duas parcelas na mesma data e preserva o líquido', () => {
+  const comum = { numero_lote: '260810004538', numero_protocolo: '6300000012', data_pagamento: '2026-09-24', tipo_pagamento_tiss: '1', origem: 'webservice_tiss' }
+  const pagamentos = extrairPagamentosPorDemonstrativo({ demonstrativos_pagamento: [
+    { ...comum, numero_demonstrativo: '262452212101', tiss_mensagem_id: 'msg-1', valor_informado: 66200, valor_liberado: 65800, valor_glosa: 400, valor_tributos: 4046.70 },
+    { ...comum, numero_demonstrativo: '262452212105', tiss_mensagem_id: 'msg-2', valor_informado: 11600, valor_liberado: 11600, valor_glosa: 0, valor_tributos: 713.40 }
+  ] })
+  assert.equal(pagamentos.length, 2)
+  assert.equal(pagamentos.reduce((total, p) => total + p.valorBruto, 0), 77400)
+  assert.equal(Number(pagamentos.reduce((total, p) => total + p.valorTributos, 0).toFixed(2)), 4760.10)
+})
