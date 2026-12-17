@@ -1405,6 +1405,8 @@ const paginarDashboard = async query => {
   }
 
 const buscarDadosSemPeriodo = async (tenantId, unidadeId, convenioId) => {
+  const erros = {}
+  const seguro = async (chave, fn) => { try { return await fn() } catch (error) { console.error('Erro no atalho '+chave, error); erros[chave] = true; return [] } }
   try {
     // Buscar TODAS as glosas pendentes (sem filtro de data)
     let queryGlosas = supabase
@@ -1432,8 +1434,7 @@ const buscarDadosSemPeriodo = async (tenantId, unidadeId, convenioId) => {
       queryGlosas = queryGlosas.eq('convenio_id', convenioId)
     }
     
-    const glosas = await paginarDashboard(queryGlosas)
-    const glosasComLotes = await enriquecerGlosasComConciliacoes(glosas || [])
+    const glosasComLotes = await seguro('glosas', async () => enriquecerGlosasComConciliacoes(await paginarDashboard(queryGlosas)))
     
     // Buscar TODAS as conciliações pendentes (sem filtro de data)
     let queryConciliacoes = supabase
@@ -1464,7 +1465,7 @@ const buscarDadosSemPeriodo = async (tenantId, unidadeId, convenioId) => {
       queryConciliacoes = queryConciliacoes.eq('convenio_id', convenioId)
     }
     
-    const conciliacoes = await paginarDashboard(queryConciliacoes)
+    const conciliacoes = await seguro('pagamentos', () => paginarDashboard(queryConciliacoes))
     
     // Buscar TODOS os recursos em aberto (sem filtro de data)
     let queryRecursos = supabase
@@ -1494,7 +1495,7 @@ const buscarDadosSemPeriodo = async (tenantId, unidadeId, convenioId) => {
       queryRecursos = queryRecursos.eq('conciliacoes.convenio_id', convenioId)
     }
     
-    const recursos = await paginarDashboard(queryRecursos)
+    const recursos = await seguro('recursos', () => paginarDashboard(queryRecursos))
     
     // Buscar conciliações SEM nota fiscal (sem filtro de data)
     let queryNotas = supabase
@@ -1520,10 +1521,11 @@ const buscarDadosSemPeriodo = async (tenantId, unidadeId, convenioId) => {
       queryNotas = queryNotas.eq('convenio_id', convenioId)
     }
     
-    const concNotas = await paginarDashboard(queryNotas)
+    const concNotas = await seguro('notas', () => paginarDashboard(queryNotas))
     
     const semNota = (concNotas || []).filter(conc => {
-      const metadata = typeof conc.metadata === 'string' ? JSON.parse(conc.metadata || '{}') : conc.metadata || {}
+      let metadata = conc.metadata || {}
+      if (typeof metadata === 'string') { try { metadata = JSON.parse(metadata) } catch { erros.notas = true; return false } }
       const notaFiscal = metadata?.nota_fiscal
       if (!notaFiscal) return true
       const temNumero = notaFiscal.numero && notaFiscal.numero.toString().trim() !== ''
@@ -1532,9 +1534,11 @@ const buscarDadosSemPeriodo = async (tenantId, unidadeId, convenioId) => {
     })
     
     // Buscar conciliações SEM protocolo (sem filtro de data)
-    const semProtocolo = (conciliacoes || []).filter(conc => !conc.protocolo || conc.protocolo.trim() === '')
+    const semProtocolo = (conciliacoes || []).filter(conc => !conc.protocolo || String(conc.protocolo).trim() === '')
     
+    if (erros.pagamentos) erros.protocolos = true
     return {
+      erros,
       glosas: glosasComLotes || [],
       conciliacoesPendentes: conciliacoes || [],
       recursos: recursos || [],
@@ -2462,6 +2466,14 @@ export default function Dashboard() {
   }
 
   const handleQuickStatClick = (type) => {
+    if (dadosModais.erros?.[type]) {
+      setModalTitle('Falha ao carregar detalhes')
+      setModalNavigateTo(null)
+      setModalPrintButton(null)
+      setModalContent(<p className="p-4 text-red-700">Não foi possível consultar todos os registros deste atalho. Atualize a dashboard e tente novamente.</p>)
+      setModalOpen(true)
+      return
+    }
     const periodo = getPeriodo()
     
     switch(type) {
