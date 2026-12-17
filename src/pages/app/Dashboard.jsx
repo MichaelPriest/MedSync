@@ -1482,10 +1482,10 @@ const buscarDadosSemPeriodo = async (tenantId, unidadeId, convenioId) => {
         conciliacao_id,
         unidades (id, nome),
         glosas (valor, descricao, codigo_glosa, guia_tiss_id, metadata),
-        conciliacoes!inner(convenio_id, numero_lote, data_competencia, convenios(*))
+        conciliacoes!inner(convenio_id, numero_lote, data_competencia, valor_cobrado, valor_glosa_original, valor_glosa_aceito, valor_recurso, valor_recurso_deferido, valor_recurso_indeferido, valor_recurso_em_aberto, convenios(*))
       `)
       .eq('tenant_id', tenantId)
-      .in('status', ['aberto', 'em_analise'])
+      .in('status', ['aberto', 'em_analise', 'protocolado'])
       .order('created_at', { ascending: false })
     
     if (unidadeId) {
@@ -1921,7 +1921,7 @@ export default function Dashboard() {
         conciliacao_id,
         unidades (id, nome),
         glosas (valor, descricao),
-        conciliacoes!inner(convenio_id, numero_lote, data_competencia, convenios(*))
+        conciliacoes!inner(convenio_id, numero_lote, data_competencia, valor_cobrado, valor_glosa_original, valor_glosa_aceito, valor_recurso, valor_recurso_deferido, valor_recurso_indeferido, valor_recurso_em_aberto, convenios(*))
       `)
       .eq('tenant_id', tenantId)
       .in('status', statusList)
@@ -2161,7 +2161,7 @@ export default function Dashboard() {
         .from('recursos')
         .select('id, conciliacao_id, conciliacoes!inner(convenio_id)', { count: 'exact' })
         .eq('tenant_id', tenantId)
-        .in('status', ['aberto', 'em_analise'])
+        .in('status', ['aberto', 'em_analise', 'protocolado'])
       
       if (unidadeId) {
         queryRecursos = queryRecursos.eq('unidade_id', unidadeId)
@@ -2372,7 +2372,7 @@ export default function Dashboard() {
         buscarStats(tenantId, unidadeId),
         buscarConciliacoesRecentes(tenantId, unidadeId, 5),
         buscarGlosasRecentes(tenantId, unidadeId, 10),
-        buscarRecursos(tenantId, unidadeId, ['aberto', 'em_analise']),
+        buscarRecursos(tenantId, unidadeId, ['aberto', 'em_analise', 'protocolado']),
         buscarFaturamentoPorConvenio(tenantId, unidadeId),
         buscarFaturamentoPorUnidade(tenantId),
         buscarEvolucaoMensal(tenantId, unidadeId),
