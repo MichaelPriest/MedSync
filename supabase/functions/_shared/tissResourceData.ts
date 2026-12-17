@@ -1,4 +1,6 @@
 import { HttpError } from './auth.ts'
+import { normalizeTissReturnXml } from './tiss-return.ts'
+import { resolveResourceEvidence } from './tissResourceEvidence.mjs'
 
 const trim = (value: unknown) => String(value ?? '').trim()
 const asObject = (value: unknown): Record<string, any> => (
@@ -34,11 +36,11 @@ const glosaProtocolFrom = (conciliation: any, resource: any, glosa: any, guide: 
   const resourceMetadata = asObject(resource?.metadata)
   const glosaMetadata = asObject(glosa?.metadata)
   return trim(
+    glosaMetadata?.numero_protocolo ||
+    glosaMetadata?.protocolo ||
     trim(resource?.numero_protocolo_origem) ||
     resourceMetadata?.numero_protocolo_origem ||
     resourceMetadata?.protocolo_glosa ||
-    glosaMetadata?.numero_protocolo ||
-    glosaMetadata?.protocolo ||
     guide?.numero_protocolo ||
     conciliation?.protocolo,
   )
@@ -128,30 +130,82 @@ export const loadResourceGlosaInput = async ({
   if (guidesError) throw guidesError
   const guideById = new Map((guides || []).map((item: any) => [String(item.id), item]))
 
-  const normalized = (resources || []).map((resource: any, index: number) => {
+  // Releitura somente consultiva e vinculada ao tenant/convênio/lote. Não
+  // reprocessa nem altera a conciliação ou os recursos existentes.
+  const messageIds = unique((glosas || []).map((glosa: any) => glosa.metadata?.tiss_mensagem_id))
+  const originals = new Map<string, any>()
+  if (messageIds.length) {
+    const { data: messages, error: messageError } = await admin.from('tiss_mensagens_recebidas')
+      .select('id, storage_path, tipo_mensagem, versao_tiss, numero_demonstrativo')
+      .eq('tenant_id', tenantId).eq('convenio_id', convenioId)
+      .eq('conciliacao_id', conciliation.id).in('id', messageIds)
+    if (messageError) throw messageError
+    for (const message of messages || []) {
+      if (message.tipo_mensagem !== 'DEMONSTRATIVO_ANALISE_CONTA' || !message.storage_path) continue
+      const { data: blob, error: downloadError } = await admin.storage.from('anexos').download(message.storage_path)
+      if (downloadError) throw new HttpError(422, 'Não foi possível ler o demonstrativo original vinculado à glosa.')
+      if (blob.size > 25 * 1024 * 1024) throw new HttpError(413, 'Demonstrativo original excede o limite de leitura.')
+      // A Caixa de Retornos persiste a string XML em UTF-8 (Blob), inclusive quando a declaração original é Latin-1.
+      const xml = await blob.text()
+      if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw new HttpError(400, 'DTD e entidades XML não são permitidas.')
+      const result = normalizeTissReturnXml(xml, { version: message.versao_tiss || undefined, type: 'DEMONSTRATIVO_ANALISE_CONTA' })
+      if (result.tipo_mensagem !== 'DEMONSTRATIVO_ANALISE_CONTA' || !result.payload) throw new HttpError(422, 'O XML vinculado não corresponde ao demonstrativo de análise.')
+      originals.set(String(message.id), result)
+    }
+  }
+
+  const normalized = (resources || []).map((resource: any) => {
     const glosa = glosaById.get(String(resource.glosa_id || '')) || null
     const guideId = resource.guia_tiss_id || glosa?.guia_tiss_id
     const guide = guideById.get(String(guideId || '')) || null
     const metadata = asObject(resource.metadata)
     const glosaMetadata = asObject(glosa?.metadata)
     const identity = guideIdentityFrom(resource, glosa, guide)
+    if (glosaMetadata.numero_guia_prestador && trim(glosaMetadata.numero_guia_prestador) !== identity.provider) throw new HttpError(422, 'Guia do prestador diverge da glosa original.')
+    if (glosaMetadata.numero_guia_operadora && trim(glosaMetadata.numero_guia_operadora) !== identity.operator) throw new HttpError(422, 'Guia da operadora diverge da glosa original.')
+    const protocol = glosaProtocolFrom(conciliation, resource, glosa, guide)
+    const originalId = trim(glosaMetadata.tiss_mensagem_id)
+    const original = originals.get(originalId)
+    if (originalId && !original) throw new HttpError(422, 'Demonstrativo original da glosa não disponível nesta conciliação. Revise a Caixa de Retornos antes de gerar.')
+    const evidence = original ? resolveResourceEvidence(original.payload, protocol, identity, glosa, resource.valor_solicitado) : null
+    const item = evidence?.item
+    const value = Number(resource.valor_solicitado)
+    if (!glosa || !Number.isFinite(value) || value <= 0 || !Number.isFinite(Number(glosa.valor)) || Math.round(value * 100) > Math.round(Number(glosa.valor) * 100)) {
+      throw new HttpError(422, 'Valor recursado inválido ou superior à glosa registrada.')
+    }
+    const explicitScope = trim(glosaMetadata.escopo_recurso)
+    const guideMeta = asObject(guide?.metadata)
+    const savedReasons = Array.isArray(guideMeta.motivos_glosa_guia) ? guideMeta.motivos_glosa_guia.map((r: any) => r.codigo_glosa) : []
+    const scope = evidence?.mode || (explicitScope === 'guia' || savedReasons.length ? 'guia' : 'item')
+    // Se não houver XML vinculado, os valores de data e sequência devem ter sido
+    // explicitamente informados. Não se usa data de identificação/emissão ou posição no array.
+    const seq = trim(item?.sequencial_item || glosaMetadata.sequencial_item || metadata.sequencial_item)
+    const date = trim(item?.data_realizacao || glosaMetadata.data_realizacao || metadata.data_realizacao)
+    if (scope === 'item' && (!/^\d{1,4}$/.test(seq) || Number(seq) <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(date))) {
+      throw new HttpError(422, 'Item sem data real ou sequencial do demonstrativo. Confira o XML original antes de gerar.')
+    }
 
     return {
       resourceId: resource.id,
       providerCode: providerCodeFrom(conciliation, resource, glosa, guide),
-      protocol: glosaProtocolFrom(conciliation, resource, glosa, guide),
+      protocol,
+      sourceVersion: original?.versao_tiss || glosaMetadata.versao_tiss || null,
       item: {
         numeroGuiaOrigem: identity.provider,
         numeroGuiaOperadora: identity.operator,
         senha: trim(metadata?.senha || guide?.senha),
-        sequencialItem: trim(metadata?.sequencial_item || glosaMetadata?.sequencial_item || String(index + 1)),
-        dataInicio: trim(metadata?.data_realizacao || glosaMetadata?.data_realizacao || glosa?.data_identificacao || guide?.data_inicio_fat),
-        dataFim: trim(metadata?.data_fim || glosaMetadata?.data_fim),
-        codigoTabela: trim(metadata?.codigo_tabela || glosaMetadata?.codigo_tabela || '00'),
-        codigoProcedimento: trim(metadata?.codigo_procedimento || glosaMetadata?.codigo_procedimento),
-        descricaoProcedimento: trim(metadata?.descricao_procedimento || glosaMetadata?.descricao_procedimento || glosa?.descricao),
-        grauParticipacao: trim(metadata?.grau_participacao || glosaMetadata?.grau_participacao),
-        codigoGlosa: trim(resource?.codigo_glosa || metadata?.cod_glosa || metadata?.codigo_glosa || glosa?.codigo_glosa),
+        sequencialItem: seq,
+        dataInicio: date,
+        dataFim: evidence ? trim(item?.data_fim) : trim(glosaMetadata?.data_fim || metadata?.data_fim),
+        codigoTabela: trim(item?.codigo_tabela || glosaMetadata?.codigo_tabela || metadata?.codigo_tabela),
+        codigoProcedimento: trim(item?.codigo_procedimento || glosaMetadata?.codigo_procedimento || metadata?.codigo_procedimento),
+        descricaoProcedimento: trim(item?.descricao_procedimento || glosaMetadata?.descricao_procedimento || metadata?.descricao_procedimento),
+        grauParticipacao: evidence ? trim(item?.grau_participacao) : trim(glosaMetadata?.grau_participacao || metadata?.grau_participacao).replace(/^00$/, ''),
+        codigoGlosa: trim(item?.codigo_glosa || glosa?.codigo_glosa || metadata?.cod_glosa || metadata?.codigo_glosa),
+        escopoRecurso: scope,
+        codigosGlosaGuia: evidence?.reasons || savedReasons,
+        valorGlosaGuia: evidence?.guideTotal ?? guideMeta.valor_glosa_guia_original ?? glosaMetadata.valor_glosa_guia,
+        sourceKey: evidence?.sourceKey,
         valorRecursado: Number(resource?.valor_solicitado || 0),
         justificativa: trim(resource?.justificativa),
         loteCobrancaOrigem: originalLotFrom(conciliation, resource, glosa, guide),
@@ -171,6 +225,7 @@ export const loadResourceGlosaInput = async ({
 
   return {
     providerCode: providerCodes[0] || '',
+    sourceVersions: unique(normalized.map((item: any) => item.sourceVersion)),
     resourceIds: normalized.map((item: any) => item.resourceId),
     input: {
       nomeOperadora: trim(operatorName),

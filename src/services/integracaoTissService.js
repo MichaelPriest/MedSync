@@ -159,6 +159,26 @@ class IntegracaoTissService {
     return invoke({ acao: 'verificar_elegibilidade', convenio_id: convenioId, numero_carteira: numeroCarteira, ...extras })
   }
 
+  async baixarXmlRecursoGlosa(conciliacaoId, convenioId, recursoIds) {
+    const result = await invoke({ acao: 'gerar_xml_recurso_glosa', conciliacao_id: conciliacaoId, convenio_id: convenioId, recurso_ids: recursoIds })
+    if (!result?.xml || result.validacao_xsd?.validated !== true || result.transmitido !== false) {
+      throw new Error('XML de recurso sem validação XSD oficial confirmada.')
+    }
+    const bytes = Uint8Array.from(Array.from(result.xml).map(char => {
+      const code = char.codePointAt(0)
+      if (code > 255) throw new Error('XML contém caractere incompatível com ISO-8859-1.')
+      return code
+    }))
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/xml;charset=iso-8859-1' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'Recurso_' + String(result.numero_protocolo_glosa).replace(/[^a-zA-Z0-9_-]/g, '_') + '_' + result.numero_lote_recurso + '.xml'
+    document.body.appendChild(link)
+    link.click()
+    setTimeout(() => { link.remove(); URL.revokeObjectURL(url) }, 200)
+    return result
+  }
+
   async enviarRecursoGlosa(conciliacaoId, convenioId, recursosOuXml) {
     const payload = Array.isArray(recursosOuXml)
       ? { recurso_ids: recursosOuXml }

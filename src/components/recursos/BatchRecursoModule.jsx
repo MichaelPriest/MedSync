@@ -11,73 +11,6 @@ import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
 import { integracaoTissService } from '../../services/integracaoTissService'
 import { filtrarRecursosPendentesEnvioTiss } from '../../utils/recursoEnvioTiss'
-import { resolverProtocoloGlosa } from '../../utils/protocoloGlosa'
-
-const escapeXml = (value = '') => String(value || '')
-  .replace(/&/g, '&amp;')
-  .replace(/</g, '&lt;')
-  .replace(/>/g, '&gt;')
-  .replace(/"/g, '&quot;')
-  .replace(/'/g, '&apos;')
-
-// MD5 usado no epílogo TISS. O hash é calculado sobre a concatenação dos
-// valores das tags da mensagem (sem o próprio epílogo), e não sobre o XML
-// formatado com tags e espaços.
-const gerarHashMD5 = (valor) => {
-  const bytes = Uint8Array.from(Array.from(String(valor ?? '')).map((char) => {
-    const code = char.codePointAt(0) ?? 0
-    if (code > 0xff) throw new Error('O XML TISS contém caractere fora do ISO-8859-1: ' + char)
-    return code
-  }))
-  const tamanho = (((bytes.length + 8) >>> 6) + 1) * 16
-  const palavras = new Uint32Array(tamanho)
-  bytes.forEach((byte, index) => { palavras[index >> 2] |= byte << ((index % 4) * 8) })
-  palavras[bytes.length >> 2] |= 0x80 << ((bytes.length % 4) * 8)
-  palavras[tamanho - 2] = bytes.length * 8
-
-  const rotacionar = (numero, casas) => (numero << casas) | (numero >>> (32 - casas))
-  const somar = (a, b) => (a + b) | 0
-  const shifts = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21]
-  const constantes = Array.from({ length: 64 }, (_, i) => Math.floor(Math.abs(Math.sin(i + 1)) * 0x100000000) | 0)
-  let a0 = 0x67452301
-  let b0 = 0xefcdab89 | 0
-  let c0 = 0x98badcfe | 0
-  let d0 = 0x10325476
-
-  for (let bloco = 0; bloco < palavras.length; bloco += 16) {
-    let a = a0; let b = b0; let c = c0; let d = d0
-    for (let i = 0; i < 64; i++) {
-      let f; let indice
-      if (i < 16) { f = (b & c) | (~b & d); indice = i }
-      else if (i < 32) { f = (d & b) | (~d & c); indice = (5 * i + 1) % 16 }
-      else if (i < 48) { f = b ^ c ^ d; indice = (3 * i + 5) % 16 }
-      else { f = c ^ (b | ~d); indice = (7 * i) % 16 }
-      const anteriorD = d
-      d = c
-      c = b
-      const shift = shifts[(Math.floor(i / 16) * 4) + (i % 4)]
-      b = somar(b, rotacionar(somar(somar(a, f), somar(constantes[i], palavras[bloco + indice])), shift))
-      a = anteriorD
-    }
-    a0 = somar(a0, a); b0 = somar(b0, b); c0 = somar(c0, c); d0 = somar(d0, d)
-  }
-
-  return [a0, b0, c0, d0]
-    .map(numero => Array.from({ length: 4 }, (_, i) => ((numero >>> (i * 8)) & 0xff).toString(16).padStart(2, '0')).join(''))
-    .join('')
-}
-
-const gerarHashTiss = (xmlSemEpilogo) => {
-  const documento = new DOMParser().parseFromString(`${xmlSemEpilogo}</ans:mensagemTISS>`, 'application/xml')
-  if (documento.querySelector('parsererror')) throw new Error('Não foi possível calcular o hash do XML TISS.')
-  const conteudo = Array.from(documento.querySelectorAll('*'))
-    .filter(elemento => elemento.children.length === 0)
-    .map(elemento => elemento.textContent || '')
-    .join('')
-  return gerarHashMD5(conteudo)
-}
-
-const aplicarNamespaceAns = (xml) => xml.replace(/<(\/)?([A-Za-z][\w.-]*)(?=[\s>])/g, '<$1ans:$2')
 
 // =============================================
 // COMPONENTE: ModalEditarProtocolo
@@ -187,6 +120,7 @@ export default function BatchRecursoModule({
   const [selectedMap, setSelectedMap] = useState({})
   const [formById, setFormById] = useState({})
   const [massJustificativa, setMassJustificativa] = useState('')
+  const [gerandoXml, setGerandoXml] = useState(false)
   const protocoloGeral = conciliacao?.protocolo || conciliacao?.numero_protocolo || ''
   const [expanded, setExpanded] = useState(true)
   const [guiasInfo, setGuiasInfo] = useState({})
@@ -279,6 +213,7 @@ export default function BatchRecursoModule({
   }, [glosas])
 
   const getNumeroGuia = (glosa) => {
+    if (glosa?.metadata?.numero_guia_prestador) return glosa.metadata.numero_guia_prestador
     if (glosa?.metadata?.numero_guia) return glosa.metadata.numero_guia
     if (glosa?.numero_guia_prestador) return glosa.numero_guia_prestador
     if (glosa?.guia_tiss_id && guiasInfo[glosa.guia_tiss_id]?.numero) {
@@ -353,16 +288,17 @@ export default function BatchRecursoModule({
       const senha = getSenhaGuia(glosa)
       const beneficiario = getBeneficiario(glosa)
       
-      let itensDoMetadata = []
-      if (glosa.metadata && glosa.metadata.itens && Array.isArray(glosa.metadata.itens)) {
-        itensDoMetadata = glosa.metadata.itens
-      } else if (guiaInfo && guiaInfo.itens && guiaInfo.itens.length > 0) {
-        itensDoMetadata = guiaInfo.itens
-      }
-
-      if (itensDoMetadata.length === 0) {
-        const valorGlosa = glosa.valor || 0
-        const seqItem = glosa.sequencial_item || '0'
+      // Uma glosa persistida é uma linha de recurso. Não expandir o total de
+      // uma guia em todos os seus procedimentos (duplica o valor contábil).
+      const meta = glosa.metadata || {}
+      const correspondentes = (guiaInfo?.itens || []).filter(item =>
+        (meta.codigo_procedimento || meta.sequencial_item) &&
+        (!meta.codigo_procedimento || String(item.codigo_procedimento) === String(meta.codigo_procedimento)) &&
+        (!meta.sequencial_item || String(item.sequencial_item) === String(meta.sequencial_item))
+      )
+      const itemOriginal = correspondentes.length === 1 ? correspondentes[0] : null
+        const valorGlosa = glosa.valor ?? 0
+        const seqItem = glosa.metadata?.sequencial_item || glosa.sequencial_item || itemOriginal?.sequencial_item || ''
         const idUnico = `${glosa.id}_${seqItem}`
         
         if (!itens.find(i => i.id === idUnico)) {
@@ -376,14 +312,14 @@ export default function BatchRecursoModule({
             beneficiario: beneficiario,
             dataGuia: guiaInfo?.dataInicio || '',
             sequencial_item: seqItem,
-            codigo_procedimento: glosa?.metadata?.codigo_procedimento || '',
-            descricao_procedimento: descricaoProcedimentoRecurso(glosa),
-            data_realizacao: glosa.data_identificacao || '',
+            codigo_procedimento: glosa?.metadata?.codigo_procedimento || itemOriginal?.codigo_procedimento || '',
+            descricao_procedimento: descricaoProcedimentoRecurso(glosa, itemOriginal),
+            data_realizacao: glosa.metadata?.data_realizacao || itemOriginal?.data_realizacao || '',
             codigo_tabela: glosa?.metadata?.codigo_tabela || '00',
             grau_participacao: glosa?.metadata?.grau_participacao || '00',
             valor: valorGlosa,
-            valor_informado: glosa.valor_informado || valorGlosa,
-            valor_processado: glosa.valor_processado || valorGlosa,
+            valor_informado: glosa.metadata?.valor_informado ?? glosa.valor_informado ?? valorGlosa,
+            valor_processado: glosa.metadata?.valor_processado ?? glosa.valor_processado ?? 0,
             codigo_glosa: glosa.codigo_glosa || '',
             descricao_glosa: glosa.descricao || '',
             valor_recursado: formById[idUnico]?.valor_recursado ?? valorGlosa,
@@ -392,48 +328,7 @@ export default function BatchRecursoModule({
             codigo_prestador: glosa.metadata?.codigo_prestador || guiaInfo?.codigoPrestador || ''
           })
         }
-        continue
-      }
 
-      for (const item of itensDoMetadata) {
-        const valorGlosa = item.valor_glosa || glosa.valor || 0
-        const seqItem = item.sequencial_item || '0'
-        const idUnico = `${glosa.id}_${seqItem}`
-        
-        if (itens.find(i => i.id === idUnico)) continue
-        
-        const recursoExistente = recursosSalvos.find(r => 
-          r.glosa_id === glosa.id && 
-          r.metadata?.sequencial_item === String(seqItem)
-        )
-        if (recursoExistente) continue
-        
-        itens.push({
-          id: idUnico,
-          glosaId: glosa.id,
-          glosa: glosa,
-          numeroGuia: numeroGuia,
-          numeroGuiaOperadora: glosa?.metadata?.numero_guia_operadora || guiaInfo?.numeroOperadora || '',
-          senha: senha,
-          beneficiario: beneficiario,
-          dataGuia: guiaInfo?.dataInicio || '',
-          sequencial_item: seqItem,
-          codigo_procedimento: item.codigo_procedimento || glosa?.metadata?.codigo_procedimento || '',
-          descricao_procedimento: descricaoProcedimentoRecurso(glosa, item),
-          data_realizacao: item.data_realizacao || glosa.data_identificacao || '',
-          codigo_tabela: item.codigo_tabela || glosa?.metadata?.codigo_tabela || '00',
-          grau_participacao: item.grau_participacao || glosa?.metadata?.grau_participacao || '00',
-          valor: valorGlosa,
-          valor_informado: item.valor_informado || glosa.valor_informado || valorGlosa,
-          valor_processado: item.valor_processado || glosa.valor_processado || valorGlosa,
-          codigo_glosa: item.codigo_glosa || glosa.codigo_glosa || '',
-          descricao_glosa: glosa.descricao || '',
-          valor_recursado: formById[idUnico]?.valor_recursado ?? valorGlosa,
-          justificativa: formById[idUnico]?.justificativa || '',
-          selected: selectedMap[idUnico] || false,
-          codigo_prestador: glosa.metadata?.codigo_prestador || guiaInfo?.codigoPrestador || ''
-        })
-      }
     }
     
     console.log('📊 Itens individuais montados:', itens.length)
@@ -726,6 +621,7 @@ export default function BatchRecursoModule({
             valor: valorRecursado,
             justificativa: (formById[item.id]?.justificativa || '').trim(),
             numeroGuia: item.numeroGuia,
+            numeroGuiaOperadora: item.numeroGuiaOperadora,
             senha: item.senha,
             sequencial_item: item.sequencial_item,
             codigo_procedimento: item.codigo_procedimento,
@@ -753,8 +649,8 @@ export default function BatchRecursoModule({
 
     const semJustificativa = selecionadas.filter((item) => !item.justificativa)
     if (semJustificativa.length > 0) {
-      const confirmar = await swalConfirmText(`${semJustificativa.length} item(ns) sem justificativa. Deseja continuar assim mesmo?`)
-      if (!confirmar) return
+      notify.error('Informe uma justificativa para cada item que será recursado. Glosas sem recurso devem ser aceitas separadamente.')
+      return
     }
     
     await onSubmit(selecionadas, null, protocoloGeral || null)
@@ -765,251 +661,30 @@ export default function BatchRecursoModule({
   }
 
 // =============================================
-// GERADOR DE XML - VERSÃO MAIS SIMPLES E ESTÁVEL
+// GERAÇÃO CENTRALIZADA E VALIDADA NO XSD
 // =============================================
 const handleBaixarXml = async (enviarWebservice = false) => {
-  if (recursosSalvos.length === 0) {
-    notify.error('Nenhum recurso registrado para gerar o XML.')
+  if (gerandoXml) return
+  if (!recursosPendentesEnvio.length) {
+    notify.warning('Não há recursos pendentes. Recursos protocolados ou finalizados não são incluídos em novo XML.')
     return
   }
-
-  if (enviarWebservice) {
-    if (recursosPendentesEnvio.length === 0) {
-      notify.warning('Não há recurso pendente de envio. Recursos protocolados ou finalizados não são reenviados automaticamente.')
-      return
-    }
-    try {
-      const envio = await integracaoTissService.enviarRecursoGlosa(
-        conciliacao?.id,
-        conciliacao?.convenio_id,
-        recursosPendentesEnvio.map(recurso => recurso.id)
-      )
-      notify.success(envio?.protocolo
-        ? 'Recurso enviado. Protocolo: ' + envio.protocolo
-        : 'Lote TISS enviado com ' + recursosPendentesEnvio.length + ' recurso(s).')
-      if (onRefresh) onRefresh()
-    } catch (error) {
-      console.error('Erro ao enviar recurso TISS:', error)
-      notify.error('Erro ao enviar recurso TISS: ' + (error.message || 'Erro desconhecido'))
-    }
-    return
-  }
-  
+  setGerandoXml(true)
   try {
-    const protocolosResolvidos = recursosSalvos.map(recurso =>
-      resolverProtocoloGlosa(recurso, conciliacao)
-    )
-    if (protocolosResolvidos.some(resultado => resultado.conflito)) {
-      throw new Error('O lote contém mais de um protocolo de glosa possível. Confira os protocolos cadastrados antes de gerar o XML.')
+    const ids = recursosPendentesEnvio.map(recurso => recurso.id)
+    const result = enviarWebservice
+      ? await integracaoTissService.enviarRecursoGlosa(conciliacao?.id, conciliacao?.convenio_id, ids)
+      : await integracaoTissService.baixarXmlRecursoGlosa(conciliacao?.id, conciliacao?.convenio_id, ids)
+    if (enviarWebservice) {
+      notify.success(result?.protocolo ? 'Recurso enviado. Protocolo: ' + result.protocolo : 'Lote enviado sem protocolo confirmado.')
+      if (onRefresh) onRefresh()
+    } else {
+      notify.success('XML validado no XSD TISS ' + result.versao_tiss + ': ' + result.quantidade_guias + ' guia(s), ' + result.quantidade_guias_completas + ' integral(is).')
     }
-    if (protocolosResolvidos.some(resultado => !resultado.protocolo)) {
-      throw new Error('O protocolo da glosa não foi encontrado. Confira o protocolo cadastrado no lote ou na glosa.')
-    }
-
-    // Preparar dados para download manual
-    const recursosData = recursosSalvos.map(recurso => ({
-      numeroGuia: getGuiaVinculadaAoRecurso(recurso).numeroPrestador,
-      numeroGuiaOperadora: getGuiaVinculadaAoRecurso(recurso).numeroOperadora,
-      senha: recurso.metadata?.senha || '',
-      sequencial: recurso.metadata?.sequencial_item ?? '',
-      codigo_procedimento: recurso.metadata?.codigo_procedimento || '',
-      descricao_procedimento: descricaoProcedimentoSalvo(recurso),
-      data_realizacao: recurso.metadata?.data_realizacao || new Date().toISOString().split('T')[0],
-      codigo_glosa: recurso.codigo_glosa || recurso.metadata?.cod_glosa || '',
-      valor_recursado: recurso.valor_solicitado || recurso.valor || 0,
-      justificativa: recurso.justificativa || '',
-      codigo_tabela: recurso.metadata?.codigo_tabela || '00',
-      grau_participacao: recurso.metadata?.grau_participacao || '00',
-      protocoloGlosa: resolverProtocoloGlosa(recurso, conciliacao).protocolo,
-      codigoPrestadorOperadora: recurso.glosas?.metadata?.codigo_prestador_operadora
-        || recurso.glosas?.codigo_prestador_operadora
-        || recurso.codigo_prestador_operadora
-        || ''
-    }))
-    
-    if (recursosData.length === 0) {
-      notify.error('Dados dos recursos não encontrados.')
-      return
-    }
-
-    const semGuiaPrestador = recursosData.filter(item => !item.numeroGuia)
-    if (semGuiaPrestador.length > 0) {
-      throw new Error(`${semGuiaPrestador.length} recurso(s) sem o número da guia do prestador.`)
-    }
-
-    const semGuiaOperadora = recursosData.filter(item => !item.numeroGuiaOperadora)
-    if (semGuiaOperadora.length > 0) {
-      throw new Error(`${semGuiaOperadora.length} recurso(s) sem o número da guia da operadora no cadastro da guia.`)
-    }
-
-    const protocolosGlosa = [...new Set(recursosData.map(item => item.protocoloGlosa).filter(Boolean))]
-    if (protocolosGlosa.length !== 1) {
-      throw new Error(protocolosGlosa.length === 0
-        ? 'O protocolo da glosa não foi encontrado.'
-        : 'Os recursos selecionados pertencem a protocolos de glosa diferentes.')
-    }
-    
-    // A versão do recurso segue a configuração TISS do convênio.
-    const parametrosTiss = await integracaoTissService.obterParametros(conciliacao?.convenio_id)
-    const versaoTiss = parametrosTiss?.versao_padrao || '4.03.00'
-
-    // Dados do XML
-    const agora = new Date()
-    const dois = (valor) => String(valor).padStart(2, '0')
-    const data = `${agora.getFullYear()}-${dois(agora.getMonth() + 1)}-${dois(agora.getDate())}`
-    const hora = `${dois(agora.getHours())}:${dois(agora.getMinutes())}:${dois(agora.getSeconds())}`
-    const dataCompacta = `${agora.getFullYear()}${dois(agora.getMonth() + 1)}${dois(agora.getDate())}`
-    const horaCompacta = `${dois(agora.getHours())}${dois(agora.getMinutes())}${dois(agora.getSeconds())}`
-    const sufixo = () => String(Math.floor(Math.random() * 1000)).padStart(3, '0')
-    const sequencial = String(Math.floor(1000000 + Math.random() * 9000000))
-    const numeroGuiaRecurso = `${dataCompacta}${horaCompacta}${sufixo()}`
-    const numeroLoteRecurso = `${dataCompacta}${sufixo()}`
-    
-    const valorTotal = recursosData.reduce((sum, i) => sum + (i.valor_recursado || 0), 0).toFixed(2)
-    let codigoPrestadorCadastro = ''
-    if (recursosData.some(item => !item.codigoPrestadorOperadora.trim())) {
-      const { data: associacao, error: associacaoError } = await supabase
-        .from('convenios_unidades')
-        .select('codigo_prestador')
-        .eq('convenio_id', conciliacao?.convenio_id)
-        .eq('unidade_id', conciliacao?.unidade_id)
-        .maybeSingle()
-
-      if (associacaoError) throw associacaoError
-      codigoPrestadorCadastro = associacao?.codigo_prestador?.trim() || ''
-    }
-
-    const codigosPrestador = [...new Set(
-      recursosData
-        .map(item => item.codigoPrestadorOperadora.trim() || codigoPrestadorCadastro)
-        .filter(Boolean)
-    )]
-    if (codigosPrestador.length !== 1) {
-      throw new Error(codigosPrestador.length === 0
-        ? 'O código do prestador na operadora não foi encontrado nos metadados da glosa nem no cadastro da operadora para esta unidade.'
-        : 'As glosas selecionadas possuem códigos de prestador na operadora diferentes.')
-    }
-    const codigoPrestador = codigosPrestador[0]
-    const registroANS = conciliacao?.convenios?.registro_ans || '0000000'
-    const nomeOperadora = conciliacao?.convenios?.nome || ''
-    // O XML referencia o protocolo original do faturamento/conta glosada.
-    // O protocolo atribuído pela operadora ao recurso é registrado separadamente
-    // em recursos.numero_protocolo após o envio/retorno.
-    const protocoloGlosa = String(protocolosGlosa[0])
-    
-    // Construir XML manualmente para evitar problemas
-    let xml = '<?xml version="1.0" encoding="ISO-8859-1"?>\n'
-    xml += '<mensagemTISS xmlns:ans="http://www.ans.gov.br/padroes/tiss/schemas" xmlns:ns2="http://www.w3.org/2000/09/xmldsig#">\n'
-    xml += '  <cabecalho>\n'
-    xml += '    <identificacaoTransacao>\n'
-    xml += '      <tipoTransacao>RECURSO_GLOSA</tipoTransacao>\n'
-    xml += '      <sequencialTransacao>' + escapeXml(sequencial) + '</sequencialTransacao>\n'
-    xml += '      <dataRegistroTransacao>' + data + '</dataRegistroTransacao>\n'
-    xml += '      <horaRegistroTransacao>' + hora + '</horaRegistroTransacao>\n'
-    xml += '    </identificacaoTransacao>\n'
-    xml += '    <origem>\n'
-    xml += '      <identificacaoPrestador>\n'
-    xml += '        <codigoPrestadorNaOperadora>' + escapeXml(codigoPrestador) + '</codigoPrestadorNaOperadora>\n'
-    xml += '      </identificacaoPrestador>\n'
-    xml += '    </origem>\n'
-    xml += '    <destino>\n'
-    xml += '      <registroANS>' + escapeXml(registroANS) + '</registroANS>\n'
-    xml += '    </destino>\n'
-    xml += '    <Padrao>' + escapeXml(versaoTiss) + '</Padrao>\n'
-    xml += '  </cabecalho>\n'
-    xml += '  <prestadorParaOperadora>\n'
-    xml += '    <recursoGlosa>\n'
-    xml += '      <guiaRecursoGlosa>\n'
-    xml += '        <registroANS>' + escapeXml(registroANS) + '</registroANS>\n'
-    xml += '        <numeroGuiaRecGlosaPrestador>' + escapeXml(numeroGuiaRecurso) + '</numeroGuiaRecGlosaPrestador>\n'
-    xml += '        <nomeOperadora>' + escapeXml(nomeOperadora) + '</nomeOperadora>\n'
-    xml += '        <objetoRecurso>2</objetoRecurso>\n'
-    xml += '        <dadosContratado>\n'
-    xml += '          <codigoPrestadorNaOperadora>' + escapeXml(codigoPrestador) + '</codigoPrestadorNaOperadora>\n'
-    xml += '        </dadosContratado>\n'
-    xml += '        <numeroLote>' + escapeXml(numeroLoteRecurso) + '</numeroLote>\n'
-    xml += '        <numeroProtocolo>' + escapeXml(protocoloGlosa) + '</numeroProtocolo>\n'
-    xml += '        <opcaoRecurso>\n'
-    
-    // Agrupar itens da mesma guia: uma guia deve aparecer apenas uma vez no XML.
-    // A chave usa os dois identificadores da guia para não misturar guias distintas.
-    const guiasRecurso = new Map()
-    for (const item of recursosData) {
-      const chaveGuia = JSON.stringify([String(item.numeroGuia), String(item.numeroGuiaOperadora)])
-      if (!guiasRecurso.has(chaveGuia)) {
-        guiasRecurso.set(chaveGuia, { ...item, itens: [] })
-      }
-      guiasRecurso.get(chaveGuia).itens.push(item)
-    }
-
-    for (const guia of guiasRecurso.values()) {
-      xml += '          <recursoGuia>\n'
-      xml += '            <numeroGuiaOrigem>' + escapeXml(guia.numeroGuia) + '</numeroGuiaOrigem>\n'
-      xml += '            <numeroGuiaOperadora>' + escapeXml(guia.numeroGuiaOperadora) + '</numeroGuiaOperadora>\n'
-      if (guia.senha) {
-        xml += '            <senha>' + escapeXml(guia.senha) + '</senha>\n'
-      }
-      xml += '            <opcaoRecursoGuia>\n'
-
-      for (const item of guia.itens) {
-        xml += '              <itensGuia>\n'
-        xml += item.sequencial !== '' && item.sequencial != null
-          ? '                <sequencialItem>' + escapeXml(item.sequencial) + '</sequencialItem>\n'
-          : '                <sequencialItem/>\n'
-        xml += '                <dataInicio>' + item.data_realizacao + '</dataInicio>\n'
-        xml += '                <procRecurso>\n'
-        xml += '                  <codigoTabela>' + escapeXml(item.codigo_tabela || '00') + '</codigoTabela>\n'
-        xml += '                  <codigoProcedimento>' + escapeXml(item.codigo_procedimento || '00000000') + '</codigoProcedimento>\n'
-        xml += '                  <descricaoProcedimento>' + escapeXml(item.descricao_procedimento) + '</descricaoProcedimento>\n'
-        xml += '                </procRecurso>\n'
-        xml += '                <grauParticipacao>' + escapeXml(item.grau_participacao || '00') + '</grauParticipacao>\n'
-        xml += '                <codGlosaItem>' + escapeXml(item.codigo_glosa) + '</codGlosaItem>\n'
-        xml += '                <valorRecursado>' + Number(item.valor_recursado).toFixed(2) + '</valorRecursado>\n'
-        xml += '                <justificativaItem>' + escapeXml(item.justificativa) + '</justificativaItem>\n'
-        xml += '              </itensGuia>\n'
-      }
-
-      xml += '            </opcaoRecursoGuia>\n'
-      xml += '          </recursoGuia>\n'
-    }
-
-    xml += '        </opcaoRecurso>\n'
-    xml += '        <valorTotalRecursado>' + valorTotal + '</valorTotalRecursado>\n'
-    xml += '        <dataRecurso>' + data + '</dataRecurso>\n'
-    xml += '      </guiaRecursoGlosa>\n'
-    xml += '    </recursoGlosa>\n'
-    xml += '  </prestadorParaOperadora>\n'
-    xml = aplicarNamespaceAns(xml)
-    const hashTiss = gerarHashTiss(xml)
-    xml += '  <ans:epilogo>\n'
-    xml += '    <ans:hash>' + hashTiss + '</ans:hash>\n'
-    xml += '  </ans:epilogo>\n'
-    xml += '</ans:mensagemTISS>'
-
-    // Baixar exatamente em ISO-8859-1, como declarado no XML e usado no hash TISS.
-    const xmlBytes = Uint8Array.from(Array.from(xml).map((char) => {
-      const code = char.codePointAt(0) ?? 0
-      if (code > 0xff) throw new Error('O XML TISS contém caractere fora do ISO-8859-1: ' + char)
-      return code
-    }))
-    var blob = new Blob([xmlBytes], { type: 'application/xml;charset=iso-8859-1' })
-    var url = URL.createObjectURL(blob)
-    var link = document.createElement('a')
-    link.href = url
-    link.download = 'recurso_glosa_' + recursosData.length + '_itens_' + data + '.xml'
-    document.body.appendChild(link)
-    link.click()
-    
-    setTimeout(function() {
-      document.body.removeChild(link)
-      URL.revokeObjectURL(url)
-    }, 200)
-    
-    notify.success('XML gerado com ' + recursosData.length + ' item(ns)')
-    
   } catch (error) {
-    console.error('Erro ao gerar XML:', error)
-    notify.error('Erro ao gerar XML: ' + (error.message || 'Erro desconhecido'))
+    notify.error(error.message || 'Falha ao gerar ou validar o XML de recurso.')
+  } finally {
+    setGerandoXml(false)
   }
 }
 
@@ -1196,7 +871,7 @@ const handleBaixarXml = async (enviarWebservice = false) => {
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => handleBaixarXml(true)}
-                    disabled={recursosPendentesEnvio.length === 0}
+                    disabled={gerandoXml || recursosPendentesEnvio.length === 0}
                     title={recursosPendentesEnvio.length === 0 ? 'Todos os recursos já possuem protocolo ou estão finalizados.' : 'Enviar somente recursos ainda não protocolados.'}
                     className="px-3 py-1.5 text-xs bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 flex items-center gap-1 disabled:cursor-not-allowed disabled:opacity-50"
                   >
@@ -1205,10 +880,12 @@ const handleBaixarXml = async (enviarWebservice = false) => {
                   </button>
                   <button
                     onClick={() => handleBaixarXml(false)}
+                    disabled={gerandoXml || recursosPendentesEnvio.length === 0}
+                    title="Gerar recurso a partir do demonstrativo original e validar XSD antes de baixar"
                     className="px-3 py-1.5 text-xs bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 flex items-center gap-1"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    Baixar XML
+                    {gerandoXml ? 'Validando XML…' : 'Baixar XML validado'}
                   </button>
                   <button
                     onClick={handleAbrirProtocoloTodos}
