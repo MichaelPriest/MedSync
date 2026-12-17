@@ -1393,6 +1393,17 @@ const enriquecerGlosasComConciliacoes = async (glosas = []) => {
 // =============================================
 // FUNÇÃO: buscar dados SEM filtro de período para os modais
 // =============================================
+const paginarDashboard = async query => {
+    const rows = []
+    const ordered = query.order('id')
+    for (let offset = 0; ; offset += 500) {
+      const { data, error } = await ordered.range(offset, offset + 499)
+      if (error) throw error
+      rows.push(...(data || []))
+      if ((data || []).length < 500) return rows
+    }
+  }
+
 const buscarDadosSemPeriodo = async (tenantId, unidadeId, convenioId) => {
   try {
     // Buscar TODAS as glosas pendentes (sem filtro de data)
@@ -1421,8 +1432,7 @@ const buscarDadosSemPeriodo = async (tenantId, unidadeId, convenioId) => {
       queryGlosas = queryGlosas.eq('convenio_id', convenioId)
     }
     
-    const { data: glosas, error: glosasError } = await queryGlosas
-    if (glosasError) throw glosasError
+    const glosas = await paginarDashboard(queryGlosas)
     const glosasComLotes = await enriquecerGlosasComConciliacoes(glosas || [])
     
     // Buscar TODAS as conciliações pendentes (sem filtro de data)
@@ -1454,8 +1464,7 @@ const buscarDadosSemPeriodo = async (tenantId, unidadeId, convenioId) => {
       queryConciliacoes = queryConciliacoes.eq('convenio_id', convenioId)
     }
     
-    const { data: conciliacoes, error: conciliacoesError } = await queryConciliacoes
-    if (conciliacoesError) throw conciliacoesError
+    const conciliacoes = await paginarDashboard(queryConciliacoes)
     
     // Buscar TODOS os recursos em aberto (sem filtro de data)
     let queryRecursos = supabase
@@ -1472,7 +1481,7 @@ const buscarDadosSemPeriodo = async (tenantId, unidadeId, convenioId) => {
         conciliacao_id,
         unidades (id, nome),
         glosas (valor, descricao),
-        conciliacoes!inner(convenio_id, numero_lote, data_competencia, convenios(id, nome, prazo_pagamento_recurso_dias))
+        conciliacoes!inner(convenio_id, numero_lote, data_competencia, convenios(*))
       `)
       .eq('tenant_id', tenantId)
       .in('status', ['aberto', 'em_analise'])
@@ -1511,8 +1520,7 @@ const buscarDadosSemPeriodo = async (tenantId, unidadeId, convenioId) => {
       queryNotas = queryNotas.eq('convenio_id', convenioId)
     }
     
-    const { data: concNotas, error: concNotasError } = await queryNotas
-    if (concNotasError) throw concNotasError
+    const concNotas = await paginarDashboard(queryNotas)
     
     const semNota = (concNotas || []).filter(conc => {
       const metadata = typeof conc.metadata === 'string' ? JSON.parse(conc.metadata || '{}') : conc.metadata || {}
@@ -1898,7 +1906,7 @@ export default function Dashboard() {
         conciliacao_id,
         unidades (id, nome),
         glosas (valor, descricao),
-        conciliacoes!inner(convenio_id, numero_lote, data_competencia, convenios(id, nome, prazo_pagamento_recurso_dias))
+        conciliacoes!inner(convenio_id, numero_lote, data_competencia, convenios(*))
       `)
       .eq('tenant_id', tenantId)
       .in('status', statusList)
@@ -2097,16 +2105,6 @@ export default function Dashboard() {
     return resultado
   }
 
-  const paginarDashboard = async query => {
-    const rows = []
-    const ordered = query.order('id')
-    for (let offset = 0; ; offset += 500) {
-      const { data, error } = await ordered.range(offset, offset + 499)
-      if (error) throw error
-      rows.push(...(data || []))
-      if ((data || []).length < 500) return rows
-    }
-  }
 
   const buscarTotaisGerais = async (tenantId, unidadeId) => {
       let queryGlosas = supabase
@@ -2146,7 +2144,7 @@ export default function Dashboard() {
       
       let queryRecursos = supabase
         .from('recursos')
-        .select('id, conciliacoes!inner(convenio_id)', { count: 'exact' })
+        .select('id, conciliacao_id, conciliacoes!inner(convenio_id)', { count: 'exact' })
         .eq('tenant_id', tenantId)
         .in('status', ['aberto', 'em_analise'])
       
@@ -2159,7 +2157,7 @@ export default function Dashboard() {
       
       const recursos = await paginarDashboard(queryRecursos)
       
-      const totalRecursos = recursos?.length || 0
+      const totalRecursos = new Set((recursos || []).map(r => r.conciliacao_id || r.id)).size
       
       let queryNotas = supabase
         .from('conciliacoes')
