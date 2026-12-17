@@ -3184,12 +3184,18 @@ function RecursosAbertosPreview({ data, periodo, tenant, unidade }) {
   const dias = r => { const d = Date.parse(r.created_at); return Number.isFinite(d) ? Math.max(0,Math.floor((Date.now()-d)/86400000)) : null }
   const aging = r => { const d = dias(r); return d === null ? 'Sem data' : d <= 30 ? '0–30' : d <= 60 ? '31–60' : d <= 90 ? '61–90' : d <= 120 ? '91–120' : '120+' }
   const faixas = ['0–30','31–60','61–90','91–120','120+','Sem data']
-  const rows = (data || []).filter(r => {
+  const loteKey = r => JSON.stringify([r.unidades?.id, r.conciliacoes?.convenio_id, r.conciliacao_id || r.id])
+  const base = (data || []).filter(r => {
     const p = protocolo(r)
     const texto = [p,r.unidades?.nome,r.conciliacoes?.convenios?.nome,r.conciliacoes?.numero_lote].join(' ').toLowerCase()
-    return (!operadora || r.conciliacoes?.convenios?.nome === operadora) && (!unidadeFiltro || r.unidades?.nome === unidadeFiltro) && (!competencia || String(r.conciliacoes?.data_competencia || '').slice(0,7) === competencia) && texto.includes(busca.toLowerCase()) && (filtro === 'todos' || (filtro === 'com' ? !!p : !p)) && (faixa === 'todos' || aging(r) === faixa)
+    return (!operadora || r.conciliacoes?.convenios?.nome === operadora) && (!unidadeFiltro || r.unidades?.nome === unidadeFiltro) && (!competencia || String(r.conciliacoes?.data_competencia || '').slice(0,7) === competencia) && texto.includes(busca.toLowerCase())
   })
-  const loteKey = r => JSON.stringify([r.unidades?.id, r.conciliacoes?.convenio_id, r.conciliacao_id || r.id])
+  const baseGrupos = new Map()
+  for (const r of base) { const k=loteKey(r); if (!baseGrupos.has(k)) baseGrupos.set(k,[]); baseGrupos.get(k).push(r) }
+  const statusLote = rs => rs.every(r=>protocolo(r)) ? 'com' : rs.some(r=>protocolo(r)) ? 'parcial' : 'sem'
+  const faixaLote = rs => { const validos=rs.filter(r=>dias(r)!==null); return validos.length ? aging(validos.reduce((a,b)=>dias(a)>=dias(b)?a:b)) : 'Sem data' }
+  const gruposFiltrados = [...baseGrupos.values()].filter(rs=>filtro==='todos'||statusLote(rs)===filtro)
+  const rows = gruposFiltrados.filter(rs=>faixa==='todos'||faixaLote(rs)===faixa).flat()
   const contarLotes = rs => new Set(rs.map(loteKey)).size
   const total = rows.reduce((s,r)=>s+valor(r),0)
   const vencido = rows.filter(r=>previsao(r) && previsao(r)<hoje).reduce((s,r)=>s+valor(r),0)
@@ -3202,6 +3208,7 @@ function RecursosAbertosPreview({ data, periodo, tenant, unidade }) {
     if (!grupos.has(key)) grupos.set(key,[])
     grupos.get(key).push(r)
   }
+  const prazoFaixa = r => { const p=previsao(r); if (!p) return 'Sem previsão'; const d=Math.round((Date.parse(p)-Date.parse(hoje))/86400000); return d<0?'Vencidos':d<=7?'Até 7 dias':d<=15?'8–15 dias':d<=30?'16–30 dias':'Acima de 30 dias' }
   const exportar = () => {
     const cell = v => '"' + String(v ?? '').replace(/^[=+@-]/,"'$&").replace(/"/g,'""') + '"'
     const csv = [['Unidade','Convenio','Lote','Protocolo recurso','Valor solicitado','Status','Data cadastro','Dias em aberto','Previsão de pagamento'],...rows.map(r=>[r.unidades?.nome,r.conciliacoes?.convenios?.nome,r.conciliacoes?.numero_lote,protocolo(r),valor(r).toFixed(2).replace('.',','),r.status,r.created_at,dias(r),previsao(r)])].map(r=>r.map(cell).join(';')).join('\r\n')
@@ -3209,19 +3216,20 @@ function RecursosAbertosPreview({ data, periodo, tenant, unidade }) {
     const a = document.createElement('a'); a.href=url; a.download='recursos-abertos.csv'; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000)
   }
   return <div className="space-y-4">
-    <p className="text-sm text-gray-500">Carteira atual • Contagem por lote vinculado. Um lote pode aparecer em mais de uma faixa ou situação de protocolo. Aging por cadastro dos itens. Previsão estimada pelo prazo de pagamento de recurso do convênio e data de protocolo ou envio.</p>
+    <p className="text-sm text-gray-500">Carteira atual • Contagem por lote vinculado. Cada lote ocupa uma única faixa de aging, pela data de cadastro mais antiga, e uma única situação de protocolo. Previsão estimada pelo prazo de pagamento de recurso do convênio e data de protocolo ou envio.</p>
     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-      {[['Valor solicitado',moeda(total)],['Lotes em recurso',contarLotes(rows)],['Lotes com protocolo',contarLotes(rows.filter(r=>protocolo(r)))],['Lotes sem protocolo',contarLotes(rows.filter(r=>!protocolo(r)))]].map(([label,v])=><div key={label} className="border rounded-xl p-3"><p className="text-xs text-gray-500">{label}</p><p className="font-bold text-lg">{v}</p></div>)}
+      {[['Valor solicitado',moeda(total)],['Lotes em recurso',contarLotes(rows)],['Lotes com protocolo',[...grupos.values()].filter(rs=>statusLote(rs)==='com').length],['Lotes sem protocolo',[...grupos.values()].filter(rs=>statusLote(rs)==='sem').length],['Lotes parcialmente protocolados',[...grupos.values()].filter(rs=>statusLote(rs)==='parcial').length]].map(([label,v])=><div key={label} className="border rounded-xl p-3"><p className="text-xs text-gray-500">{label}</p><p className="font-bold text-lg">{v}</p></div>)}
     </div>
     <div className="grid grid-cols-3 gap-2">{[['Vencido estimado',vencido],['A vencer',aVencer],['Sem previsão',semPrevisao]].map(([label,v])=><div key={label} className="border rounded-xl p-3"><p className="text-xs text-gray-500">{label}</p><strong>{moeda(v)}</strong></div>)}</div>
+    <div className="border rounded-xl p-3"><h3 className="font-semibold mb-2">Cronograma estimado de recebimentos</h3><div className="grid grid-cols-2 sm:grid-cols-3 gap-2">{['Vencidos','Até 7 dias','8–15 dias','16–30 dias','Acima de 30 dias','Sem previsão'].map(f=><div key={f} className="bg-gray-50 rounded-lg p-2"><p className="text-xs">{f}</p><strong>{moeda(rows.filter(r=>prazoFaixa(r)===f).reduce((s,r)=>s+valor(r),0))}</strong></div>)}</div></div>
     <div className="flex flex-wrap gap-2">
       {[['Operadora',operadora,setOperadora,opcoes(r=>r.conciliacoes?.convenios?.nome)],['Unidade',unidadeFiltro,setUnidadeFiltro,opcoes(r=>r.unidades?.nome)],['Competência',competencia,setCompetencia,opcoes(r=>String(r.conciliacoes?.data_competencia || '').slice(0,7))]].map(([label,v,set,opts])=><select key={label} aria-label={label} className="border rounded-lg p-2" value={v} onChange={e=>set(e.target.value)}><option value="">{label}: todas</option>{opts.map(o=><option key={o} value={o}>{o}</option>)}</select>)}
       <input aria-label="Buscar recursos" className="border rounded-lg p-2 flex-1" placeholder="Buscar protocolo, lote, convênio..." value={busca} onChange={e=>setBusca(e.target.value)}/>
-      <select aria-label="Protocolo" className="border rounded-lg p-2" value={filtro} onChange={e=>setFiltro(e.target.value)}><option value="todos">Todos</option><option value="com">Com protocolo</option><option value="sem">Sem protocolo</option></select>
+      <select aria-label="Protocolo" className="border rounded-lg p-2" value={filtro} onChange={e=>setFiltro(e.target.value)}><option value="todos">Todos</option><option value="com">Com protocolo</option><option value="sem">Sem protocolo</option><option value="parcial">Parcialmente protocolado</option></select>
       <button className="border rounded-lg p-2" onClick={exportar}>Exportar CSV</button>
       <PrintPDFButton template="recursos" data={rows.map(r=>({...r,data_previsao_pagamento:previsao(r),data_apresentacao:r.data_protocolo || r.data_envio}))} periodo={periodo} tenant={tenant} unidade={unidade}/>
     </div>
-    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">{faixas.map(f=>{const rs=rows.filter(r=>aging(r)===f);return <button key={f} onClick={()=>setFaixa(faixa===f?'todos':f)} className={'border rounded-lg p-2 text-left '+(faixa===f?'border-indigo-500 bg-indigo-50':'')}><div className="text-xs">{f} dias · {contarLotes(rs)} lote(s)</div><strong>{moeda(rs.reduce((s,r)=>s+valor(r),0))}</strong></button>})}</div>
+    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">{faixas.map(f=>{const rs=gruposFiltrados.filter(g=>faixaLote(g)===f).flat();return <button key={f} onClick={()=>setFaixa(faixa===f?'todos':f)} className={'border rounded-lg p-2 text-left '+(faixa===f?'border-indigo-500 bg-indigo-50':'')}><div className="text-xs">{f} dias · {contarLotes(rs)} lote(s)</div><strong>{moeda(rs.reduce((s,r)=>s+valor(r),0))}</strong></button>})}</div>
     {Array.from(grupos.entries()).map(([key,rs])=><details key={key} className="border rounded-xl p-3"><summary className="cursor-pointer"><strong>{rs[0].conciliacoes?.numero_lote || 'Lote não informado'}</strong> · {rs[0].unidades?.nome || 'Sem unidade'} · {rs[0].conciliacoes?.convenios?.nome || 'Convênio não informado'} <span className="float-right font-semibold">{moeda(rs.reduce((s,r)=>s+valor(r),0))}</span><div className="text-xs text-gray-500">{rs.length} item(ns) · Protocolos: {[...new Set(rs.map(protocolo).filter(Boolean))].join(', ') || 'Sem protocolo'}</div></summary><div className="mt-2 divide-y">{rs.map(r=><div key={r.id} className="py-2 text-sm">{r.conciliacoes?.numero_lote || 'Lote não informado'} · {r.glosas?.descricao || 'Motivo não informado'} · {moeda(valor(r))} · <span className={previsao(r) && previsao(r)<hoje ? 'text-red-600 font-semibold' : 'text-gray-600'}>Previsão: {dataBR(previsao(r))}{previsao(r) && previsao(r)<hoje ? ' (atrasado)' : ''}</span></div>)}</div></details>)}
     {!rows.length && <p className="text-center text-gray-500">Nenhum recurso encontrado.</p>}
   </div>
