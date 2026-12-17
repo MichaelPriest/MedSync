@@ -288,16 +288,17 @@ export default function BatchRecursoModule({
       const senha = getSenhaGuia(glosa)
       const beneficiario = getBeneficiario(glosa)
       
-      let itensDoMetadata = []
-      if (glosa.metadata && glosa.metadata.itens && Array.isArray(glosa.metadata.itens)) {
-        itensDoMetadata = glosa.metadata.itens
-      } else if (!glosa.metadata?.codigo_procedimento && guiaInfo && guiaInfo.itens && guiaInfo.itens.length > 0) {
-        itensDoMetadata = guiaInfo.itens
-      }
-
-      if (itensDoMetadata.length === 0) {
-        const valorGlosa = glosa.valor || 0
-        const seqItem = glosa.metadata?.sequencial_item || glosa.sequencial_item || ''
+      // Uma glosa persistida é uma linha de recurso. Não expandir o total de
+      // uma guia em todos os seus procedimentos (duplica o valor contábil).
+      const meta = glosa.metadata || {}
+      const correspondentes = (guiaInfo?.itens || []).filter(item =>
+        (meta.codigo_procedimento || meta.sequencial_item) &&
+        (!meta.codigo_procedimento || String(item.codigo_procedimento) === String(meta.codigo_procedimento)) &&
+        (!meta.sequencial_item || String(item.sequencial_item) === String(meta.sequencial_item))
+      )
+      const itemOriginal = correspondentes.length === 1 ? correspondentes[0] : null
+        const valorGlosa = glosa.valor ?? 0
+        const seqItem = glosa.metadata?.sequencial_item || glosa.sequencial_item || itemOriginal?.sequencial_item || ''
         const idUnico = `${glosa.id}_${seqItem}`
         
         if (!itens.find(i => i.id === idUnico)) {
@@ -311,9 +312,9 @@ export default function BatchRecursoModule({
             beneficiario: beneficiario,
             dataGuia: guiaInfo?.dataInicio || '',
             sequencial_item: seqItem,
-            codigo_procedimento: glosa?.metadata?.codigo_procedimento || '',
-            descricao_procedimento: descricaoProcedimentoRecurso(glosa),
-            data_realizacao: glosa.metadata?.data_realizacao || '',
+            codigo_procedimento: glosa?.metadata?.codigo_procedimento || itemOriginal?.codigo_procedimento || '',
+            descricao_procedimento: descricaoProcedimentoRecurso(glosa, itemOriginal),
+            data_realizacao: glosa.metadata?.data_realizacao || itemOriginal?.data_realizacao || '',
             codigo_tabela: glosa?.metadata?.codigo_tabela || '00',
             grau_participacao: glosa?.metadata?.grau_participacao || '00',
             valor: valorGlosa,
@@ -327,48 +328,7 @@ export default function BatchRecursoModule({
             codigo_prestador: glosa.metadata?.codigo_prestador || guiaInfo?.codigoPrestador || ''
           })
         }
-        continue
-      }
 
-      for (const item of itensDoMetadata) {
-        const valorGlosa = item.valor_glosa || glosa.valor || 0
-        const seqItem = item.sequencial_item || glosa.metadata?.sequencial_item || ''
-        const idUnico = `${glosa.id}_${seqItem}`
-        
-        if (itens.find(i => i.id === idUnico)) continue
-        
-        const recursoExistente = recursosSalvos.find(r => 
-          r.glosa_id === glosa.id && 
-          r.metadata?.sequencial_item === String(seqItem)
-        )
-        if (recursoExistente) continue
-        
-        itens.push({
-          id: idUnico,
-          glosaId: glosa.id,
-          glosa: glosa,
-          numeroGuia: numeroGuia,
-          numeroGuiaOperadora: glosa?.metadata?.numero_guia_operadora || guiaInfo?.numeroOperadora || '',
-          senha: senha,
-          beneficiario: beneficiario,
-          dataGuia: guiaInfo?.dataInicio || '',
-          sequencial_item: seqItem,
-          codigo_procedimento: item.codigo_procedimento || glosa?.metadata?.codigo_procedimento || '',
-          descricao_procedimento: descricaoProcedimentoRecurso(glosa, item),
-          data_realizacao: item.data_realizacao || glosa.metadata?.data_realizacao || '',
-          codigo_tabela: item.codigo_tabela || glosa?.metadata?.codigo_tabela || '00',
-          grau_participacao: item.grau_participacao || glosa?.metadata?.grau_participacao || '00',
-          valor: valorGlosa,
-          valor_informado: item.valor_informado || glosa.valor_informado || valorGlosa,
-          valor_processado: item.valor_processado || glosa.valor_processado || valorGlosa,
-          codigo_glosa: item.codigo_glosa || glosa.codigo_glosa || '',
-          descricao_glosa: glosa.descricao || '',
-          valor_recursado: formById[idUnico]?.valor_recursado ?? valorGlosa,
-          justificativa: formById[idUnico]?.justificativa || '',
-          selected: selectedMap[idUnico] || false,
-          codigo_prestador: glosa.metadata?.codigo_prestador || guiaInfo?.codigoPrestador || ''
-        })
-      }
     }
     
     console.log('📊 Itens individuais montados:', itens.length)
@@ -689,8 +649,8 @@ export default function BatchRecursoModule({
 
     const semJustificativa = selecionadas.filter((item) => !item.justificativa)
     if (semJustificativa.length > 0) {
-      const confirmar = await swalConfirmText(`${semJustificativa.length} item(ns) sem justificativa. Deseja continuar assim mesmo?`)
-      if (!confirmar) return
+      notify.error('Informe uma justificativa para cada item que será recursado. Glosas sem recurso devem ser aceitas separadamente.')
+      return
     }
     
     await onSubmit(selecionadas, null, protocoloGeral || null)
@@ -701,7 +661,7 @@ export default function BatchRecursoModule({
   }
 
 // =============================================
-// GERADOR DE XML - VERSÃO MAIS SIMPLES E ESTÁVEL
+// GERAÇÃO CENTRALIZADA E VALIDADA NO XSD
 // =============================================
 const handleBaixarXml = async (enviarWebservice = false) => {
   if (gerandoXml) return
