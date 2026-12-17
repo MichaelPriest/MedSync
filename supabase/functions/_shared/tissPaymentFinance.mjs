@@ -82,3 +82,37 @@ export const consolidatePaymentTaxes = (row, previous, merged, additions, replac
   }
   return update
 }
+
+// Resolve a repeated production payment only when its XMLs identify disjoint
+// guides of the same invoice and the totals close against the billed amount.
+export const consolidateProductionEvidence = (row, previous, merged, incoming) => {
+  const normalized = value => String(value || '').trim().replace(/^0+(?=\d)/,'')
+  const date = value => String(value || '').slice(0,10)
+  const scopeProtocol = normalized(row.protocolo)
+  const isProduction = m => String(m.tipo_pagamento_tiss || '') === '1' && m.origem === 'webservice_tiss'
+  const entries = merged.filter(isProduction)
+  if (!entries.length || !incoming.length || !incoming.every(isProduction) || !scopeProtocol) return null
+  // Never reinterpret resource payments or a history spanning different dates.
+  if (cents(row.valor_recurso) > 0 || cents(row.valor_recurso_deferido) > 0 || cents(row.valor_recurso_indeferido) > 0) return null
+  const days = new Set(entries.map(m=>date(m.data_pagamento)))
+  if (days.size !== 1 || days.has('')) return null
+  const day = [...days][0]
+  if (merged.some(m=>!date(m.data_pagamento) || date(m.data_pagamento)!==day || (m.numero_protocolo && normalized(m.numero_protocolo)!==scopeProtocol) || (m.tipo_pagamento_tiss && String(m.tipo_pagamento_tiss)!=='1'))) return null
+  const guias = entries.flatMap(m=>array(m.guias_movimento).map(String))
+  if (!entries.every(m=>array(m.guias_movimento).length>0 && array(m.guias_movimento).length===Number(m.total_guias)) || new Set(guias).size!==guias.length) return null
+  const gross = entries.reduce((s,m)=>s+cents(m.valor_liberado ?? m.valor_pago),0)
+  const informed = entries.reduce((s,m)=>s+cents(m.valor_informado),0)
+  const glosa = entries.reduce((s,m)=>s+cents(m.valor_glosa),0)
+  const billed = cents(row.valor_cobrado)
+  if (billed<=0 || informed>billed || gross+glosa!==informed) return null
+  const legacy = merged.filter(m=>!isProduction(m))
+  const complete = informed===billed
+  const hasManualAggregate = previous.some(m=>m.origem==='ajuste_manual' && date(m.data_pagamento)===day && normalized(m.numero_protocolo)===scopeProtocol && cents(m.valor_pago)===cents(row.valor_pago) && cents(m.valor_pago)+cents(row.valor_glosa)===billed)
+  const hasSettledLegacyAggregate = legacy.length > 0 && cents(row.valor_pago)>0 && cents(row.valor_pago)+cents(row.valor_glosa)===billed
+  if (!complete && !hasManualAggregate && !hasSettledLegacyAggregate) return null
+  // With a partially covered manual aggregate do not add its own XML again;
+  // authoritative guide detail replaces the aggregate only once it balances.
+  return { complete, paid: complete ? gross/100 : Math.max(cents(row.valor_pago),gross)/100,
+    productionPaid: complete ? gross/100 : Math.max(cents(row.valor_pago),gross)/100,
+    glosa: glosa/100, authoritative: entries, legacy, requiresReview: !complete }
+}
