@@ -1469,7 +1469,7 @@ const buscarDadosSemPeriodo = async (tenantId, unidadeId, convenioId) => {
         conciliacao_id,
         unidades (id, nome),
         glosas (valor, descricao),
-        conciliacoes!inner(convenio_id)
+        conciliacoes!inner(convenio_id, numero_lote, data_competencia, convenios(id, nome))
       `)
       .eq('tenant_id', tenantId)
       .in('status', ['aberto', 'em_analise'])
@@ -1482,8 +1482,7 @@ const buscarDadosSemPeriodo = async (tenantId, unidadeId, convenioId) => {
       queryRecursos = queryRecursos.eq('conciliacoes.convenio_id', convenioId)
     }
     
-    const { data: recursos, error: recursosError } = await queryRecursos
-    if (recursosError) throw recursosError
+    const recursos = await paginarDashboard(queryRecursos)
     
     // Buscar conciliações SEM nota fiscal (sem filtro de data)
     let queryNotas = supabase
@@ -1894,7 +1893,7 @@ export default function Dashboard() {
         conciliacao_id,
         unidades (id, nome),
         glosas (valor, descricao),
-        conciliacoes!inner(convenio_id)
+        conciliacoes!inner(convenio_id, numero_lote, data_competencia, convenios(id, nome))
       `)
       .eq('tenant_id', tenantId)
       .in('status', statusList)
@@ -2584,76 +2583,13 @@ export default function Dashboard() {
       }
         
       case 'recursos': {
-        const printButton = (
-          <PrintPDFButton
-            template="recursos"
-            data={dadosModais.recursos}
-            periodo={periodo}
-            tenant={tenantAtual}
-            unidade={unidadeAtual}
-            title="Relatório de Recursos em Aberto"
-          />
-        )
-        
-        setModalTitle(`Recursos em Aberto (${dadosModais.recursos.length})`)
+        setModalTitle('Central de Recursos em Aberto')
         setModalNavigateTo('/conciliacao')
-        setModalPrintButton(printButton)
-        setModalContent(
-          <div className="space-y-3">
-            {dadosModais.recursos.map((recurso) => {
-              const dataAbertura = recurso.created_at ? new Date(recurso.created_at) : null
-              let diasAberto = ''
-              if (dataAbertura) {
-                const diffTime = new Date() - dataAbertura
-                const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24))
-                diasAberto = `Aberto há ${diffDays} dias`
-              }
-              
-              return (
-                <div 
-                  key={recurso.id} 
-                  className="p-3 border border-gray-100 rounded-xl hover:bg-gray-50 cursor-pointer transition"
-                  onClick={() => {
-                    setModalOpen(false)
-                    if (recurso.conciliacao_id) {
-                      navigate(`/conciliacao/recursos/${recurso.conciliacao_id}`)
-                    }
-                  }}
-                >
-                  <div className="flex items-start justify-between mb-2">
-                    <div>
-                      <p className="font-medium text-gray-900">{recurso.unidades?.nome || 'N/A'}</p>
-                      <p className="text-xs text-gray-500">Protocolo: {recurso.numero_protocolo || 'N/A'}</p>
-                      {diasAberto && <p className="text-xs text-gray-400 mt-1">📅 {diasAberto}</p>}
-                    </div>
-                    <span className={`text-xs px-2 py-0.5 rounded-full ${
-                      recurso.status === 'aberto' ? 'bg-amber-100 text-amber-700' : 'bg-sky-100 text-sky-700'
-                    }`}>
-                      {recurso.status === 'aberto' ? 'Aberto' : 'Em Análise'}
-                    </span>
-                  </div>
-                  <div className="bg-gray-50 p-2 rounded-lg text-sm mb-2">
-                    <p className="text-gray-600 line-clamp-2">{recurso.justificativa || 'Sem justificativa'}</p>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-sm text-gray-600">
-                      Glosa original: R$ {recurso.glosas?.valor?.toLocaleString('pt-BR') || '0'}
-                    </span>
-                    <p className="font-semibold text-emerald-600">
-                      Solicitação: R$ {recurso.valor_solicitado?.toLocaleString('pt-BR') || '0'}
-                    </p>
-                  </div>
-                </div>
-              )
-            })}
-            {dadosModais.recursos.length === 0 && (
-              <p className="text-center text-gray-500 py-8">Nenhum recurso em aberto</p>
-            )}
-          </div>
-        )
+        setModalPrintButton(null)
+        setModalContent(<RecursosAbertosPreview data={dadosModais.recursos} periodo={periodo} tenant={tenantAtual} unidade={unidadeAtual} />)
         break
       }
-        
+
       case 'notas': {
         const printButton = (
           <PrintPDFButton
@@ -3213,4 +3149,51 @@ export default function Dashboard() {
       />
     </div>
   )
+}
+
+
+function RecursosAbertosPreview({ data, periodo, tenant, unidade }) {
+  const [busca, setBusca] = React.useState('')
+  const [filtro, setFiltro] = React.useState('todos')
+  const [faixa, setFaixa] = React.useState('todos')
+  const moeda = v => Number(v || 0).toLocaleString('pt-BR', {style:'currency',currency:'BRL'})
+  const valor = r => Number(r.valor_solicitado || 0)
+  const protocolo = r => String(r.numero_protocolo || '').trim()
+  const dias = r => { const d = Date.parse(r.created_at); return Number.isFinite(d) ? Math.max(0,Math.floor((Date.now()-d)/86400000)) : null }
+  const aging = r => { const d = dias(r); return d === null ? 'Sem data' : d <= 30 ? '0–30' : d <= 60 ? '31–60' : d <= 90 ? '61–90' : d <= 120 ? '91–120' : '120+' }
+  const faixas = ['0–30','31–60','61–90','91–120','120+','Sem data']
+  const rows = (data || []).filter(r => {
+    const p = protocolo(r)
+    const texto = [p,r.unidades?.nome,r.conciliacoes?.convenios?.nome,r.conciliacoes?.numero_lote].join(' ').toLowerCase()
+    return texto.includes(busca.toLowerCase()) && (filtro === 'todos' || (filtro === 'com' ? !!p : !p)) && (faixa === 'todos' || aging(r) === faixa)
+  })
+  const total = rows.reduce((s,r)=>s+valor(r),0)
+  const grupos = new Map()
+  for (const r of rows) {
+    const p = protocolo(r)
+    const key = JSON.stringify([r.unidades?.id,r.conciliacoes?.convenio_id,p || r.id])
+    if (!grupos.has(key)) grupos.set(key,[])
+    grupos.get(key).push(r)
+  }
+  const exportar = () => {
+    const cell = v => '"' + String(v ?? '').replace(/^[=+@-]/,"'$&").replace(/"/g,'""') + '"'
+    const csv = [['Unidade','Convenio','Lote','Protocolo recurso','Valor solicitado','Status','Data cadastro','Dias em aberto'],...rows.map(r=>[r.unidades?.nome,r.conciliacoes?.convenios?.nome,r.conciliacoes?.numero_lote,protocolo(r),valor(r).toFixed(2).replace('.',','),r.status,r.created_at,dias(r)])].map(r=>r.map(cell).join(';')).join('\r\n')
+    const url = URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}))
+    const a = document.createElement('a'); a.href=url; a.download='recursos-abertos.csv'; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000)
+  }
+  return <div className="space-y-4">
+    <p className="text-sm text-gray-500">Carteira atual • Aging por data de cadastro, não por prazo contratual.</p>
+    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+      {[['Valor solicitado',moeda(total)],['Recursos',rows.length],['Com protocolo',rows.filter(r=>protocolo(r)).length],['Sem protocolo',rows.filter(r=>!protocolo(r)).length]].map(([label,v])=><div key={label} className="border rounded-xl p-3"><p className="text-xs text-gray-500">{label}</p><p className="font-bold text-lg">{v}</p></div>)}
+    </div>
+    <div className="flex flex-wrap gap-2">
+      <input aria-label="Buscar recursos" className="border rounded-lg p-2 flex-1" placeholder="Buscar protocolo, lote, convênio..." value={busca} onChange={e=>setBusca(e.target.value)}/>
+      <select aria-label="Protocolo" className="border rounded-lg p-2" value={filtro} onChange={e=>setFiltro(e.target.value)}><option value="todos">Todos</option><option value="com">Com protocolo</option><option value="sem">Sem protocolo</option></select>
+      <button className="border rounded-lg p-2" onClick={exportar}>Exportar CSV</button>
+      <PrintPDFButton template="recursos" data={rows} periodo={periodo} tenant={tenant} unidade={unidade}/>
+    </div>
+    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">{faixas.map(f=>{const rs=rows.filter(r=>aging(r)===f);return <button key={f} onClick={()=>setFaixa(faixa===f?'todos':f)} className={'border rounded-lg p-2 text-left '+(faixa===f?'border-indigo-500 bg-indigo-50':'')}><div className="text-xs">{f} dias · {rs.length}</div><strong>{moeda(rs.reduce((s,r)=>s+valor(r),0))}</strong></button>})}</div>
+    {Array.from(grupos.entries()).map(([key,rs])=><details key={key} className="border rounded-xl p-3"><summary className="cursor-pointer"><strong>{protocolo(rs[0]) || 'Sem protocolo'}</strong> · {rs[0].unidades?.nome || 'Sem unidade'} · {rs[0].conciliacoes?.convenios?.nome || 'Convênio não informado'} <span className="float-right font-semibold">{moeda(rs.reduce((s,r)=>s+valor(r),0))}</span><div className="text-xs text-gray-500">{rs.length} recurso(s)</div></summary><div className="mt-2 divide-y">{rs.map(r=><div key={r.id} className="py-2 text-sm">{r.conciliacoes?.numero_lote || 'Lote não informado'} · {r.glosas?.descricao || 'Motivo não informado'} · {moeda(valor(r))}</div>)}</div></details>)}
+    {!rows.length && <p className="text-center text-gray-500">Nenhum recurso encontrado.</p>}
+  </div>
 }
