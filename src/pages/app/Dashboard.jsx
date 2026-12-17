@@ -1472,7 +1472,7 @@ const buscarDadosSemPeriodo = async (tenantId, unidadeId, convenioId) => {
         conciliacao_id,
         unidades (id, nome),
         glosas (valor, descricao),
-        conciliacoes!inner(convenio_id, numero_lote, data_competencia, convenios(id, nome, prazo_pagamento_dias))
+        conciliacoes!inner(convenio_id, numero_lote, data_competencia, convenios(id, nome, prazo_pagamento_recurso_dias))
       `)
       .eq('tenant_id', tenantId)
       .in('status', ['aberto', 'em_analise'])
@@ -1898,7 +1898,7 @@ export default function Dashboard() {
         conciliacao_id,
         unidades (id, nome),
         glosas (valor, descricao),
-        conciliacoes!inner(convenio_id, numero_lote, data_competencia, convenios(id, nome, prazo_pagamento_dias))
+        conciliacoes!inner(convenio_id, numero_lote, data_competencia, convenios(id, nome, prazo_pagamento_recurso_dias))
       `)
       .eq('tenant_id', tenantId)
       .in('status', statusList)
@@ -3164,7 +3164,7 @@ function RecursosAbertosPreview({ data, periodo, tenant, unidade }) {
   const moeda = v => Number(v || 0).toLocaleString('pt-BR', {style:'currency',currency:'BRL'})
   const valor = r => Number(r.valor_solicitado || 0)
   const protocolo = r => String(r.numero_protocolo || '').trim()
-  const previsao = r => protocolo(r) ? calcularPrevisaoPagamentoConvenio(r.conciliacoes?.convenios, String(r.data_protocolo || r.data_envio || '').slice(0,10)) : ''
+  const previsao = r => protocolo(r) ? calcularPrevisaoPagamentoConvenio({prazo_pagamento_dias:r.conciliacoes?.convenios?.prazo_pagamento_recurso_dias}, String(r.data_protocolo || r.data_envio || '').slice(0,10)) : ''
   const hoje = new Date().toLocaleDateString('sv-SE', {timeZone:'America/Sao_Paulo'})
   const dataBR = d => d ? d.split('-').reverse().join('/') : 'Sem previsão'
   const dias = r => { const d = Date.parse(r.created_at); return Number.isFinite(d) ? Math.max(0,Math.floor((Date.now()-d)/86400000)) : null }
@@ -3192,7 +3192,7 @@ function RecursosAbertosPreview({ data, periodo, tenant, unidade }) {
     const a = document.createElement('a'); a.href=url; a.download='recursos-abertos.csv'; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000)
   }
   return <div className="space-y-4">
-    <p className="text-sm text-gray-500">Carteira atual • Contagem por lote vinculado. Um lote pode aparecer em mais de uma faixa ou situação de protocolo. Aging por cadastro dos itens. Previsão estimada pelo prazo de pagamento do convênio e data de protocolo ou envio.</p>
+    <p className="text-sm text-gray-500">Carteira atual • Contagem por lote vinculado. Um lote pode aparecer em mais de uma faixa ou situação de protocolo. Aging por cadastro dos itens. Previsão estimada pelo prazo de pagamento de recurso do convênio e data de protocolo ou envio.</p>
     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
       {[['Valor solicitado',moeda(total)],['Lotes em recurso',contarLotes(rows)],['Lotes com protocolo',contarLotes(rows.filter(r=>protocolo(r)))],['Lotes sem protocolo',contarLotes(rows.filter(r=>!protocolo(r)))]].map(([label,v])=><div key={label} className="border rounded-xl p-3"><p className="text-xs text-gray-500">{label}</p><p className="font-bold text-lg">{v}</p></div>)}
     </div>
