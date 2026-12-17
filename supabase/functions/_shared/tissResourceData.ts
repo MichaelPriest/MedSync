@@ -145,9 +145,8 @@ export const loadResourceGlosaInput = async ({
       const { data: blob, error: downloadError } = await admin.storage.from('anexos').download(message.storage_path)
       if (downloadError) throw new HttpError(422, 'Não foi possível ler o demonstrativo original vinculado à glosa.')
       if (blob.size > 25 * 1024 * 1024) throw new HttpError(413, 'Demonstrativo original excede o limite de leitura.')
-      const bytes = await blob.arrayBuffer()
-      const prefix = new TextDecoder().decode(bytes.slice(0, 180))
-      const xml = new TextDecoder(/encoding\s*=\s*["'](?:ISO-8859-1|Windows-1252)["']/i.test(prefix) ? 'windows-1252' : 'utf-8').decode(bytes)
+      // A Caixa de Retornos persiste a string XML em UTF-8 (Blob), inclusive quando a declaração original é Latin-1.
+      const xml = await blob.text()
       if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw new HttpError(400, 'DTD e entidades XML não são permitidas.')
       const result = normalizeTissReturnXml(xml, { version: message.versao_tiss || undefined, type: 'DEMONSTRATIVO_ANALISE_CONTA' })
       if (result.tipo_mensagem !== 'DEMONSTRATIVO_ANALISE_CONTA' || !result.payload) throw new HttpError(422, 'O XML vinculado não corresponde ao demonstrativo de análise.')
