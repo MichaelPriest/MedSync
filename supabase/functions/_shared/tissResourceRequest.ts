@@ -4,11 +4,13 @@ import {
   buildTissWebServiceEnvelope,
   escapeXml,
   providerContractXml,
+  md5,
 } from './tiss.ts'
 import {
   assertTissWebServiceCapability,
   TISS_WEBSERVICE_CAPABILITIES,
 } from './tissCapabilities.ts'
+import { groupResourceItems } from './tissResourceEvidence.mjs'
 
 const trim = (value: unknown) => String(value ?? '').trim()
 const money = (value: unknown) => {
@@ -37,6 +39,10 @@ export type TissResourceAppealItem = {
   valorRecursado: number
   justificativa: string
   loteCobrancaOrigem: string
+  escopoRecurso?: 'guia' | 'item'
+  codigosGlosaGuia?: string[]
+  valorGlosaGuia?: number
+  sourceKey?: string
 }
 
 export type TissResourceAppealInput = {
@@ -54,10 +60,10 @@ const normalizeItem = (item: any, index: number): TissResourceAppealItem => {
     numeroGuiaOrigem: trim(item?.numeroGuiaOrigem || item?.numero_guia_origem),
     numeroGuiaOperadora: trim(item?.numeroGuiaOperadora || item?.numero_guia_operadora),
     senha: trim(item?.senha),
-    sequencialItem: trim(item?.sequencialItem || item?.sequencial_item || String(index + 1)),
+    sequencialItem: trim(item?.sequencialItem || item?.sequencial_item),
     dataInicio: isoDate(item?.dataInicio || item?.data_inicio || item?.data_realizacao),
     dataFim: isoDate(item?.dataFim || item?.data_fim),
-    codigoTabela: trim(item?.codigoTabela || item?.codigo_tabela || '00'),
+    codigoTabela: trim(item?.codigoTabela || item?.codigo_tabela),
     codigoProcedimento: trim(item?.codigoProcedimento || item?.codigo_procedimento),
     descricaoProcedimento: trim(item?.descricaoProcedimento || item?.descricao_procedimento),
     grauParticipacao: trim(item?.grauParticipacao || item?.grau_participacao),
@@ -65,12 +71,19 @@ const normalizeItem = (item: any, index: number): TissResourceAppealItem => {
     valorRecursado: money(item?.valorRecursado ?? item?.valor_recursado ?? item?.valor_solicitado),
     justificativa: trim(item?.justificativa || item?.justificativaItem),
     loteCobrancaOrigem: trim(item?.loteCobrancaOrigem || item?.lote_cobranca_origem),
+    escopoRecurso: (item?.escopoRecurso === 'guia' ? 'guia' : 'item') as 'guia' | 'item',
+    codigosGlosaGuia: Array.isArray(item?.codigosGlosaGuia) ? item.codigosGlosaGuia.map(trim) : [],
+    valorGlosaGuia: item?.valorGlosaGuia,
+    sourceKey: trim(item?.sourceKey),
   }
 
   if (!normalized.numeroGuiaOrigem) throw new HttpError(400, `Item ${index + 1}: número da guia de origem não informado.`)
   if (!normalized.numeroGuiaOperadora) throw new HttpError(400, `Item ${index + 1}: número da guia da operadora não informado.`)
-  if (!normalized.dataInicio) throw new HttpError(400, `Item ${index + 1}: data de realização/início não informada.`)
-  if (!normalized.codigoProcedimento) throw new HttpError(400, `Item ${index + 1}: código do procedimento não informado.`)
+  if (normalized.escopoRecurso === 'item') {
+    if (!/^\d{1,4}$/.test(normalized.sequencialItem) || Number(normalized.sequencialItem) <= 0) throw new HttpError(400, `Item ${index + 1}: sequencial original inválido.`)
+    if (!normalized.dataInicio || normalized.dataInicio <= '1900-01-01') throw new HttpError(400, `Item ${index + 1}: data de realização/início não informada.`)
+    if (!normalized.codigoProcedimento || !normalized.codigoTabela) throw new HttpError(400, `Item ${index + 1}: código ou tabela do procedimento não informado.`)
+  }
   if (!normalized.codigoGlosa) throw new HttpError(400, `Item ${index + 1}: código de glosa não informado.`)
   if (normalized.valorRecursado <= 0) throw new HttpError(400, `Item ${index + 1}: valor recursado deve ser maior que zero.`)
   if (!normalized.justificativa) throw new HttpError(400, `Item ${index + 1}: justificativa do recurso não informada.`)
@@ -78,23 +91,7 @@ const normalizeItem = (item: any, index: number): TissResourceAppealItem => {
   return normalized
 }
 
-const groupByGuide = (items: TissResourceAppealItem[]) => {
-  const groups = new Map<string, { numeroGuiaOrigem: string; numeroGuiaOperadora: string; senha: string; items: TissResourceAppealItem[] }>()
-  for (const item of items) {
-    const key = `${item.numeroGuiaOrigem}|${item.numeroGuiaOperadora}|${item.senha || ''}`
-    const current = groups.get(key) || {
-      numeroGuiaOrigem: item.numeroGuiaOrigem,
-      numeroGuiaOperadora: item.numeroGuiaOperadora,
-      senha: item.senha || '',
-      items: [],
-    }
-    current.items.push(item)
-    groups.set(key, current)
-  }
-  return [...groups.values()]
-}
-
-export const buildResourceGlosaRequest = (config: any, operatorAns: string, input: TissResourceAppealInput) => {
+export const buildResourceGlosaRequest = (config: any, operatorAns: string, input: TissResourceAppealInput, format: 'webservice' | 'portal' = 'webservice') => {
   const capability = assertTissWebServiceCapability(config?.versao_padrao, TISS_WEBSERVICE_CAPABILITIES.RECURSO_GLOSA)
   const name = trim(input?.nomeOperadora)
   const protocol = trim(input?.numeroProtocoloGlosa)
@@ -121,7 +118,7 @@ export const buildResourceGlosaRequest = (config: any, operatorAns: string, inpu
   const resourceGuide = trim(input?.numeroGuiaRecGlosaPrestador) || header.sequence
   const resourceGuideOperator = trim(input?.numeroGuiaRecGlosaOperadora)
   const date = isoDate(input?.dataRecurso) || header.date
-  const groups = groupByGuide(items)
+  const groups = groupResourceItems(items) as { numeroGuiaOrigem: string; numeroGuiaOperadora: string; senha: string; mode: string; reasons: string[]; justification?: string; items: TissResourceAppealItem[] }[]
 
   const bodyValues: unknown[] = [
     operatorAns,
@@ -138,7 +135,10 @@ export const buildResourceGlosaRequest = (config: any, operatorAns: string, inpu
     bodyValues.push(group.numeroGuiaOrigem, group.numeroGuiaOperadora)
     if (group.senha) bodyValues.push(group.senha)
 
-    const itemsXml = group.items.map((item) => {
+    const itemsXml = group.mode === 'guia' ? group.reasons.map((code: string) => {
+      bodyValues.push(code, group.justification)
+      return `<tiss:recursoGuiaCompleta><tiss:codGlosaGuia>${escapeXml(code)}</tiss:codGlosaGuia><tiss:justificativaGuia>${escapeXml(group.justification)}</tiss:justificativaGuia></tiss:recursoGuiaCompleta>`
+    }).join('') : group.items.map((item: TissResourceAppealItem) => {
       bodyValues.push(
         item.sequencialItem,
         item.dataInicio,
@@ -202,7 +202,10 @@ export const buildResourceGlosaRequest = (config: any, operatorAns: string, inpu
     quantidade_itens: items.length,
     quantidade_guias: groups.length,
     valor_total_recursado: Number(total),
-    xml: buildTissWebServiceEnvelope({
+    quantidade_guias_completas: groups.filter(group => group.mode === 'guia').length,
+    xml: format === 'portal'
+      ? `<?xml version="1.0" encoding="ISO-8859-1"?><tiss:mensagemTISS xmlns:tiss="http://www.ans.gov.br/padroes/tiss/schemas">${header.xml}<tiss:prestadorParaOperadora><tiss:recursoGlosa>${bodyXml}</tiss:recursoGlosa></tiss:prestadorParaOperadora><tiss:epilogo><tiss:hash>${md5([...header.values, ...bodyValues].map(value => String(value ?? '')).join(''))}</tiss:hash></tiss:epilogo></tiss:mensagemTISS>`
+      : buildTissWebServiceEnvelope({
       wrapper: 'loteRecursoGlosaWS',
       bodyElement: 'loteRecurso',
       bodyXml,
