@@ -3167,11 +3167,13 @@ function RecursosAbertosPreview({ data, periodo, tenant, unidade }) {
     const texto = [p,r.unidades?.nome,r.conciliacoes?.convenios?.nome,r.conciliacoes?.numero_lote].join(' ').toLowerCase()
     return texto.includes(busca.toLowerCase()) && (filtro === 'todos' || (filtro === 'com' ? !!p : !p)) && (faixa === 'todos' || aging(r) === faixa)
   })
+  const loteKey = r => JSON.stringify([r.unidades?.id, r.conciliacoes?.convenio_id, r.conciliacao_id || r.id])
+  const contarLotes = rs => new Set(rs.map(loteKey)).size
   const total = rows.reduce((s,r)=>s+valor(r),0)
   const grupos = new Map()
   for (const r of rows) {
     const p = protocolo(r)
-    const key = JSON.stringify([r.unidades?.id,r.conciliacoes?.convenio_id,p || r.id])
+    const key = loteKey(r)
     if (!grupos.has(key)) grupos.set(key,[])
     grupos.get(key).push(r)
   }
@@ -3182,9 +3184,9 @@ function RecursosAbertosPreview({ data, periodo, tenant, unidade }) {
     const a = document.createElement('a'); a.href=url; a.download='recursos-abertos.csv'; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000)
   }
   return <div className="space-y-4">
-    <p className="text-sm text-gray-500">Carteira atual • Aging por data de cadastro, não por prazo contratual.</p>
+    <p className="text-sm text-gray-500">Carteira atual • Contagem por lote vinculado. Um lote pode aparecer em mais de uma faixa ou situação de protocolo. Aging por cadastro dos itens.</p>
     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-      {[['Valor solicitado',moeda(total)],['Recursos',rows.length],['Com protocolo',rows.filter(r=>protocolo(r)).length],['Sem protocolo',rows.filter(r=>!protocolo(r)).length]].map(([label,v])=><div key={label} className="border rounded-xl p-3"><p className="text-xs text-gray-500">{label}</p><p className="font-bold text-lg">{v}</p></div>)}
+      {[['Valor solicitado',moeda(total)],['Lotes em recurso',contarLotes(rows)],['Lotes com protocolo',contarLotes(rows.filter(r=>protocolo(r)))],['Lotes sem protocolo',contarLotes(rows.filter(r=>!protocolo(r)))]].map(([label,v])=><div key={label} className="border rounded-xl p-3"><p className="text-xs text-gray-500">{label}</p><p className="font-bold text-lg">{v}</p></div>)}
     </div>
     <div className="flex flex-wrap gap-2">
       <input aria-label="Buscar recursos" className="border rounded-lg p-2 flex-1" placeholder="Buscar protocolo, lote, convênio..." value={busca} onChange={e=>setBusca(e.target.value)}/>
@@ -3192,8 +3194,8 @@ function RecursosAbertosPreview({ data, periodo, tenant, unidade }) {
       <button className="border rounded-lg p-2" onClick={exportar}>Exportar CSV</button>
       <PrintPDFButton template="recursos" data={rows} periodo={periodo} tenant={tenant} unidade={unidade}/>
     </div>
-    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">{faixas.map(f=>{const rs=rows.filter(r=>aging(r)===f);return <button key={f} onClick={()=>setFaixa(faixa===f?'todos':f)} className={'border rounded-lg p-2 text-left '+(faixa===f?'border-indigo-500 bg-indigo-50':'')}><div className="text-xs">{f} dias · {rs.length}</div><strong>{moeda(rs.reduce((s,r)=>s+valor(r),0))}</strong></button>})}</div>
-    {Array.from(grupos.entries()).map(([key,rs])=><details key={key} className="border rounded-xl p-3"><summary className="cursor-pointer"><strong>{protocolo(rs[0]) || 'Sem protocolo'}</strong> · {rs[0].unidades?.nome || 'Sem unidade'} · {rs[0].conciliacoes?.convenios?.nome || 'Convênio não informado'} <span className="float-right font-semibold">{moeda(rs.reduce((s,r)=>s+valor(r),0))}</span><div className="text-xs text-gray-500">{rs.length} recurso(s)</div></summary><div className="mt-2 divide-y">{rs.map(r=><div key={r.id} className="py-2 text-sm">{r.conciliacoes?.numero_lote || 'Lote não informado'} · {r.glosas?.descricao || 'Motivo não informado'} · {moeda(valor(r))}</div>)}</div></details>)}
+    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">{faixas.map(f=>{const rs=rows.filter(r=>aging(r)===f);return <button key={f} onClick={()=>setFaixa(faixa===f?'todos':f)} className={'border rounded-lg p-2 text-left '+(faixa===f?'border-indigo-500 bg-indigo-50':'')}><div className="text-xs">{f} dias · {contarLotes(rs)} lote(s)</div><strong>{moeda(rs.reduce((s,r)=>s+valor(r),0))}</strong></button>})}</div>
+    {Array.from(grupos.entries()).map(([key,rs])=><details key={key} className="border rounded-xl p-3"><summary className="cursor-pointer"><strong>{rs[0].conciliacoes?.numero_lote || 'Lote não informado'}</strong> · {rs[0].unidades?.nome || 'Sem unidade'} · {rs[0].conciliacoes?.convenios?.nome || 'Convênio não informado'} <span className="float-right font-semibold">{moeda(rs.reduce((s,r)=>s+valor(r),0))}</span><div className="text-xs text-gray-500">{rs.length} item(ns) · Protocolos: {[...new Set(rs.map(protocolo).filter(Boolean))].join(', ') || 'Sem protocolo'}</div></summary><div className="mt-2 divide-y">{rs.map(r=><div key={r.id} className="py-2 text-sm">{r.conciliacoes?.numero_lote || 'Lote não informado'} · {r.glosas?.descricao || 'Motivo não informado'} · {moeda(valor(r))}</div>)}</div></details>)}
     {!rows.length && <p className="text-center text-gray-500">Nenhum recurso encontrado.</p>}
   </div>
 }
