@@ -36,11 +36,11 @@ const glosaProtocolFrom = (conciliation: any, resource: any, glosa: any, guide: 
   const resourceMetadata = asObject(resource?.metadata)
   const glosaMetadata = asObject(glosa?.metadata)
   return trim(
+    glosaMetadata?.numero_protocolo ||
+    glosaMetadata?.protocolo ||
     trim(resource?.numero_protocolo_origem) ||
     resourceMetadata?.numero_protocolo_origem ||
     resourceMetadata?.protocolo_glosa ||
-    glosaMetadata?.numero_protocolo ||
-    glosaMetadata?.protocolo ||
     guide?.numero_protocolo ||
     conciliation?.protocolo,
   )
@@ -196,11 +196,11 @@ export const loadResourceGlosaInput = async ({
         senha: trim(metadata?.senha || guide?.senha),
         sequencialItem: seq,
         dataInicio: date,
-        dataFim: trim(metadata?.data_fim || glosaMetadata?.data_fim),
+        dataFim: evidence ? trim(item?.data_fim) : trim(glosaMetadata?.data_fim || metadata?.data_fim),
         codigoTabela: trim(item?.codigo_tabela || glosaMetadata?.codigo_tabela || metadata?.codigo_tabela),
         codigoProcedimento: trim(item?.codigo_procedimento || glosaMetadata?.codigo_procedimento || metadata?.codigo_procedimento),
         descricaoProcedimento: trim(item?.descricao_procedimento || glosaMetadata?.descricao_procedimento || metadata?.descricao_procedimento),
-        grauParticipacao: trim(metadata?.grau_participacao || glosaMetadata?.grau_participacao),
+        grauParticipacao: evidence ? trim(item?.grau_participacao) : trim(glosaMetadata?.grau_participacao || metadata?.grau_participacao).replace(/^00$/, ''),
         codigoGlosa: trim(item?.codigo_glosa || glosa?.codigo_glosa || metadata?.cod_glosa || metadata?.codigo_glosa),
         escopoRecurso: scope,
         codigosGlosaGuia: evidence?.reasons || savedReasons,
