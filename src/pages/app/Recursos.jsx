@@ -9,6 +9,7 @@ import { useParams, useNavigate, Link, useLocation } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
 import BatchRecursoModule from '../../components/recursos/BatchRecursoModule'
+import AuditoriaGlosaContrato from '../../components/recursos/AuditoriaGlosaContrato'
 import { recalcularRecursosConciliacao } from '../../services/conciliacaoFinanceiroService'
 import {
   ClinicLoading, ClinicMetricCard, ClinicPage, ClinicPageHeader, ClinicStatusBadge,
@@ -2557,6 +2558,8 @@ export default function Recursos() {
                     </p>
                   </div>
                 </div>
+
+                <AuditoriaGlosaContrato conciliacao={conciliacao} glosas={glosas} />
 
                 <UploadXMLRecurso
                   conciliacaoId={id}

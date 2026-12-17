@@ -47,6 +47,9 @@ test('normaliza demonstrativo de análise de conta TISS 3.05.00', () => {
   assert.equal(result.payload.guias.length, 1)
   assert.equal(result.payload.glosas.length, 1)
   assert.equal(result.payload.glosas[0].codigo_glosa, '1701')
+  assert.equal(result.payload.glosas[0].data_realizacao, null)
+  assert.equal(result.payload.glosas[0].quantidade_executada, null)
+  assert.equal(result.payload.glosas[0].valores_demonstrativo_confirmados, false)
 })
 
 test('normaliza demonstrativo de pagamento TISS 4.03.00', () => {
@@ -320,6 +323,9 @@ test('lê glosa no formato oficial 4.03: motivo da guia e relação de glosa do 
   assert.equal(result.payload.glosas[0].codigo_glosa, '1701')
   assert.equal(result.payload.glosas[0].codigo_procedimento, '10101012')
   assert.equal(result.payload.glosas[0].valor_glosa, 435)
+  assert.equal(result.payload.glosas[0].data_realizacao, '2026-12-01')
+  assert.equal(result.payload.glosas[0].quantidade_executada, 1)
+  assert.equal(result.payload.glosas[0].valores_demonstrativo_confirmados, true)
 })
 
 test('não inventa glosa pela diferença entre informado e liberado quando o XSD não traz valor de glosa', () => {

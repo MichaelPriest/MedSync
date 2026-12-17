@@ -142,6 +142,9 @@ const normalizeGlosaItems = (xml, guide = {}) => {
       if (!codigoGlosa && valorGlosa <= 0) continue
       result.push({
         sequencial_item: first(detail, ['sequencialItem']),
+        data_realizacao: first(detail, ['dataRealizacao']) || null,
+        quantidade_executada: firstPresentMoney(detail, ['qtdExecutada']),
+        valores_demonstrativo_confirmados: first(detail, ['valorInformado']) !== '' && first(detail, ['valorLiberado']) !== '',
         codigo_tabela: first(procedure, ['codigoTabela']),
         codigo_procedimento: first(procedure, ['codigoProcedimento']),
         descricao_procedimento: first(procedure, ['descricaoProcedimento']),
@@ -166,6 +169,9 @@ const normalizeGlosaItems = (xml, guide = {}) => {
       if (!codigoGlosa && valorGlosa <= 0) continue
       result.push({
         sequencial_item: first(item, ['sequencialItem']) || String(index + 1),
+        data_realizacao: first(item, ['dataRealizacao']) || null,
+        quantidade_executada: firstPresentMoney(item, ['qtdExecutada', 'quantidadeExecutada']),
+        valores_demonstrativo_confirmados: first(item, ['valorInformado', 'valorInformadoProcedimento']) !== '' && first(item, ['valorLiberado', 'valorLiberadoProcedimento']) !== '',
         codigo_tabela: first(item, ['codigoTabela']),
         codigo_procedimento: first(item, ['codigoProcedimento']),
         descricao_procedimento: first(item, ['descricaoProcedimento']),
