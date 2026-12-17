@@ -773,7 +773,7 @@ export const TemplatePagamentosPDF = ({ data, periodo, tenant, unidade, anexos =
 // =============================================
 // TEMPLATE 3: RELATÓRIO DE RECURSOS EM ABERTO
 // =============================================
-export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade, anexos = [] }) => {
+export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade }) => {
   const dadosRecursos = data.filter(item => item.status === 'aberto' || item.status === 'em_analise' || item.status === 'em_recurso' || item.status === 'protocolado')
   const totalGeral = dadosRecursos.reduce((sum, item) => sum + normalizarNumero(item.valor_solicitado ?? item.valor_recurso), 0)
   const grupos = new Map()

@@ -3214,7 +3214,6 @@ function RecursosAbertosPreview({ data, periodo, tenant, unidade }) {
   const semPrevisao = rows.filter(r=>!previsao(r)).reduce((s,r)=>s+valor(r),0)
   const grupos = new Map()
   for (const r of rows) {
-    const p = protocolo(r)
     const key = loteKey(r)
     if (!grupos.has(key)) grupos.set(key,[])
     grupos.get(key).push(r)
