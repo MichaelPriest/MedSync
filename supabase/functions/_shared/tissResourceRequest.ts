@@ -204,7 +204,7 @@ export const buildResourceGlosaRequest = (config: any, operatorAns: string, inpu
     valor_total_recursado: Number(total),
     quantidade_guias_completas: groups.filter(group => group.mode === 'guia').length,
     xml: format === 'portal'
-      ? `<?xml version="1.0" encoding="ISO-8859-1"?><tiss:mensagemTISS xmlns:tiss="http://www.ans.gov.br/padroes/tiss/schemas">${header.xml}<tiss:prestadorParaOperadora><tiss:recursoGlosa>${bodyXml}</tiss:recursoGlosa></tiss:prestadorParaOperadora><tiss:epilogo><tiss:hash>${md5([...header.values, ...bodyValues].map(value => String(value ?? '')).join(''))}</tiss:hash></tiss:epilogo></tiss:mensagemTISS>`
+      ? `<?xml version="1.0" encoding="ISO-8859-1"?><tiss:mensagemTISS xmlns:tiss="http://www.ans.gov.br/padroes/tiss/schemas">${header.xml}<tiss:prestadorParaOperadora><tiss:recursoGlosa>${bodyXml}</tiss:recursoGlosa></tiss:prestadorParaOperadora><tiss:epilogo><tiss:hash>${md5([...header.values, ...bodyValues].map(value => String(value ?? '')).join(''))}</tiss:hash></tiss:epilogo></tiss:mensagemTISS>`.replace(/(<\/?)(tiss:)/g, '$1ans:').replace('xmlns:tiss=', 'xmlns:ans=')
       : buildTissWebServiceEnvelope({
       wrapper: 'loteRecursoGlosaWS',
       bodyElement: 'loteRecurso',
