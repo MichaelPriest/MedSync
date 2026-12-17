@@ -108,6 +108,10 @@ export async function materializeAnalysisGuides({ admin, queue, conciliation, no
         ultimo_tiss_mensagem_id: queue.id,
         ultimo_demonstrativo_analise: normalized.numero_demonstrativo || null,
         versao_tiss: normalized.versao_tiss || null,
+        ...(!analysisBlocked ? {
+          motivos_glosa_guia: Array.isArray(guide.motivos_glosa) ? guide.motivos_glosa : [],
+          valor_glosa_guia_original: guide.valor_glosa_explicito ? guide.valor_glosa : null,
+        } : {}),
         retorno_identificadores_tiss: {
           numero_guia_prestador: guide.numero_guia_prestador || null,
           numero_guia_operadora: guide.numero_guia_operadora || null,
