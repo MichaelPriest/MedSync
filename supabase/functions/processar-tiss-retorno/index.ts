@@ -12,6 +12,7 @@ import { normalizeTissReturnXml, TISS_RETURN_TYPES } from '../_shared/tiss-retur
 import { isTissAnalysisFinalized, normalizeTissProtocolStatus } from '../_shared/tissDomains.ts'
 import { validateTissPayload } from '../_shared/tissSchemaValidation.ts'
 import { validateIncomingTissReturn } from '../_shared/tissIncomingValidation.mjs'
+import { resolveTissGlosaMotivo } from '../_shared/tissGlosaMotivo.mjs'
 import {
   guideIdForGlosa,
   guideLookupKeys,
@@ -342,10 +343,7 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any, opti
     if (!key || existingKeys.has(key)) continue
     existingKeys.add(key)
     const codigoGlosa = String(item.codigo_glosa || '').trim()
-    const descricaoCatalogo = descricaoPorCodigo.get(codigoGlosa) || ''
-    const descricaoXml = String(item.descricao_glosa || '').trim()
-    const descricaoProcedimento = String(item.descricao_procedimento || '').trim()
-    const motivoGlosa = descricaoCatalogo || (descricaoXml && descricaoXml !== descricaoProcedimento ? descricaoXml : '') || (codigoGlosa ? `Glosa TISS ${codigoGlosa}` : 'Glosa informada no demonstrativo TISS')
+    const { motivo: motivoGlosa, descricaoCatalogo, descricaoProcedimento } = resolveTissGlosaMotivo(item, descricaoPorCodigo.get(codigoGlosa))
     inserts.push({
       tenant_id: queue.tenant_id, conciliacao_id: conciliation.id, unidade_id: conciliation.unidade_id,
       convenio_id: queue.convenio_id, guia_tiss_id: guideIdForGlosa(guideResult.idsByKey, item),
