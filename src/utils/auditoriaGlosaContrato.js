@@ -21,6 +21,7 @@ export function inputAuditoriaGlosa(glosa, competencia) {
     informado: number(m.valor_informado),
     liberado: number(m.valor_liberado),
     quantidade: number(m.quantidade_executada ?? m.quantidade),
+    valoresConfirmados: m.valores_demonstrativo_confirmados === true,
     dataRealizacao,
     dataReferencia: dataRealizacao || date(competencia)
   }
@@ -54,7 +55,7 @@ export function referenciaContratual(input, conciliacao, contracts, items) {
   const factor = number(item.multiplicador_padrao)
   const ajuste = number(link.ajuste_percentual)
   const rules = [...(c.clinica_regras_precificacao || []), ...(t.clinica_regras_precificacao || [])].some(r => r.ativo)
-  if (t.metodo_calculo !== 'valor_direto' || base === null || factor === null || ajuste === null || rules) {
+  if (t.metodo_calculo !== 'valor_direto' || base === null || base < 0 || factor === null || factor <= 0 || ajuste === null || ajuste <= -100 || rules) {
     return { ...result, contrato: c.nome, motivo: 'Tarifa não direta ou com regras adicionais. Necessária apuração pelo motor de precificação.' }
   }
   const unit = Math.round(base * factor * (1 + ajuste / 100) * 10000) / 10000
@@ -63,7 +64,7 @@ export function referenciaContratual(input, conciliacao, contracts, items) {
   if (!mapped) missing.push('de-para TISS')
   if (!input.dataRealizacao) missing.push('data real do atendimento')
   if (!(input.quantidade > 0)) missing.push('quantidade executada')
-  if (input.informado === null || input.liberado === null) missing.push('valores do demonstrativo')
+  if (!input.valoresConfirmados || input.informado === null || input.liberado === null) missing.push('valores do demonstrativo')
   if (missing.length) return { ...reference, status: 'referencia', motivo: 'Conferir: ' + missing.join(', ') + '.' }
   const expected = Math.round(unit * input.quantidade * 10000) / 10000
   // A diferença de tarifa é independente de outras causas (elegibilidade, autorização etc.).
