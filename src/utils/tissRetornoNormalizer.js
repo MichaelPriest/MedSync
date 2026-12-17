@@ -205,6 +205,11 @@ const guideBlocksInside = (xml) => {
   return direct.length ? direct : blocks(xml, ['guia'])
 }
 
+// Rótulo inequívoco de situação recebido em demonstrativo de análise.
+// O XSD de entrada continua exigindo revalidação da projeção e o original fica intacto.
+const analysisProtocolStatus = (value) =>
+  value.trim().toLowerCase() === 'pagamento efetuado' ? '6' : value
+
 const normalizeAnalysisGroup = (xml) => {
   const protocolScope = blocks(xml, ['dadosProtocolo'])[0] || xml
   const guideBlocks = guideBlocksInside(protocolScope).length ? guideBlocksInside(protocolScope) : guideBlocksInside(xml)
@@ -257,7 +262,7 @@ const normalizeAnalysisGroup = (xml) => {
     numero_protocolo: first(protocolScope, ['numeroProtocolo', 'numeroProtocoloPrestador']),
     numero_lote: first(protocolScope, ['numeroLotePrestador', 'numeroLote']),
     data_protocolo: first(protocolScope, ['dataProtocolo']),
-    situacao_protocolo: first(protocolScope, ['situacaoProtocolo']),
+    situacao_protocolo: analysisProtocolStatus(first(protocolScope, ['situacaoProtocolo'])),
     totais: {
       valor_informado: valorInformado,
       valor_processado: valorProcessado,
@@ -301,7 +306,7 @@ const normalizeAnalysis = (xml) => {
   return {
     tipo_demonstrativo_ans: '2',
     numero_protocolo: firstGroup.numero_protocolo || first(scope, ['numeroProtocolo', 'numeroProtocoloPrestador']),
-    situacao_protocolo: firstGroup.situacao_protocolo || first(scope, ['situacaoProtocolo']),
+    situacao_protocolo: firstGroup.situacao_protocolo || analysisProtocolStatus(first(scope, ['situacaoProtocolo'])),
     numero_demonstrativo: first(scope, ['numeroDemonstrativoAnaliseConta', 'numeroDemonstrativo']),
     numero_lote: firstGroup.numero_lote || first(scope, ['numeroLote', 'numeroLotePrestador']),
     data_emissao: first(scope, ['dataEmissao', 'dataEmissaoDemonstrativo']),
