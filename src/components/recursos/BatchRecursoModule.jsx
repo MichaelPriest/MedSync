@@ -1,3 +1,4 @@
+import { descricaoProcedimentoRecurso, descricaoProcedimentoSalvo } from '../../utils/recursoDescricoes'
 import { swalConfirmText } from '../../lib/swal'
 import { useMemo, useState, useEffect } from 'react'
 import { 
@@ -376,7 +377,7 @@ export default function BatchRecursoModule({
             dataGuia: guiaInfo?.dataInicio || '',
             sequencial_item: seqItem,
             codigo_procedimento: glosa?.metadata?.codigo_procedimento || '',
-            descricao_procedimento: glosa.descricao || '',
+            descricao_procedimento: descricaoProcedimentoRecurso(glosa),
             data_realizacao: glosa.data_identificacao || '',
             codigo_tabela: glosa?.metadata?.codigo_tabela || '00',
             grau_participacao: glosa?.metadata?.grau_participacao || '00',
@@ -418,7 +419,7 @@ export default function BatchRecursoModule({
           dataGuia: guiaInfo?.dataInicio || '',
           sequencial_item: seqItem,
           codigo_procedimento: item.codigo_procedimento || glosa?.metadata?.codigo_procedimento || '',
-          descricao_procedimento: item.descricao_procedimento || glosa.descricao || '',
+          descricao_procedimento: descricaoProcedimentoRecurso(glosa, item),
           data_realizacao: item.data_realizacao || glosa.data_identificacao || '',
           codigo_tabela: item.codigo_tabela || glosa?.metadata?.codigo_tabela || '00',
           grau_participacao: item.grau_participacao || glosa?.metadata?.grau_participacao || '00',
@@ -733,6 +734,7 @@ export default function BatchRecursoModule({
             codigo_tabela: item.codigo_tabela,
             grau_participacao: item.grau_participacao,
             codigo_glosa: item.codigo_glosa,
+            descricao_glosa: item.descricao_glosa,
             codigo_prestador: item.codigo_prestador
           })
         }
@@ -811,7 +813,7 @@ const handleBaixarXml = async (enviarWebservice = false) => {
       senha: recurso.metadata?.senha || '',
       sequencial: recurso.metadata?.sequencial_item ?? '',
       codigo_procedimento: recurso.metadata?.codigo_procedimento || '',
-      descricao_procedimento: recurso.metadata?.descricao_procedimento || recurso.descricao || '',
+      descricao_procedimento: descricaoProcedimentoSalvo(recurso),
       data_realizacao: recurso.metadata?.data_realizacao || new Date().toISOString().split('T')[0],
       codigo_glosa: recurso.codigo_glosa || recurso.metadata?.cod_glosa || '',
       valor_recursado: recurso.valor_solicitado || recurso.valor || 0,
@@ -1126,7 +1128,7 @@ const handleBaixarXml = async (enviarWebservice = false) => {
                     <tr>
                       <th className="px-2 py-1 text-left">Guia</th>
                       <th className="px-2 py-1 text-left">Cód. Glosa</th>
-                      <th className="px-2 py-1 text-left">Descrição</th>
+                      <th className="px-2 py-1 text-left">Motivo da glosa</th>
                       <th className="px-2 py-1 text-right">Valor</th>
                       <th className="px-2 py-1 text-center">Ações</th>
                     </tr>
@@ -1258,7 +1260,7 @@ const handleBaixarXml = async (enviarWebservice = false) => {
                             )}
                           </td>
                           <td className="px-2 py-1 max-w-[150px] truncate">
-                            {recurso.metadata?.descricao_procedimento || recurso.descricao || '-'}
+                            {descricaoProcedimentoSalvo(recurso) || '-'}
                           </td>
                           <td className="px-2 py-1 text-right font-medium">
                             R$ {recurso.valor_solicitado?.toFixed(2)}
