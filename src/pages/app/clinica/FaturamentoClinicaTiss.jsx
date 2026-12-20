@@ -25,6 +25,7 @@ import {
 import { supabase } from '../../../lib/supabase/client'
 import { ClinicDrawer, ClinicModal, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
 import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
+import CentralAuditoriaPreFaturamento from '../../../components/clinica/CentralAuditoriaPreFaturamento'
 import { TISS_OUTRAS_DESPESAS_CATEGORIAS, TISS_UNIDADES_MEDIDA } from '../../../data/clinicaTissCatalogs'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
@@ -937,6 +938,7 @@ export default function FaturamentoClinicaTiss() {
         onChange={setTab}
         items={[
           { value:'guias', label:'Guias para faturamento', icon:FileText, count:stats.total },
+          { value:'auditoria', label:'Auditoria pré-faturamento', icon:ShieldCheck },
           { value:'lotes', label:'Lotes TISS', icon:Layers3, count:lotes.length },
           { value:'historico', label:'Histórico de envios', icon:History },
           { value:'rejeicoes', label:'Rejeições e glosas', icon:XCircle },
@@ -946,6 +948,11 @@ export default function FaturamentoClinicaTiss() {
 
       {tab !== 'guias' ? (
         <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_3px_16px_rgba(15,23,42,0.035)]">
+          {tab === 'auditoria' && <CentralAuditoriaPreFaturamento
+            key={[tenantAtual?.id,unidadeAtual?.id,pacienteQuery].join(':')}
+            tenantId={tenantAtual?.id} unidadeId={unidadeAtual?.id || null} pacienteId={pacienteQuery || null}
+            onAbrirGuia={(g,aba)=>{setSelecionada(g);setEditorTab(aba);setBuscaLancamento('');setFiltroDespesa('todos');setTab('guias');setGuiaAberta(true)}}
+          />}
           {tab === 'lotes' && (
             <div>
               <div className="flex items-center justify-between border-b border-slate-100 p-4">

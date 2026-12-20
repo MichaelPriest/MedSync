@@ -1,0 +1,115 @@
+import { useEffect, useMemo, useState } from 'react'
+import { AlertTriangle, CheckCircle2, FileSearch, RefreshCw, Search } from 'lucide-react'
+import { ClinicLoading, ClinicMetricCard, ClinicStatusBadge, clinicFieldClass, clinicSecondaryButtonClass } from './ClinicUI'
+import ClinicDataTable from './ClinicDataTable'
+import { consultarAuditoriaClinica, conferirPrecosAuditoriaClinica, conferirAnexosAuditoriaClinica, conferirAutorizacaoAuditoriaClinica } from '../../services/clinicaAuditoriaService'
+import { resumirAuditoria, avaliarAutorizacaoAuditoria } from '../../lib/clinica/auditoriaPreFaturamento.js'
+
+const money = v => Number(v ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+const status = {
+  pendencia: ['Pendências', 'rose'], revisao: ['Revisão sugerida', 'amber'], sem_alerta: ['Sem alerta inicial', 'slate'],
+}
+
+function EvidenciasGuia({ tenantId, registro }) {
+  const [revisao, setRevisao] = useState(0)
+  const [dados, setDados] = useState(null)
+  useEffect(() => {
+    if (!revisao) return
+    let ativo = true
+    setDados(null)
+    const args = { tenantId, registro, ativo: () => ativo }
+    Promise.allSettled([
+      conferirPrecosAuditoriaClinica(args), conferirAnexosAuditoriaClinica(args), conferirAutorizacaoAuditoriaClinica(args),
+    ]).then(res => { if (ativo) setDados(res) })
+    return () => { ativo = false }
+  }, [tenantId, registro, revisao])
+  const erro = r => r?.status === 'rejected' ? 'Não foi possível conferir esta fonte. ' + (r.reason?.message || '') : ''
+  return <div className="space-y-3 rounded-xl border border-slate-200 p-4">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div><h3 className="text-sm font-bold">Conferência detalhada da guia {registro.guia.numero_guia_prestador}</h3><p className="text-xs text-slate-500">Preço por data de execução, autorização vinculada e anexos existentes.</p></div>
+      <button type="button" disabled={revisao > 0 && !dados} onClick={() => setRevisao(v => v + 1)} className={clinicSecondaryButtonClass}><Search className="h-4 w-4"/>Conferir fontes</button>
+    </div>
+    {revisao > 0 && !dados && <ClinicLoading label="Consultando fontes da guia..."/>}
+    {dados && <>
+      <section className="space-y-2">
+        <h4 className="text-sm font-semibold">Valores do contrato</h4>
+        <p className="text-xs text-slate-500">Comparação indicativa com a configuração disponível hoje para a data executada; não substitui o valor histórico registrado.</p>
+        {erro(dados[0]) ? <p role="alert" className="text-sm text-rose-700">{erro(dados[0])}</p> : dados[0].value.length ? <div className="space-y-1">{dados[0].value.map(r => <div key={r.item.id} className="flex flex-wrap items-center gap-2 rounded-lg border p-2 text-xs"><strong>{r.item.codigo_procedimento}</strong><span>{r.item.data_execucao}</span><span>Cobrado: {money(r.item.valor_total)}</span>{r.esperado !== undefined && <span>Referência: {money(r.esperado)}</span>}<ClinicStatusBadge tone={r.situacao==='igual'?'emerald':r.situacao==='divergente'?'amber':'slate'}>{r.situacao==='igual'?'Coincide':r.situacao==='divergente'?'Divergência indicativa':'Inconclusivo'}</ClinicStatusBadge><span>{r.tabela || r.motivo}</span></div>)}</div> : <p className="text-xs">Sem lançamentos.</p>}
+      </section>
+      <section className="space-y-2 border-t pt-3">
+        <h4 className="text-sm font-semibold">Autorização vinculada</h4>
+        {erro(dados[2]) ? <p role="alert" className="text-sm text-rose-700">{erro(dados[2])}</p> : dados[2].value ? <div className="space-y-1 text-xs">
+          <p>Status: {dados[2].value.status} · Senha: {dados[2].value.temSenha?'informada':'não informada'} · Validade: {dados[2].value.validade_senha || 'não informada'}</p>
+          <p>Cobertura: {dados[2].value.cobertura_inicio || '—'} a {dados[2].value.cobertura_fim || '—'}</p>
+          {dados[2].value.itens.map(i => <p key={i.id}>Item {i.id.slice(0,8)} · {i.status} · Autorizado: {i.quantidade_autorizada ?? '—'} · Utilizado: {i.quantidade_utilizada ?? '—'} · Saldo: {i.quantidade_autorizada != null && i.quantidade_utilizada != null ? Number(i.quantidade_autorizada)-Number(i.quantidade_utilizada) : "—"} · Validade: {i.validade_ate || '—'}</p>)}
+          {avaliarAutorizacaoAuditoria(dados[2].value, registro.itens).map(aviso=><p key={aviso} className="font-semibold text-amber-700">{aviso}</p>)}
+          <p className="text-slate-500">Saldo já consumido pode corresponder à própria guia. Não implica glosa por si só.</p>
+        </div> : <p className="text-xs">Sem vínculo explícito. Confirme se a operadora exige autorização.</p>}
+      </section>
+      <section className="space-y-1 border-t pt-3">
+        <h4 className="text-sm font-semibold">Documentos</h4>
+        {erro(dados[1]) ? <p role="alert" className="text-sm text-rose-700">{erro(dados[1])}</p> : <>
+          <p className="text-xs">{dados[1].value.length} anexo(s) localizado(s). Confira as exigências específicas do contrato.</p>
+          {dados[1].value.map(a => <p key={a.id} className="text-xs">{a.categoria || 'Documento'} · {a.nome_arquivo}</p>)}
+        </>}
+      </section>
+    </>}
+  </div>
+}
+
+export default function CentralAuditoriaPreFaturamento({ tenantId, unidadeId, pacienteId, onAbrirGuia }) {
+  const [revisao, setRevisao] = useState(0)
+  const [registros, setRegistros] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [erro, setErro] = useState('')
+  const [busca, setBusca] = useState('')
+  const [filtro, setFiltro] = useState('todos')
+  const [categoria, setCategoria] = useState('')
+  const [operadora, setOperadora] = useState('')
+  const [detalheId, setDetalheId] = useState(null)
+  useEffect(() => {
+    let ativo = true
+    setLoading(true); setErro(''); setRegistros([]); setDetalheId(null)
+    consultarAuditoriaClinica({ tenantId, unidadeId, pacienteId, ativo: () => ativo }).then(rows => {
+      if (ativo) setRegistros(rows)
+    }).catch(error => { if (ativo) setErro(error.message || 'Falha na consulta de auditoria.') }).finally(() => { if (ativo) setLoading(false) })
+    return () => { ativo = false }
+  }, [tenantId, unidadeId, pacienteId, revisao])
+  const filtrados = useMemo(() => registros.filter(r => {
+    const g = r.guia
+    return (filtro==='todos'||r.situacao===filtro) && (!categoria||r.alertas.some(a=>a.categoria===categoria)) &&
+      (!operadora||g.convenio_nome===operadora) &&
+      (!busca.trim() || [g.numero_guia_prestador,g.paciente_nome,g.convenio_nome].join(' ').toLocaleLowerCase('pt-BR').includes(busca.trim().toLocaleLowerCase('pt-BR')))
+  }), [registros,filtro,categoria,operadora,busca])
+  const resumo = useMemo(() => resumirAuditoria(filtrados), [filtrados])
+  const detalhe = filtrados.find(r=>r.guia.id===detalheId)
+  return <div className="space-y-4 p-4">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div><h2 className="text-lg font-bold">Central de Auditoria Pré-Faturamento</h2><p className="text-xs text-slate-500">Guias abertas da unidade selecionada. Consulta de apoio; não libera, altera valores ou transmite guias.</p></div>
+      <button type="button" disabled={loading} className={clinicSecondaryButtonClass} onClick={()=>{setLoading(true);setRevisao(v=>v+1)}}><RefreshCw className="h-4 w-4"/>Atualizar análise</button>
+    </div>
+    {loading ? <ClinicLoading label="Conferindo guias e lançamentos..."/> : erro ? <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{erro} Nenhum resultado parcial foi apresentado. Tente atualizar.</p> : <>
+      <div className="grid gap-2 md:grid-cols-4">
+        <input aria-label="Buscar guia" placeholder="Guia, paciente, convênio" className={clinicFieldClass} value={busca} onChange={e=>setBusca(e.target.value)}/>
+        <select aria-label="Situação" className={clinicFieldClass} value={filtro} onChange={e=>setFiltro(e.target.value)}><option value="todos">Todas as situações</option>{Object.entries(status).map(([k,v])=><option key={k} value={k}>{v[0]}</option>)}</select>
+        <select aria-label="Categoria" className={clinicFieldClass} value={categoria} onChange={e=>setCategoria(e.target.value)}><option value="">Todas as categorias</option>{[...new Set(registros.flatMap(r=>r.alertas.map(a=>a.categoria)))].sort().map(c=><option key={c}>{c}</option>)}</select>
+        <select aria-label="Convênio" className={clinicFieldClass} value={operadora} onChange={e=>setOperadora(e.target.value)}><option value="">Todos os convênios</option>{[...new Set(registros.map(r=>r.guia.convenio_nome).filter(Boolean))].sort().map(c=><option key={c}>{c}</option>)}</select>
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+        <ClinicMetricCard label="Guias analisadas" value={resumo.total} icon={FileSearch} tone="sky"/>
+        <ClinicMetricCard label="Com pendências" value={resumo.pendencia} icon={AlertTriangle} tone="rose"/>
+        <ClinicMetricCard label="Revisão sugerida" value={resumo.revisao} icon={CheckCircle2} tone="amber"/>
+        <ClinicMetricCard label="Valor das guias com pendências" value={money(resumo.valorPendencias)} hint="Não representa glosa prevista" icon={FileSearch} tone="violet"/>
+      </div>
+      <ClinicDataTable data={filtrados} getRowId={r=>r.guia.id} minWidth="850px" pageSize={15} emptyTitle="Nenhuma guia no filtro" columns={[
+        {key:'guia',header:'Guia / paciente',cell:r=><div><strong>{r.guia.numero_guia_prestador || '—'}</strong><p className="text-xs">{r.guia.paciente_nome}</p><p className="text-xs text-slate-500">{r.guia.convenio_nome}</p></div>},
+        {key:'situacao',header:'Auditoria',cell:r=><ClinicStatusBadge tone={status[r.situacao][1]}>{status[r.situacao][0]}</ClinicStatusBadge>},
+        {key:'alertas',header:'Críticas iniciais',cell:r=><div className="space-y-1 whitespace-normal">{r.alertas.length?r.alertas.map((a,i)=><p key={i} className="text-xs"><strong>{a.categoria}:</strong> {a.mensagem}</p>):<span className="text-xs text-slate-500">Sem alerta nas regras iniciais; fontes ainda não conferidas.</span>}</div>},
+        {key:'valor',header:'Valor da guia',cell:r=>money(r.guia.valor_total)},
+        {key:'acoes',header:'Ações',sortable:false,cell:r=><div className="flex flex-wrap gap-2"><button type="button" className={clinicSecondaryButtonClass} onClick={()=>setDetalheId(r.guia.id)}>Detalhar</button><button type="button" className={clinicSecondaryButtonClass} onClick={()=>onAbrirGuia(r.guia,r.alertas[0]?.aba||'procedimentos')}>Abrir guia</button></div>},
+      ]}/>
+      {detalhe && <EvidenciasGuia key={detalhe.guia.id} registro={detalhe} tenantId={tenantId}/>}
+      <p className="text-xs text-slate-500">Sem alerta inicial não significa guia homologada. Validação XSD, regras documentais, duplicidades entre guias e consumo de saldo continuam sujeitos às conferências existentes.</p>
+    </>}
+  </div>
+}

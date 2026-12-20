@@ -1,0 +1,62 @@
+import { supabase } from '../lib/supabase/client'
+import { listarPorIdClinica, mapearComLimiteClinica } from '../lib/clinica/consultasClinica.js'
+import { montarAuditoriaGuia, compararPrecoAuditoria, STATUS_AUDITAVEIS } from '../lib/clinica/auditoriaPreFaturamento.js'
+import { avaliarPendenciasGuia, precificarLancamentoClinica, listarAnexosGuiaClinica } from './clinicaTissRuntimeService'
+
+export async function consultarAuditoriaClinica({ tenantId, unidadeId = null, pacienteId = null, ativo = () => true }) {
+  if (!tenantId) throw new Error('Selecione a organização.')
+  const guias = await listarPorIdClinica(() => {
+    let query = supabase.from('clinica_tiss_fila_faturamento').select('*').eq('tenant_id', tenantId).in('status', STATUS_AUDITAVEIS)
+    if (unidadeId) query = query.eq('unidade_id', unidadeId)
+    if (pacienteId) query = query.eq('paciente_id', pacienteId)
+    return query
+  })
+  const itensPorGuia = new Map(guias.map(g => [g.id, []]))
+  const ids = [...itensPorGuia.keys()]
+  // Lotes limitados por ID, paginados inclusive quando uma guia tem muitos itens.
+  for (let i = 0; i < ids.length && ativo(); i += 100) {
+    const lote = ids.slice(i, i + 100)
+    const itens = await listarPorIdClinica(() => supabase.from('clinica_guia_itens').select('id,guia_id,sequencia,tipo_lancamento,codigo_tabela,codigo_procedimento,codigo_despesa,quantidade,unidade_medida,data_execucao,profissional_id,valor_total,reducao_acrescimo,metadata').eq('tenant_id', tenantId).in('guia_id', lote))
+    for (const item of itens) itensPorGuia.get(item.guia_id)?.push(item)
+  }
+  if (!ativo()) return []
+  return guias.map(guia => montarAuditoriaGuia(guia, itensPorGuia.get(guia.id), avaliarPendenciasGuia))
+}
+
+export async function conferirPrecosAuditoriaClinica({ tenantId, registro, ativo = () => true }) {
+  const guia = registro.guia
+  if (!tenantId || guia.tenant_id !== tenantId) throw new Error('Guia fora da organização selecionada.')
+  return mapearComLimiteClinica(registro.itens, 3, async item => {
+    try {
+      if (!item.data_execucao || !Number.isFinite(Date.parse(item.data_execucao)) || !item.codigo_procedimento || !item.codigo_tabela || !(Number(item.quantidade) > 0)) return { item, situacao: 'inconclusivo' }
+      const calculo = await precificarLancamentoClinica({
+        tenantId, convenioId: guia.convenio_id, unidadeId: guia.unidade_id,
+        tabelaTuss: item.codigo_tabela, codigoTuss: item.codigo_procedimento,
+        quantidade: item.quantidade, dataHora: new Date(item.data_execucao).toISOString(),
+      })
+      return { item, ...compararPrecoAuditoria(item, calculo) }
+    } catch (error) {
+      return { item, situacao: 'inconclusivo', motivo: error.message || 'Não foi possível consultar o contrato.' }
+    }
+  }, ativo)
+}
+
+export async function conferirAnexosAuditoriaClinica({ tenantId, registro }) {
+  if (!tenantId || registro.guia.tenant_id !== tenantId) throw new Error('Guia fora da organização selecionada.')
+  const anexos = await listarAnexosGuiaClinica({ tenantId, guia: registro.guia })
+  return anexos.map(({ id, categoria, nome_arquivo }) => ({ id, categoria, nome_arquivo }))
+}
+
+export async function conferirAutorizacaoAuditoriaClinica({ tenantId, registro }) {
+  if (!tenantId || registro.guia.tenant_id !== tenantId) throw new Error('Guia fora da organização selecionada.')
+  const { data: guia, error } = await supabase.from('clinica_guias_tiss').select('id,autorizacao_id').eq('tenant_id', tenantId).eq('id', registro.guia.id).maybeSingle()
+  if (error) throw error
+  if (!guia) throw new Error('Guia não localizada. Atualize a auditoria.')
+  if (!guia.autorizacao_id) return null
+  const { data: auth, error: authError } = await supabase.from('clinica_autorizacoes_tiss').select('id,status,senha_autorizacao,validade_senha,cobertura_inicio,cobertura_fim').eq('tenant_id', tenantId).eq('id', guia.autorizacao_id).maybeSingle()
+  if (authError) throw authError
+  if (!auth) throw new Error('Autorização vinculada não disponível.')
+  const itens = await listarPorIdClinica(() => supabase.from('clinica_autorizacao_itens').select('id,quantidade_autorizada,quantidade_utilizada,validade_ate,status').eq('tenant_id', tenantId).eq('autorizacao_id', auth.id))
+  const { senha_autorizacao, ...dados } = auth
+  return { ...dados, temSenha: Boolean(senha_autorizacao), itens }
+}
