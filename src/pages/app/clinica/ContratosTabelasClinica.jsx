@@ -11,7 +11,7 @@ import {
 import { ClinicModal, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
 import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
 import VincularCatalogoTabela from '../../../components/clinica/VincularCatalogoTabela'
-import { permiteVinculoValorDireto, tabelaReferencialCatalogo, ajustePercentualNegociado } from '../../../utils/clinicaVinculoCatalogo'
+import { permiteVinculoValorDireto, tabelaReferencialCatalogo, ajustePercentualNegociado, dataCivilPrecificacaoClinica, dataHoraInputLocalClinica } from '../../../utils/clinicaVinculoCatalogo'
 import { useTenant } from '../../../contexts/TenantContext'
 import { supabase } from '../../../lib/supabase/client'
 import { notify } from '../../../lib/notify'
@@ -35,7 +35,7 @@ import {
   vincularTabelaContratoClinica,
 } from '../../../services/clinicaContratosService'
 
-const hoje = () => new Date().toISOString().slice(0, 10)
+const hoje = dataCivilPrecificacaoClinica
 
 const tabelaVazia = {
   nome: '', tipo: 'AMB90', edicao: '', metodoCalculo: 'ch_sadt_filme',
@@ -76,7 +76,7 @@ const referenciaVazia = {
 
 const simuladorVazio = {
   convenioId: '', tabelaTuss: '22', codigoTuss: '', quantidade: '1',
-  dataHora: new Date().toISOString().slice(0, 16), urgencia: false,
+  dataHora: dataHoraInputLocalClinica(), urgencia: false,
   bilateral: false, viaAcesso: '', ordemNoAto: '', incluirAnestesia: false,
 }
 
@@ -210,7 +210,7 @@ export default function ContratosTabelasClinica() {
   const [vinculoForm, setVinculoForm] = useState(vinculoVazio)
   const [referenciaForm, setReferenciaForm] = useState(referenciaVazia)
   const [salvando, setSalvando] = useState(false)
-  const [simulador, setSimulador] = useState(simuladorVazio)
+  const [simulador, setSimulador] = useState(() => ({ ...simuladorVazio, dataHora: dataHoraInputLocalClinica() }))
   const [calculando, setCalculando] = useState(false)
   const [calculo, setCalculo] = useState(null)
   const [buscaTabela, setBuscaTabela] = useState('')
@@ -579,7 +579,7 @@ export default function ContratosTabelasClinica() {
 
       {tab === 'tabelas' && (
         <div className="space-y-3">
-          <ClinicPanel className="relative z-20 !overflow-visible" title="Tabelas comerciais" description="Escolha a edição para consultar e gerenciar seus itens e regras." icon={Table2} action={<button type="button" className={clinicPrimaryButtonClass} onClick={()=>{setTabelaForm(tabelaVazia);setModalTabela(true)}}><Plus className="h-4 w-4"/>Nova tabela</button>}>
+          <ClinicPanel className="relative z-20 !overflow-visible" title="Tabelas comerciais" description="Escolha a edição para consultar e gerenciar seus itens e regras." icon={Table2} action={<button type="button" className={clinicPrimaryButtonClass} onClick={()=>{setTabelaForm({...tabelaVazia,vigenciaInicio:hoje()});setModalTabela(true)}}><Plus className="h-4 w-4"/>Nova tabela</button>}>
             <div className="grid gap-2 sm:grid-cols-[1fr_2fr]">
               <ClinicSearch value={buscaTabela} onChange={(e)=>setBuscaTabela(e.target.value)} placeholder="Buscar edição ou tabela..."/>
               <ClinicCombobox value={tabelaSelecionada?.id||''} onChange={selecionarTabela} options={tabelasFiltradas.map((r)=>({value:r.id,label:r.nome,description:r.tipo+' · '+(r.edicao||'Sem edição')+' · '+r.total_itens+' itens'}))} placeholder="Selecione uma tabela"/>
@@ -657,7 +657,7 @@ export default function ContratosTabelasClinica() {
 
       {tab === 'contratos' && (
         <div className="space-y-3">
-          <ClinicPanel className="relative z-20 !overflow-visible" title="Contratos por convênio" description="Selecione a operadora e o contrato da unidade para consultar suas condições." icon={FileText} action={<button type="button" className={clinicPrimaryButtonClass} onClick={()=>{setContratoForm(contratoVazio);setModalContrato(true)}}><Plus className="h-4 w-4"/>Novo contrato</button>}>
+          <ClinicPanel className="relative z-20 !overflow-visible" title="Contratos por convênio" description="Selecione a operadora e o contrato da unidade para consultar suas condições." icon={FileText} action={<button type="button" className={clinicPrimaryButtonClass} onClick={()=>{setContratoForm({...contratoVazio,vigenciaInicio:hoje()});setModalContrato(true)}}><Plus className="h-4 w-4"/>Novo contrato</button>}>
             <div className="grid gap-2 lg:grid-cols-[1fr_200px_2fr]">
               <ClinicSearch value={buscaContrato} onChange={(e)=>setBuscaContrato(e.target.value)} placeholder="Buscar contrato ou convênio..."/>
               <select aria-label="Filtrar unidade" className={clinicFieldClass} value={filtroUnidade} onChange={(e)=>setFiltroUnidade(e.target.value)}><option value="todas">Todas as unidades</option><option value="geral">Contratos gerais</option>{unidades.map((u)=><option key={u.id} value={u.id}>{u.nome}</option>)}</select>
