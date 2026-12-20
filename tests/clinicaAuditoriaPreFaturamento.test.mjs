@@ -147,7 +147,7 @@ test('histórico aponta coincidências de guias enviadas e em lote, sem contar i
 test('histórico exclui canceladas, rascunhos, a própria guia e identidades fora de escopo',()=>{
   const r=registro('a')
   const h=new Map()
-  for(const [campo,valor] of Object.entries({...escopo,status:'enviada'})) {
+  for(const campo of Object.keys({...escopo,status:'enviada'})) {
     h.set(campo,{...escopo,status:'enviada',id:campo,[campo]:campo==='status'?'cancelada':'outra'})
   }
   h.set('a',{...escopo,id:'a',status:'enviada'})
