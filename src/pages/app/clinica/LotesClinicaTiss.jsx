@@ -1379,7 +1379,7 @@ export default function LotesClinicaTiss() {
                         <ul className="mt-1 list-disc pl-4 text-slate-700">{r.alertas.map((a,i)=><li key={i}>{a.nivel==='pendencia'?'Pendência':'Revisão'} · {a.categoria}: {a.mensagem}</li>)}</ul>
                       </div>)}
                   </div>
-                  {Boolean(conferencia.resumo.pendencia || conferencia.resumo.revisao) ?
+                  {(conferencia.resumo.pendencia || conferencia.resumo.revisao) ?
                     <label className="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
                       <input type="checkbox" checked={cienteConferencia} disabled={criando} onChange={e=>setCienteConferencia(e.target.checked)} className="mt-0.5" />
                       <span>Conferi os apontamentos e desejo prosseguir. Esta confirmação não resolve pendências nem dispensa as validações existentes.</span>
