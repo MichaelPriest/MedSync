@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buscarDadosDespesaClinica, codigoUnidadeTiss60, dadosDespesaVazios, localizarCatalogoDespesa, montarDadosDespesa } from '../src/utils/clinicaDadosDespesa.js'
+import { buscarDadosDespesaClinica, codigoUnidadeTiss60, exigeUnidadeTiss60, normalizarUnidadeClinica, opcoesUnidadeClinica, rotuloUnidadeClinica, dadosDespesaVazios, localizarCatalogoDespesa, montarDadosDespesa } from '../src/utils/clinicaDadosDespesa.js'
 
 const contexto = { tenantId: 'tenant', unidadeId: 'unidade', itemPrecoId: 'preco', categoria: 'medicamento', codigoTuss: '90196031', tabelaTuss: '20', data: '2026-12-19' }
 const catalogo = { id: 'cat', tenant_id: 'tenant', unidade_id: 'unidade', tipo_item: 'medicamento', codigo_tuss: '90196031', tabela_tuss: '20', ativo: true, bloqueado_cobranca: false, unidade_cobranca: 'AMP', unidade_medida: 'ML', registro_anvisa: 'REG-TESTE', modelo_referencia: 'REF-TESTE', metadata: { autorizacao_funcionamento: 'AFE-TESTE' } }
@@ -11,6 +11,22 @@ test('TUSS 60 converte as unidades cadastradas sem adivinhar valores', () => {
   for (const origem of ['','H','DIA','SESSAO','EXAME','999','Metro','M','XPTO']) assert.equal(codigoUnidadeTiss60(origem), '')
 })
 
+test('lista oficial com 61 códigos e siglas distingue unidade interna de unidade TISS', () => {
+  const lista = opcoesUnidadeClinica()
+  assert.equal(lista.length,61)
+  assert.equal(new Set(lista.map(([codigo])=>codigo)).size,61)
+  for (const [codigo] of lista) assert.equal(codigoUnidadeTiss60(codigo),codigo)
+  for (const [sigla,codigo] of [['BG','003'],['BUI','002'],['COM','008'],['FA','014'],['GTS','017'],['PC','043'],['PÇ','044'],['MÇ','041'],['MG/M²','057'],['UI/ML','060']]) assert.equal(codigoUnidadeTiss60(sigla),codigo)
+  assert.match(rotuloUnidadeClinica('AMP'),/001.*AMP.*Ampola/)
+  assert.equal(normalizarUnidadeClinica('AMP'), '001')
+  assert.equal(normalizarUnidadeClinica('procedimento'), 'PROCEDIMENTO')
+  assert.equal(normalizarUnidadeClinica('DIA',true), '')
+  assert.ok(opcoesUnidadeClinica({exigirTiss:false}).some(([v])=>v==='DIA'))
+  assert.ok(!opcoesUnidadeClinica({exigirTiss:true}).some(([v])=>v==='DIA'))
+  assert.equal(exigeUnidadeTiss60('medicamento','00'),true)
+  assert.equal(exigeUnidadeTiss60('outro','18'),true)
+  assert.equal(exigeUnidadeTiss60('sadt','22'),false)
+})
 test('Novalgina usa ampola e copia a identificação sem alterar dados', () => {
   assert.deepEqual(montarDadosDespesa(comercial, catalogo, 'medicamento').dados, {
     unidadeMedida: '001', registroAnvisa: 'REG-TESTE', referenciaFabricante: 'REF-TESTE', autorizacaoFuncionamento: 'AFE-TESTE',

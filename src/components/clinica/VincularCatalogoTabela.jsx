@@ -5,6 +5,8 @@ import { ClinicFormField, ClinicFormGrid, ClinicSearch, ClinicStatusBadge, clini
 import { listarCatalogoParaTabelaClinica, vincularItensCatalogoTabelaClinica } from '../../services/clinicaContratosService'
 import { calcularPrecoCatalogo, prepararVinculoCatalogo, valorVinculoCatalogo, tabelaReferencialCatalogo, prepararImportacaoPrecosCatalogo, dataCivilPrecificacaoClinica } from '../../utils/clinicaVinculoCatalogo'
 
+import { rotuloUnidadeClinica } from '../../utils/clinicaDadosDespesa'
+
 const normalizar = (value) => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 const hoje = dataCivilPrecificacaoClinica
 const dinheiro = (value) => value == null ? '—' : Number(value).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 4 })
@@ -185,7 +187,7 @@ export default function VincularCatalogoTabela({ tenantId, tabela, onClose, onCh
               const escolhido = Object.hasOwn(selecionados, item.id)
               return <tr key={item.id} className={'border-t border-slate-100 ' + (escolhido ? 'bg-sky-50' : '')}>
                 <td className="p-2"><input type="checkbox" aria-label={'Selecionar ' + item.nome} disabled={Boolean(item.vinculo.erro) && !escolhido} checked={escolhido} onChange={() => alternar(item)}/></td>
-                <td className="p-2"><p className="font-semibold text-slate-800">{item.nome}</p><p className="text-slate-500">{item.tabela_tuss || '—'} · {item.codigo_tuss || 'Sem TUSS'} · {item.unidade_cobranca || item.unidade_medida || '—'}</p>{item.vinculo.erro && <span className="text-amber-700">{item.vinculo.erro}</span>}</td>
+                <td className="p-2"><p className="font-semibold text-slate-800">{item.nome}</p><p className="text-slate-500">{item.tabela_tuss || '—'} · {item.codigo_tuss || 'Sem TUSS'} · {rotuloUnidadeClinica(item.unidade_cobranca || item.unidade_medida) || '—'}</p>{item.vinculo.erro && <span className="text-amber-700">{item.vinculo.erro}</span>}</td>
                 <td className="p-2"><ClinicStatusBadge tone="sky">{nomes[item.tipo_item] || item.tipo_item}</ClinicStatusBadge></td>
                 <td className="p-2 whitespace-nowrap">{dinheiro(item.valor_venda)} / {dinheiro(item.valor_referencia)}</td>
                 <td className="p-2">{escolhido ? <input aria-label={(referencial ? 'Valor-base de ' : 'Preço de ') + item.nome} className={clinicFieldClass} type="number" min="0.0001" step="0.0001" value={selecionados[item.id]} onChange={e => setSelecionados(atual => ({ ...atual, [item.id]: e.target.value }))}/> : '—'}</td>

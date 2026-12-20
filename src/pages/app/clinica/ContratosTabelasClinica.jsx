@@ -13,6 +13,7 @@ import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
 import VincularCatalogoTabela from '../../../components/clinica/VincularCatalogoTabela'
 import { permiteVinculoValorDireto, tabelaReferencialCatalogo, ajustePercentualNegociado, dataCivilPrecificacaoClinica, dataHoraInputLocalClinica } from '../../../utils/clinicaVinculoCatalogo'
 import { useTenant } from '../../../contexts/TenantContext'
+import { exigeUnidadeTiss60, opcoesUnidadeClinica, rotuloUnidadeClinica } from '../../../utils/clinicaDadosDespesa'
 import { supabase } from '../../../lib/supabase/client'
 import { notify } from '../../../lib/notify'
 import { clinicSuccess } from '../../../lib/clinicFeedback'
@@ -607,6 +608,7 @@ export default function ContratosTabelasClinica() {
                     ...(tabelaSelecionada.metodo_calculo === 'valor_direto' ? [] : [{ key:'componentes_amb', header:'CH/SADT/Filme', sortValue:(item)=>Number(item.quantidade_hm||item.quantidade_ch||0)+Number(item.quantidade_sadt||0)+Number(item.quantidade_filme_m2||item.quantidade_filme||0), className:'text-xs text-slate-600', cell:(item)=>`${Number(item.quantidade_hm || item.quantidade_ch || 0)} HM / ${Number(item.quantidade_sadt || 0)} SADT / ${Number(item.quantidade_filme_m2 || item.quantidade_filme || 0)} m²` },
                     { key:'porte_uco', header:'Porte/UCO', sortValue:(item)=>item.porte || Number(item.quantidade_uco || 0), className:'text-xs text-slate-600', cell:(item)=>`${item.porte || '—'} / ${Number(item.quantidade_uco || 0)}` },
                     ]),
+                    { key:'unidade_cobranca', header:'Unidade de cobrança', className:'text-xs text-slate-600', cell:(item)=>rotuloUnidadeClinica(item.unidade_cobranca)||'—' },
                     { key:'valor_base', header:'Valor', className:'text-xs font-semibold text-slate-800', cell:(item)=>item.valor_base==null?'—':money(item.valor_base) },
                   ]}
                 />
@@ -928,8 +930,11 @@ export default function ContratosTabelasClinica() {
               <ClinicFormField label="Categoria">
                 <select className={clinicFieldClass} value={itemForm.categoria} onChange={(e) => setItemForm({ ...itemForm, categoria: e.target.value })}>{CATEGORIAS.map((item) => <option key={item} value={item}>{item}</option>)}</select>
               </ClinicFormField>
-              <ClinicFormField label="Unidade de cobrança">
-                <input className={clinicFieldClass} value={itemForm.unidadeCobranca} onChange={(e) => setItemForm({ ...itemForm, unidadeCobranca: e.target.value })} placeholder="Unidade" />
+              <ClinicFormField label="Unidade de cobrança (TUSS 60)" required={exigeUnidadeTiss60(itemForm.categoria, itemForm.tussTabela)}>
+                <select className={clinicFieldClass} required={exigeUnidadeTiss60(itemForm.categoria, itemForm.tussTabela)} value={itemForm.unidadeCobranca} onChange={(e) => setItemForm({ ...itemForm, unidadeCobranca: e.target.value })}>
+                  <option value="">Selecione a unidade</option>
+                  {opcoesUnidadeClinica({ exigirTiss: exigeUnidadeTiss60(itemForm.categoria, itemForm.tussTabela), valorLegado: itemForm.unidadeCobranca }).map(([codigo, label]) => <option key={codigo} value={codigo}>{label}</option>)}
+                </select>
               </ClinicFormField>
               <ClinicFormField label="Valor base">
                 <input type="number" step="0.0001" inputMode="decimal" className={clinicFieldClass} value={itemForm.valorBase} onChange={(e) => setItemForm({ ...itemForm, valorBase: e.target.value })} placeholder="R$" />

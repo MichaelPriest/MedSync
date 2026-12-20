@@ -1,7 +1,7 @@
 import { supabase } from '../lib/supabase/client'
 import {
   mapaDuplicidadesCatalogo, prepararVinculoCatalogo, registrarVinculoCatalogo,
-  permiteVinculoValorDireto, valorVinculoCatalogo, ajustePercentualNegociado,
+  permiteVinculoValorDireto, valorVinculoCatalogo, ajustePercentualNegociado, exigeUnidadeTiss60, normalizarUnidadeClinica,
 } from '../utils/clinicaVinculoCatalogo'
 
 const clean = (value) => {
@@ -108,6 +108,9 @@ export async function salvarItemTabelaPrecificacaoClinica({ tenantId, tabelaId, 
     throw new Error('Tabela TISS inválida. Informe um código de 00 a 99, como 00 (tabela própria) ou 22 (procedimentos).')
   }
   const tabelaTuss = Number(codigoTabelaTiss)
+  const exigeTiss = exigeUnidadeTiss60(item.categoria, tabelaTuss)
+  const unidadeCobranca = normalizarUnidadeClinica(item.unidadeCobranca, exigeTiss)
+  if (exigeTiss && !unidadeCobranca) throw new Error('Selecione a unidade de cobrança TUSS 60 do item.')
 
   const payload = {
     tenant_id: tenantId,
@@ -115,7 +118,7 @@ export async function salvarItemTabelaPrecificacaoClinica({ tenantId, tabelaId, 
     codigo_origem: clean(item.codigoOrigem),
     descricao: clean(item.descricao),
     categoria: item.categoria || 'outro',
-    unidade_cobranca: clean(item.unidadeCobranca),
+    unidade_cobranca: unidadeCobranca || null,
     quantidade_hm: Number(item.quantidadeHm || item.quantidadeCh || 0),
     quantidade_ch: Number(item.quantidadeCh || 0),
     quantidade_sadt: Number(item.quantidadeSadt || 0),

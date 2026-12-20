@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase/client'
+import { normalizarUnidadeClinica } from '../utils/clinicaDadosDespesa'
 
 function exigirTenant(tenantId) {
   if (!tenantId) throw new Error('Selecione uma organização para continuar.')
@@ -79,7 +80,7 @@ export async function criarFornecedorClinica({ tenantId, razaoSocial, nomeFantas
 
 export async function criarProdutoEstoqueClinica({ tenantId, sku, nome, categoria, unidadeMedida, estoqueMinimo, controlaLote, controlaValidade }) {
   exigirTenant(tenantId)
-  const payload = { tenant_id: tenantId, sku: sku.trim(), nome: nome.trim(), categoria: categoria.trim() || 'geral', unidade_medida: unidadeMedida.trim() || 'un', estoque_minimo: Number(estoqueMinimo || 0), controla_lote: Boolean(controlaLote), controla_validade: Boolean(controlaValidade) }
+  const payload = { tenant_id: tenantId, sku: sku.trim(), nome: nome.trim(), categoria: categoria.trim() || 'geral', unidade_medida: normalizarUnidadeClinica(unidadeMedida) || '036', estoque_minimo: Number(estoqueMinimo || 0), controla_lote: Boolean(controlaLote), controla_validade: Boolean(controlaValidade) }
   if (!payload.sku || !payload.nome) throw new Error('Informe o SKU/código e o nome do produto.')
   if (!Number.isFinite(payload.estoque_minimo) || payload.estoque_minimo < 0) throw new Error('O estoque mínimo precisa ser zero ou maior.')
   const { data, error } = await supabase.from('clinica_estoque_produtos').insert(payload).select('id,sku,nome').single()
@@ -246,3 +247,4 @@ export async function definirMinimoEstoqueUnidadeClinica({ tenantId, unidadeId, 
   if (error) throw error
   return data
 }
+

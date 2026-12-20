@@ -6,10 +6,16 @@ import { mapaDuplicidadesCatalogo, prepararVinculoCatalogo, registrarVinculoCata
 const novalgina = { id: 'catalogo-1', nome: 'Novalgina', tipo_item: 'medicamento', tabela_tuss: '20', codigo_tuss: '90196031', codigo_interno: '90196031', unidade_cobranca: 'AMP', ativo: true, valor_venda: '1.0000', valor_referencia: '1.6000' }
 const vazios = () => mapaDuplicidadesCatalogo([], [])
 test('medicamento reaproveita o código, categoria e unidade do catálogo', () => {
-  assert.deepEqual(prepararVinculoCatalogo(novalgina, vazios()), { origem: '90196031', codigo: '90196031', tabela: 20, categoria: 'medicamento', unidade: 'AMP' })
+  assert.deepEqual(prepararVinculoCatalogo(novalgina, vazios()), { origem: '90196031', codigo: '90196031', tabela: 20, categoria: 'medicamento', unidade: '001' })
 })
 test('bloqueia item inativo, tipo incompatível e ausência de código', () => {
   for (const item of [{ ...novalgina, ativo: false }, { ...novalgina, bloqueado_cobranca: true }, { ...novalgina, tipo_item: 'material' }, { ...novalgina, codigo_tuss: '' }]) assert.ok(prepararVinculoCatalogo(item, vazios()).erro)
+})
+test('vinculação de despesas exige unidade TUSS inequívoca, procedimentos preservam unidade interna', () => {
+  assert.ok(prepararVinculoCatalogo({...novalgina, unidade_cobranca:'DIA'}, vazios()).erro)
+  assert.ok(prepararVinculoCatalogo({...novalgina, unidade_cobranca:'M'}, vazios()).erro)
+  assert.equal(prepararVinculoCatalogo({...novalgina, unidade_cobranca:'FR'}, vazios()).unidade,'013')
+  assert.equal(prepararVinculoCatalogo({...novalgina, tipo_item:'procedimento', tabela_tuss:'22', unidade_cobranca:'sessao'}, vazios()).unidade,'SESSAO')
 })
 test('detecta vínculo, código de origem e TUSS repetidos inclusive em itens antigos', () => {
   for (const m of [
@@ -57,7 +63,7 @@ function banco({ catalogo = [novalgina], itens = [], deparas = [], falharDepara 
       ilike(k,v) { const term=v.replaceAll('%','').toLowerCase(); filters.push(r=>String(campo(r,k)||'').toLowerCase().includes(term)); return q },
       limit(n) { end=n-1; return q },
       order() { return q }, range(a, b) { start = a; end = b; return q },
-      single() { single = true; return q }, in(k, values) { filters.push(r => values.includes(r[k])); return q },
+      single() { single = true; return q }, maybeSingle() { single = true; return q }, in(k, values) { filters.push(r => values.includes(r[k])); return q },
       insert(rows) { op = 'insert'; payload = rows; return q },
       delete() { op = 'delete'; return q },
       then(resolve, reject) {
@@ -83,12 +89,23 @@ test('serviço grava catálogo e de-para juntos, não altera catálogo e não re
   assert.deepEqual(resultado.concluidos, [novalgina.id])
   assert.equal(db.state.clinica_tabela_itens_precificacao[0].catalogo_item_id, novalgina.id)
   assert.equal(db.state.clinica_tabela_itens_precificacao[0].valor_base, 1.25)
+  assert.equal(db.state.clinica_tabela_itens_precificacao[0].unidade_cobranca, '001')
+  assert.equal(db.state.clinica_itens_catalogo[0].unidade_cobranca, 'AMP')
   assert.equal(db.state.clinica_tabela_depara_tuss[0].tabela_tuss, 20)
   assert.equal(db.state.clinica_tabela_depara_tuss[0].codigo_tuss, novalgina.codigo_tuss)
   assert.equal(db.state.clinica_itens_catalogo[0].valor_venda, novalgina.valor_venda)
   const repetido = await svc.vincularItensCatalogoTabelaClinica(params)
   assert.equal(repetido.falhas.length, 1)
   assert.equal(db.state.clinica_tabela_itens_precificacao.length, 1)
+})
+test('item comercial manual grava código TUSS e recusa unidade interna para MAT/MED', async () => {
+  const db = banco()
+  const svc = await carregarServico(db)
+  const item = {codigoOrigem:'MED',descricao:'Medicamento de exemplo',categoria:'medicamento',tussTabela:'20',tussCodigo:'90196031',vigenciaInicio:'2026-12-19',valorBase:'2',unidadeCobranca:'AMP'}
+  await assert.rejects(svc.salvarItemTabelaPrecificacaoClinica({tenantId:'t',tabelaId:'tab',item:{...item,unidadeCobranca:'DIA'}}),/unidade de cobrança TUSS 60/)
+  assert.equal(db.state.clinica_tabela_itens_precificacao.length,0)
+  await svc.salvarItemTabelaPrecificacaoClinica({tenantId:'t',tabelaId:'tab',item})
+  assert.equal(db.state.clinica_tabela_itens_precificacao[0].unidade_cobranca,'001')
 })
 test('falha ao inserir de-para reverte apenas novos itens e reporta erro', async () => {
   const antigo = { id: 'antigo', tenant_id: 't', tabela_id: 'tab', codigo_origem: 'A' }

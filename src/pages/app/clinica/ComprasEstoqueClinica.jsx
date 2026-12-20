@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ClipboardList, PackagePlus, RefreshCw, Users, ShoppingCart, CheckCircle2, Truck, Plus, SlidersHorizontal, AlertTriangle, Download } from 'lucide-react'
 import { EstoqueClinicoIcon as Boxes } from '../../../components/layout/MedSyncCoreIcons'
 import { useTenant } from '../../../contexts/TenantContext'
+import { opcoesUnidadeClinica, rotuloUnidadeClinica } from '../../../utils/clinicaDadosDespesa'
 import { useAuth } from '../../../contexts/AuthContext'
 import { notify } from '../../../lib/notify'
 import { ClinicLoading, ClinicPage, ClinicPageHeader, ClinicStatusBadge, clinicPrimaryButtonClass, clinicSecondaryButtonClass } from '../../../components/clinica/ClinicUI'
@@ -47,7 +48,7 @@ export default function ComprasEstoqueClinica() {
   const [showFornecedor, setShowFornecedor] = useState(false)
   const [showProduto, setShowProduto] = useState(false)
   const [fornecedor, setFornecedor] = useState({ razaoSocial: '', nomeFantasia: '', documento: '', email: '', telefone: '', contato: '' })
-  const [produto, setProduto] = useState({ sku: '', nome: '', categoria: 'material clínico', unidadeMedida: 'un', estoqueMinimo: '0', controlaLote: true, controlaValidade: false })
+  const [produto, setProduto] = useState({ sku: '', nome: '', categoria: 'material clínico', unidadeMedida: '036', estoqueMinimo: '0', controlaLote: true, controlaValidade: false })
   const [showSolicitacao, setShowSolicitacao] = useState(false)
   const [solicitacao, setSolicitacao] = useState({ justificativa: '', centroCusto: '', previstaPara: '' })
   const [itensSolicitacao, setItensSolicitacao] = useState([{ produtoId: '', quantidade: '1', custoUnitario: '0' }])
@@ -78,7 +79,7 @@ export default function ComprasEstoqueClinica() {
   }, [tenantAtual?.id, unidadeAtual?.id, escopo])
 
   useEffect(() => { void carregar(); return () => { requestRef.current += 1 } }, [carregar])
-  useEffect(() => { setShowFornecedor(false); setShowProduto(false); setShowSolicitacao(false); setAcaoCompraId(null); setShowTransferencia(false); setShowAjuste(false); setShowAlcada(false); setShowMinimo(false); setTab('resumo'); setItensSolicitacao([{ produtoId: '', quantidade: '1', custoUnitario: '0' }]); setTransferencia({ origemUnidadeId: '', destinoUnidadeId: '', observacao: '', itens: [{ produtoId: '', quantidade: '1', lote: '', validade: '' }] }); setAjuste({ unidadeId: '', produtoId: '', tipo: 'ajuste_entrada', quantidade: '1', lote: '', validade: '', custoUnitario: '', motivo: '' }); setAlcada({ alvoTipo: 'perfil', perfilRole: 'usuario', usuarioId: '', unidadeId: '', limiteValor: '5000', podeAprovar: true, ativo: true }); setMinimo({ unidadeId: '', produtoId: '', estoqueMinimo: '0', ativo: true }); setRecebimento({ notaFiscal: '', chaveNfe: '', itens: [] }); setFornecedor({ razaoSocial: '', nomeFantasia: '', documento: '', email: '', telefone: '', contato: '' }); setProduto({ sku: '', nome: '', categoria: 'material clínico', unidadeMedida: 'un', estoqueMinimo: '0', controlaLote: true, controlaValidade: false }); setSolicitacao({ justificativa: '', centroCusto: '', previstaPara: '' }); setCotacao({ fornecedorId: '', subtotal: '0', frete: '0', tributos: '0', prazoDias: '7', condicaoPagamento: '', validadeProposta: '', observacoes: '' }) }, [escopo])
+  useEffect(() => { setShowFornecedor(false); setShowProduto(false); setShowSolicitacao(false); setAcaoCompraId(null); setShowTransferencia(false); setShowAjuste(false); setShowAlcada(false); setShowMinimo(false); setTab('resumo'); setItensSolicitacao([{ produtoId: '', quantidade: '1', custoUnitario: '0' }]); setTransferencia({ origemUnidadeId: '', destinoUnidadeId: '', observacao: '', itens: [{ produtoId: '', quantidade: '1', lote: '', validade: '' }] }); setAjuste({ unidadeId: '', produtoId: '', tipo: 'ajuste_entrada', quantidade: '1', lote: '', validade: '', custoUnitario: '', motivo: '' }); setAlcada({ alvoTipo: 'perfil', perfilRole: 'usuario', usuarioId: '', unidadeId: '', limiteValor: '5000', podeAprovar: true, ativo: true }); setMinimo({ unidadeId: '', produtoId: '', estoqueMinimo: '0', ativo: true }); setRecebimento({ notaFiscal: '', chaveNfe: '', itens: [] }); setFornecedor({ razaoSocial: '', nomeFantasia: '', documento: '', email: '', telefone: '', contato: '' }); setProduto({ sku: '', nome: '', categoria: 'material clínico', unidadeMedida: '036', estoqueMinimo: '0', controlaLote: true, controlaValidade: false }); setSolicitacao({ justificativa: '', centroCusto: '', previstaPara: '' }); setCotacao({ fornecedorId: '', subtotal: '0', frete: '0', tributos: '0', prazoDias: '7', condicaoPagamento: '', validadeProposta: '', observacoes: '' }) }, [escopo])
 
   const minimoEstoque = (saldo) => {
     const configurado = (dados?.minimos || []).find(item => item.unidade_id === saldo.unidade_id && item.produto_id === saldo.produto_id && item.ativo)
@@ -139,7 +140,7 @@ export default function ComprasEstoqueClinica() {
     try {
       await criarProdutoEstoqueClinica({ tenantId: tenantAtual.id, ...produto })
       notify.success('Produto cadastrado no catálogo. O saldo só será criado por recebimento/ajuste auditado.')
-      setProduto({ sku: '', nome: '', categoria: 'material clínico', unidadeMedida: 'un', estoqueMinimo: '0', controlaLote: true, controlaValidade: false })
+      setProduto({ sku: '', nome: '', categoria: 'material clínico', unidadeMedida: '036', estoqueMinimo: '0', controlaLote: true, controlaValidade: false })
       setShowProduto(false)
       await carregar()
     } catch (error) { notify.error(error.message || 'Falha ao cadastrar produto.') }
@@ -340,7 +341,7 @@ export default function ComprasEstoqueClinica() {
         <label><span className={labelClass}>SKU / Código *</span><input required maxLength={80} className={fieldClass} value={produto.sku} onChange={e => setProduto(v => ({...v,sku:e.target.value}))} /></label>
         <label><span className={labelClass}>Nome do produto *</span><input required maxLength={180} className={fieldClass} value={produto.nome} onChange={e => setProduto(v => ({...v,nome:e.target.value}))} /></label>
         <label><span className={labelClass}>Categoria</span><input maxLength={100} className={fieldClass} value={produto.categoria} onChange={e => setProduto(v => ({...v,categoria:e.target.value}))} /></label>
-        <label><span className={labelClass}>Unidade de medida</span><input maxLength={20} className={fieldClass} value={produto.unidadeMedida} onChange={e => setProduto(v => ({...v,unidadeMedida:e.target.value}))} /></label>
+        <label><span className={labelClass}>Unidade de medida</span><select required className={fieldClass} value={produto.unidadeMedida} onChange={e => setProduto(v => ({...v,unidadeMedida:e.target.value}))}><option value="">Selecione</option>{opcoesUnidadeClinica({ exigirTiss: false, valorLegado: produto.unidadeMedida }).map(([codigo, label])=><option key={codigo} value={codigo}>{label}</option>)}</select></label>
         <label><span className={labelClass}>Estoque mínimo</span><input type="number" min="0" step="0.001" className={fieldClass} value={produto.estoqueMinimo} onChange={e => setProduto(v => ({...v,estoqueMinimo:e.target.value}))} /></label>
         <div className="flex flex-wrap gap-4 self-center text-sm"><label className="flex items-center gap-2"><input type="checkbox" checked={produto.controlaLote} onChange={e=>setProduto(v=>({...v,controlaLote:e.target.checked}))}/>Controla lote</label><label className="flex items-center gap-2"><input type="checkbox" checked={produto.controlaValidade} onChange={e=>setProduto(v=>({...v,controlaValidade:e.target.checked}))}/>Controla validade</label></div>
         <div className="md:col-span-2 flex justify-end"><button disabled={saving} className={clinicPrimaryButtonClass}>{saving ? 'Salvando...' : 'Salvar produto'}</button></div>
@@ -349,7 +350,7 @@ export default function ComprasEstoqueClinica() {
         {key:'sku',header:'SKU',cell:r=><span className="font-mono text-xs">{r.sku}</span>},
         {key:'nome',header:'Produto',cell:r=><span className="font-semibold text-slate-900">{r.nome}</span>},
         {key:'categoria',header:'Categoria',cell:r=>r.categoria},
-        {key:'unidade_medida',header:'Unidade',cell:r=>r.unidade_medida},
+        {key:'unidade_medida',header:'Unidade',cell:r=>rotuloUnidadeClinica(r.unidade_medida)||'—'},
         {key:'estoque_minimo',header:'Mínimo',cell:r=>r.estoque_minimo},
         {key:'ativo',header:'Status',cell:r=><ClinicStatusBadge tone={r.ativo?'emerald':'slate'}>{r.ativo?'Ativo':'Inativo'}</ClinicStatusBadge>},
       ]} /></div>
@@ -399,7 +400,7 @@ export default function ComprasEstoqueClinica() {
           <label><span className={labelClass}>Observação</span><input maxLength={500} className={fieldClass} value={transferencia.observacao} onChange={e=>setTransferencia(v=>({...v,observacao:e.target.value}))}/></label>
         </div>
         {transferencia.itens.map((item,index)=><div key={index} className="grid gap-3 rounded-lg border border-slate-200 p-3 md:grid-cols-4">
-          <label><span className={labelClass}>Produto *</span><select required className={fieldClass} value={item.produtoId} onChange={e=>setTransferencia(v=>({...v,itens:v.itens.map((x,n)=>n===index?{...x,produtoId:e.target.value}:x)}))}><option value="">Selecione</option>{(dados?.produtos||[]).filter(p=>p.ativo).map(p=><option key={p.id} value={p.id}>{p.nome} ({p.unidade_medida})</option>)}</select></label>
+          <label><span className={labelClass}>Produto *</span><select required className={fieldClass} value={item.produtoId} onChange={e=>setTransferencia(v=>({...v,itens:v.itens.map((x,n)=>n===index?{...x,produtoId:e.target.value}:x)}))}><option value="">Selecione</option>{(dados?.produtos||[]).filter(p=>p.ativo).map(p=><option key={p.id} value={p.id}>{p.nome} ({rotuloUnidadeClinica(p.unidade_medida)})</option>)}</select></label>
           <label><span className={labelClass}>Quantidade *</span><input required type="number" min="0.001" step="0.001" className={fieldClass} value={item.quantidade} onChange={e=>setTransferencia(v=>({...v,itens:v.itens.map((x,n)=>n===index?{...x,quantidade:e.target.value}:x)}))}/></label>
           <label><span className={labelClass}>Lote {(dados?.produtos || []).find(p => p.id === item.produtoId)?.controla_lote ? '*' : '(opcional)'}</span><input required={(dados?.produtos || []).find(p => p.id === item.produtoId)?.controla_lote === true} className={fieldClass} value={item.lote} onChange={e=>setTransferencia(v=>({...v,itens:v.itens.map((x,n)=>n===index?{...x,lote:e.target.value}:x)}))}/></label>
           <label><span className={labelClass}>Validade {(dados?.produtos || []).find(p => p.id === item.produtoId)?.controla_validade ? '*' : '(opcional)'}</span><input required={(dados?.produtos || []).find(p => p.id === item.produtoId)?.controla_validade === true} type="date" className={fieldClass} value={item.validade} onChange={e=>setTransferencia(v=>({...v,itens:v.itens.map((x,n)=>n===index?{...x,validade:e.target.value}:x)}))}/></label>
@@ -529,3 +530,4 @@ export default function ComprasEstoqueClinica() {
     ]} /></div>}
   </ClinicPage>
 }
+

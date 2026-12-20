@@ -1,3 +1,5 @@
+import { exigeUnidadeTiss60, normalizarUnidadeClinica } from './clinicaDadosDespesa.js'
+export { exigeUnidadeTiss60, normalizarUnidadeClinica } from './clinicaDadosDespesa.js'
 // Regras compartilhadas pela prévia e pelo serviço de vinculação.
 const categorias = {
   material: 'material', medicamento: 'medicamento', opme: 'opme',
@@ -52,7 +54,10 @@ export function prepararVinculoCatalogo(item, existentes, tabelaComercial = null
   if (tabelaPorTipo[tipo] !== undefined && Number(tabela) !== tabelaPorTipo[tipo]) return { erro: 'Tipo de item incompatível com a tabela TUSS.' }
   if (!categorias[tipo]) return { erro: 'Categoria não reconhecida.' }
   if (existentes.catalogo.has(item.id) || existentes.origem.has(origem) || existentes.tuss.has(chaveTussCatalogo(tabela, codigo))) return { erro: 'Já consta na tabela comercial ou possui código em uso.', duplicado: true }
-  return { origem, codigo, tabela: Number(tabela), categoria: categorias[tipo], unidade: trim(item.unidade_cobranca) || trim(item.unidade_medida) || null }
+  const exigeTiss = exigeUnidadeTiss60(tipo, tabela)
+  const unidade = normalizarUnidadeClinica(trim(item.unidade_cobranca) || trim(item.unidade_medida), exigeTiss)
+  if (exigeTiss && !unidade) return { erro: 'Configure a unidade de cobrança TUSS 60 no cadastro do item.' }
+  return { origem, codigo, tabela: Number(tabela), categoria: categorias[tipo], unidade: unidade || null }
 }
 
 export function registrarVinculoCatalogo(existentes, item, dados) {

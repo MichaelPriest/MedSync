@@ -4,30 +4,64 @@ import { TISS_UNIDADES_MEDIDA } from '../data/clinicaTissCatalogs.js'
 
 const clean = value => String(value ?? '').trim()
 const normalizar = value => clean(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+// Siglas da TUSS 60 (códigos 001 a 061), conforme o CodeSystem da ANS.
+// Não confundir siglas semelhantes: PC é pacote e PÇ é peça; M é ambíguo.
+const siglasOficiais = [
+  'AMP','BUI','BG','BOLS','CX','CAP','CARP','COM','DOSE','DRG','ENV','FLAC','FR','FA','GAL',
+  'GLOB','GTS','G','L','MCG','MUI','MG','ML','OVL','PAS','LT','PER','PIL','PT','KG','SER',
+  'SUP','TABLE','TUB','TB','UN','UI','CM','CONJ','KIT','MÇ','M','PC','PÇ','RL','GY','CGY',
+  'PAR','ADES','COM EFEV','COM MST','SACHE','M','M²','M³','MG/peso','MG/M²','CAL','UI/M²','UI/ML','CM³',
+]
 const unidades = {
-  AMP: '001', AMPOLA: '001', BISNAGA: '003', BOLSA: '004',
-  CX: '005', CAIXA: '005', CAP: '006', CAPSULA: '006', CARPULE: '007',
-  CP: '008', COMP: '008', COMPRIMIDO: '008', DOSE: '009',
-  DRAGEA: '010', ENVELOPE: '011', FLACONETE: '012',
-  FR: '013', FRASCO: '013', 'FRASCO AMPOLA': '014', 'FRASCO-AMPOLA': '014',
-  GOTAS: '017', G: '018', GRAMA: '018', L: '019', LITRO: '019',
-  MCG: '020', MICROGRAMAS: '020', MG: '022', MILIGRAMA: '022',
-  ML: '023', MILILITRO: '023', KG: '030', QUILOGRAMA: '030',
-  SERINGA: '031', SUPOSITORIO: '032', TUBO: '035', UN: '036',
-  UND: '036', UNIDADE: '036', UI: '037', 'UNIDADE INTERNACIONAL': '037',
-  CM: '038', CONJUNTO: '039', KIT: '040', PACOTE: '043',
-  PECA: '044', ROLO: '045', PAR: '048', SACHE: '052',
-  'M2': '054', 'M²': '054', 'M3': '055', 'M³': '055', 'CM3': '061', 'CM³': '061',
+  CP: '008', COMP: '008', UND: '036',
+  'FRASCO-AMPOLA': '014', 'FRASCO AMPOLA': '014',
+  'M2': '054', 'M3': '055', 'CM3': '061', 'MG/M2': '057', 'UI/M2': '059',
 }
 const unidadesValidas = new Set(TISS_UNIDADES_MEDIDA.map(u => u.value))
+const unidadesComSigla = TISS_UNIDADES_MEDIDA.map(u => ({
+  ...u, sigla: siglasOficiais[Number(u.value) - 1], descricao: u.label.split(' · ')[1],
+}))
 
 export function codigoUnidadeTiss60(valor) {
   const unidade = normalizar(valor)
+  if (!unidade) return ''
   const codigo = /^\d{1,3}$/.test(unidade) ? unidade.padStart(3, '0') : unidades[unidade]
   if (unidadesValidas.has(codigo)) return codigo
-  // Aceita os nomes oficiais quando a correspondência é inequívoca.
-  const matches = TISS_UNIDADES_MEDIDA.filter(u => normalizar(u.label.split(' · ')[1]) === unidade)
+  // Preserva a diferença entre PÇ e PC, MÇ e MC mesmo quando removemos acentos
+  // de nomes extensos. Metro continua ambíguo: exige selecionar o código.
+  const sigla = clean(valor).toUpperCase()
+  const matches = unidadesComSigla.filter(u => u.sigla.toUpperCase() === sigla || normalizar(u.descricao) === unidade)
   return matches.length === 1 ? matches[0].value : ''
+}
+
+export const unidadesInternasClinica = [
+  ['H','Hora (uso interno)'], ['DIA','Dia (uso interno)'],
+  ['SESSAO','Sessão (uso interno)'], ['EXAME','Exame (uso interno)'],
+  ['PROCEDIMENTO','Procedimento (uso interno)'],
+]
+const categoriasDespesa = new Set(['material','medicamento','opme','taxa','taxa_aluguel','diaria','gas_medicinal','gases'])
+export const exigeUnidadeTiss60 = (categoria, tabelaTuss) => categoriasDespesa.has(categoria) || [18,19,20].includes(Number(tabelaTuss))
+
+export function normalizarUnidadeClinica(valor, exigirTiss = false) {
+  const codigo = codigoUnidadeTiss60(valor)
+  if (codigo) return codigo
+  if (exigirTiss) return ''
+  const texto = clean(valor)
+  return unidadesInternasClinica.find(([v]) => normalizar(v) === normalizar(texto))?.[0] || texto
+}
+
+export function rotuloUnidadeClinica(valor) {
+  const codigo = codigoUnidadeTiss60(valor)
+  const oficial = unidadesComSigla.find(u => u.value === codigo)
+  return oficial ? `${oficial.value} · ${oficial.sigla} — ${oficial.descricao}` : clean(valor)
+}
+
+export function opcoesUnidadeClinica({ exigirTiss = true, valorLegado = '' } = {}) {
+  const opcoes = unidadesComSigla.map(u => [u.value, `${u.value} · ${u.sigla} — ${u.descricao}`])
+  if (!exigirTiss) opcoes.push(...unidadesInternasClinica)
+  const valor = normalizarUnidadeClinica(valorLegado, exigirTiss) || clean(valorLegado)
+  if (valor && !opcoes.some(([v]) => v === valor)) opcoes.push([valor, `${valor} — unidade legada; confira a correspondência`])
+  return opcoes
 }
 
 export const dadosDespesaVazios = () => ({
