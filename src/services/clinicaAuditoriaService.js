@@ -1,9 +1,9 @@
 import { supabase } from '../lib/supabase/client'
 import { listarPorIdClinica, mapearComLimiteClinica } from '../lib/clinica/consultasClinica.js'
-import { montarAuditoriaGuia, compararPrecoAuditoria, marcarDuplicidadesEntreGuias, conferirCboAuditoria, conferirRegrasDocumentaisAuditoria, STATUS_AUDITAVEIS } from '../lib/clinica/auditoriaPreFaturamento.js'
+import { montarAuditoriaGuia, compararPrecoAuditoria, marcarDuplicidadesEntreGuias, conferirCboAuditoria, conferirRegrasDocumentaisAuditoria, STATUS_AUDITAVEIS, STATUS_HISTORICO_AUDITORIA, chaveDuplicidadeAuditoria, indexarDuplicidadesAuditoria, acumularDuplicidadesHistoricas, aplicarDuplicidadesHistoricas } from '../lib/clinica/auditoriaPreFaturamento.js'
 import { avaliarPendenciasGuia, precificarLancamentoClinica, listarAnexosGuiaClinica } from './clinicaTissRuntimeService'
 
-export async function consultarAuditoriaClinica({ tenantId, unidadeId = null, pacienteId = null, ativo = () => true }) {
+export async function consultarAuditoriaClinica({ tenantId, unidadeId = null, pacienteId = null, incluirHistorico = false, ativo = () => true }) {
   if (!tenantId) throw new Error('Selecione a organização.')
   const guias = await listarPorIdClinica(() => {
     let query = supabase.from('clinica_tiss_fila_faturamento').select('*').eq('tenant_id', tenantId).in('status', STATUS_AUDITAVEIS)
@@ -25,7 +25,57 @@ export async function consultarAuditoriaClinica({ tenantId, unidadeId = null, pa
     if (lote.some(id=>!identidades.has(id))) throw new Error('Não foi possível confirmar a identidade de todas as guias. Atualize a auditoria.')
   }
   if (!ativo()) return []
-  return marcarDuplicidadesEntreGuias(guias.map(guia => montarAuditoriaGuia(guia, itensPorGuia.get(guia.id), avaliarPendenciasGuia)), identidades)
+  const registros = marcarDuplicidadesEntreGuias(guias.map(guia => montarAuditoriaGuia(guia, itensPorGuia.get(guia.id), avaliarPendenciasGuia)), identidades)
+  if (!incluirHistorico) return registros
+  return consultarHistoricoAuditoria({tenantId,unidadeId,registros,identidades,ativo})
+}
+
+// Consulta histórica explícita, restrita a beneficiários e execuções das guias em análise.
+async function consultarHistoricoAuditoria({ tenantId, unidadeId, registros, identidades, ativo }) {
+  const indice=indexarDuplicidadesAuditoria(registros,identidades)
+  if (!indice.size) return registros
+  const porBeneficiario=new Map()
+  const escopos=new Set()
+  const chaveEscopo=g=>JSON.stringify([g.tenant_id,g.unidade_id,g.convenio_id,g.beneficiario_id])
+  for (const {guia,itens} of registros) {
+    const identidade=identidades.get(guia.id)
+    for(const item of itens){
+      const chave=chaveDuplicidadeAuditoria(identidade,item)
+      if (!chave || !indice.has(chave)) continue
+      const beneficiario=identidade.beneficiario_id
+      if (!porBeneficiario.has(beneficiario)) porBeneficiario.set(beneficiario,new Set())
+      // Preserve a precisão original do timestamp armazenado.
+      porBeneficiario.get(beneficiario).add(item.data_execucao)
+      escopos.add(chaveEscopo(identidade))
+    }
+  }
+  const beneficiarios=[...porBeneficiario.keys()]
+  const coincidencias=new Map()
+  for(let b=0;b<beneficiarios.length&&ativo();b+=50){
+    const lote=beneficiarios.slice(b,b+50)
+    const candidatos=await listarPorIdClinica(()=>{
+      let q=supabase.from('clinica_guias_tiss').select('id,tenant_id,unidade_id,convenio_id,beneficiario_id,status,numero_guia_prestador,numero_lote,protocolo')
+        .eq('tenant_id',tenantId).in('status',STATUS_HISTORICO_AUDITORIA).in('beneficiario_id',lote)
+      if(unidadeId)q=q.eq('unidade_id',unidadeId)
+      return q
+    })
+    const historico=candidatos.filter(g=>escopos.has(chaveEscopo(g)))
+    for(let h=0;h<historico.length&&ativo();h+=100){
+      const guias=historico.slice(h,h+100)
+      const cabecalhos=new Map(guias.map(g=>[g.id,g]))
+      // Só consulta instantes efetivamente presentes nas guias abertas,
+      // sem carregar o histórico completo de itens de cada beneficiário.
+      const instantes=[...new Set(guias.flatMap(g=>[...(porBeneficiario.get(g.beneficiario_id)||[])]))]
+      for(let t=0;t<instantes.length&&ativo();t+=50){
+        const datas=instantes.slice(t,t+50)
+        const itens=await listarPorIdClinica(()=>supabase.from('clinica_guia_itens')
+          .select('id,guia_id,tipo_lancamento,codigo_tabela,codigo_procedimento,codigo_despesa,quantidade,data_execucao,profissional_id')
+          .eq('tenant_id',tenantId).in('guia_id',guias.map(g=>g.id)).in('data_execucao',datas))
+        acumularDuplicidadesHistoricas(indice,cabecalhos,itens,coincidencias)
+      }
+    }
+  }
+  return ativo()?aplicarDuplicidadesHistoricas(registros,coincidencias):[]
 }
 
 export async function conferirPrecosAuditoriaClinica({ tenantId, registro, ativo = () => true }) {

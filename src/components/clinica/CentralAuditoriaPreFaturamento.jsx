@@ -3,7 +3,7 @@ import { AlertTriangle, CheckCircle2, FileSearch, RefreshCw, Search } from 'luci
 import { ClinicLoading, ClinicMetricCard, ClinicStatusBadge, clinicFieldClass, clinicSecondaryButtonClass } from './ClinicUI'
 import ClinicDataTable from './ClinicDataTable'
 import { consultarAuditoriaClinica, conferirPrecosAuditoriaClinica, conferirAnexosAuditoriaClinica, conferirAutorizacaoAuditoriaClinica, conferirCboAuditoriaClinica, conferirDocumentaisAuditoriaClinica } from '../../services/clinicaAuditoriaService'
-import { resumirAuditoria, avaliarAutorizacaoAuditoria } from '../../lib/clinica/auditoriaPreFaturamento.js'
+import { resumirAuditoria, avaliarAutorizacaoAuditoria, consolidarAuditoria, periodoExecucaoAuditoria, resumirPrecosAuditoria } from '../../lib/clinica/auditoriaPreFaturamento.js'
 
 const money = v => Number(v ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const status = {
@@ -24,16 +24,28 @@ function EvidenciasGuia({ tenantId, registro }) {
     return () => { ativo = false }
   }, [tenantId, registro, revisao])
   const erro = r => r?.status === 'rejected' ? 'Não foi possível conferir esta fonte. ' + (r.reason?.message || '') : ''
+  const precos = dados?.[0]?.status==='fulfilled'?resumirPrecosAuditoria(dados[0].value):null
   return <div className="space-y-3 rounded-xl border border-slate-200 p-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div><h3 className="text-sm font-bold">Conferência detalhada da guia {registro.guia.numero_guia_prestador}</h3><p className="text-xs text-slate-500">Preço por execução, autorização, CBO e documentos contratuais.</p></div>
       <button type="button" disabled={revisao > 0 && !dados} onClick={() => setRevisao(v => v + 1)} className={clinicSecondaryButtonClass}><Search className="h-4 w-4"/>Conferir fontes</button>
     </div>
+    {registro.historicoDuplicidades && <section className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs">
+      <h4 className="font-semibold">Possíveis cobranças anteriores ({registro.historicoDuplicidades.total})</h4>
+      {registro.historicoDuplicidades.guias.map(g=><p key={g.id}>Guia {g.numero || g.id} · {g.status==='enviada_lote'?'Enviada em lote':'Enviada'} · Lote {g.lote||'—'} · Protocolo {g.protocolo||'—'}</p>)}
+      {registro.historicoDuplicidades.total>20&&<p>Exibindo as primeiras 20 referências.</p>}
+      <p>Coincidência não confirma pagamento nem duplicidade. Confira o histórico antes de faturar.</p>
+    </section>}
     {revisao > 0 && !dados && <ClinicLoading label="Consultando fontes da guia..."/>}
     {dados && <>
       <section className="space-y-2">
         <h4 className="text-sm font-semibold">Valores do contrato</h4>
         <p className="text-xs text-slate-500">Comparação indicativa com a configuração disponível hoje para a data executada; não substitui o valor histórico registrado.</p>
+        {precos && <div className="grid gap-2 text-xs sm:grid-cols-3">
+          <div className="rounded-lg border p-2">Cobrado abaixo da referência<strong className="block text-sm text-amber-700">{money(precos.abaixo)}</strong></div>
+          <div className="rounded-lg border p-2">Cobrado acima da referência<strong className="block text-sm text-amber-700">{money(precos.acima)}</strong></div>
+          <div className="rounded-lg border p-2">Itens comparados: {precos.comparados}<p>Inconclusivos: {precos.inconclusivos}</p></div>
+        </div>}
         {erro(dados[0]) ? <p role="alert" className="text-sm text-rose-700">{erro(dados[0])}</p> : dados[0].value.length ? <div className="space-y-1">{dados[0].value.map(r => <div key={r.item.id} className="flex flex-wrap items-center gap-2 rounded-lg border p-2 text-xs"><strong>{r.item.codigo_procedimento}</strong><span>{r.item.data_execucao}</span><span>Cobrado: {money(r.item.valor_total)}</span>{r.esperado !== undefined && <span>Referência: {money(r.esperado)}</span>}<ClinicStatusBadge tone={r.situacao==='igual'?'emerald':r.situacao==='divergente'?'amber':'slate'}>{r.situacao==='igual'?'Coincide':r.situacao==='divergente'?'Divergência indicativa':'Inconclusivo'}</ClinicStatusBadge><span>{r.tabela || r.motivo}</span></div>)}</div> : <p className="text-xs">Sem lançamentos.</p>}
       </section>
       <section className="space-y-2 border-t pt-3">
@@ -82,33 +94,40 @@ export default function CentralAuditoriaPreFaturamento({ tenantId, unidadeId, pa
   const [categoria, setCategoria] = useState('')
   const [operadora, setOperadora] = useState('')
   const [detalheId, setDetalheId] = useState(null)
+  const [incluirHistorico, setIncluirHistorico] = useState(false)
+  const [periodo, setPeriodo] = useState('')
+  const [visao, setVisao] = useState('guias')
   useEffect(() => {
     let ativo = true
     setLoading(true); setErro(''); setRegistros([]); setDetalheId(null)
-    consultarAuditoriaClinica({ tenantId, unidadeId, pacienteId, ativo: () => ativo }).then(rows => {
+    consultarAuditoriaClinica({ tenantId, unidadeId, pacienteId, incluirHistorico, ativo: () => ativo }).then(rows => {
       if (ativo) setRegistros(rows)
     }).catch(error => { if (ativo) setErro(error.message || 'Falha na consulta de auditoria.') }).finally(() => { if (ativo) setLoading(false) })
     return () => { ativo = false }
-  }, [tenantId, unidadeId, pacienteId, revisao])
+  }, [tenantId, unidadeId, pacienteId, revisao, incluirHistorico])
   const filtrados = useMemo(() => registros.filter(r => {
     const g = r.guia
     return (filtro==='todos'||r.situacao===filtro) && (!categoria||r.alertas.some(a=>a.categoria===categoria)) &&
-      (!operadora||g.convenio_nome===operadora) &&
+      (!operadora||g.convenio_nome===operadora) && (!periodo||periodoExecucaoAuditoria(r.itens)===periodo) &&
       (!busca.trim() || [g.numero_guia_prestador,g.paciente_nome,g.convenio_nome].join(' ').toLocaleLowerCase('pt-BR').includes(busca.trim().toLocaleLowerCase('pt-BR')))
-  }), [registros,filtro,categoria,operadora,busca])
+  }), [registros,filtro,categoria,operadora,busca,periodo])
   const resumo = useMemo(() => resumirAuditoria(filtrados), [filtrados])
+  const grupos = useMemo(()=>consolidarAuditoria(filtrados),[filtrados])
   const detalhe = filtrados.find(r=>r.guia.id===detalheId)
   return <div className="space-y-4 p-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div><h2 className="text-lg font-bold">Central de Auditoria Pré-Faturamento</h2><p className="text-xs text-slate-500">Guias abertas da unidade selecionada. Consulta de apoio; não libera, altera valores ou transmite guias.</p></div>
       <button type="button" disabled={loading} className={clinicSecondaryButtonClass} onClick={()=>{setLoading(true);setRevisao(v=>v+1)}}><RefreshCw className="h-4 w-4"/>Atualizar análise</button>
     </div>
-    {loading ? <ClinicLoading label="Conferindo guias e lançamentos..."/> : erro ? <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{erro} Nenhum resultado parcial foi apresentado. Tente atualizar.</p> : <>
-      <div className="grid gap-2 md:grid-cols-4">
+    <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={incluirHistorico} disabled={loading} onChange={e=>{setLoading(true);setIncluirHistorico(e.target.checked)}}/> Cruzar com guias enviadas ou enviadas em lote</label>
+    <p className="text-xs text-slate-500">{incluirHistorico?'Consulta histórica ativada para o escopo das guias abertas.':'Consulta histórica desativada. Ative para conferir possíveis cobranças anteriores.'}</p>
+    {loading ? <ClinicLoading label={incluirHistorico?'Conferindo guias, lançamentos e histórico...':'Conferindo guias e lançamentos...'}/> : erro ? <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{erro} Nenhum resultado parcial foi apresentado. Tente atualizar.</p> : <>
+      <div className="grid gap-2 md:grid-cols-5">
         <input aria-label="Buscar guia" placeholder="Guia, paciente, convênio" className={clinicFieldClass} value={busca} onChange={e=>setBusca(e.target.value)}/>
         <select aria-label="Situação" className={clinicFieldClass} value={filtro} onChange={e=>setFiltro(e.target.value)}><option value="todos">Todas as situações</option>{Object.entries(status).map(([k,v])=><option key={k} value={k}>{v[0]}</option>)}</select>
         <select aria-label="Categoria" className={clinicFieldClass} value={categoria} onChange={e=>setCategoria(e.target.value)}><option value="">Todas as categorias</option>{[...new Set(registros.flatMap(r=>r.alertas.map(a=>a.categoria)))].sort().map(c=><option key={c}>{c}</option>)}</select>
         <select aria-label="Convênio" className={clinicFieldClass} value={operadora} onChange={e=>setOperadora(e.target.value)}><option value="">Todos os convênios</option>{[...new Set(registros.map(r=>r.guia.convenio_nome).filter(Boolean))].sort().map(c=><option key={c}>{c}</option>)}</select>
+        <select aria-label="Período de execução" className={clinicFieldClass} value={periodo} onChange={e=>setPeriodo(e.target.value)}><option value="">Todos os períodos</option>{[...new Set(registros.map(r=>periodoExecucaoAuditoria(r.itens)))].sort().map(p=><option key={p}>{p}</option>)}</select>
       </div>
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
         <ClinicMetricCard label="Guias analisadas" value={resumo.total} icon={FileSearch} tone="sky"/>
@@ -116,6 +135,25 @@ export default function CentralAuditoriaPreFaturamento({ tenantId, unidadeId, pa
         <ClinicMetricCard label="Revisão sugerida" value={resumo.revisao} icon={CheckCircle2} tone="amber"/>
         <ClinicMetricCard label="Valor das guias com pendências" value={money(resumo.valorPendencias)} hint="Não representa glosa prevista" icon={FileSearch} tone="violet"/>
       </div>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={clinicSecondaryButtonClass} aria-pressed={visao==='guias'} onClick={()=>setVisao('guias')}>Guias</button>
+        <button type="button" className={clinicSecondaryButtonClass} aria-pressed={visao==='consolidado'} onClick={()=>setVisao('consolidado')}>Consolidado</button>
+      </div>
+      {visao==='consolidado' ? <>
+        <p className="text-xs text-slate-500">Agrupado por unidade, convênio, lote e mês de execução. Guias com vários meses aparecem em um único grupo, sem duplicar valores. Não é a competência fiscal do lote.</p>
+        <ClinicDataTable data={grupos} getRowId={g=>g.id} minWidth="950px" pageSize={15} emptyTitle="Nenhum grupo no filtro" columns={[
+          {key:'unidade',header:'Unidade',cell:g=>g.unidade},
+          {key:'convenio',header:'Convênio',cell:g=>g.convenio},
+          {key:'lote',header:'Lote',cell:g=>g.lote},
+          {key:'periodo',header:'Execução',cell:g=>g.periodo},
+          {key:'total',header:'Guias',cell:g=>g.total},
+          {key:'pendencia',header:'Pendências',cell:g=>g.pendencia},
+          {key:'revisao',header:'Revisão',cell:g=>g.revisao},
+          {key:'duplicidadesHistoricas',header:'Coincidências históricas',cell:g=>incluirHistorico?g.duplicidadesHistoricas:'Não consultado'},
+          {key:'valorTotal',header:'Valor total',cell:g=>money(g.valorTotal)},
+          {key:'valorPendencias',header:'Valor com pendências',cell:g=>money(g.valorPendencias)},
+        ]}/>
+      </> : <>
       <ClinicDataTable data={filtrados} getRowId={r=>r.guia.id} minWidth="850px" pageSize={15} emptyTitle="Nenhuma guia no filtro" columns={[
         {key:'guia',header:'Guia / paciente',cell:r=><div><strong>{r.guia.numero_guia_prestador || '—'}</strong><p className="text-xs">{r.guia.paciente_nome}</p><p className="text-xs text-slate-500">{r.guia.convenio_nome}</p></div>},
         {key:'situacao',header:'Auditoria',cell:r=><ClinicStatusBadge tone={status[r.situacao][1]}>{status[r.situacao][0]}</ClinicStatusBadge>},
@@ -124,7 +162,8 @@ export default function CentralAuditoriaPreFaturamento({ tenantId, unidadeId, pa
         {key:'acoes',header:'Ações',sortable:false,cell:r=><div className="flex flex-wrap gap-2"><button type="button" className={clinicSecondaryButtonClass} onClick={()=>setDetalheId(r.guia.id)}>Detalhar</button><button type="button" className={clinicSecondaryButtonClass} onClick={()=>onAbrirGuia(r.guia,r.alertas[0]?.aba||'procedimentos')}>Abrir guia</button></div>},
       ]}/>
       {detalhe && <EvidenciasGuia key={detalhe.guia.id} registro={detalhe} tenantId={tenantId}/>}
-      <p className="text-xs text-slate-500">Sem alerta inicial não significa guia homologada. Coincidências são verificadas apenas entre as guias abertas do escopo, com beneficiário, horário e executante identificados. XSD, regras documentais e consumo de saldo exigem conferência.</p>
+      </>}
+      <p className="text-xs text-slate-500">Sem alerta inicial não significa guia homologada. Coincidências exigem beneficiário, horário e executante identificados; o histórico inclui somente situações enviada/enviada em lote quando ativado. XSD, regras documentais e consumo de saldo exigem conferência.</p>
     </>}
   </div>
 }

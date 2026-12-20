@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { montarAuditoriaGuia, resumirAuditoria, compararPrecoAuditoria, avaliarAutorizacaoAuditoria, marcarDuplicidadesEntreGuias, conferirCboAuditoria, conferirRegrasDocumentaisAuditoria } from '../src/lib/clinica/auditoriaPreFaturamento.js'
+import { montarAuditoriaGuia, resumirAuditoria, compararPrecoAuditoria, avaliarAutorizacaoAuditoria, marcarDuplicidadesEntreGuias, conferirCboAuditoria, conferirRegrasDocumentaisAuditoria, indexarDuplicidadesAuditoria, acumularDuplicidadesHistoricas, aplicarDuplicidadesHistoricas, periodoExecucaoAuditoria, consolidarAuditoria, resumirPrecosAuditoria } from '../src/lib/clinica/auditoriaPreFaturamento.js'
 
 const guia = { id:'g1', tipo_guia:'SP_SADT', valor_total: 2.71 }
 const item = { id:'i1', sequencia:1, codigo_procedimento:'90196031', codigo_tabela:'20', codigo_despesa:'02', tipo_lancamento:'outra_despesa', data_execucao:'2026-12-19T15:00:00Z', quantidade:1, unidade_medida:'001', valor_total:2.71, reducao_acrescimo:1 }
@@ -127,4 +127,72 @@ test('regras documentais respeitam vigência histórica, escopo, atividade e apr
   assert.deepEqual(r[0].dias,['2026-12-19'])
   assert.deepEqual(r[0].regras.map(x=>x.codigo),['A'])
   assert.deepEqual(conferirRegrasDocumentaisAuditoria(aberta('a'),[],[contrato]),[])
+})
+
+test('histórico aponta coincidências de guias enviadas e em lote, sem contar itens repetidos duas vezes',()=>{
+  const r=registro('a')
+  const historico = new Map([
+    ['h1',{...escopo,id:'h1',status:'enviada',numero_guia_prestador:'101',numero_lote:'L1',protocolo:'P1'}],
+    ['h2',{...escopo,id:'h2',status:'enviada_lote',numero_guia_prestador:'102'}],
+  ])
+  const indice=indexarDuplicidadesAuditoria([r],new Map([['a',escopo]]))
+  const coincidencias=new Map()
+  acumularDuplicidadesHistoricas(indice,historico,[{...procedimento,guia_id:'h1'},{...procedimento,guia_id:'h1'},{...procedimento,guia_id:'h2',data_execucao:'2026-12-19T12:00:00-03:00'}],coincidencias)
+  const [resultado]=aplicarDuplicidadesHistoricas([r],coincidencias)
+  assert.equal(resultado.historicoDuplicidades.total,2)
+  assert.equal(resultado.historicoDuplicidades.guias[0].protocolo,'P1')
+  assert.equal(resultado.situacao,'revisao')
+  assert.equal(r.situacao,'sem_alerta')
+})
+test('histórico exclui canceladas, rascunhos, a própria guia e identidades fora de escopo',()=>{
+  const r=registro('a')
+  const h=new Map()
+  for(const [campo,valor] of Object.entries({...escopo,status:'enviada'})) {
+    h.set(campo,{...escopo,status:'enviada',id:campo,[campo]:campo==='status'?'cancelada':'outra'})
+  }
+  h.set('a',{...escopo,id:'a',status:'enviada'})
+  h.set('rascunho',{...escopo,id:'rascunho',status:'rascunho'})
+  h.set('diferente',{...escopo,id:'diferente',status:'enviada'})
+  const itens=[...h.keys()].map(guia_id=>({...procedimento,guia_id,...(guia_id==='diferente'?{data_execucao:'2026-12-19T16:00:00Z'}:{})}))
+  const coincidencias=new Map()
+  acumularDuplicidadesHistoricas(indexarDuplicidadesAuditoria([r],new Map([['a',escopo]])),h,itens,coincidencias)
+  assert.equal(coincidencias.size,0)
+  assert.deepEqual(aplicarDuplicidadesHistoricas([r],coincidencias),[r])
+})
+test('histórico preserva pendências existentes e limita lista, não a contagem',()=>{
+  const r=registro('a',procedimento,{valor_total:50})
+  const evidencias=new Map(Array.from({length:25},(_,i)=>['h'+i,{id:'h'+i}]))
+  const [resultado]=aplicarDuplicidadesHistoricas([r],new Map([['a',evidencias]]))
+  assert.equal(resultado.situacao,'pendencia')
+  assert.equal(resultado.historicoDuplicidades.total,25)
+  assert.equal(resultado.historicoDuplicidades.guias.length,20)
+})
+test('consolidado não duplica guia com vários meses; separa unidades, lotes e preserva centavos',()=>{
+  const a={...registro('a',procedimento,{numero_lote:'L1'}),itens:[procedimento,{...procedimento,data_execucao:'2027-01-01T15:00:00Z'}]}
+  const b=registro('b',procedimento,{numero_lote:'L1',unidade_id:'u2'})
+  const c=registro('c',procedimento,{numero_lote:'L2',valor_total:0.12})
+  const grupos=consolidarAuditoria([a,b,c])
+  assert.equal(grupos.length,3)
+  assert.equal(grupos[0].periodo,'2026-12 / 2027-01')
+  assert.equal(grupos.reduce((n,g)=>n+g.total,0),3)
+  assert.equal(Math.round(grupos.reduce((n,g)=>n+g.valorTotal,0)*100),554)
+  assert.equal(periodoExecucaoAuditoria([{data_execucao:'2027-01-01'}]),'2027-01')
+  assert.equal(periodoExecucaoAuditoria([{data_execucao:'2027-01-01T01:00:00Z'}]),'2026-12')
+  assert.equal(periodoExecucaoAuditoria([]),'Sem data')
+})
+test('preços acima e abaixo são separados sem compensação, ignorando inconclusivos',()=>{
+  const dados=[{situacao:'divergente',esperado:2.71,cobrado:2.10},{situacao:'divergente',esperado:2.5,cobrado:3.12},{situacao:'igual',esperado:1,cobrado:1},{situacao:'inconclusivo'},{situacao:'divergente',cobrado:0,esperado:null}]
+  assert.deepEqual(resumirPrecosAuditoria(dados),{comparados:3,inconclusivos:2,abaixo:0.61,acima:0.62})
+})
+test('consulta histórica é opcional, paginada e limitada ao tenant, beneficiários e datas',()=>{
+  const svc=readFileSync(new URL('../src/services/clinicaAuditoriaService.js',import.meta.url),'utf8')
+  const ui=readFileSync(new URL('../src/components/clinica/CentralAuditoriaPreFaturamento.jsx',import.meta.url),'utf8')
+  assert.match(svc,/incluirHistorico = false/)
+  assert.match(svc,/if \(!incluirHistorico\) return registros/)
+  assert.match(svc,/\.eq\('tenant_id',tenantId\)\.in\('status',STATUS_HISTORICO_AUDITORIA\)\.in\('beneficiario_id',lote\)/)
+  assert.match(svc,/\.in\('data_execucao',datas\)/)
+  assert.match(svc,/h\+=100/)
+  assert.match(ui,/aria-label="Período de execução"/)
+  assert.match(ui,/consolidarAuditoria\(filtrados\)/)
+  assert.match(ui,/historicoDuplicidades\.guias/)
 })
