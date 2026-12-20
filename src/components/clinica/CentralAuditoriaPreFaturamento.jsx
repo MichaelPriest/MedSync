@@ -3,6 +3,8 @@ import { AlertTriangle, CheckCircle2, FileSearch, RefreshCw, Search, Download } 
 import { ClinicLoading, ClinicMetricCard, ClinicStatusBadge, clinicFieldClass, clinicSecondaryButtonClass } from './ClinicUI'
 import ClinicDataTable from './ClinicDataTable'
 import TratamentoAuditoriaGuia from './TratamentoAuditoriaGuia'
+import IndicadoresAuditoria from './IndicadoresAuditoria'
+import { chaveResponsavelAuditoria, resumirCarteiraAuditoria } from '../../lib/clinica/indicadoresAuditoria.js'
 import { consultarTratamentosAuditoria } from '../../services/clinicaAuditoriaTratamentoService'
 import { SITUACOES_TRATAMENTO, situacaoTratamentoAuditoria, rotuloTratamentoAuditoria } from '../../lib/clinica/auditoriaTratamento.js'
 import { consultarAuditoriaClinica, conferirPrecosAuditoriaClinica, conferirAnexosAuditoriaClinica, conferirAutorizacaoAuditoriaClinica, conferirCboAuditoriaClinica, conferirDocumentaisAuditoriaClinica } from '../../services/clinicaAuditoriaService'
@@ -128,6 +130,7 @@ export default function CentralAuditoriaPreFaturamento({ tenantId, unidadeId, pa
   const [exportando, setExportando] = useState(false)
   const [erroExportacao, setErroExportacao] = useState('')
   const [filtroTratamento,setFiltroTratamento]=useState('')
+  const [responsavel,setResponsavel]=useState('')
   const [tratamentos,setTratamentos]=useState(null)
   const [erroTratamentos,setErroTratamentos]=useState('')
   const [revisaoTratamento,setRevisaoTratamento]=useState(0)
@@ -148,12 +151,13 @@ export default function CentralAuditoriaPreFaturamento({ tenantId, unidadeId, pa
     return ()=>{ativo=false}
   },[tenantId,loading,erro,registros,revisaoTratamento])
   const registrosComTratamento=tratamentos||registros
+  const opcoesResponsavel=useMemo(()=>resumirCarteiraAuditoria(registrosComTratamento).responsaveis,[registrosComTratamento])
   const filtrados = useMemo(() => ordenarPrioridadeAuditoria(registrosComTratamento.filter(r => {
     const g = r.guia
-    return (!filtroTratamento||situacaoTratamentoAuditoria(r)===filtroTratamento) && (!prioridade||prioridadeAuditoria(r)===prioridade) && (filtro==='todos'||r.situacao===filtro) && (!categoria||r.alertas.some(a=>a.categoria===categoria)) &&
+    return (!responsavel||chaveResponsavelAuditoria(r)===responsavel) && (!filtroTratamento||situacaoTratamentoAuditoria(r)===filtroTratamento) && (!prioridade||prioridadeAuditoria(r)===prioridade) && (filtro==='todos'||r.situacao===filtro) && (!categoria||r.alertas.some(a=>a.categoria===categoria)) &&
       (!operadora||g.convenio_nome===operadora) && (!periodo||periodoExecucaoAuditoria(r.itens)===periodo) &&
       (!busca.trim() || [g.numero_guia_prestador,g.paciente_nome,g.convenio_nome].join(' ').toLocaleLowerCase('pt-BR').includes(busca.trim().toLocaleLowerCase('pt-BR')))
-  })), [registrosComTratamento,filtro,categoria,operadora,busca,periodo,prioridade,filtroTratamento])
+  })), [registrosComTratamento,filtro,categoria,operadora,busca,periodo,prioridade,filtroTratamento,responsavel])
   const resumo = useMemo(() => resumirAuditoria(filtrados), [filtrados])
   const grupos = useMemo(()=>consolidarAuditoria(filtrados),[filtrados])
   const categoriasResumo = useMemo(()=>resumirCategoriasAuditoria(filtrados),[filtrados])
@@ -185,6 +189,7 @@ export default function CentralAuditoriaPreFaturamento({ tenantId, unidadeId, pa
         <input aria-label="Buscar guia" placeholder="Guia, paciente, convênio" className={clinicFieldClass} value={busca} onChange={e=>setBusca(e.target.value)}/>
         <select aria-label="Situação" className={clinicFieldClass} value={filtro} onChange={e=>setFiltro(e.target.value)}><option value="todos">Todas as situações</option>{Object.entries(status).map(([k,v])=><option key={k} value={k}>{v[0]}</option>)}</select>
         <select aria-label="Tratamento" className={clinicFieldClass} value={filtroTratamento} onChange={e=>setFiltroTratamento(e.target.value)}><option value="">Todos os tratamentos</option>{Object.entries(SITUACOES_TRATAMENTO).map(([k,v])=><option key={k} value={k}>{v}</option>)}<option value="indisponivel">Não consultado</option></select>
+        <select aria-label="Responsável atual" className={clinicFieldClass} value={responsavel} onChange={e=>setResponsavel(e.target.value)}><option value="">Todos os responsáveis</option>{opcoesResponsavel.map(r=><option key={r.id} value={r.id}>{r.nome}</option>)}</select>
         <select aria-label="Prioridade de revisão" className={clinicFieldClass} value={prioridade} onChange={e=>setPrioridade(e.target.value)}><option value="">Todas as prioridades</option>{['alta','revisao','sem_alerta'].map(p=><option key={p} value={p}>{rotuloPrioridadeAuditoria(p)}</option>)}</select>
         <select aria-label="Categoria" className={clinicFieldClass} value={categoria} onChange={e=>setCategoria(e.target.value)}><option value="">Todas as categorias</option>{[...new Set(registros.flatMap(r=>r.alertas.map(a=>a.categoria)))].sort().map(c=><option key={c}>{c}</option>)}</select>
         <select aria-label="Convênio" className={clinicFieldClass} value={operadora} onChange={e=>setOperadora(e.target.value)}><option value="">Todos os convênios</option>{[...new Set(registros.map(r=>r.guia.convenio_nome).filter(Boolean))].sort().map(c=><option key={c}>{c}</option>)}</select>
@@ -209,8 +214,9 @@ export default function CentralAuditoriaPreFaturamento({ tenantId, unidadeId, pa
       <div className="flex flex-wrap gap-2">
         <button type="button" className={clinicSecondaryButtonClass} aria-pressed={visao==='guias'} onClick={()=>setVisao('guias')}>Guias</button>
         <button type="button" className={clinicSecondaryButtonClass} aria-pressed={visao==='consolidado'} onClick={()=>setVisao('consolidado')}>Consolidado</button>
+        <button type="button" className={clinicSecondaryButtonClass} aria-pressed={visao==='indicadores'} onClick={()=>setVisao('indicadores')}>Indicadores operacionais</button>
       </div>
-      {visao==='consolidado' ? <>
+      {visao==='indicadores' ? <IndicadoresAuditoria tenantId={tenantId} registros={filtrados} onAbrirGuia={onAbrirGuia}/> : visao==='consolidado' ? <>
         <p className="text-xs text-slate-500">Agrupado por unidade, convênio, lote e mês de execução. Guias com vários meses aparecem em um único grupo, sem duplicar valores. Não é a competência fiscal do lote.</p>
         <ClinicDataTable data={grupos} getRowId={g=>g.id} minWidth="950px" pageSize={15} emptyTitle="Nenhum grupo no filtro" columns={[
           {key:'unidade',header:'Unidade',cell:g=>g.unidade},

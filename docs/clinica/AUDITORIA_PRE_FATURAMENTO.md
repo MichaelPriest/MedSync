@@ -38,3 +38,15 @@ Em Clínica > Lotes TISS, a etapa Revisão executa a mesma auditoria inicial ape
 A confirmação reconsulta guias, itens, vínculos e estado dos lotes, por organização, unidade e convênio, em blocos paginados. Ausência de dados, mudança de disponibilidade ou falha de consulta impedem prosseguir. Mudança de valor ou agrupamento exige atualizar a seleção; mudança de itens ou críticas exige nova revisão. A análise é consultiva e não constitui snapshot transacional; as RPCs de composição e validações de XML continuam responsáveis pelos bloqueios existentes. Não é registrada como aprovação permanente e não executa transmissão. Nenhuma nova migration nesta etapa.
 
 Regressões adicionais: `node --test tests/clinicaConferenciaLote.test.mjs`.
+
+## Indicadores operacionais
+
+Em Auditoria pré-faturamento > Indicadores operacionais, o painel usa as guias abertas dos filtros atuais, inclusive o novo filtro de responsável. A carteira agrupa por identidade do responsável, unidade e convênio, soma valores registrados em centavos e mantém tratamentos não consultados separados de pendentes e não atribuídos. Guias com alerta continuam indicadas mesmo com tratamento revisado. Valores não confirmados são contados separadamente; totais não representam receita garantida ou previsão de glosa.
+
+O relatório de liberadas sem alerta inicial exige status `pronta_envio` e ausência de crítica inicial. É uma lista consultiva, não comprova disponibilidade para lote ou homologação e não libera guias. A geração de lotes continua utilizando as validações existentes.
+
+Atividade por autor é uma consulta explícita, com período padrão de sete dias (até 93 dias), em horário de São Paulo. Considera somente o histórico das **guias atualmente abertas nos filtros**: não inclui guias já encerradas e não deve ser interpretada como produtividade total ou avaliação de desempenho individual. Lê eventos do período e o histórico anterior completo apenas das guias com atividade no período, em blocos de até 100 e paginação por ID, sob a RLS existente. Não lê justificativas. Contabiliza eventos, guias únicas por autor, transições para revisado e reaberturas. O tempo médio é de horas corridas desde o primeiro evento não revisado até a próxima transição para revisado, incluindo ciclos reabertos; revisão sem início conhecido fica fora da média. Não mede horas trabalhadas nem confirma resolução de críticas. Uma guia pode ter vários autores. Mudança dos filtros invalida o resultado; falhas não são convertidas em zero.
+
+Exportação própria em Excel: Responsáveis, Unidades, Liberadas, Notas e, somente se consultada para o recorte atual, Atividade. Não contém nomes de pacientes, senhas, justificativas, metadados brutos ou conteúdo de anexos. Números de guia são restritos. Consultas somente leitura, sem migrations novas, sem alterações de valores, status ou transmissões.
+
+Regressões sintéticas: `node --test tests/clinicaIndicadoresAuditoria.test.mjs`.
