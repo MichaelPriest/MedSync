@@ -1,3 +1,4 @@
+import { buscarItensComerciaisPorDataClinica } from './clinicaContratosService'
 import { supabase } from '../lib/supabase/client'
 import { construirDatasMesmoMes, construirSessoesPersonalizadas } from '../lib/clinica/agendaMultipleDates'
 import { integracaoTissService } from './integracaoTissService'
@@ -103,6 +104,7 @@ export async function buscarOutrasDespesasTuss({
   tabelaTuss = 18,
   tipoDespesa = '',
   limite = 30,
+  dataExecucao = null,
 }) {
   const termo = String(busca || '').trim()
   const tabela = Number(tabelaTuss)
@@ -116,6 +118,8 @@ export async function buscarOutrasDespesasTuss({
       p_busca: termo,
       p_limit: Math.max(1, Math.min(Number(limite || 30), 50)),
     }))
+  } else if (dataExecucao) {
+    data = await buscarItensComerciaisPorDataClinica({ tenantId, convenioId, unidadeId, tabelaTuss: tabela, busca: termo, dataExecucao, limite })
   } else {
     if (!tenantId || !convenioId) throw new Error('Convênio obrigatório para consultar itens comerciais.')
     void ({ data, error } = await supabase.rpc('clinica_buscar_itens_tuss_contrato', {
@@ -154,7 +158,7 @@ export async function buscarOutrasDespesasTuss({
       : `Tabela comercial vigente · TUSS ${tabela}`,
     origemLocal: true,
     aviso: tabela !== 18 && !itens.length
-      ? 'Nenhum item desta categoria está precificado no contrato vigente.'
+      ? 'Nenhum item desta categoria está precificado no contrato vigente para a data de execução.'
       : '',
   }
 }

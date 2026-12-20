@@ -9,6 +9,7 @@ import { notify } from '../../../lib/notify'
 import { swalConfirm } from '../../../lib/swal'
 import { ClinicMetricCard, ClinicPage, ClinicPageHeader } from '../../../components/clinica/ClinicUI'
 import { ClinicTabs } from '../../../components/clinica/ClinicOverlay'
+import { exigeUnidadeTiss60, normalizarUnidadeClinica, opcoesUnidadeClinica, rotuloUnidadeClinica } from '../../../utils/clinicaDadosDespesa'
 
 const TIPOS = [
   ['material', 'Material / consumo'], ['medicamento', 'Medicamento'], ['diaria', 'Diária'],
@@ -16,17 +17,18 @@ const TIPOS = [
   ['exame', 'Exame / SADT'], ['pacote', 'Pacote / conjunto'], ['opme', 'OPME'],
   ['gas_medicinal', 'Gás medicinal'], ['servico', 'Serviço'], ['outro', 'Outro'],
 ]
-const UNIDADES = ['UN','CX','FR','AMP','CP','COMP','MG','G','ML','L','MCG','UI','DOSE','KIT','PAR','H','DIA','SESSAO','EXAME','PROCEDIMENTO']
+const exigeUnidadeMedidaTiss = tipo => ['material','medicamento','opme'].includes(tipo)
+const exigeTissCampo = (campo, item) => campo === 'unidade_medida' ? exigeUnidadeMedidaTiss(item.tipo_item) : exigeUnidadeTiss60(item.tipo_item, item.tabela_tuss)
 const blankItem = (tenantId, unidadeId) => ({
   tenant_id: tenantId, unidade_id: unidadeId || '', tipo_item: 'material', codigo_interno: '', nome: '',
   nome_reduzido: '', descricao: '', especificacao_tecnica: '', sinonimos: [], grupo_id: '', subgrupo_id: '',
   marca: '', fabricante: '', modelo_referencia: '', apresentacao: '', principio_ativo: '', concentracao: '',
-  forma_farmaceutica: '', via_administracao: '', registro_anvisa: '', controlado_anvisa: false, classe_terapeutica: '',
+  forma_farmaceutica: '', via_administracao: '', registro_anvisa: '', autorizacao_funcionamento: '', controlado_anvisa: false, classe_terapeutica: '',
   codigo_barras_ean: '', codigo_tuss: '', tabela_tuss: '', codigo_cbhpm: '', codigo_sigtap: '', codigo_simpro: '',
   codigo_brasindice: '', codigo_proprio_operadora: '', codigo_cnes_servico: '', codigo_ncm: '', codigo_cest: '',
   cfop_padrao: '', cst_icms: '', csosn: '', cst_pis: '', cst_cofins: '', cst_ipi: '', aliquota_icms: '',
-  aliquota_iss: '', aliquota_pis: '', aliquota_cofins: '', aliquota_ipi: '', unidade_medida: 'UN',
-  unidade_cobranca: 'UN', fator_conversao: '1', quantidade_embalagem: '', controla_estoque: false,
+  aliquota_iss: '', aliquota_pis: '', aliquota_cofins: '', aliquota_ipi: '', unidade_medida: '036',
+  unidade_cobranca: '036', fator_conversao: '1', quantidade_embalagem: '', controla_estoque: false,
   controla_lote: false, controla_validade: false, estoque_minimo: '0', estoque_maximo: '',
   exige_rastreabilidade: false, exige_lote: false, exige_validade: false, exige_prescricao: false,
   exige_autorizacao: false, exige_laudo: false, exige_anvisa: false, exige_profissional_executante: false,
@@ -60,7 +62,7 @@ const SECTIONS = [
   { title: 'Fabricante, apresentação e medicamento', icon: Package, fields: [
     ['marca','Marca'],['fabricante','Fabricante'],['modelo_referencia','Modelo / referência'],['apresentacao','Apresentação'],
     ['principio_ativo','Princípio ativo'],['concentracao','Concentração'],['forma_farmaceutica','Forma farmacêutica'],
-    ['via_administracao','Via de administração'],['registro_anvisa','Registro ANVISA'],['controlado_anvisa','Medicamento controlado'],
+    ['via_administracao','Via de administração'],['registro_anvisa','Registro ANVISA'],['autorizacao_funcionamento','Autorização de funcionamento (AFE)'],['controlado_anvisa','Medicamento controlado'],
     ['classe_terapeutica','Classe terapêutica'],['exige_anvisa','Exige registro ANVISA'],
   ]},
   { title: 'Códigos e tabelas', icon: BookOpen, fields: [
@@ -70,7 +72,7 @@ const SECTIONS = [
     ['codigo_cnes_servico','Código CNES / serviço'],['tabela_precificacao_id','Tabela de precificação'],
   ]},
   { title: 'Unidades, conversão e estoque', icon: Boxes, fields: [
-    ['unidade_medida','Unidade de medida'],['unidade_cobranca','Unidade de cobrança'],['fator_conversao','Fator de conversão'],
+    ['unidade_medida','Unidade de medida (TUSS 60)'],['unidade_cobranca','Unidade de cobrança (TUSS 60)'],['fator_conversao','Fator de conversão'],
     ['quantidade_embalagem','Quantidade por embalagem'],['controla_estoque','Controla estoque'],
     ['controla_lote','Controla lote'],['controla_validade','Controla validade'],['estoque_minimo','Estoque mínimo'],
     ['estoque_maximo','Estoque máximo'],['exige_rastreabilidade','Exige rastreabilidade'],['exige_lote','Lote obrigatório'],
@@ -78,7 +80,7 @@ const SECTIONS = [
     ['estoque_produto_id','Produto de estoque vinculado'],
   ]},
   { title: 'Faturamento e requisitos clínicos', icon: Stethoscope, fields: [
-    ['unidade_cobranca','Unidade de cobrança'],['exige_prescricao','Exige prescrição'],['exige_autorizacao','Exige autorização'],
+    ['exige_prescricao','Exige prescrição'],['exige_autorizacao','Exige autorização'],
     ['exige_laudo','Exige laudo'],['exige_profissional_executante','Exige profissional executante'],
     ['exige_conselho_profissional','Exige conselho profissional'],['exige_cid','Exige CID/diagnóstico'],
     ['permite_cobranca_parcial','Permite cobrança parcial'],['permite_repeticao','Permite repetição'],
@@ -106,7 +108,19 @@ const labelClass = 'mb-1 block text-xs font-semibold text-slate-600'
 
 function normalizarItem(item, tenantId, unidadeId) {
   const out = { ...item, tenant_id: tenantId, unidade_id: item.unidade_id || unidadeId || null }
+  for (const campo of ['unidade_medida','unidade_cobranca']) {
+    const unidade = normalizarUnidadeClinica(item[campo], exigeTissCampo(campo, item))
+    if (!unidade) throw new Error('Selecione uma unidade válida para ' + (campo === 'unidade_medida' ? 'medida' : 'cobrança') + ' do item.')
+    out[campo] = unidade
+  }
   delete out.id
+  // AFE é informação regulatória do catálogo, armazenada no metadata já
+  // existente para preservar compatibilidade com cadastros anteriores.
+  out.metadata = { ...(item.metadata || {}) }
+  const afe = String(item.autorizacao_funcionamento || '').trim()
+  if (afe) out.metadata.autorizacao_funcionamento = afe
+  else delete out.metadata.autorizacao_funcionamento
+  delete out.autorizacao_funcionamento
   delete out.created_at
   delete out.updated_at
   for (const key of Object.keys(out)) {
@@ -186,6 +200,9 @@ export default function CatalogoItensClinica() {
     setForm({ ...blankItem(tenantId, unidadeAtual?.id), ...item, grupo_id: item.grupo_id || '', subgrupo_id: item.subgrupo_id || '',
       unidade_id: item.unidade_id || '', fornecedor_preferencial_id: item.fornecedor_preferencial_id || '',
       estoque_produto_id: item.estoque_produto_id || '', tabela_precificacao_id: item.tabela_precificacao_id || '',
+      autorizacao_funcionamento: item.metadata?.autorizacao_funcionamento || '',
+      unidade_medida: normalizarUnidadeClinica(item.unidade_medida),
+      unidade_cobranca: normalizarUnidadeClinica(item.unidade_cobranca),
       sinonimos: (item.sinonimos || []).join(', '), vigencia_inicio: item.vigencia_inicio || '', vigencia_fim: item.vigencia_fim || '' })
     setMostrarForm(true)
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -269,10 +286,12 @@ export default function CatalogoItensClinica() {
   function renderField([key,label,required]) {
     const value = form[key] ?? ''
     const isBool = BOOL_FIELDS.has(key)
+    const campoUnidade = key === 'unidade_medida' || key === 'unidade_cobranca'
+    const exigirTiss = campoUnidade && exigeTissCampo(key, form)
     const options = key === 'tipo_item' ? TIPOS : key === 'grupo_id' ? grupos.filter(g => g.ativo).map(g => [g.id,g.nome])
       : key === 'subgrupo_id' ? subgrupos.filter(s => s.ativo && s.grupo_id === form.grupo_id).map(s => [s.id,s.nome])
       : key === 'unidade_id' ? unidades.map(u => [u.id,u.nome])
-      : key === 'unidade_medida' || key === 'unidade_cobranca' ? UNIDADES.map(u => [u,u])
+      : campoUnidade ? opcoesUnidadeClinica({ exigirTiss, valorLegado: value })
       : key === 'fornecedor_preferencial_id' ? fornecedores.map(f => [f.id,f.nome_fantasia || f.razao_social])
       : key === 'estoque_produto_id' ? estoqueProdutos.map(p => [p.id, (p.sku ? p.sku + ' · ' : '') + p.nome])
       : key === 'tabela_precificacao_id' ? tabelas.map(t => [t.id,t.nome])
@@ -284,12 +303,13 @@ export default function CatalogoItensClinica() {
       {isBool ? <label className="flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm">
         <input id={'catalogo-' + key} type="checkbox" checked={Boolean(value)} onChange={e=>mudar(key,e.target.checked)} className="h-4 w-4 rounded border-slate-300"/>
         <span>{value ? 'Sim' : 'Não'}</span>
-      </label> : selectField ? <select id={'catalogo-' + key} className={inputClass} value={value} required={required==='required'} onChange={e=>mudar(key,e.target.value)}>
+      </label> : selectField ? <select id={'catalogo-' + key} className={inputClass} value={value} required={required==='required' || campoUnidade} onChange={e=>mudar(key,e.target.value)}>
         <option value="">— Selecione —</option>{options.map(([v,l])=><option key={v} value={v}>{l}</option>)}
       </select> : ['descricao','especificacao_tecnica','sinonimos','requer_preparo','instrucoes_uso','instrucoes_cobranca','motivo_bloqueio'].includes(key) ? <textarea id={'catalogo-' + key} className={inputClass} rows={2} value={Array.isArray(value)?value.join(', '):value} onChange={e=>mudar(key,e.target.value)}/> :
         <input id={'catalogo-' + key} className={inputClass} type={NUM_FIELDS.has(key)?'number':['vigencia_inicio','vigencia_fim'].includes(key)?'date':'text'}
           step={NUM_FIELDS.has(key)?'any':undefined} min={NUM_FIELDS.has(key)?'0':undefined} value={value}
           required={required==='required'} onChange={e=>mudar(key,e.target.value)}/>}
+      {campoUnidade && exigirTiss && value && !normalizarUnidadeClinica(value, true) && <p className="mt-1 text-xs text-amber-700">Unidade legada sem equivalência inequívoca. Selecione o código TUSS 60 correto.</p>}
     </div>
   }
 
@@ -322,7 +342,7 @@ export default function CatalogoItensClinica() {
         </form>}
         <div className="overflow-x-auto rounded-xl border border-slate-200">
           <table className="min-w-[1000px] w-full text-left text-sm"><thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr>{['Código','Item','Tipo','Grupo / subgrupo','Códigos','Preço','Estoque','Situação','Ações'].map(h=><th key={h} className="px-3 py-3 font-semibold">{h}</th>)}</tr></thead><tbody className="divide-y divide-slate-100">
-            {filtrados.map(item=><tr key={item.id} className="hover:bg-slate-50/70"><td className="px-3 py-3 font-mono text-xs">{item.codigo_interno||'—'}</td><td className="px-3 py-3"><div className="font-semibold text-slate-900">{item.nome}</div><div className="max-w-[280px] truncate text-xs text-slate-500">{item.descricao||item.principio_ativo||item.fabricante||'Sem descrição'}</div></td><td className="px-3 py-3"><span className="rounded-full bg-slate-100 px-2 py-1 text-xs">{tipoLabel(item.tipo_item)}</span></td><td className="px-3 py-3 text-xs">{grupoLabel(item.grupo_id)}<div className="text-slate-500">{subgrupoLabel(item.subgrupo_id)}</div></td><td className="px-3 py-3 text-xs">{item.codigo_tuss?<div>TUSS: {item.codigo_tuss}</div>:null}{item.codigo_barras_ean?<div>EAN: {item.codigo_barras_ean}</div>:null}{!item.codigo_tuss&&!item.codigo_barras_ean?'—':null}</td><td className="px-3 py-3 tabular-nums">{Number(item.valor_venda||0).toLocaleString('pt-BR',{style:'currency',currency:item.moeda||'BRL'})}</td><td className="px-3 py-3 text-xs">{item.controla_estoque?'Controlado':'Não controlado'}<div className="text-slate-500">{item.unidade_medida}</div></td><td className="px-3 py-3"><span className={'rounded-full px-2 py-1 text-xs '+(item.ativo?'bg-emerald-50 text-emerald-700':'bg-slate-100 text-slate-500')}>{item.ativo?'Ativo':'Inativo'}</span>{item.bloqueado_cobranca?<div className="mt-1 text-xs text-rose-600">Cobrança bloqueada</div>:null}</td><td className="px-3 py-3"><div className="flex gap-1"><button type="button" onClick={()=>editarItem(item)} className="rounded-lg border border-slate-200 p-2 hover:bg-slate-100" title="Editar"><Pencil className="h-4 w-4"/></button>{item.ativo&&<button type="button" onClick={()=>desativarItem(item)} className="rounded-lg border border-slate-200 p-2 text-rose-600 hover:bg-rose-50" title="Desativar"><Archive className="h-4 w-4"/></button>}</div></td></tr>)}
+            {filtrados.map(item=><tr key={item.id} className="hover:bg-slate-50/70"><td className="px-3 py-3 font-mono text-xs">{item.codigo_interno||'—'}</td><td className="px-3 py-3"><div className="font-semibold text-slate-900">{item.nome}</div><div className="max-w-[280px] truncate text-xs text-slate-500">{item.descricao||item.principio_ativo||item.fabricante||'Sem descrição'}</div></td><td className="px-3 py-3"><span className="rounded-full bg-slate-100 px-2 py-1 text-xs">{tipoLabel(item.tipo_item)}</span></td><td className="px-3 py-3 text-xs">{grupoLabel(item.grupo_id)}<div className="text-slate-500">{subgrupoLabel(item.subgrupo_id)}</div></td><td className="px-3 py-3 text-xs">{item.codigo_tuss?<div>TUSS: {item.codigo_tuss}</div>:null}{item.codigo_barras_ean?<div>EAN: {item.codigo_barras_ean}</div>:null}{!item.codigo_tuss&&!item.codigo_barras_ean?'—':null}</td><td className="px-3 py-3 tabular-nums">{Number(item.valor_venda||0).toLocaleString('pt-BR',{style:'currency',currency:item.moeda||'BRL'})}</td><td className="px-3 py-3 text-xs">{item.controla_estoque?'Controlado':'Não controlado'}<div className="text-slate-500">{rotuloUnidadeClinica(item.unidade_medida)}</div><div className="text-slate-500">Cobrança: {rotuloUnidadeClinica(item.unidade_cobranca)||'—'}</div></td><td className="px-3 py-3"><span className={'rounded-full px-2 py-1 text-xs '+(item.ativo?'bg-emerald-50 text-emerald-700':'bg-slate-100 text-slate-500')}>{item.ativo?'Ativo':'Inativo'}</span>{item.bloqueado_cobranca?<div className="mt-1 text-xs text-rose-600">Cobrança bloqueada</div>:null}</td><td className="px-3 py-3"><div className="flex gap-1"><button type="button" onClick={()=>editarItem(item)} className="rounded-lg border border-slate-200 p-2 hover:bg-slate-100" title="Editar"><Pencil className="h-4 w-4"/></button>{item.ativo&&<button type="button" onClick={()=>desativarItem(item)} className="rounded-lg border border-slate-200 p-2 text-rose-600 hover:bg-rose-50" title="Desativar"><Archive className="h-4 w-4"/></button>}</div></td></tr>)}
             {!filtrados.length&&<tr><td colSpan={9} className="px-4 py-12 text-center text-sm text-slate-500">{loading?'Carregando catálogo…':'Nenhum item encontrado. Cadastre o primeiro item ou ajuste a busca.'}</td></tr>}
           </tbody></table>
         </div>

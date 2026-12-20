@@ -48,6 +48,7 @@ import {
   precificarLancamentoClinica
 } from '../../../services/clinicaTissRuntimeService'
 import { gerarGuiaTissPdfClinica } from '../../../services/clinicaTissPrintService'
+import { buscarDadosDespesaClinica, dadosDespesaVazios } from '../../../utils/clinicaDadosDespesa'
 
 const money = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
@@ -152,6 +153,7 @@ export default function FaturamentoClinicaTiss() {
   const [precificacao, setPrecificacao] = useState(null)
   const [precificacaoLoading, setPrecificacaoLoading] = useState(false)
   const [precificacaoErro, setPrecificacaoErro] = useState('')
+  const [dadosDespesaStatus, setDadosDespesaStatus] = useState({ chave: '', aviso: '' })
   const [busca, setBusca] = useState('')
   const [operadora, setOperadora] = useState('')
   const [status, setStatus] = useState('')
@@ -201,6 +203,7 @@ export default function FaturamentoClinicaTiss() {
               busca: termo,
               tabelaTuss: categoria?.tabelaTuss || 18,
               tipoDespesa: categoria?.value || '',
+              dataExecucao: item.dataExecucao,
               limite: 30,
             })
           : await buscarProcedimentosTuss({ busca: termo, pagina: 1 })
@@ -225,7 +228,7 @@ export default function FaturamentoClinicaTiss() {
       active = false
       window.clearTimeout(timer)
     }
-  }, [itemModal, tussBusca, tussSelecionado, lancamentoTipo, despesaCategoria, tenantAtual?.id, selecionada?.convenio_id, selecionada?.unidade_id])
+  }, [itemModal, tussBusca, tussSelecionado, lancamentoTipo, despesaCategoria, tenantAtual?.id, selecionada?.convenio_id, selecionada?.unidade_id, item.dataExecucao])
 
   const selecionarProcedimentoTuss = (procedimento) => {
     setTussSelecionado(procedimento)
@@ -240,6 +243,7 @@ export default function FaturamentoClinicaTiss() {
       codigoDespesa: lancamentoTipo === 'outra_despesa' ? (TISS_OUTRAS_DESPESAS_CATEGORIAS.find((entry) => entry.value === despesaCategoria)?.codigoDespesa || '') : '',
       codigoProcedimento: procedimento.codigo,
       descricao: procedimento.descricao,
+      ...dadosDespesaVazios(),
     }))
   }
 
@@ -256,6 +260,7 @@ export default function FaturamentoClinicaTiss() {
       codigoDespesa: lancamentoTipo === 'outra_despesa' ? (TISS_OUTRAS_DESPESAS_CATEGORIAS.find((entry) => entry.value === despesaCategoria)?.codigoDespesa || '') : '',
       codigoProcedimento: '',
       descricao: '',
+      ...dadosDespesaVazios(),
     }))
   }
 
@@ -289,7 +294,7 @@ export default function FaturamentoClinicaTiss() {
           dataHora: item.dataExecucao ? new Date(item.dataExecucao).toISOString() : null,
         })
         if (!active) return
-        setPrecificacao(calculo)
+        setPrecificacao(calculo ? { ...calculo, dataExecucao: item.dataExecucao } : null)
       } catch (error) {
         if (!active) return
         setPrecificacao(null)
@@ -314,6 +319,46 @@ export default function FaturamentoClinicaTiss() {
     selecionada?.unidade_id,
     tenantAtual?.id,
   ])
+
+  // Usa a identidade do item efetivamente precificado, não o texto da busca.
+  // A quantidade não integra a chave: ajustar a quantidade não sobrescreve
+  // correções manuais nos dados regulatórios ou na unidade da despesa.
+  const itemPrecoId = precificacao?.dataExecucao === item.dataExecucao
+    && String(precificacao?.item?.codigo_tuss) === tussSelecionado?.codigo
+    && Number(precificacao?.item?.tabela_tuss) === Number(item.codigoTabela)
+    ? precificacao.item?.id : null
+  const diaDespesa = item.dataExecucao.slice(0, 10)
+  const chaveDadosDespesa = itemModal && lancamentoTipo === 'outra_despesa' && itemPrecoId
+    ? [tenantAtual?.id, selecionada?.unidade_id, itemPrecoId, despesaCategoria, item.codigoProcedimento, item.codigoTabela, diaDespesa].join('|')
+    : ''
+  const dadosDespesaPendente = lancamentoTipo === 'outra_despesa' && Boolean(tussSelecionado)
+    && (!chaveDadosDespesa || dadosDespesaStatus.chave !== chaveDadosDespesa)
+
+  useEffect(() => {
+    if (!chaveDadosDespesa) {
+      setDadosDespesaStatus({ chave: '', aviso: '' })
+      return undefined
+    }
+    let active = true
+    buscarDadosDespesaClinica(supabase, {
+      tenantId: tenantAtual?.id,
+      unidadeId: selecionada?.unidade_id || null,
+      itemPrecoId,
+      categoria: despesaCategoria,
+      codigoTuss: item.codigoProcedimento,
+      tabelaTuss: item.codigoTabela,
+      data: diaDespesa,
+    }).then(({ dados, aviso }) => {
+      if (!active) return
+      setItem(current => ({ ...current, ...dados }))
+      setDadosDespesaStatus({ chave: chaveDadosDespesa, aviso })
+    }).catch(error => {
+      if (!active) return
+      setItem(current => ({ ...current, ...dadosDespesaVazios() }))
+      setDadosDespesaStatus({ chave: chaveDadosDespesa, aviso: 'Não foi possível carregar os dados do cadastro. Confira a unidade e a identificação regulatória antes de lançar. ' + (error.message || '') })
+    })
+    return () => { active = false }
+  }, [chaveDadosDespesa, tenantAtual?.id, selecionada?.unidade_id, itemPrecoId, despesaCategoria, item.codigoProcedimento, item.codigoTabela, diaDespesa])
 
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
@@ -646,6 +691,11 @@ export default function FaturamentoClinicaTiss() {
         'Outra despesa exige SP/SADT',
         'O Anexo de Outras Despesas é vinculado à guia SP/SADT no produto ambulatorial.'
       )
+      return
+    }
+
+    if (dadosDespesaPendente) {
+      await clinicWarning('Dados da despesa em carregamento', 'Aguarde a consulta do cadastro e da tabela vigente.')
       return
     }
 
@@ -1246,7 +1296,7 @@ export default function FaturamentoClinicaTiss() {
         title={lancamentoTipo === 'outra_despesa' ? 'Adicionar outra despesa TISS' : 'Adicionar procedimento TUSS'}
         description={selecionada ? `${selecionada.paciente_nome} · ${selecionada.tipo_guia}` : 'Guia TISS'}
         size="lg"
-        footer={<div className="flex justify-end gap-2"><button type="button" onClick={() => setItemModal(false)} className={clinicSecondaryButtonClass}>Cancelar</button><button type="submit" form="clinic-add-tuss-item" disabled={!guiaEditavel || salvandoItem || precificacaoLoading || !precificacao || Boolean(precificacaoErro) || (lancamentoTipo === 'outra_despesa' && !item.unidadeMedida)} className={clinicPrimaryButtonClass}>{precificacaoLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}{lancamentoTipo === 'outra_despesa' ? 'Adicionar despesa' : 'Adicionar procedimento'}</button></div>}
+        footer={<div className="flex justify-end gap-2"><button type="button" onClick={() => setItemModal(false)} className={clinicSecondaryButtonClass}>Cancelar</button><button type="submit" form="clinic-add-tuss-item" disabled={!guiaEditavel || salvandoItem || precificacaoLoading || dadosDespesaPendente || !precificacao || Boolean(precificacaoErro) || (lancamentoTipo === 'outra_despesa' && !item.unidadeMedida)} className={clinicPrimaryButtonClass}>{precificacaoLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}{lancamentoTipo === 'outra_despesa' ? 'Adicionar despesa' : 'Adicionar procedimento'}</button></div>}
       >
         <form id="clinic-add-tuss-item" onSubmit={adicionarItem} className="space-y-4">
           <ClinicFormHint>
@@ -1275,6 +1325,7 @@ export default function FaturamentoClinicaTiss() {
                         codigoDespesa: categoria?.codigoDespesa || '',
                         codigoProcedimento: '',
                         descricao: '',
+                        ...dadosDespesaVazios(),
                       }))
                     }}
                   >
@@ -1305,7 +1356,12 @@ export default function FaturamentoClinicaTiss() {
                     placeholder={lancamentoTipo === 'outra_despesa' ? 'Digite código ou descrição da despesa...' : 'Digite código ou nome do procedimento...'}
                     value={tussBusca}
                     onChange={(event) => {
-                      setTussSelecionado(null)
+                      if (tussSelecionado) {
+                        setTussSelecionado(null)
+                        setPrecificacao(null)
+                        setPrecificacaoErro('')
+                        setItem(current => ({ ...current, codigoProcedimento: '', descricao: '', ...dadosDespesaVazios() }))
+                      }
                       setTussBusca(event.target.value)
                     }}
                     autoComplete="off"
@@ -1353,14 +1409,21 @@ export default function FaturamentoClinicaTiss() {
             </div>
           </ClinicFormSection>
 
+          {lancamentoTipo === 'outra_despesa' && tussSelecionado && dadosDespesaPendente && !precificacaoErro && (
+            <ClinicFormHint>Consultando unidade e identificação do item na tabela vigente...</ClinicFormHint>
+          )}
+          {lancamentoTipo === 'outra_despesa' && !dadosDespesaPendente && dadosDespesaStatus.aviso && (
+            <ClinicFormHint tone="warning">{dadosDespesaStatus.aviso}</ClinicFormHint>
+          )}
+
           <ClinicFormSection title="Execução e quantidade" description="Dados de quantidade, data/hora e fator de redução ou acréscimo." icon={CalendarDays}>
             <ClinicFormGrid>
               <ClinicFormField label="Quantidade" required>
                 <input type="number" min="0.0001" step="0.0001" inputMode="decimal" required className={clinicFieldClass} value={item.quantidade} onChange={(e) => setItem({ ...item, quantidade: e.target.value })} />
               </ClinicFormField>
               {lancamentoTipo === 'outra_despesa' && (
-                <ClinicFormField label="Unidade de medida TISS 60" required>
-                  <select required className={clinicFieldClass} value={item.unidadeMedida} onChange={(e) => setItem({ ...item, unidadeMedida: e.target.value })}>
+                <ClinicFormField label="Unidade de medida TISS 60" required hint="Preenchida pela unidade de cobrança cadastrada, quando disponível.">
+                  <select required disabled={dadosDespesaPendente} className={clinicFieldClass} value={item.unidadeMedida} onChange={(e) => setItem({ ...item, unidadeMedida: e.target.value })}>
                     <option value="">Selecione</option>
                     {TISS_UNIDADES_MEDIDA.map((unidade) => <option key={unidade.value} value={unidade.value}>{unidade.label}</option>)}
                   </select>
@@ -1427,16 +1490,16 @@ export default function FaturamentoClinicaTiss() {
           )}
 
           {lancamentoTipo === 'outra_despesa' && ['medicamento','material','opme'].includes(despesaCategoria) && (
-            <ClinicFormSection title="Identificação regulatória" description="Preencha somente quando aplicável ao material, medicamento ou OPME." icon={FileText} tone="violet">
+            <ClinicFormSection title="Identificação regulatória" description="Preenchimento automático pelo cadastro do item. Confira os dados e complemente somente quando aplicável." icon={FileText} tone="violet">
               <ClinicFormGrid columns={3}>
                 <ClinicFormField label="Registro ANVISA">
-                  <input className={clinicFieldClass} value={item.registroAnvisa} onChange={(e) => setItem({ ...item, registroAnvisa: e.target.value })} />
+                  <input disabled={dadosDespesaPendente} className={clinicFieldClass} value={item.registroAnvisa} onChange={(e) => setItem({ ...item, registroAnvisa: e.target.value })} />
                 </ClinicFormField>
                 <ClinicFormField label="Referência no fabricante">
-                  <input className={clinicFieldClass} value={item.referenciaFabricante} onChange={(e) => setItem({ ...item, referenciaFabricante: e.target.value })} />
+                  <input disabled={dadosDespesaPendente} className={clinicFieldClass} value={item.referenciaFabricante} onChange={(e) => setItem({ ...item, referenciaFabricante: e.target.value })} />
                 </ClinicFormField>
                 <ClinicFormField label="Autorização de funcionamento">
-                  <input className={clinicFieldClass} value={item.autorizacaoFuncionamento} onChange={(e) => setItem({ ...item, autorizacaoFuncionamento: e.target.value })} />
+                  <input disabled={dadosDespesaPendente} className={clinicFieldClass} value={item.autorizacaoFuncionamento} onChange={(e) => setItem({ ...item, autorizacaoFuncionamento: e.target.value })} />
                 </ClinicFormField>
               </ClinicFormGrid>
             </ClinicFormSection>
