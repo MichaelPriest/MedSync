@@ -3,10 +3,10 @@ import { Link2, Loader2 } from 'lucide-react'
 import { ClinicModal } from './ClinicOverlay'
 import { ClinicFormField, ClinicFormGrid, ClinicSearch, ClinicStatusBadge, clinicFieldClass, clinicPrimaryButtonClass, clinicSecondaryButtonClass } from './ClinicUI'
 import { listarCatalogoParaTabelaClinica, vincularItensCatalogoTabelaClinica } from '../../services/clinicaContratosService'
-import { calcularPrecoCatalogo, prepararVinculoCatalogo, valorVinculoCatalogo, tabelaReferencialCatalogo, prepararImportacaoPrecosCatalogo } from '../../utils/clinicaVinculoCatalogo'
+import { calcularPrecoCatalogo, prepararVinculoCatalogo, valorVinculoCatalogo, tabelaReferencialCatalogo, prepararImportacaoPrecosCatalogo, dataCivilPrecificacaoClinica } from '../../utils/clinicaVinculoCatalogo'
 
 const normalizar = (value) => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-const hoje = () => new Date().toISOString().slice(0, 10)
+const hoje = dataCivilPrecificacaoClinica
 const dinheiro = (value) => value == null ? '—' : Number(value).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 4 })
 const nomes = { material: 'Materiais', medicamento: 'Medicamentos', opme: 'OPME', procedimento: 'Procedimentos', exame: 'Exames', honorario: 'Honorários', diaria: 'Diárias', taxa: 'Taxas', gas_medicinal: 'Gases medicinais', pacote: 'Pacotes', servico: 'Serviços', outro: 'Outros' }
 
