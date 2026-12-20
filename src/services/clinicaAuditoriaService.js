@@ -98,8 +98,9 @@ export async function conferirPrecosAuditoriaClinica({ tenantId, registro, ativo
 
 export async function conferirAnexosAuditoriaClinica({ tenantId, registro }) {
   if (!tenantId || registro.guia.tenant_id !== tenantId) throw new Error('Guia fora da organização selecionada.')
-  const anexos = await listarAnexosGuiaClinica({ tenantId, guia: registro.guia })
-  return anexos.map(({ id, categoria, nome_arquivo }) => ({ id, categoria, nome_arquivo }))
+  const atendimentosOrigem = [...new Set(registro.itens.map(i=>i.metadata?.origem_atendimento_id).filter(Boolean))]
+  const anexos = await listarAnexosGuiaClinica({ tenantId, guia: registro.guia, auditoriaCompleta:true, atendimentosOrigem })
+  return anexos.map(({ id, categoria, nome_arquivo, atendimento_id }) => ({ id, categoria, nome_arquivo, atendimento_id }))
 }
 
 export async function conferirAutorizacaoAuditoriaClinica({ tenantId, registro }) {

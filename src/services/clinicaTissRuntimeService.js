@@ -2638,7 +2638,7 @@ export async function listarAnexosClinica({ tenantId, atendimentoId = null, paci
 
 // Uma guia SP/SADT consolidada pode reunir vários atendimentos.
 // A consolidação preserva os IDs das guias de origem em campos_tiss.consolidacaoAutorizacao.guiasOrigem.
-export async function listarAnexosGuiaClinica({ tenantId, guia }) {
+export async function listarAnexosGuiaClinica({ tenantId, guia, auditoriaCompleta = false, atendimentosOrigem = [] }) {
   if (!tenantId || !guia?.id) return []
   // A fila de faturamento é uma view resumida e não expõe campos_tiss/paciente_id.
   // Busca o cabeçalho real para recuperar as guias de origem da consolidação.
@@ -2649,11 +2649,37 @@ export async function listarAnexosGuiaClinica({ tenantId, guia }) {
     .eq('id', guia.id)
     .maybeSingle()
   if (guiaError) throw clinicRuntimeError(guiaError)
-  if (!guiaBase) return []
+  if (!guiaBase) {
+    if (auditoriaCompleta) throw new Error('Guia não localizada para conferência documental.')
+    return []
+  }
 
   const consolidacao = guiaBase.campos_tiss?.consolidacaoAutorizacao || {}
   const guiasOrigem = Array.isArray(consolidacao.guiasOrigem) ? consolidacao.guiasOrigem : []
   const guiaIds = [...new Set([guiaBase.id, ...guiasOrigem].filter(Boolean))]
+  // A auditoria exige paginação completa e origem confirmada para não
+  // apresentar ausência de anexo a partir de resultados parciais.
+  if (auditoriaCompleta) {
+    const pacienteId = guiaBase.paciente_id
+    if (!pacienteId) throw new Error('Paciente da guia não identificado para conferir documentos.')
+    const origens = []
+    for(let i=0;i<guiaIds.length;i+=100){
+      const lote=guiaIds.slice(i,i+100)
+      const rows=await listarPorIdClinica(()=>supabase.from('clinica_guias_tiss').select('id,atendimento_id,paciente_id').eq('tenant_id',tenantId).in('id',lote))
+      if(lote.some(id=>!rows.some(g=>g.id===id&&g.paciente_id===pacienteId)))throw new Error('Não foi possível confirmar todas as guias de origem do paciente.')
+      origens.push(...rows)
+    }
+    const idsAtendimento=[...new Set([...origens.map(g=>g.atendimento_id),...atendimentosOrigem].filter(Boolean))]
+    const anexos=[]
+    for(let i=0;i<idsAtendimento.length;i+=100){
+      const lote=idsAtendimento.slice(i,i+100)
+      const rows=await listarPorIdClinica(()=>supabase.from('clinica_atendimentos').select('id,paciente_id').eq('tenant_id',tenantId).eq('paciente_id',pacienteId).in('id',lote))
+      if(lote.some(id=>!rows.some(a=>a.id===id)))throw new Error('Não foi possível confirmar todos os atendimentos de origem do paciente.')
+      anexos.push(...await listarPorIdClinica(()=>supabase.from('clinica_anexos').select('id,categoria,nome_arquivo,atendimento_id').eq('tenant_id',tenantId).eq('paciente_id',pacienteId).in('atendimento_id',lote)))
+    }
+    anexos.push(...await listarPorIdClinica(()=>supabase.from('clinica_anexos').select('id,categoria,nome_arquivo,atendimento_id').eq('tenant_id',tenantId).eq('paciente_id',pacienteId).is('atendimento_id',null)))
+    return [...new Map(anexos.map(a=>[a.id,a])).values()]
+  }
   let guias = [guiaBase]
   if (guiasOrigem.length) {
     const { data, error } = await supabase

@@ -3,7 +3,8 @@ import { AlertTriangle, CheckCircle2, FileSearch, RefreshCw, Search, Download } 
 import { ClinicLoading, ClinicMetricCard, ClinicStatusBadge, clinicFieldClass, clinicSecondaryButtonClass } from './ClinicUI'
 import ClinicDataTable from './ClinicDataTable'
 import { consultarAuditoriaClinica, conferirPrecosAuditoriaClinica, conferirAnexosAuditoriaClinica, conferirAutorizacaoAuditoriaClinica, conferirCboAuditoriaClinica, conferirDocumentaisAuditoriaClinica } from '../../services/clinicaAuditoriaService'
-import { resumirAuditoria, avaliarAutorizacaoAuditoria, consolidarAuditoria, periodoExecucaoAuditoria, resumirPrecosAuditoria, conferirItensAutorizacaoAuditoria, resumirCategoriasAuditoria, montarExportacaoAuditoria, montarWorkbookAuditoria } from '../../lib/clinica/auditoriaPreFaturamento.js'
+import { conferirChecklistDocumental, CATEGORIAS_ANEXOS_AUDITORIA, ESCOPOS_ANEXOS_AUDITORIA } from '../../lib/clinica/auditoriaDocumentos.js'
+import { resumirAuditoria, avaliarAutorizacaoAuditoria, consolidarAuditoria, periodoExecucaoAuditoria, resumirPrecosAuditoria, conferirItensAutorizacaoAuditoria, resumirCategoriasAuditoria, montarExportacaoAuditoria, montarWorkbookAuditoria, prioridadeAuditoria, rotuloPrioridadeAuditoria, ordenarPrioridadeAuditoria } from '../../lib/clinica/auditoriaPreFaturamento.js'
 
 const money = v => Number(v ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const status = {
@@ -25,6 +26,7 @@ function EvidenciasGuia({ tenantId, registro }) {
   }, [tenantId, registro, revisao])
   const erro = r => r?.status === 'rejected' ? 'Não foi possível conferir esta fonte. ' + (r.reason?.message || '') : ''
   const autorizacao = dados?.[2]?.status==='fulfilled' && dados[2].value ? conferirItensAutorizacaoAuditoria(dados[2].value,registro.itens) : null
+  const checklist = dados?.[4]?.status==='fulfilled'?conferirChecklistDocumental(registro.guia,dados[4].value,dados[1]?.status==='fulfilled'?dados[1].value:null):[]
   const precos = dados?.[0]?.status==='fulfilled'?resumirPrecosAuditoria(dados[0].value):null
   return <div className="space-y-3 rounded-xl border border-slate-200 p-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -87,6 +89,13 @@ function EvidenciasGuia({ tenantId, registro }) {
           <p className="text-xs">{dados[1].value.length} anexo(s) localizado(s). Confira as exigências específicas do contrato.</p>
           {dados[1].value.map(a => <p key={a.id} className="text-xs">{a.categoria || 'Documento'} · {a.nome_arquivo}</p>)}
         </>}
+        <h4 className="pt-3 text-sm font-semibold">Checklist de anexos exigidos</h4>
+        <p className="text-xs text-slate-500">Presença por categoria e origem, conforme configuração ativa do contrato. Não valida conteúdo, assinatura ou período do documento; quando contratos se sobrepõem, confirme qual se aplica.</p>
+        {erro(dados[4])?<p className="text-xs text-rose-700">Checklist não consultado: falha na leitura contratual.</p>:checklist.length?checklist.map((r,i)=><div key={r.contratoId+':'+(r.codigo||i)} className="space-y-1 rounded-lg border p-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2"><strong>{r.titulo}</strong><ClinicStatusBadge tone={r.situacao==='localizado'?'emerald':r.situacao==='revisar_ausencia'?'amber':'slate'}>{{localizado:'Presença localizada',revisar_ausencia:'Conferir ausência',inconclusivo:'Inconclusivo',configuracao_invalida:'Configuração inválida'}[r.situacao]}</ClinicStatusBadge></div>
+          <p>{r.contrato}</p>
+          {r.categoria&&<p>{CATEGORIAS_ANEXOS_AUDITORIA[r.categoria]} · {ESCOPOS_ANEXOS_AUDITORIA[r.escopo]} · Mínimo: {r.quantidade_minima} · Localizados: {r.encontrados??'—'}</p>}
+        </div>):<p className="text-xs">Nenhuma exigência estruturada aplicável cadastrada.</p>}
         <h4 className="pt-3 text-sm font-semibold">Condições documentais cadastradas</h4>
         <p className="text-xs text-slate-500">Contratos atualmente ativos com vigência nas datas executadas. Confira a aplicabilidade das regras, inclusive quando há mais de um contrato. As condições não são bloqueios automáticos.</p>
         {erro(dados[4]) ? <p role="alert" className="text-sm text-rose-700">{erro(dados[4])}</p> : dados[4].value.length ? dados[4].value.map(c => <div key={c.id} className="space-y-1 rounded-lg border p-2 text-xs">
@@ -107,6 +116,7 @@ export default function CentralAuditoriaPreFaturamento({ tenantId, unidadeId, pa
   const [busca, setBusca] = useState('')
   const [filtro, setFiltro] = useState('todos')
   const [categoria, setCategoria] = useState('')
+  const [prioridade, setPrioridade] = useState('')
   const [operadora, setOperadora] = useState('')
   const [detalheId, setDetalheId] = useState(null)
   const [incluirHistorico, setIncluirHistorico] = useState(false)
@@ -122,12 +132,12 @@ export default function CentralAuditoriaPreFaturamento({ tenantId, unidadeId, pa
     }).catch(error => { if (ativo) setErro(error.message || 'Falha na consulta de auditoria.') }).finally(() => { if (ativo) setLoading(false) })
     return () => { ativo = false }
   }, [tenantId, unidadeId, pacienteId, revisao, incluirHistorico])
-  const filtrados = useMemo(() => registros.filter(r => {
+  const filtrados = useMemo(() => ordenarPrioridadeAuditoria(registros.filter(r => {
     const g = r.guia
-    return (filtro==='todos'||r.situacao===filtro) && (!categoria||r.alertas.some(a=>a.categoria===categoria)) &&
+    return (!prioridade||prioridadeAuditoria(r)===prioridade) && (filtro==='todos'||r.situacao===filtro) && (!categoria||r.alertas.some(a=>a.categoria===categoria)) &&
       (!operadora||g.convenio_nome===operadora) && (!periodo||periodoExecucaoAuditoria(r.itens)===periodo) &&
       (!busca.trim() || [g.numero_guia_prestador,g.paciente_nome,g.convenio_nome].join(' ').toLocaleLowerCase('pt-BR').includes(busca.trim().toLocaleLowerCase('pt-BR')))
-  }), [registros,filtro,categoria,operadora,busca,periodo])
+  })), [registros,filtro,categoria,operadora,busca,periodo,prioridade])
   const resumo = useMemo(() => resumirAuditoria(filtrados), [filtrados])
   const grupos = useMemo(()=>consolidarAuditoria(filtrados),[filtrados])
   const categoriasResumo = useMemo(()=>resumirCategoriasAuditoria(filtrados),[filtrados])
@@ -154,9 +164,10 @@ export default function CentralAuditoriaPreFaturamento({ tenantId, unidadeId, pa
     <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={incluirHistorico} disabled={loading} onChange={e=>{setLoading(true);setIncluirHistorico(e.target.checked)}}/> Cruzar com guias enviadas ou enviadas em lote</label>
     <p className="text-xs text-slate-500">{incluirHistorico?'Consulta histórica ativada para o escopo das guias abertas.':'Consulta histórica desativada. Ative para conferir possíveis cobranças anteriores.'}</p>
     {loading ? <ClinicLoading label={incluirHistorico?'Conferindo guias, lançamentos e histórico...':'Conferindo guias e lançamentos...'}/> : erro ? <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{erro} Nenhum resultado parcial foi apresentado. Tente atualizar.</p> : <>
-      <div className="grid gap-2 md:grid-cols-5">
+      <div className="grid gap-2 md:grid-cols-3 xl:grid-cols-6">
         <input aria-label="Buscar guia" placeholder="Guia, paciente, convênio" className={clinicFieldClass} value={busca} onChange={e=>setBusca(e.target.value)}/>
         <select aria-label="Situação" className={clinicFieldClass} value={filtro} onChange={e=>setFiltro(e.target.value)}><option value="todos">Todas as situações</option>{Object.entries(status).map(([k,v])=><option key={k} value={k}>{v[0]}</option>)}</select>
+        <select aria-label="Prioridade de revisão" className={clinicFieldClass} value={prioridade} onChange={e=>setPrioridade(e.target.value)}><option value="">Todas as prioridades</option>{['alta','revisao','sem_alerta'].map(p=><option key={p} value={p}>{rotuloPrioridadeAuditoria(p)}</option>)}</select>
         <select aria-label="Categoria" className={clinicFieldClass} value={categoria} onChange={e=>setCategoria(e.target.value)}><option value="">Todas as categorias</option>{[...new Set(registros.flatMap(r=>r.alertas.map(a=>a.categoria)))].sort().map(c=><option key={c}>{c}</option>)}</select>
         <select aria-label="Convênio" className={clinicFieldClass} value={operadora} onChange={e=>setOperadora(e.target.value)}><option value="">Todos os convênios</option>{[...new Set(registros.map(r=>r.guia.convenio_nome).filter(Boolean))].sort().map(c=><option key={c}>{c}</option>)}</select>
         <select aria-label="Período de execução" className={clinicFieldClass} value={periodo} onChange={e=>setPeriodo(e.target.value)}><option value="">Todos os períodos</option>{[...new Set(registros.map(r=>periodoExecucaoAuditoria(r.itens)))].sort().map(p=><option key={p}>{p}</option>)}</select>
@@ -198,6 +209,7 @@ export default function CentralAuditoriaPreFaturamento({ tenantId, unidadeId, pa
       </> : <>
       <ClinicDataTable data={filtrados} getRowId={r=>r.guia.id} minWidth="850px" pageSize={15} emptyTitle="Nenhuma guia no filtro" columns={[
         {key:'guia',header:'Guia / paciente',cell:r=><div><strong>{r.guia.numero_guia_prestador || '—'}</strong><p className="text-xs">{r.guia.paciente_nome}</p><p className="text-xs text-slate-500">{r.guia.convenio_nome}</p></div>},
+        {key:'prioridade',header:'Prioridade',sortable:false,cell:r=><ClinicStatusBadge tone={prioridadeAuditoria(r)==='alta'?'rose':prioridadeAuditoria(r)==='revisao'?'amber':'slate'}>{rotuloPrioridadeAuditoria(prioridadeAuditoria(r))}</ClinicStatusBadge>},
         {key:'situacao',header:'Auditoria',cell:r=><ClinicStatusBadge tone={status[r.situacao][1]}>{status[r.situacao][0]}</ClinicStatusBadge>},
         {key:'alertas',header:'Críticas iniciais',cell:r=><div className="space-y-1 whitespace-normal">{r.alertas.length?r.alertas.map((a,i)=><p key={i} className="text-xs"><strong>{a.categoria}:</strong> {a.mensagem}</p>):<span className="text-xs text-slate-500">Sem alerta nas regras iniciais; fontes ainda não conferidas.</span>}</div>},
         {key:'valor',header:'Valor da guia',cell:r=>money(r.guia.valor_total)},
@@ -205,7 +217,7 @@ export default function CentralAuditoriaPreFaturamento({ tenantId, unidadeId, pa
       ]}/>
       {detalhe && <EvidenciasGuia key={detalhe.guia.id} registro={detalhe} tenantId={tenantId}/>}
       </>}
-      <p className="text-xs text-slate-500">Sem alerta inicial não significa guia homologada. Coincidências exigem beneficiário, horário e executante identificados; o histórico inclui somente situações enviada/enviada em lote quando ativado. XSD, regras documentais e consumo de saldo exigem conferência.</p>
+      <p className="text-xs text-slate-500">Prioridade é uma ordem operacional pelas críticas iniciais, não probabilidade de glosa. Sem alerta inicial não significa guia homologada. Coincidências exigem beneficiário, horário e executante identificados; o histórico inclui somente situações enviada/enviada em lote quando ativado. XSD, regras documentais e consumo de saldo exigem conferência.</p>
     </>}
   </div>
 }

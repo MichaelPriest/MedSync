@@ -143,7 +143,7 @@ export function conferirRegrasDocumentaisAuditoria(guia,itens,contratos) {
       dias:dias.filter(d=>d>=c.vigencia_inicio&&(!c.vigencia_fim||d<=c.vigencia_fim)),
       regras:(Array.isArray(c.metadata?.regras_contratuais)?c.metadata.regras_contratuais:[])
         .filter(r=>r && r.ativo!==false && clean(r.regra))
-        .map(r=>({ codigo:r.codigo,titulo:r.titulo,regra:r.regra,clausula:r.clausula,pagina:r.pagina })) }))
+        .map(r=>({ codigo:r.codigo,titulo:r.titulo,regra:r.regra,clausula:r.clausula,pagina:r.pagina, ...(r.auditoria_anexo!=null?{auditoria_anexo:r.auditoria_anexo}:{}) })) }))
     .filter(c=>c.dias.length)
 }
 
@@ -296,17 +296,17 @@ const rotuloAuditoria={pendencia:'Pendências',revisao:'Revisão sugerida',sem_a
 // Exportação minimizada: não inclui paciente, carteirinha, senha, anexos,
 // metadados brutos ou referências de autorização.
 export function montarExportacaoAuditoria(registros,{incluirHistorico=false,geradoEm=''}={}) {
-  const guias=[['Guia prestador','Unidade','Convênio','Lote','Período execução','Situação','Valor guia (R$)','Críticas iniciais','Guias anteriores coincidentes']]
+  const guias=[['Guia prestador','Unidade','Convênio','Lote','Período execução','Situação','Valor guia (R$)','Críticas iniciais','Guias anteriores coincidentes','Prioridade de revisão']]
   const alertas=[['Guia prestador','Convênio','Categoria','Nível','Crítica']]
   for(const r of registros){
     const g=r.guia
-    guias.push([clean(g.numero_guia_prestador),clean(g.unidade_nome||g.unidade_id),clean(g.convenio_nome),clean(g.numero_lote),periodoExecucaoAuditoria(r.itens),rotuloAuditoria[r.situacao]||r.situacao,Number.isFinite(centavos(g.valor_total))?centavos(g.valor_total)/100:null,r.alertas.length,incluirHistorico?(r.historicoDuplicidades?.total||0):'Não consultado'])
+    guias.push([clean(g.numero_guia_prestador),clean(g.unidade_nome||g.unidade_id),clean(g.convenio_nome),clean(g.numero_lote),periodoExecucaoAuditoria(r.itens),rotuloAuditoria[r.situacao]||r.situacao,Number.isFinite(centavos(g.valor_total))?centavos(g.valor_total)/100:null,r.alertas.length,incluirHistorico?(r.historicoDuplicidades?.total||0):'Não consultado',rotuloPrioridadeAuditoria(prioridadeAuditoria(r))])
     for(const a of r.alertas) alertas.push([clean(g.numero_guia_prestador),clean(g.convenio_nome),clean(a.categoria),a.nivel==='pendencia'?'Pendência':'Revisão',clean(a.mensagem)])
   }
   const consolidado=[['Unidade','Convênio','Lote','Período execução','Guias','Pendências','Revisão','Sem alerta inicial','Valor total (R$)','Valor com pendências (R$)','Guias com coincidência histórica'],
     ...consolidarAuditoria(registros).map(g=>[g.unidade,g.convenio,g.lote,g.periodo,g.total,g.pendencia,g.revisao,g.sem_alerta,g.valorTotal,g.valorPendencias,incluirHistorico?g.duplicidadesHistoricas:'Não consultado'])]
   const categorias=[['Categoria','Guias','Valor das guias (R$)'],...resumirCategoriasAuditoria(registros).map(r=>[r.categoria,r.guias,r.valor])]
-  const notas=[['Informação','Descrição'],['Gerado em',geradoEm],['Escopo','Somente guias abertas nos filtros selecionados; críticas iniciais, sem evidências detalhadas sob demanda.'],['Histórico',incluirHistorico?'Consulta histórica ativada':'Não consultado'],['Período','Mês de execução, não competência fiscal.'],['Valores','Valores das guias; não são previsão de glosa. Categorias podem se sobrepor.'],['Privacidade','Não contém nomes de pacientes, carteirinhas, senhas ou conteúdo de anexos. Trate números de guias como informação restrita.']]
+  const notas=[['Informação','Descrição'],['Gerado em',geradoEm],['Escopo','Somente guias abertas nos filtros selecionados; críticas iniciais, sem evidências detalhadas sob demanda.'],['Histórico',incluirHistorico?'Consulta histórica ativada':'Não consultado'],['Período','Mês de execução, não competência fiscal.'],['Valores','Valores das guias; não são previsão de glosa. Categorias podem se sobrepor.'],['Prioridade','Ordem operacional de revisão, não probabilidade de glosa.'],['Privacidade','Não contém nomes de pacientes, carteirinhas, senhas ou conteúdo de anexos. Trate números de guias como informação restrita.']]
   return {Guias:guias,Críticas:alertas,Consolidado:consolidado,Categorias:categorias,Notas:notas}
 }
 
@@ -321,4 +321,17 @@ export function montarWorkbookAuditoria(XLSX,abas) {
     XLSX.utils.book_append_sheet(livro,folha,nome)
   }
   return livro
+}
+
+// Prioridade de trabalho, não escore preditivo de glosa. Pendências existentes
+// e coincidências de cobrança anterior são examinadas primeiro.
+export function prioridadeAuditoria(registro) {
+  if(registro.alertas.some(a=>a.nivel==='pendencia'||a.categoria==='Histórico de cobrança'))return 'alta'
+  if(registro.alertas.length)return 'revisao'
+  return 'sem_alerta'
+}
+export const rotuloPrioridadeAuditoria = nivel => ({alta:'Prioritária',revisao:'Revisão',sem_alerta:'Sem alerta inicial'}[nivel]||'—')
+export function ordenarPrioridadeAuditoria(registros) {
+  const ordem={alta:0,revisao:1,sem_alerta:2}
+  return [...registros].sort((a,b)=>ordem[prioridadeAuditoria(a)]-ordem[prioridadeAuditoria(b)])
 }

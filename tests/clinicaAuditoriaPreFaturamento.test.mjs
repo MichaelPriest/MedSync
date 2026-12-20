@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { montarAuditoriaGuia, resumirAuditoria, compararPrecoAuditoria, avaliarAutorizacaoAuditoria, marcarDuplicidadesEntreGuias, conferirCboAuditoria, conferirRegrasDocumentaisAuditoria, indexarDuplicidadesAuditoria, acumularDuplicidadesHistoricas, aplicarDuplicidadesHistoricas, periodoExecucaoAuditoria, consolidarAuditoria, resumirPrecosAuditoria, conferirItensAutorizacaoAuditoria, resumirCategoriasAuditoria, montarExportacaoAuditoria, montarWorkbookAuditoria } from '../src/lib/clinica/auditoriaPreFaturamento.js'
+import { montarAuditoriaGuia, resumirAuditoria, compararPrecoAuditoria, avaliarAutorizacaoAuditoria, marcarDuplicidadesEntreGuias, conferirCboAuditoria, conferirRegrasDocumentaisAuditoria, indexarDuplicidadesAuditoria, acumularDuplicidadesHistoricas, aplicarDuplicidadesHistoricas, periodoExecucaoAuditoria, consolidarAuditoria, resumirPrecosAuditoria, conferirItensAutorizacaoAuditoria, resumirCategoriasAuditoria, montarExportacaoAuditoria, montarWorkbookAuditoria, prioridadeAuditoria, ordenarPrioridadeAuditoria } from '../src/lib/clinica/auditoriaPreFaturamento.js'
+
+import { normalizarExigenciaAnexo, conferirChecklistDocumental, CATEGORIAS_ANEXOS_AUDITORIA } from '../src/lib/clinica/auditoriaDocumentos.js'
 
 const guia = { id:'g1', tipo_guia:'SP_SADT', valor_total: 2.71 }
 const item = { id:'i1', sequencia:1, codigo_procedimento:'90196031', codigo_tabela:'20', codigo_despesa:'02', tipo_lancamento:'outra_despesa', data_execucao:'2026-12-19T15:00:00Z', quantidade:1, unidade_medida:'001', valor_total:2.71, reducao_acrescimo:1 }
@@ -280,4 +282,67 @@ test('XLSX real: round-trip preserva número com zeros, texto de fórmula litera
   assert.equal(lido.Sheets.Guias.C2.f,undefined)
   assert.equal(lido.Sheets.Guias.G2.v,2.71)
   assert.equal(lido.Sheets.Guias.G2.t,'n')
+})
+
+const exigencia={categoria:'laudo',escopo:'atendimento',tipo_guia:'SP_SADT',quantidade_minima:2}
+const regraDoc={codigo:'DOC_LAUDO',titulo:'Laudos',regra:'Exigir dois laudos',auditoria_anexo:exigencia}
+const contratoDoc={...escopo,id:'ct',nome:'Contrato',status:'ativo',vigencia_inicio:'2026-12-01',vigencia_fim:'2026-12-31',metadata:{regras_contratuais:[regraDoc]}}
+test('configuração documental aceita apenas categorias existentes, tipos de guia e limites válidos',()=>{
+  assert.equal(Object.keys(CATEGORIAS_ANEXOS_AUDITORIA).length,8)
+  assert.deepEqual(normalizarExigenciaAnexo({...exigencia,quantidade_minima:'2'}),exigencia)
+  assert.equal(normalizarExigenciaAnexo(null),null)
+  for(const invalido of [{...exigencia,categoria:'senha'},{...exigencia,categoria:'__proto__'},{...exigencia,escopo:'outro'},{...exigencia,tipo_guia:'ERRADO'},{...exigencia,quantidade_minima:0},{...exigencia,quantidade_minima:1.5},{...exigencia,quantidade_minima:101}])
+    assert.throws(()=>normalizarExigenciaAnexo(invalido))
+})
+test('checklist respeita origem, categoria e quantidade de anexos únicos',()=>{
+  const g=aberta('a')
+  const contratos=conferirRegrasDocumentaisAuditoria(g,[procedimento],[contratoDoc])
+  const a={id:'1',categoria:'laudo',atendimento_id:'at'}
+  const anexos=[a,a,{id:'2',categoria:'laudo',atendimento_id:null},{id:'3',categoria:'documento',atendimento_id:'at'},{id:'4',categoria:'laudo'}]
+  const [r]=conferirChecklistDocumental(g,contratos,anexos)
+  assert.equal(r.encontrados,1)
+  assert.equal(r.situacao,'revisar_ausencia')
+  assert.equal(conferirChecklistDocumental(g,contratos,[...anexos,{...a,id:'5'}])[0].situacao,'localizado')
+  assert.equal(conferirChecklistDocumental(g,contratos,null)[0].situacao,'inconclusivo')
+  assert.deepEqual(conferirChecklistDocumental({...g,tipo_guia:'CONSULTA'},contratos,anexos),[])
+})
+test('não infere obrigações textuais e exclui regras inativas e contratos fora da vigência ou escopo',()=>{
+  const g=aberta('a')
+  const contratos=conferirRegrasDocumentaisAuditoria(g,[procedimento],[
+    {...contratoDoc,metadata:{regras_contratuais:[regraDoc,{...regraDoc,codigo:'inativa',ativo:false},{codigo:'texto',regra:'Laudo obrigatório'}]}},
+    {...contratoDoc,id:'outra',tenant_id:'t2'},
+    {...contratoDoc,id:'fora',vigencia_inicio:'2027-01-01'}
+  ])
+  assert.equal(contratos.length,1)
+  assert.equal(conferirChecklistDocumental(g,contratos,[]).length,1)
+  const invalidos=[{...contratos[0],regras:[{...regraDoc,auditoria_anexo:{...exigencia,categoria:'não existe'}}]}]
+  assert.equal(conferirChecklistDocumental(g,invalidos,[])[0].situacao,'configuracao_invalida')
+})
+test('origem paciente e qualquer exigem origem confirmada',()=>{
+  const g=aberta('a')
+  const anexos=[{id:'a',categoria:'laudo',atendimento_id:null},{id:'b',categoria:'laudo',atendimento_id:'at'},{id:'c',categoria:'laudo'}]
+  for(const [escopo,esperado] of [['paciente',1],['qualquer',2]]){
+    const contratos=[{id:'ct',nome:'Contrato',regras:[{...regraDoc,auditoria_anexo:{...exigencia,escopo}}]}]
+    assert.equal(conferirChecklistDocumental(g,contratos,anexos)[0].encontrados,esperado)
+  }
+})
+test('prioridade operacional ordena pendências e histórico antes das revisões sem mutar resultados',()=>{
+  const sem=registro('sem'),rev={...registro('rev'),alertas:[{categoria:'Contrato',nivel:'revisao'}]}
+  const hist={...registro('hist'),alertas:[{categoria:'Histórico de cobrança',nivel:'revisao'}]}
+  const pend=registro('pend',{...procedimento,quantidade:0})
+  const entrada=[sem,rev,hist,pend]
+  assert.deepEqual(ordenarPrioridadeAuditoria(entrada).map(r=>r.guia.id),['hist','pend','rev','sem'])
+  assert.deepEqual(entrada.map(r=>prioridadeAuditoria(r)),['sem_alerta','revisao','alta','alta'])
+  assert.equal(montarExportacaoAuditoria([hist]).Guias[1].at(-1),'Prioritária')
+})
+test('checklist integrado ao contrato e fonte completa de anexos com escopo paciente e tenant',()=>{
+  const pagina=readFileSync(new URL('../src/pages/app/clinica/ContratosTabelasClinica.jsx',import.meta.url),'utf8')
+  const svc=readFileSync(new URL('../src/services/clinicaAuditoriaService.js',import.meta.url),'utf8')
+  const runtime=readFileSync(new URL('../src/services/clinicaTissRuntimeService.js',import.meta.url),'utf8')
+  assert.match(pagina,/auditoria_anexo:normalizarExigenciaAnexo/)
+  assert.match(pagina,/eq\('updated_at',documentalContexto.updatedAt\)/)
+  assert.match(svc,/auditoriaCompleta:true, atendimentosOrigem/)
+  assert.match(runtime,/if \(auditoriaCompleta\) \{/)
+  assert.match(runtime,/listarPorIdClinica\(\(\)=>supabase.from\('clinica_anexos'\).*eq\('tenant_id',tenantId\).eq\('paciente_id',pacienteId\)/)
+  assert.match(runtime,/Não foi possível confirmar todos os atendimentos de origem do paciente/)
 })
