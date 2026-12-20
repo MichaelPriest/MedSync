@@ -30,3 +30,11 @@ Acesso: Clínica > Faturamento TISS > Auditoria pré-faturamento. Mesmo escopo/p
 Sem alerta inicial não significa conformidade integral. A conferência aprofundada é sob demanda e não altera os indicadores iniciais. Não inferimos autorização obrigatória sem regra específica, nem ausência de documento obrigatório a partir de contagem. Elegibilidade, cruzamento com guias fora dos estados históricos explícitos, validação do conteúdo e assinatura dos documentos e homologação XSD/operadora continuam fora desta etapa. O total de guias com pendência não é previsão de glosa. Consultas paginadas não constituem snapshot transacional; atualizar antes de faturar.
 
 Testes sintéticos: `node --test tests/clinicaAuditoriaPreFaturamento.test.mjs`. Não acessam produção.
+
+## Conferência final da composição de lotes
+
+Em Clínica > Lotes TISS, a etapa Revisão executa a mesma auditoria inicial apenas nas guias selecionadas (incluindo as guias já vinculadas ao próprio lote aberto em edição). Vale também para refazer lote cancelado. Mostra quantidade sem alerta inicial, com pendências e a revisar, valor associado às pendências e detalhes por guia. A coincidência entre guias limita-se à seleção; preço, autorização detalhada, CBO contratual, documentos e pesquisa histórica permanecem sob demanda na Central. Pendências e revisões requerem ciência explícita para prosseguir, sem alteração do tratamento ou dispensa de validações existentes.
+
+A confirmação reconsulta guias, itens, vínculos e estado dos lotes, por organização, unidade e convênio, em blocos paginados. Ausência de dados, mudança de disponibilidade ou falha de consulta impedem prosseguir. Mudança de valor ou agrupamento exige atualizar a seleção; mudança de itens ou críticas exige nova revisão. A análise é consultiva e não constitui snapshot transacional; as RPCs de composição e validações de XML continuam responsáveis pelos bloqueios existentes. Não é registrada como aprovação permanente e não executa transmissão. Nenhuma nova migration nesta etapa.
+
+Regressões adicionais: `node --test tests/clinicaConferenciaLote.test.mjs`.

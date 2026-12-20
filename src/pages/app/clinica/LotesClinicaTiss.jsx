@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CheckCircle2, Download, ExternalLink, Loader2, PackagePlus, Plus, Printer, RefreshCw, Upload, Search, X } from 'lucide-react'
 import { AgendaClinicaIcon as CalendarDays, FinanceiroClinicoIcon as CircleDollarSign, ConferenciaIcon as FileCheck2, EnvioTissIcon as Send } from '../../../components/layout/MedSyncCoreIcons'
@@ -41,6 +41,8 @@ import {
   listarLotesClinica,
   registrarEnvioPortalLoteClinica
 } from '../../../services/clinicaTissRuntimeService'
+import { conferirSelecaoLoteClinica } from '../../../services/clinicaConferenciaLoteService'
+import { chaveComposicaoConferencia, exigeNovaConferencia } from '../../../lib/clinica/conferenciaLoteAuditoria'
 import { planejarLotesTiss } from '../../../lib/clinica/tissLotePlanner'
 import { gerarGuiasLoteTissPdfClinica, gerarRelacaoContasLoteTissPdfClinica } from '../../../services/clinicaTissPrintService'
 
@@ -108,6 +110,10 @@ export default function LotesClinicaTiss() {
   const [selecionadas, setSelecionadas] = useState([])
   const [loading, setLoading] = useState(true)
   const [criando, setCriando] = useState(false)
+  const [conferencia, setConferencia] = useState(null)
+  const [cienteConferencia, setCienteConferencia] = useState(false)
+  const escopoConferencia = useRef(null)
+  const conferindoRef = useRef(false)
   const [modalOpen, setModalOpen] = useState(false)
   const [step, setStep] = useState(0)
   const [tab, setTab] = useState('elaboracao')
@@ -134,6 +140,13 @@ export default function LotesClinicaTiss() {
     protocolo: '',
     dataEnvio: new Date().toISOString().slice(0, 16),
   })
+
+  useLayoutEffect(() => {
+    escopoConferencia.current = {}
+    setConferencia(null)
+    setCienteConferencia(false)
+    return () => { escopoConferencia.current = null }
+  }, [tenantAtual?.id, unidadeAtual?.id, modalOpen, convenioId, loteEmEdicao?.id, selecionadas])
 
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
@@ -379,7 +392,20 @@ export default function LotesClinicaTiss() {
     }
   }
 
+  const consultarConferencia = async (ativo) => {
+    const resultado = await conferirSelecaoLoteClinica({
+      tenantId:tenantAtual.id, unidadeId:unidadeAtual?.id || null, convenioId,
+      loteId:loteEmEdicao?.id || null, guiaIds:selecionadas, ativo,
+    })
+    if (!ativo() || !resultado) return null
+    if (chaveComposicaoConferencia(resultado.guias) !== chaveComposicaoConferencia(selecionadasRows)) {
+      throw new Error('Valores ou dados de agrupamento mudaram. Feche o assistente, atualize a lista e selecione novamente.')
+    }
+    return resultado
+  }
+
   const avancar = async () => {
+    if (conferindoRef.current || criando) return
     if (step === 0 && !convenioId) {
       await clinicWarning('Selecione o convênio', 'Escolha primeiro o convênio para carregar somente as guias correspondentes.')
       return
@@ -394,7 +420,7 @@ export default function LotesClinicaTiss() {
       await clinicWarning('Selecione ao menos uma guia', 'O lote precisa conter pelo menos uma guia liberada.')
       return
     }
-    if (step < 3) {
+    if (step < 2) {
       setStep((current) => current + 1)
       return
     }
@@ -408,8 +434,22 @@ export default function LotesClinicaTiss() {
       return
     }
 
+    const token = escopoConferencia.current
+    if (!token) return
+    const ativo = () => escopoConferencia.current === token
+    conferindoRef.current = true
     setCriando(true)
     try {
+      const atual = await consultarConferencia(ativo)
+      if (!ativo() || !atual) return
+      if (step === 2 || exigeNovaConferencia(conferencia, atual)) {
+        setConferencia(atual)
+        setCienteConferencia(false)
+        setStep(3)
+        if (step === 3) notify.error('A conferência mudou. Revise novamente antes de criar o lote.')
+        return
+      }
+      if ((atual.resumo.pendencia || atual.resumo.revisao) && !cienteConferencia) return
       let lotesAlterados
       if (loteEmEdicao) {
         const atualizado = await atualizarGuiasLoteClinica({
@@ -424,7 +464,7 @@ export default function LotesClinicaTiss() {
           descricao.trim(),
         ].filter(Boolean).join(' · ')
         lotesAlterados = await criarLotesClinica({
-          guias: selecionadasRows,
+          guias: atual.guias,
           guiaIds: selecionadas,
           competencia,
           descricao: descricaoRastreavel,
@@ -467,8 +507,11 @@ export default function LotesClinicaTiss() {
         )
       }
     } catch (error) {
-      notify.error(error.message || 'Falha ao salvar a composição do lote TISS.')
+      setConferencia(null)
+      setCienteConferencia(false)
+      notify.error(error.message || 'Falha ao conferir ou salvar a composição do lote TISS.')
     } finally {
+      conferindoRef.current = false
       setCriando(false)
     }
   }
@@ -1192,22 +1235,22 @@ export default function LotesClinicaTiss() {
 
       <ClinicModal
         open={modalOpen}
-        onOpenChange={setModalOpen}
+        onOpenChange={(open) => { if (!conferindoRef.current) setModalOpen(open) }}
         title={loteEmEdicao ? `Editar lote #${loteEmEdicao.numero_lote}` : loteOrigemCancelado ? `Refazer lote cancelado #${loteOrigemCancelado.numero_lote}` : 'Novo lote TISS'}
         description={loteEmEdicao ? 'Inclua ou retire guias. Ao salvar, o XML anterior será invalidado e regenerado.' : loteOrigemCancelado ? 'O lote original permanecerá cancelado no histórico; será criado um novo lote.' : 'Fluxo passo a passo para formar um lote consistente.'}
         size="xl"
         footer={
           <div className="flex items-center justify-between gap-2">
-            <button type="button" onClick={() => step > 0 ? setStep(step - 1) : setModalOpen(false)} className={clinicSecondaryButtonClass}>{step > 0 ? 'Voltar' : 'Cancelar'}</button>
-            <button type="button" disabled={criando} onClick={avancar} className={clinicPrimaryButtonClass}>
+            <button type="button" disabled={criando} onClick={() => step > 0 ? setStep(step - 1) : setModalOpen(false)} className={clinicSecondaryButtonClass}>{step > 0 ? 'Voltar' : 'Cancelar'}</button>
+            <button type="button" disabled={criando || (step === 3 && conferencia && Boolean(conferencia.resumo.pendencia || conferencia.resumo.revisao) && !cienteConferencia)} onClick={avancar} className={clinicPrimaryButtonClass}>
               {criando && <Loader2 className="h-4 w-4 animate-spin" />}
-              {step < 3 ? 'Avançar →' : loteEmEdicao ? 'Salvar alterações e regenerar XML' : `Criar ${planoLotes.length || 1} lote(s)`}
+              {step < 2 ? 'Avançar →' : step === 2 || !conferencia ? 'Conferir seleção' : loteEmEdicao ? 'Salvar alterações e regenerar XML' : `Criar ${planoLotes.length || 1} lote(s)`}
             </button>
           </div>
         }
       >
         <div className="space-y-6">
-          <ClinicStepper steps={steps} current={step} onChange={(index) => index < step && setStep(index)} />
+          <ClinicStepper steps={steps} current={step} onChange={(index) => !criando && index < step && setStep(index)} />
 
           {step === 0 && (
             <div className="grid gap-3 md:grid-cols-2">
@@ -1318,6 +1361,32 @@ export default function LotesClinicaTiss() {
           )}
 
           {step === 3 && (
+            <div className="space-y-4">
+              <section aria-label="Conferência pré-faturamento" className="rounded-xl border border-slate-200 p-4">
+                <h3 className="text-sm font-bold text-slate-900">Conferência pré-faturamento da seleção</h3>
+                <p className="mt-1 text-xs text-slate-500">Cabeçalho TISS, lançamentos, totais, MAT/MED e coincidências entre guias selecionadas. Não inclui cruzamento histórico, preços contratados ou documentos sob demanda.</p>
+                {conferencia ? <>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <ClinicStatusBadge tone="emerald">{conferencia.resumo.sem_alerta} sem alerta inicial</ClinicStatusBadge>
+                    <ClinicStatusBadge tone="rose">{conferencia.resumo.pendencia} com pendências</ClinicStatusBadge>
+                    <ClinicStatusBadge tone="amber">{conferencia.resumo.revisao} a revisar</ClinicStatusBadge>
+                    <span className="text-xs text-slate-600">Valor das guias com pendência: {money(conferencia.resumo.valorPendencias)}</span>
+                  </div>
+                  <div className="mt-3 max-h-64 overflow-y-auto space-y-2">
+                    {conferencia.registros.filter(r=>r.alertas.length).map(r=>
+                      <div key={r.guia.id} className="rounded-lg border border-slate-100 p-2 text-xs">
+                        <p className="font-semibold text-slate-900">Guia {r.guia.numero_guia_prestador || r.guia.id} · {money(r.guia.valor_total)}</p>
+                        <ul className="mt-1 list-disc pl-4 text-slate-700">{r.alertas.map((a,i)=><li key={i}>{a.nivel==='pendencia'?'Pendência':'Revisão'} · {a.categoria}: {a.mensagem}</li>)}</ul>
+                      </div>)}
+                  </div>
+                  {Boolean(conferencia.resumo.pendencia || conferencia.resumo.revisao) ?
+                    <label className="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                      <input type="checkbox" checked={cienteConferencia} disabled={criando} onChange={e=>setCienteConferencia(e.target.checked)} className="mt-0.5" />
+                      <span>Conferi os apontamentos e desejo prosseguir. Esta confirmação não resolve pendências nem dispensa as validações existentes.</span>
+                    </label> : <p className="mt-2 text-xs text-slate-600">Nenhum alerta inicial encontrado. Isto não garante conformidade integral.</p>}
+                </> : <p className="mt-2 text-xs text-amber-700">Conferência indisponível. Execute novamente antes de prosseguir.</p>}
+                <p className="mt-2 text-xs text-slate-500">A seleção será reconsultada antes de salvar. Nenhuma transmissão é realizada nesta conferência.</p>
+              </section>
             <div className="mx-auto max-w-xl rounded-xl border border-blue-100 bg-blue-50/50 p-5 text-center">
               <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-500" />
               <h3 className="mt-3 text-lg font-extrabold text-slate-950">
@@ -1333,6 +1402,7 @@ export default function LotesClinicaTiss() {
               </p>
               <p className="mt-2 text-xs capitalize text-slate-500">Competência: {competenciaLabel(competencia)}</p>
               {descricao && <p className="mt-2 text-xs text-slate-500">{descricao}</p>}
+            </div>
             </div>
           )}
         </div>

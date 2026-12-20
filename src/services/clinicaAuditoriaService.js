@@ -3,14 +3,25 @@ import { listarPorIdClinica, mapearComLimiteClinica } from '../lib/clinica/consu
 import { montarAuditoriaGuia, compararPrecoAuditoria, marcarDuplicidadesEntreGuias, conferirCboAuditoria, conferirRegrasDocumentaisAuditoria, STATUS_AUDITAVEIS, STATUS_HISTORICO_AUDITORIA, chaveDuplicidadeAuditoria, indexarDuplicidadesAuditoria, acumularDuplicidadesHistoricas, aplicarDuplicidadesHistoricas } from '../lib/clinica/auditoriaPreFaturamento.js'
 import { avaliarPendenciasGuia, precificarLancamentoClinica, listarAnexosGuiaClinica } from './clinicaTissRuntimeService'
 
-export async function consultarAuditoriaClinica({ tenantId, unidadeId = null, pacienteId = null, incluirHistorico = false, ativo = () => true }) {
+export async function consultarAuditoriaClinica({ tenantId, unidadeId = null, pacienteId = null, incluirHistorico = false, ativo = () => true, guiaIds = null, incluirEmLote = false }) {
   if (!tenantId) throw new Error('Selecione a organização.')
-  const guias = await listarPorIdClinica(() => {
-    let query = supabase.from('clinica_tiss_fila_faturamento').select('*').eq('tenant_id', tenantId).in('status', STATUS_AUDITAVEIS)
+  if (incluirEmLote && !guiaIds?.length) throw new Error('Selecione as guias para conferir um lote.')
+  const buscarGuias = lote => listarPorIdClinica(() => {
+    let query = supabase.from('clinica_tiss_fila_faturamento').select('*').eq('tenant_id', tenantId).in('status', incluirEmLote ? [...STATUS_AUDITAVEIS, 'em_lote'] : STATUS_AUDITAVEIS)
     if (unidadeId) query = query.eq('unidade_id', unidadeId)
     if (pacienteId) query = query.eq('paciente_id', pacienteId)
+    if (lote) query = query.in('id', lote)
     return query
   })
+  const guias = []
+  if (guiaIds === null) guias.push(...await buscarGuias(null))
+  else {
+    const selecionadas = [...new Set(guiaIds)]
+    for (let i = 0; i < selecionadas.length && ativo(); i += 100) {
+      guias.push(...await buscarGuias(selecionadas.slice(i, i + 100)))
+    }
+  }
+  if (!ativo()) return []
   const itensPorGuia = new Map(guias.map(g => [g.id, []]))
   const ids = [...itensPorGuia.keys()]
   const identidades = new Map()
@@ -25,7 +36,7 @@ export async function consultarAuditoriaClinica({ tenantId, unidadeId = null, pa
     if (lote.some(id=>!identidades.has(id))) throw new Error('Não foi possível confirmar a identidade de todas as guias. Atualize a auditoria.')
   }
   if (!ativo()) return []
-  const registros = marcarDuplicidadesEntreGuias(guias.map(guia => montarAuditoriaGuia(guia, itensPorGuia.get(guia.id), avaliarPendenciasGuia)), identidades)
+  const registros = marcarDuplicidadesEntreGuias(guias.map(guia => montarAuditoriaGuia(guia, itensPorGuia.get(guia.id), avaliarPendenciasGuia)), identidades, incluirEmLote ? [...STATUS_AUDITAVEIS, 'em_lote'] : STATUS_AUDITAVEIS)
   if (!incluirHistorico) return registros
   return consultarHistoricoAuditoria({tenantId,unidadeId,registros,identidades,ativo})
 }

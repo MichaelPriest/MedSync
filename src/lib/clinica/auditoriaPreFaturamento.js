@@ -98,12 +98,12 @@ export function chaveDuplicidadeAuditoria(g,item) {
     clean(item.codigo_despesa),clean(item.tipo_lancamento),numero(item.quantidade)])
 }
 
-export function marcarDuplicidadesEntreGuias(registros, identidades) {
+export function marcarDuplicidadesEntreGuias(registros, identidades, statusAceitos = STATUS_AUDITAVEIS) {
   const grupos = new Map()
   const porGuia = new Map()
   for (const { guia, itens } of registros) {
     const g = identidades.get(guia.id)
-    if (!STATUS_AUDITAVEIS.includes(guia.status)) continue
+    if (!statusAceitos.includes(guia.status)) continue
     for (const item of itens) {
       const key = chaveDuplicidadeAuditoria(g,item)
       if (!key) continue
