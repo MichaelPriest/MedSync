@@ -10,6 +10,8 @@ import {
 } from '../../../components/clinica/ClinicUI'
 import { ClinicModal, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
 import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
+import VincularCatalogoTabela from '../../../components/clinica/VincularCatalogoTabela'
+import { permiteVinculoValorDireto, tabelaReferencialCatalogo, ajustePercentualNegociado } from '../../../utils/clinicaVinculoCatalogo'
 import { useTenant } from '../../../contexts/TenantContext'
 import { supabase } from '../../../lib/supabase/client'
 import { notify } from '../../../lib/notify'
@@ -17,6 +19,8 @@ import { clinicSuccess } from '../../../lib/clinicFeedback'
 import { listarConveniosClinica, listarUnidadesClinica } from '../../../services/clinicaCadastrosService'
 import {
   METODO_POR_TIPO_TABELA,
+  ativarEdicaoReferencialClinica,
+  encerrarVigenciaEdicaoReferencialClinica,
   calcularValorProcedimentoClinica,
   listarContratosPrecificacaoClinica,
   listarItensTabelaPrecificacaoClinica,
@@ -36,7 +40,7 @@ const hoje = () => new Date().toISOString().slice(0, 10)
 const tabelaVazia = {
   nome: '', tipo: 'AMB90', edicao: '', metodoCalculo: 'ch_sadt_filme',
   vigenciaInicio: hoje(), vigenciaFim: '', fonte: 'manual',
-  documentoReferencia: '', licencaReferencia: '', status: 'ativo',
+  documentoReferencia: '', licencaReferencia: '', status: 'ativo', periodicidade: '',
 }
 
 const itemVazio = {
@@ -63,7 +67,7 @@ const contratoVazio = {
 
 const vinculoVazio = {
   tabelaId: '', escopoCategoria: 'todos', prioridade: '100',
-  ajustePercentual: '0', vigenciaInicio: hoje(), vigenciaFim: '',
+  ajustePercentual: '0', modoPercentual: 'ajuste', vigenciaInicio: hoje(), vigenciaFim: '',
 }
 
 const referenciaVazia = {
@@ -91,6 +95,8 @@ const CATEGORIAS = [
   'consulta','honorario','cirurgia','sadt','terapia','anestesia','taxa',
   'material','medicamento','opme','filme','hemoterapia','pacote','outro'
 ]
+
+const PERIODICIDADES = { diaria: 'Diária', semanal: 'Semanal', quinzenal: 'Quinzenal', mensal: 'Mensal', bimestral: 'Bimestral', trimestral: 'Trimestral', semestral: 'Semestral', anual: 'Anual', avulsa: 'Personalizada / por edição' }
 
 const COMPONENTES = ['total','honorario','sadt','filme','uco','anestesia','outros']
 
@@ -185,7 +191,10 @@ export default function ContratosTabelasClinica() {
   const [regrasTabela, setRegrasTabela] = useState([])
   const [instrucoesTabela, setInstrucoesTabela] = useState([])
   const [modalTabela, setModalTabela] = useState(false)
+  const [edicaoEncerrar, setEdicaoEncerrar] = useState(null)
+  const [fimEdicao, setFimEdicao] = useState('')
   const [modalItem, setModalItem] = useState(false)
+  const [modalCatalogo, setModalCatalogo] = useState(false)
   const [modalRegra, setModalRegra] = useState(false)
   const [modalContrato, setModalContrato] = useState(false)
   const [modalVinculo, setModalVinculo] = useState(false)
@@ -303,6 +312,33 @@ export default function ContratosTabelasClinica() {
       if(!data) throw new Error('Contrato alterado por outro usuário ou sem permissão. Atualize a página.')
       setModalDocumental(false);await carregar();notify.success('Condição documental salva. Nenhum parâmetro de cobrança foi alterado.')
     } catch(error) {notify.error(error.message||'Falha ao salvar condição documental.')} finally {setSalvando(false)}
+  }
+
+  const abrirEdicao = (tipo) => {
+    const anterior = tabelas.find(row => row.tipo === tipo)
+    setTabelaForm({ ...tabelaVazia, tipo, nome: tipo === 'SIMPRO' ? 'SIMPRO - ' : 'Brasíndice - ', metodoCalculo: 'referencial',
+      fonte: 'licenciada', status: 'inativo', periodicidade: anterior?.metadata?.periodicidade || 'mensal', vigenciaInicio: hoje(), licencaReferencia: anterior?.licenca_referencia || '' })
+    setModalTabela(true)
+  }
+  const ativarEdicao = async (row) => {
+    setSalvando(true)
+    try {
+      await ativarEdicaoReferencialClinica({ tenantId: tenantAtual.id, tabelaId: row.id })
+      await carregar()
+      await clinicSuccess('Edição ativada!', 'Vincule-a ao contrato com o percentual negociado e confira a vigência anterior.')
+    } catch (error) { notify.error(error.message || 'Falha ao ativar edição.') }
+    finally { setSalvando(false) }
+  }
+  const encerrarEdicao = async (event) => {
+    event.preventDefault()
+    setSalvando(true)
+    try {
+      await encerrarVigenciaEdicaoReferencialClinica({ tenantId: tenantAtual.id, tabelaId: edicaoEncerrar.id, fim: fimEdicao })
+      setEdicaoEncerrar(null)
+      await carregar()
+      await clinicSuccess('Vigência atualizada!', 'Os valores históricos da edição foram preservados.')
+    } catch (error) { notify.error(error.message || 'Falha ao encerrar a vigência.') }
+    finally { setSalvando(false) }
   }
 
   const salvarTabela = async (event) => {
@@ -476,9 +512,26 @@ export default function ContratosTabelasClinica() {
         <ClinicTabs value={tab} onChange={setTab} items={[
           {value:'contratos',label:'Contratos',icon:FileText,count:contratos.length},
           {value:'tabelas',label:'Tabelas comerciais',icon:Table2,count:tabelas.length},
+          {value:'referenciais',label:'Edições SIMPRO / Brasíndice',icon:RefreshCw},
           {value:'simulador',label:'Simulador',icon:Calculator}
         ]}/>
       </section>
+
+      {tab === 'referenciais' && <ClinicPanel title="Edições e atualizações de MAT/MED" description="Mantenha as bases licenciadas por edição e vigência. Cadastre a nova edição, importe os valores e só então ative e vincule ao contrato." icon={RefreshCw}
+        action={<div className="flex flex-wrap gap-2"><button type="button" className={clinicSecondaryButtonClass} onClick={()=>abrirEdicao('SIMPRO')}><Plus className="h-4 w-4"/>Nova edição SIMPRO</button><button type="button" className={clinicPrimaryButtonClass} onClick={()=>abrirEdicao('BRASINDICE')}><Plus className="h-4 w-4"/>Nova edição Brasíndice</button></div>}>
+        <ClinicFormHint>Preserve as edições anteriores ativas para lançamentos históricos, limitando a vigência quando necessário. Os percentuais permanecem no vínculo do contrato. Nenhuma base é baixada automaticamente.</ClinicFormHint>
+        <div className="mt-3 space-y-2">
+          {tabelas.filter(row=>['SIMPRO','BRASINDICE'].includes(row.tipo)).map(row=><div key={row.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-3">
+            <div><p className="text-sm font-semibold">{row.nome}</p><p className="text-xs text-slate-500">{row.tipo} · Edição {row.edicao || '—'} · {PERIODICIDADES[row.metadata?.periodicidade] || 'Periodicidade não informada'} · {dataBR(row.vigencia_inicio)} a {dataBR(row.vigencia_fim)} · {row.total_itens || 0} itens</p></div>
+            <div className="flex flex-wrap items-center gap-2"><ClinicStatusBadge tone={row.status==='ativo'?'emerald':'slate'}>{row.status==='ativo'?'Ativa':'Em preparação'}</ClinicStatusBadge>
+              <button type="button" className={clinicSecondaryButtonClass} onClick={()=>{selecionarTabela(row.id);setTab('tabelas')}}>Abrir valores</button>
+              {row.status!=='ativo' && <button type="button" className={clinicPrimaryButtonClass} disabled={salvando} onClick={()=>ativarEdicao(row)}>Ativar edição</button>}
+              {row.status==='ativo' && <button type="button" className={clinicSecondaryButtonClass} disabled={salvando} onClick={()=>{setEdicaoEncerrar(row);setFimEdicao(row.vigencia_fim || '')}}>Encerrar vigência</button>}
+            </div>
+          </div>)}
+          {!tabelas.some(row=>['SIMPRO','BRASINDICE'].includes(row.tipo)) && <p className="p-4 text-sm text-slate-500">Nenhuma edição cadastrada. Crie a primeira edição com a referência da licença.</p>}
+        </div>
+      </ClinicPanel>}
 
       {tab === 'tabelas' && (
         <div className="space-y-3">
@@ -493,7 +546,7 @@ export default function ContratosTabelasClinica() {
               <ClinicTabs value={abaTabela} onChange={setAbaTabela} items={[{value:'itens',label:'Procedimentos',icon:Table2,count:itens.length},{value:'instrucoes',label:'Instruções documentais',icon:FileText,count:instrucoesVisiveis.length},{value:'financeiras',label:'Regras financeiras',icon:Settings2,count:regrasTabela.length},{value:'documentos',label:'Referências',icon:FolderOpen}]}/>
             </ClinicPanel>
             {abaTabela==='itens' && (<ClinicPanel title="Itens e de-para TUSS" description="Inclui procedimentos, cirurgias, SADT, terapias, taxas, materiais, medicamentos e demais itens faturáveis." icon={Link2}>
-                <div className="mb-3 flex flex-wrap items-center gap-2"><div className="min-w-[200px] flex-1"><ClinicSearch value={buscaItens} onChange={(e)=>setBuscaItens(e.target.value)} placeholder="Buscar código, descrição ou categoria..."/></div><button type="button" className={clinicSecondaryButtonClass} onClick={()=>{setItemForm({...itemVazio,vigenciaInicio:tabelaSelecionada.vigencia_inicio||hoje()});setModalItem(true)}}><Plus className="h-4 w-4"/>Novo item</button></div>
+                <div className="mb-3 flex flex-wrap items-center gap-2"><div className="min-w-[200px] flex-1"><ClinicSearch value={buscaItens} onChange={(e)=>setBuscaItens(e.target.value)} placeholder="Buscar código, descrição ou categoria..."/></div><button type="button" className={clinicSecondaryButtonClass} onClick={()=>{setItemForm({...itemVazio,vigenciaInicio:tabelaSelecionada.vigencia_inicio||hoje()});setModalItem(true)}}><Plus className="h-4 w-4"/>Novo item</button><button type="button" className={clinicSecondaryButtonClass} disabled={!permiteVinculoValorDireto(tabelaSelecionada)} title={permiteVinculoValorDireto(tabelaSelecionada) ? undefined : "Disponível para tabelas de valor direto ou referencial"} onClick={()=>setModalCatalogo(true)}><Link2 className="h-4 w-4"/>Vincular itens cadastrados</button></div>
                 <ClinicDataTable
                   data={itensFiltrados} loading={detalheLoading}
                   emptyTitle="Sem itens"
@@ -589,8 +642,8 @@ export default function ContratosTabelasClinica() {
                   {(contratoSelecionado.clinica_contrato_tabelas_precificacao || []).map((v) => (
                     <div key={v.id} className="rounded-xl border border-slate-200 p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div><p className="text-xs font-bold text-slate-900">{v.clinica_tabelas_precificacao?.nome || 'Tabela'}</p><p className="mt-1 text-[10px] text-slate-500">{v.clinica_tabelas_precificacao?.tipo} · {v.escopo_categoria} · prioridade {v.prioridade}</p></div>
-                        <div className="flex flex-wrap items-center gap-2"><button type="button" className={clinicSecondaryButtonClass} onClick={()=>{selecionarTabela(v.tabela_id);setTab('tabelas')}}>Abrir procedimentos</button><ClinicStatusBadge tone={Number(v.ajuste_percentual || 0) === 0 ? 'slate' : 'amber'}>{Number(v.ajuste_percentual || 0)}%</ClinicStatusBadge></div>
+                        <div><p className="text-xs font-bold text-slate-900">{v.clinica_tabelas_precificacao?.nome || 'Tabela'}</p><p className="mt-1 text-[10px] text-slate-500">{v.clinica_tabelas_precificacao?.tipo} · {v.escopo_categoria} · prioridade {v.prioridade} · {dataBR(v.vigencia_inicio)} a {dataBR(v.vigencia_fim)}</p></div>
+                        <div className="flex flex-wrap items-center gap-2"><button type="button" className={clinicSecondaryButtonClass} onClick={()=>{selecionarTabela(v.tabela_id);setTab('tabelas')}}>Abrir procedimentos</button><ClinicStatusBadge tone={Number(v.ajuste_percentual || 0) === 0 ? 'slate' : 'amber'}>{Number((100+Number(v.ajuste_percentual || 0)).toFixed(4))}% da base</ClinicStatusBadge><button type="button" className={clinicSecondaryButtonClass} onClick={()=>{const ref=tabelaReferencialCatalogo(v.clinica_tabelas_precificacao);setVinculoForm({id:v.id,tabelaId:v.tabela_id,escopoCategoria:v.escopo_categoria,prioridade:String(v.prioridade),modoPercentual:ref?'percentual_base':'ajuste',ajustePercentual:String(ref?Number((100+Number(v.ajuste_percentual || 0)).toFixed(4)):v.ajuste_percentual||0),vigenciaInicio:v.vigencia_inicio,vigenciaFim:v.vigencia_fim||''});setModalVinculo(true)}}>Editar condição</button></div>
                       </div>
                     </div>
                   ))}
@@ -764,12 +817,13 @@ export default function ContratosTabelasClinica() {
               <ClinicFormField label="Tipo">
                 <select className={clinicFieldClass} value={tabelaForm.tipo} onChange={(e) => {
                   const tipo = e.target.value
-                  setTabelaForm({ ...tabelaForm, tipo, metodoCalculo: METODO_POR_TIPO_TABELA[tipo] })
+                  setTabelaForm({ ...tabelaForm, tipo, metodoCalculo: METODO_POR_TIPO_TABELA[tipo], ...(['SIMPRO','BRASINDICE'].includes(tipo) ? { fonte: 'licenciada', status:'inativo', periodicidade: tabelaForm.periodicidade || 'mensal' } : { status:'ativo', periodicidade:'' }) })
                 }}>{TIPOS_TABELA.map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select>
               </ClinicFormField>
-              <ClinicFormField label="Edição / ano">
-                <input className={clinicFieldClass} value={tabelaForm.edicao} onChange={(e) => setTabelaForm({ ...tabelaForm, edicao: e.target.value })} placeholder="Ex.: 2026" />
+              <ClinicFormField label="Edição / ano" required={tabelaReferencialCatalogo({ tipo: tabelaForm.tipo })}>
+                <input required={tabelaReferencialCatalogo({ tipo: tabelaForm.tipo })} className={clinicFieldClass} value={tabelaForm.edicao} onChange={(e) => setTabelaForm({ ...tabelaForm, edicao: e.target.value })} placeholder="Ex.: 2026" />
               </ClinicFormField>
+              {tabelaReferencialCatalogo({ tipo: tabelaForm.tipo }) && <ClinicFormField label="Periodicidade das atualizações"><select className={clinicFieldClass} value={tabelaForm.periodicidade || 'mensal'} onChange={e=>setTabelaForm({...tabelaForm,periodicidade:e.target.value})}>{Object.entries(PERIODICIDADES).map(([key,label])=><option value={key} key={key}>{label}</option>)}</select></ClinicFormField>}
               <ClinicFormField label="Vigência inicial" required>
                 <input type="date" required className={clinicFieldClass} value={tabelaForm.vigenciaInicio} onChange={(e) => setTabelaForm({ ...tabelaForm, vigenciaInicio: e.target.value })} />
               </ClinicFormField>
@@ -785,13 +839,25 @@ export default function ContratosTabelasClinica() {
                 <input className={clinicFieldClass} value={tabelaForm.documentoReferencia} onChange={(e) => setTabelaForm({ ...tabelaForm, documentoReferencia: e.target.value })} placeholder="Documento, edição ou contrato de origem" />
               </ClinicFormField>
               <ClinicFormField label="Referência de licença" hint="Preencha para bases licenciadas, como SIMPRO ou BRASÍNDICE." className="md:col-span-2">
-                <input className={clinicFieldClass} value={tabelaForm.licencaReferencia} onChange={(e) => setTabelaForm({ ...tabelaForm, licencaReferencia: e.target.value })} placeholder="Licença, fornecedor ou referência" />
+                <input required={tabelaReferencialCatalogo({ tipo: tabelaForm.tipo })} className={clinicFieldClass} value={tabelaForm.licencaReferencia} onChange={(e) => setTabelaForm({ ...tabelaForm, licencaReferencia: e.target.value })} placeholder="Licença, fornecedor ou referência" />
               </ClinicFormField>
             </ClinicFormGrid>
           </ClinicFormSection>
           <button disabled={salvando} className={clinicPrimaryButtonClass + ' w-full'} type="submit">{salvando && <Loader2 className="h-4 w-4 animate-spin" />}Salvar tabela</button>
         </form>
       </ClinicModal>
+
+      <ClinicModal open={Boolean(edicaoEncerrar)} onOpenChange={open=>{if(!open&&!salvando)setEdicaoEncerrar(null)}} title="Encerrar vigência da edição" description={edicaoEncerrar?.nome} size="sm">
+        <form className="space-y-4" onSubmit={encerrarEdicao}><ClinicFormHint>Informe o último dia de validade da edição. Ela continuará disponível para lançamentos dentro do período histórico.</ClinicFormHint><ClinicFormField label="Vigência final" required><input type="date" required min={edicaoEncerrar?.vigencia_inicio} className={clinicFieldClass} value={fimEdicao} onChange={e=>setFimEdicao(e.target.value)}/></ClinicFormField><button type="submit" className={clinicPrimaryButtonClass} disabled={salvando}>Salvar vigência final</button></form>
+      </ClinicModal>
+
+      {modalCatalogo && tabelaSelecionada && <VincularCatalogoTabela
+        key={tenantAtual.id + tabelaSelecionada.id}
+        tenantId={tenantAtual.id}
+        tabela={tabelaSelecionada}
+        onClose={() => { setModalCatalogo(false); void carregar() }}
+        onChanged={() => { void carregarTabelaDetalhe(tabelaSelecionada) }}
+      />}
 
       <ClinicModal open={modalItem} onOpenChange={setModalItem} title="Item da tabela e de-para TUSS" description="Cadastre todos os componentes necessários ao método de cálculo da edição." size="xl">
         <form onSubmit={salvarItem} className="space-y-4">
@@ -992,31 +1058,32 @@ export default function ContratosTabelasClinica() {
         </form>
       </ClinicModal>
 
-      <ClinicModal open={modalVinculo} onOpenChange={setModalVinculo} title="Vincular tabela ao contrato" description="Escolha a tabela, o escopo e a prioridade." size="lg">
-        <form onSubmit={salvarVinculo} className="space-y-4">
+      <ClinicModal open={modalVinculo} onOpenChange={setModalVinculo} title={vinculoForm.id?"Editar condição negociada":"Vincular tabela ao contrato"} description="Escolha a tabela, o escopo, a prioridade e o percentual." size="lg">
+        <form onSubmit={salvarVinculo} className="space-y-4">{vinculoForm.id && <ClinicFormHint>Editar a condição corrige este período. Para nova negociação, encerre a vigência anterior e crie outro vínculo com nova vigência.</ClinicFormHint>}
           <ClinicFormSection title="Vincular tabela ao contrato" description="Defina qual tabela vale para o contrato e em qual período." icon={Link2} tone="blue">
             <ClinicFormGrid>
               <ClinicFormField label="Tabela" required className="md:col-span-2">
-                <ClinicCombobox value={vinculoForm.tabelaId} onChange={(value) => setVinculoForm({ ...vinculoForm, tabelaId: value })} options={tabelas.map((item) => ({ value:item.id,label:item.nome,description:`${item.tipo} · ${item.edicao || ''}` }))} placeholder="Selecione a tabela" required />
+                {vinculoForm.id ? <input className={clinicFieldClass} readOnly value={tabelas.find(i=>i.id===vinculoForm.tabelaId)?.nome || 'Tabela vinculada'}/> : <ClinicCombobox value={vinculoForm.tabelaId} onChange={(value) => { const ref=tabelaReferencialCatalogo(tabelas.find(i=>i.id===value)); setVinculoForm({ ...vinculoForm, tabelaId: value, modoPercentual: ref?'percentual_base':'ajuste', ajustePercentual:ref?'100':'0' }) }} options={tabelas.map((item) => ({ value:item.id,label:item.nome,description:`${item.tipo} · ${item.edicao || ''}` }))} placeholder="Selecione a tabela" required />}
               </ClinicFormField>
               <ClinicFormField label="Escopo">
-                <select className={clinicFieldClass} value={vinculoForm.escopoCategoria} onChange={(e) => setVinculoForm({ ...vinculoForm, escopoCategoria: e.target.value })}><option value="todos">Todos os itens</option>{CATEGORIAS.map((item) => <option key={item} value={item}>{item}</option>)}</select>
+                <select disabled={Boolean(vinculoForm.id)} className={clinicFieldClass} value={vinculoForm.escopoCategoria} onChange={(e) => setVinculoForm({ ...vinculoForm, escopoCategoria: e.target.value })}><option value="todos">Todos os itens</option>{CATEGORIAS.map((item) => <option key={item} value={item}>{item}</option>)}</select>
               </ClinicFormField>
-              <ClinicFormField label="Prioridade" hint="Maior prioridade prevalece quando houver mais de um vínculo aplicável.">
+              <ClinicFormField label="Prioridade" hint="Menor número tem prioridade. Ex.: própria 10; referencial 100.">
                 <input type="number" min="0" className={clinicFieldClass} value={vinculoForm.prioridade} onChange={(e) => setVinculoForm({ ...vinculoForm, prioridade: e.target.value })} placeholder="0" />
               </ClinicFormField>
-              <ClinicFormField label="Ajuste negociado" hint="Percentual aplicado sobre a tabela base.">
-                <input type="number" step="0.0001" inputMode="decimal" className={clinicFieldClass} value={vinculoForm.ajustePercentual} onChange={(e) => setVinculoForm({ ...vinculoForm, ajustePercentual: e.target.value })} placeholder="%" />
+              <ClinicFormField label="Forma de negociação"><select className={clinicFieldClass} value={vinculoForm.modoPercentual} onChange={e=>{const ajuste=ajustePercentualNegociado(vinculoForm.ajustePercentual,vinculoForm.modoPercentual);setVinculoForm({...vinculoForm,modoPercentual:e.target.value,ajustePercentual:String(ajuste===null?'':e.target.value==='percentual_base'?Number((100+ajuste).toFixed(4)):ajuste)})}}><option value="percentual_base">Percentual da tabela (100% = integral)</option><option value="ajuste">Acréscimo / desconto (+/-)</option></select></ClinicFormField>
+              <ClinicFormField label={vinculoForm.modoPercentual==='percentual_base'?'Percentual negociado da base':'Ajuste negociado (%)'} hint={vinculoForm.modoPercentual==='percentual_base'?'Ex.: 80% equivale a 20% de desconto.':'Ex.: -20% desconta 20%. Tabela própria integral: 0%.'}>
+                <input required type="number" step="0.0001" inputMode="decimal" className={clinicFieldClass} value={vinculoForm.ajustePercentual} onChange={(e) => setVinculoForm({ ...vinculoForm, ajustePercentual: e.target.value })} placeholder="%" />
               </ClinicFormField>
               <ClinicFormField label="Vigência inicial" required>
-                <input type="date" required className={clinicFieldClass} value={vinculoForm.vigenciaInicio} onChange={(e) => setVinculoForm({ ...vinculoForm, vigenciaInicio: e.target.value })} />
+                <input type="date" required readOnly={Boolean(vinculoForm.id)} className={clinicFieldClass} value={vinculoForm.vigenciaInicio} onChange={(e) => setVinculoForm({ ...vinculoForm, vigenciaInicio: e.target.value })} />
               </ClinicFormField>
               <ClinicFormField label="Vigência final">
                 <input type="date" className={clinicFieldClass} value={vinculoForm.vigenciaFim} onChange={(e) => setVinculoForm({ ...vinculoForm, vigenciaFim: e.target.value })} />
               </ClinicFormField>
             </ClinicFormGrid>
           </ClinicFormSection>
-          <button disabled={salvando} className={clinicPrimaryButtonClass + ' w-full'} type="submit">{salvando && <Loader2 className="h-4 w-4 animate-spin" />}Vincular tabela</button>
+          <button disabled={salvando} className={clinicPrimaryButtonClass + ' w-full'} type="submit">{salvando && <Loader2 className="h-4 w-4 animate-spin" />}{vinculoForm.id?"Salvar condição":"Vincular tabela"}</button>
         </form>
       </ClinicModal>
 
