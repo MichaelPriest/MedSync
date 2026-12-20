@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, CheckCircle2, Plus, Zap } from 'lucide-react'
 import { RelatorioClinicoIcon as BarChart3, UnidadeClinicaIcon as Building2, AgendaClinicaIcon as CalendarDays, FinanceiroClinicoIcon as CircleDollarSign, AtendimentoClinicoIcon as Stethoscope, PacienteIcon as UsersRound, PacienteIcon as UserRound } from '../../../components/layout/MedSyncCoreIcons'
@@ -13,10 +13,11 @@ import { useAuth } from '../../../contexts/AuthContext'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
 import {
-  listarAgendaClinica,
-  listarGuiasClinica,
+  listarDadosDashboardClinica,
   obterResumoClinica,
 } from '../../../services/clinicaTissRuntimeService'
+
+import { diaClinica, janelaDashboardClinica } from '../../../lib/clinica/consultasClinica.js'
 
 const money = (value) => new Intl.NumberFormat('pt-BR', {
   style: 'currency',
@@ -36,11 +37,7 @@ const statusTone = {
   autorizada: 'emerald',
 }
 
-const dayKey = (value) => {
-  const d = new Date(value)
-  if (Number.isNaN(d.getTime())) return ''
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
+const dayKey = diaClinica
 
 export default function DashboardClinica() {
   const { profile } = useAuth()
@@ -48,35 +45,54 @@ export default function DashboardClinica() {
   const [resumo, setResumo] = useState(null)
   const [agenda, setAgenda] = useState([])
   const [guias, setGuias] = useState([])
+  const [guiasAbertas, setGuiasAbertas] = useState([])
+  const [janela, setJanela] = useState(janelaDashboardClinica)
+  const requestRef = useRef(0)
+  const scope = (tenantAtual?.id || '') + ':' + (unidadeAtual?.id || '')
+  const [loadedScope, setLoadedScope] = useState('')
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
 
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
+    const request = ++requestRef.current
+    const periodo = janelaDashboardClinica()
+    const args = { tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null, janela: periodo }
     setLoading(true)
     try {
-      const [summary, agendaRows, guiaRows] = await Promise.all([
-        obterResumoClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null }),
-        listarAgendaClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null }),
-        listarGuiasClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null }),
+      const [summary, dados] = await Promise.all([
+        obterResumoClinica(args),
+        listarDadosDashboardClinica(args),
       ])
+      if (request !== requestRef.current) return
       setLoadError('')
       setResumo(summary)
-      setAgenda(agendaRows)
-      setGuias(guiaRows)
+      setAgenda(dados.agenda)
+      setGuias(dados.guias)
+      setGuiasAbertas(dados.guiasAbertas)
+      setJanela(periodo)
     } catch (error) {
+      if (request !== requestRef.current) return
       const message = error.message || 'Não foi possível carregar o painel da clínica.'
       setLoadError(message)
       notify.error(message)
       setResumo(null)
       setAgenda([])
       setGuias([])
+      setGuiasAbertas([])
     } finally {
-      setLoading(false)
+      if (request === requestRef.current) {
+        setLoadedScope(scope)
+        setLoading(false)
+      }
     }
-  }, [tenantAtual?.id, unidadeAtual?.id])
+  }, [tenantAtual?.id, unidadeAtual?.id, scope])
 
-  useEffect(() => { void carregar() }, [carregar])
+  useEffect(() => {
+    void carregar()
+    return () => { requestRef.current++ }
+  }, [carregar])
+  const carregando = loading || loadedScope !== scope
 
   const cards = [
     { label: 'Pacientes ativos', value: resumo?.pacientes || 0, icon: UsersRound, hint: 'cadastros assistenciais ativos', to: '/clinica/pacientes', tone: 'sky' },
@@ -86,44 +102,27 @@ export default function DashboardClinica() {
     { label: 'Valor pronto para faturar', value: money(resumo?.valorProntoFaturar), icon: CircleDollarSign, hint: 'guias liberadas no período', to: '/clinica/faturamento-tiss', tone: 'emerald' },
   ]
 
-  const agendaHoje = useMemo(() => {
-    const key = dayKey(new Date())
-    return agenda.filter((item) => dayKey(item.inicio) === key)
-  }, [agenda])
+  const agendaHoje = useMemo(() =>
+    agenda.filter(item => dayKey(item.inicio) === janela.hoje && item.status !== 'cancelado'),
+  [agenda, janela])
 
-  const guiasAbertas = useMemo(
-    () => guias.filter((g) => g.status !== 'cancelada'),
-    [guias]
-  )
+  const pontosAtencao = useMemo(() => ({
+    agendaSemProfissional: agendaHoje.filter(item => !item.clinica_profissionais?.nome).length,
+    guiasPendentes: resumo?.guiasPendentes || 0,
+  }), [agendaHoje, resumo])
 
-  const pontosAtencao = useMemo(() => {
-    const hoje = dayKey(new Date())
-    const agendaSemProfissional = agenda.filter((item) =>
-      dayKey(item.inicio) === hoje && !item.clinica_profissionais?.nome
-    ).length
-    const guiasSemStatus = guias.filter((guia) =>
-      guia.status == null || String(guia.status).trim() === ''
-    ).length
-    return { agendaSemProfissional, guiasSemStatus }
-  }, [agenda, guias])
-
-  const chartData = useMemo(() => {
-    return Array.from({ length: 7 }, (_, index) => {
-      const date = new Date()
-      date.setHours(0, 0, 0, 0)
-      date.setDate(date.getDate() - (6 - index))
-      const key = dayKey(date)
-      const agendaDia = agenda.filter((row) => dayKey(row.inicio) === key).length
-      const guiasDia = guias.filter((row) => dayKey(row.created_at) === key)
-      const valor = guiasDia.reduce((sum, row) => sum + Number(row.valor_total || 0), 0) / 1000
-      return {
-        dia: date.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('.', ''),
-        atendimentos: agendaDia,
-        guias: guiasDia.length,
-        valor: Number(valor.toFixed(1)),
-      }
-    })
-  }, [agenda, guias])
+  const chartData = useMemo(() => janela.dias.map(key => {
+    const date = new Date(key + 'T12:00:00Z')
+    const agendaDia = agenda.filter(row => dayKey(row.inicio) === key && row.status !== 'cancelado').length
+    const guiasDia = guias.filter(row => dayKey(row.created_at) === key && row.status !== 'cancelada')
+    const valor = guiasDia.reduce((sum, row) => sum + Number(row.valor_total || 0), 0) / 1000
+    return {
+      dia: date.toLocaleDateString('pt-BR', { timeZone: 'UTC', weekday: 'short', day: '2-digit', month: '2-digit' }).replace('.', ''),
+      atendimentos: agendaDia,
+      guias: guiasDia.length,
+      valor: Number(valor.toFixed(1)),
+    }
+  }), [agenda, guias, janela])
 
   const firstName = String(profile?.nome_completo || profile?.nome || 'Profissional').split(' ')[0]
 
@@ -160,9 +159,9 @@ export default function DashboardClinica() {
 
           <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
             {[
-              { label: 'Agenda hoje', value: loading || loadError ? '—' : (resumo?.agendaHoje || 0), icon: CalendarDays },
-              { label: 'Em atendimento', value: loading || loadError ? '—' : (resumo?.atendimentosAbertos || 0), icon: Stethoscope },
-              { label: 'Guias prontas', value: loading || loadError ? '—' : (resumo?.guiasProntas || 0), icon: CheckCircle2 },
+              { label: 'Agenda hoje', value: carregando || loadError ? '—' : (resumo?.agendaHoje || 0), icon: CalendarDays },
+              { label: 'Em atendimento', value: carregando || loadError ? '—' : (resumo?.atendimentosAbertos || 0), icon: Stethoscope },
+              { label: 'Guias prontas', value: carregando || loadError ? '—' : (resumo?.guiasProntas || 0), icon: CheckCircle2 },
             ].map(({ label, value, icon: Icon }) => (
               <div key={label} className="rounded-2xl border border-white/20 bg-white/12 p-4 backdrop-blur-md">
                 <div className="flex items-center justify-between gap-3">
@@ -176,7 +175,7 @@ export default function DashboardClinica() {
         </div>
       </section>
 
-      {loading ? (
+      {carregando ? (
         <ClinicPanel><ClinicLoading label="Carregando indicadores clínicos..." /></ClinicPanel>
       ) : loadError ? (
         <ClinicPanel title="Não foi possível carregar o painel clínico">
@@ -201,11 +200,11 @@ export default function DashboardClinica() {
                 <Link to="/clinica/agenda" className="text-xs font-semibold text-[#0757f2]">Analisar agenda →</Link>
               </div>
             </ClinicPanel>
-            <ClinicPanel title="Faturamento pendente" description="Guias ainda não canceladas que precisam de acompanhamento." icon={FileText}>
+            <ClinicPanel title="Faturamento pendente" description="Guias em rascunho, com pendências ou prontas para lote." icon={FileText}>
               <div className="flex items-end justify-between gap-3">
                 <div>
-                  <p className="text-3xl font-extrabold tracking-tight text-slate-900">{guiasAbertas.length}</p>
-                  <p className="mt-1 text-xs text-slate-500">guias não canceladas</p>
+                  <p className="text-3xl font-extrabold tracking-tight text-slate-900">{(resumo?.guiasPendentes || 0) + (resumo?.guiasProntas || 0)}</p>
+                  <p className="mt-1 text-xs text-slate-500">guias antes da formação de lote</p>
                 </div>
                 <Link to="/clinica/faturamento-tiss" className="text-xs font-semibold text-[#0757f2]">Acompanhar guias →</Link>
               </div>
@@ -242,8 +241,8 @@ export default function DashboardClinica() {
                   <FileText className="h-4 w-4" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-2xl font-extrabold text-slate-900">{pontosAtencao.guiasSemStatus}</p>
-                  <p className="text-xs leading-5 text-slate-600">Guias sem status informado</p>
+                  <p className="text-2xl font-extrabold text-slate-900">{pontosAtencao.guiasPendentes}</p>
+                  <p className="text-xs leading-5 text-slate-600">Guias em rascunho ou com pendências</p>
                   <Link to="/clinica/faturamento-tiss" className="mt-1 inline-block text-xs font-semibold text-[#0757f2]">Revisar faturamento →</Link>
                 </div>
               </div>
@@ -253,7 +252,7 @@ export default function DashboardClinica() {
           <section className="grid gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(330px,0.75fr)]">
             <ClinicPanel
               title="Fluxo operacional"
-              description="Atendimentos, guias geradas e valor faturável dos últimos 7 dias."
+              description="Agendamentos e guias não canceladas geradas nos últimos 7 dias."
               icon={BarChart3}
               action={<span className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600">Últimos 7 dias</span>}
             >
@@ -265,9 +264,9 @@ export default function DashboardClinica() {
                     <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
                     <Tooltip />
                     <Legend iconType="circle" wrapperStyle={{ fontSize: 11 }} />
-                    <Bar dataKey="atendimentos" name="Atendimentos" fill="#2f80ed" radius={[4,4,0,0]} maxBarSize={18} />
+                    <Bar dataKey="atendimentos" name="Agendamentos" fill="#2f80ed" radius={[4,4,0,0]} maxBarSize={18} />
                     <Bar dataKey="guias" name="Guias geradas" fill="#635bdf" radius={[4,4,0,0]} maxBarSize={18} />
-                    <Bar dataKey="valor" name="Valor faturável (R$ mil)" fill="#25b57a" radius={[4,4,0,0]} maxBarSize={18} />
+                    <Bar dataKey="valor" name="Valor das guias (R$ mil)" fill="#25b57a" radius={[4,4,0,0]} maxBarSize={18} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>

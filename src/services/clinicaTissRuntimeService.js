@@ -1,3 +1,4 @@
+import { listarPorIdClinica, janelaDashboardClinica } from '../lib/clinica/consultasClinica.js'
 import { buscarItensComerciaisPorDataClinica } from './clinicaContratosService'
 import { supabase } from '../lib/supabase/client'
 import { construirDatasMesmoMes, construirSessoesPersonalizadas } from '../lib/clinica/agendaMultipleDates'
@@ -2808,7 +2809,25 @@ export async function registrarAnexoClinicaMetadata({
 }
 
 
-export async function obterResumoClinica({ tenantId, unidadeId = null }) {
+// O gráfico lê apenas a janela visível; a lista é uma prévia, nunca um total.
+export async function listarDadosDashboardClinica({ tenantId, unidadeId = null, janela = janelaDashboardClinica() }) {
+  if (!tenantId) return { agenda: [], guias: [], guiasAbertas: [] }
+  const unidade = query => unidadeId ? query.eq('unidade_id', unidadeId) : query
+  const [agenda, guias, abertas] = await Promise.all([
+    listarAgendaClinica({ tenantId, unidadeId, inicio: janela.inicio, fim: janela.fim }),
+    listarPorIdClinica(() => unidade(supabase.from('clinica_guias_tiss')
+      .select('id,created_at,status,valor_total').eq('tenant_id', tenantId)
+      .gte('created_at', janela.inicio).lt('created_at', janela.fim))),
+    unidade(supabase.from('clinica_tiss_fila_faturamento')
+      .select('id,numero_guia_prestador,paciente_nome,convenio_nome,status')
+      .eq('tenant_id', tenantId).in('status', ['rascunho','pendencia','pronta_envio'])
+      .order('created_at', { ascending: false }).order('id', { ascending: true }).limit(5)),
+  ])
+  if (abertas.error) throw clinicRuntimeError(abertas.error)
+  return { agenda, guias, guiasAbertas: abertas.data || [] }
+}
+
+export async function obterResumoClinica({ tenantId, unidadeId = null, janela = janelaDashboardClinica() }) {
   if (!tenantId) return {
     pacientes: 0,
     agendaHoje: 0,
@@ -2819,9 +2838,7 @@ export async function obterResumoClinica({ tenantId, unidadeId = null }) {
     valorProntoFaturar: 0,
   }
 
-  const hoje = new Date()
-  const inicioDia = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()).toISOString()
-  const fimDia = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + 1).toISOString()
+  const { inicioDia, fimDia } = janela
 
   const unidade = (query) => unidadeId ? query.eq('unidade_id', unidadeId) : query
 
@@ -2840,12 +2857,12 @@ export async function obterResumoClinica({ tenantId, unidadeId = null }) {
     unidade(supabase.from('clinica_guias_tiss').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).in('status', ['rascunho','pendencia'])),
     unidade(supabase.from('clinica_guias_tiss').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('status', 'pronta_envio')),
     unidade(supabase.from('clinica_lotes_tiss').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).in('status', ['rascunho','pronto_envio','enviado','protocolado'])),
-    unidade(supabase.from('clinica_guias_tiss').select('valor_total').eq('tenant_id', tenantId).eq('status', 'pronta_envio')),
+    listarPorIdClinica(() => unidade(supabase.from('clinica_guias_tiss').select('id,valor_total').eq('tenant_id', tenantId).eq('status', 'pronta_envio'))),
   ])
 
   const firstError = [
     pacientesResult, agendaResult, atendimentosResult, guiasPendentesResult,
-    guiasProntasResult, lotesResult, valoresResult,
+    guiasProntasResult, lotesResult,
   ].find((result) => result.error)?.error
   if (firstError) throw clinicRuntimeError(firstError)
 
@@ -2856,6 +2873,6 @@ export async function obterResumoClinica({ tenantId, unidadeId = null }) {
     guiasPendentes: guiasPendentesResult.count || 0,
     guiasProntas: guiasProntasResult.count || 0,
     lotesAbertos: lotesResult.count || 0,
-    valorProntoFaturar: (valoresResult.data || []).reduce((total, guia) => total + Number(guia.valor_total || 0), 0),
+    valorProntoFaturar: valoresResult.reduce((total, guia) => total + Number(guia.valor_total || 0), 0),
   }
 }
