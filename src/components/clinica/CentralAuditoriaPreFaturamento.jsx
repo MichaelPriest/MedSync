@@ -2,6 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, CheckCircle2, FileSearch, RefreshCw, Search, Download } from 'lucide-react'
 import { ClinicLoading, ClinicMetricCard, ClinicStatusBadge, clinicFieldClass, clinicSecondaryButtonClass } from './ClinicUI'
 import ClinicDataTable from './ClinicDataTable'
+import TratamentoAuditoriaGuia from './TratamentoAuditoriaGuia'
+import { consultarTratamentosAuditoria } from '../../services/clinicaAuditoriaTratamentoService'
+import { SITUACOES_TRATAMENTO, situacaoTratamentoAuditoria, rotuloTratamentoAuditoria } from '../../lib/clinica/auditoriaTratamento.js'
 import { consultarAuditoriaClinica, conferirPrecosAuditoriaClinica, conferirAnexosAuditoriaClinica, conferirAutorizacaoAuditoriaClinica, conferirCboAuditoriaClinica, conferirDocumentaisAuditoriaClinica } from '../../services/clinicaAuditoriaService'
 import { conferirChecklistDocumental, CATEGORIAS_ANEXOS_AUDITORIA, ESCOPOS_ANEXOS_AUDITORIA } from '../../lib/clinica/auditoriaDocumentos.js'
 import { resumirAuditoria, avaliarAutorizacaoAuditoria, consolidarAuditoria, periodoExecucaoAuditoria, resumirPrecosAuditoria, conferirItensAutorizacaoAuditoria, resumirCategoriasAuditoria, montarExportacaoAuditoria, montarWorkbookAuditoria, prioridadeAuditoria, rotuloPrioridadeAuditoria, ordenarPrioridadeAuditoria } from '../../lib/clinica/auditoriaPreFaturamento.js'
@@ -124,6 +127,10 @@ export default function CentralAuditoriaPreFaturamento({ tenantId, unidadeId, pa
   const [visao, setVisao] = useState('guias')
   const [exportando, setExportando] = useState(false)
   const [erroExportacao, setErroExportacao] = useState('')
+  const [filtroTratamento,setFiltroTratamento]=useState('')
+  const [tratamentos,setTratamentos]=useState(null)
+  const [erroTratamentos,setErroTratamentos]=useState('')
+  const [revisaoTratamento,setRevisaoTratamento]=useState(0)
   useEffect(() => {
     let ativo = true
     setLoading(true); setErro(''); setRegistros([]); setDetalheId(null)
@@ -132,12 +139,21 @@ export default function CentralAuditoriaPreFaturamento({ tenantId, unidadeId, pa
     }).catch(error => { if (ativo) setErro(error.message || 'Falha na consulta de auditoria.') }).finally(() => { if (ativo) setLoading(false) })
     return () => { ativo = false }
   }, [tenantId, unidadeId, pacienteId, revisao, incluirHistorico])
-  const filtrados = useMemo(() => ordenarPrioridadeAuditoria(registros.filter(r => {
+  useEffect(()=>{
+    let ativo=true
+    setTratamentos(null);setErroTratamentos('')
+    if(!loading&&!erro&&registros.length) consultarTratamentosAuditoria({tenantId,registros,ativo:()=>ativo})
+      .then(rows=>{if(ativo)setTratamentos(rows)})
+      .catch(()=>{if(ativo)setErroTratamentos('Tratamento não consultado. Verifique a disponibilidade da atualização do banco ou tente atualizar.')})
+    return ()=>{ativo=false}
+  },[tenantId,loading,erro,registros,revisaoTratamento])
+  const registrosComTratamento=tratamentos||registros
+  const filtrados = useMemo(() => ordenarPrioridadeAuditoria(registrosComTratamento.filter(r => {
     const g = r.guia
-    return (!prioridade||prioridadeAuditoria(r)===prioridade) && (filtro==='todos'||r.situacao===filtro) && (!categoria||r.alertas.some(a=>a.categoria===categoria)) &&
+    return (!filtroTratamento||situacaoTratamentoAuditoria(r)===filtroTratamento) && (!prioridade||prioridadeAuditoria(r)===prioridade) && (filtro==='todos'||r.situacao===filtro) && (!categoria||r.alertas.some(a=>a.categoria===categoria)) &&
       (!operadora||g.convenio_nome===operadora) && (!periodo||periodoExecucaoAuditoria(r.itens)===periodo) &&
       (!busca.trim() || [g.numero_guia_prestador,g.paciente_nome,g.convenio_nome].join(' ').toLocaleLowerCase('pt-BR').includes(busca.trim().toLocaleLowerCase('pt-BR')))
-  })), [registros,filtro,categoria,operadora,busca,periodo,prioridade])
+  })), [registrosComTratamento,filtro,categoria,operadora,busca,periodo,prioridade,filtroTratamento])
   const resumo = useMemo(() => resumirAuditoria(filtrados), [filtrados])
   const grupos = useMemo(()=>consolidarAuditoria(filtrados),[filtrados])
   const categoriasResumo = useMemo(()=>resumirCategoriasAuditoria(filtrados),[filtrados])
@@ -154,12 +170,13 @@ export default function CentralAuditoriaPreFaturamento({ tenantId, unidadeId, pa
   const detalhe = filtrados.find(r=>r.guia.id===detalheId)
   return <div className="space-y-4 p-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><h2 className="text-lg font-bold">Central de Auditoria Pré-Faturamento</h2><p className="text-xs text-slate-500">Guias abertas da unidade selecionada. Consulta de apoio; não libera, altera valores ou transmite guias.</p></div>
+      <div><h2 className="text-lg font-bold">Central de Auditoria Pré-Faturamento</h2><p className="text-xs text-slate-500">Guias abertas da unidade selecionada. Consulta e acompanhamento; não libera, altera valores ou transmite guias.</p></div>
       <div className="flex flex-wrap gap-2">
         <button type="button" disabled={loading||exportando||Boolean(erro)||!filtrados.length} className={clinicSecondaryButtonClass} onClick={exportar}><Download className="h-4 w-4"/>{exportando?'Exportando…':'Exportar Excel'}</button>
         <button type="button" disabled={loading||exportando} className={clinicSecondaryButtonClass} onClick={()=>{setLoading(true);setRevisao(v=>v+1)}}><RefreshCw className="h-4 w-4"/>Atualizar análise</button>
       </div>
     </div>
+    {erroTratamentos&&<p role="alert" className="text-xs text-amber-700">{erroTratamentos} A auditoria inicial permanece disponível.</p>}
     {erroExportacao&&<p role="alert" className="text-sm text-rose-700">{erroExportacao}</p>}
     <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={incluirHistorico} disabled={loading} onChange={e=>{setLoading(true);setIncluirHistorico(e.target.checked)}}/> Cruzar com guias enviadas ou enviadas em lote</label>
     <p className="text-xs text-slate-500">{incluirHistorico?'Consulta histórica ativada para o escopo das guias abertas.':'Consulta histórica desativada. Ative para conferir possíveis cobranças anteriores.'}</p>
@@ -167,6 +184,7 @@ export default function CentralAuditoriaPreFaturamento({ tenantId, unidadeId, pa
       <div className="grid gap-2 md:grid-cols-3 xl:grid-cols-6">
         <input aria-label="Buscar guia" placeholder="Guia, paciente, convênio" className={clinicFieldClass} value={busca} onChange={e=>setBusca(e.target.value)}/>
         <select aria-label="Situação" className={clinicFieldClass} value={filtro} onChange={e=>setFiltro(e.target.value)}><option value="todos">Todas as situações</option>{Object.entries(status).map(([k,v])=><option key={k} value={k}>{v[0]}</option>)}</select>
+        <select aria-label="Tratamento" className={clinicFieldClass} value={filtroTratamento} onChange={e=>setFiltroTratamento(e.target.value)}><option value="">Todos os tratamentos</option>{Object.entries(SITUACOES_TRATAMENTO).map(([k,v])=><option key={k} value={k}>{v}</option>)}<option value="indisponivel">Não consultado</option></select>
         <select aria-label="Prioridade de revisão" className={clinicFieldClass} value={prioridade} onChange={e=>setPrioridade(e.target.value)}><option value="">Todas as prioridades</option>{['alta','revisao','sem_alerta'].map(p=><option key={p} value={p}>{rotuloPrioridadeAuditoria(p)}</option>)}</select>
         <select aria-label="Categoria" className={clinicFieldClass} value={categoria} onChange={e=>setCategoria(e.target.value)}><option value="">Todas as categorias</option>{[...new Set(registros.flatMap(r=>r.alertas.map(a=>a.categoria)))].sort().map(c=><option key={c}>{c}</option>)}</select>
         <select aria-label="Convênio" className={clinicFieldClass} value={operadora} onChange={e=>setOperadora(e.target.value)}><option value="">Todos os convênios</option>{[...new Set(registros.map(r=>r.guia.convenio_nome).filter(Boolean))].sort().map(c=><option key={c}>{c}</option>)}</select>
@@ -211,11 +229,15 @@ export default function CentralAuditoriaPreFaturamento({ tenantId, unidadeId, pa
         {key:'guia',header:'Guia / paciente',cell:r=><div><strong>{r.guia.numero_guia_prestador || '—'}</strong><p className="text-xs">{r.guia.paciente_nome}</p><p className="text-xs text-slate-500">{r.guia.convenio_nome}</p></div>},
         {key:'prioridade',header:'Prioridade',sortable:false,cell:r=><ClinicStatusBadge tone={prioridadeAuditoria(r)==='alta'?'rose':prioridadeAuditoria(r)==='revisao'?'amber':'slate'}>{rotuloPrioridadeAuditoria(prioridadeAuditoria(r))}</ClinicStatusBadge>},
         {key:'situacao',header:'Auditoria',cell:r=><ClinicStatusBadge tone={status[r.situacao][1]}>{status[r.situacao][0]}</ClinicStatusBadge>},
+        {key:'tratamento',header:'Tratamento',sortable:false,cell:r=><div className="space-y-1 text-xs"><ClinicStatusBadge tone={situacaoTratamentoAuditoria(r)==='revisado'?'emerald':'slate'}>{rotuloTratamentoAuditoria(r)}</ClinicStatusBadge><p>{r.tratamento?.responsavel_nome||'—'}</p></div>},
         {key:'alertas',header:'Críticas iniciais',cell:r=><div className="space-y-1 whitespace-normal">{r.alertas.length?r.alertas.map((a,i)=><p key={i} className="text-xs"><strong>{a.categoria}:</strong> {a.mensagem}</p>):<span className="text-xs text-slate-500">Sem alerta nas regras iniciais; fontes ainda não conferidas.</span>}</div>},
         {key:'valor',header:'Valor da guia',cell:r=>money(r.guia.valor_total)},
         {key:'acoes',header:'Ações',sortable:false,cell:r=><div className="flex flex-wrap gap-2"><button type="button" className={clinicSecondaryButtonClass} onClick={()=>setDetalheId(r.guia.id)}>Detalhar</button><button type="button" className={clinicSecondaryButtonClass} onClick={()=>onAbrirGuia(r.guia,r.alertas[0]?.aba||'procedimentos')}>Abrir guia</button></div>},
       ]}/>
-      {detalhe && <EvidenciasGuia key={detalhe.guia.id} registro={detalhe} tenantId={tenantId}/>}
+      {detalhe && <>
+        <TratamentoAuditoriaGuia key={tenantId+':'+detalhe.guia.id} tenantId={tenantId} guiaId={detalhe.guia.id} onSalvo={()=>setRevisaoTratamento(v=>v+1)}/>
+        <EvidenciasGuia key={detalhe.guia.id} registro={detalhe} tenantId={tenantId}/>
+      </>}
       </>}
       <p className="text-xs text-slate-500">Prioridade é uma ordem operacional pelas críticas iniciais, não probabilidade de glosa. Sem alerta inicial não significa guia homologada. Coincidências exigem beneficiário, horário e executante identificados; o histórico inclui somente situações enviada/enviada em lote quando ativado. XSD, regras documentais e consumo de saldo exigem conferência.</p>
     </>}

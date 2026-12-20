@@ -333,7 +333,7 @@ test('prioridade operacional ordena pendências e histórico antes das revisões
   const entrada=[sem,rev,hist,pend]
   assert.deepEqual(ordenarPrioridadeAuditoria(entrada).map(r=>r.guia.id),['hist','pend','rev','sem'])
   assert.deepEqual(entrada.map(r=>prioridadeAuditoria(r)),['sem_alerta','revisao','alta','alta'])
-  assert.equal(montarExportacaoAuditoria([hist]).Guias[1].at(-1),'Prioritária')
+  assert.equal(montarExportacaoAuditoria([hist]).Guias[1][9],'Prioritária')
 })
 test('checklist integrado ao contrato e fonte completa de anexos com escopo paciente e tenant',()=>{
   const pagina=readFileSync(new URL('../src/pages/app/clinica/ContratosTabelasClinica.jsx',import.meta.url),'utf8')
@@ -345,4 +345,34 @@ test('checklist integrado ao contrato e fonte completa de anexos com escopo paci
   assert.match(runtime,/if \(auditoriaCompleta\) \{/)
   assert.match(runtime,/listarPorIdClinica\(\(\)=>supabase.from\('clinica_anexos'\).*eq\('tenant_id',tenantId\).eq\('paciente_id',pacienteId\)/)
   assert.match(runtime,/Não foi possível confirmar todos os atendimentos de origem do paciente/)
+})
+
+test('tratamento não consultado é distinto de pendente e de revisão, sem ocultar críticas',async()=>{
+  const {validarTratamentoAuditoria,situacaoTratamentoAuditoria,rotuloTratamentoAuditoria}=await import('../src/lib/clinica/auditoriaTratamento.js')
+  assert.equal(situacaoTratamentoAuditoria(registro('a')),'indisponivel')
+  assert.equal(situacaoTratamentoAuditoria({...registro('a'),tratamentoConsultado:true}),'pendente')
+  const r={...registro('a',{...procedimento,quantidade:0}),tratamentoConsultado:true,tratamento:{situacao:'revisado',responsavel_nome:'Responsável teste'}}
+  assert.equal(rotuloTratamentoAuditoria(r),'Revisado')
+  assert.equal(r.situacao,'pendencia')
+  assert.equal(prioridadeAuditoria(r),'alta')
+  const row=montarExportacaoAuditoria([r]).Guias[1]
+  assert.equal(row[10],'Revisado')
+  assert.equal(row[11],'Responsável teste')
+  assert.deepEqual(validarTratamentoAuditoria({situacao:'em_tratamento',responsavelId:'id',justificativa:'  Conferir  '}),{situacao:'em_tratamento',responsavelId:'id',justificativa:'Conferir'})
+  assert.throws(()=>validarTratamentoAuditoria({situacao:'revisado',justificativa:'teste'}))
+  assert.throws(()=>validarTratamentoAuditoria({situacao:'liberada',justificativa:'teste'}))
+  assert.throws(()=>validarTratamentoAuditoria({situacao:'pendente',justificativa:' '}))
+})
+test('tratamento usa trilha append-only, verificação de versão e escopo; não atualiza guia',()=>{
+  const sql=readFileSync(new URL('../supabase/migrations/20261220210000_clinica_auditoria_tratamentos.sql',import.meta.url),'utf8')
+  const svc=readFileSync(new URL('../src/services/clinicaAuditoriaTratamentoService.js',import.meta.url),'utf8')
+  const ui=readFileSync(new URL('../src/components/clinica/TratamentoAuditoriaGuia.jsx',import.meta.url),'utf8')
+  assert.match(sql,/p_evento_esperado is distinct from v_ultimo.id/)
+  assert.match(sql,/for update/)
+  assert.match(sql,/p.tenant_id=p_tenant_id/)
+  assert.match(sql,/insert into public.clinica_guia_eventos/)
+  assert.doesNotMatch(sql,/update public.clinica_guias_tiss|update public.clinica_guia_eventos|delete from public.clinica_guia_eventos/i)
+  assert.match(svc,/i\+=100/)
+  assert.match(svc,/clinica_registrar_tratamento_auditoria/)
+  assert.match(ui,/não resolve críticas, não libera a guia/)
 })

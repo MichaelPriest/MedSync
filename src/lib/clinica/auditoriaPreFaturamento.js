@@ -1,3 +1,4 @@
+import { rotuloTratamentoAuditoria } from './auditoriaTratamento.js'
 import { diaClinica } from './consultasClinica.js'
 import { codigoUnidadeTiss60 } from '../../utils/clinicaDadosDespesa.js'
 
@@ -296,11 +297,11 @@ const rotuloAuditoria={pendencia:'Pendências',revisao:'Revisão sugerida',sem_a
 // Exportação minimizada: não inclui paciente, carteirinha, senha, anexos,
 // metadados brutos ou referências de autorização.
 export function montarExportacaoAuditoria(registros,{incluirHistorico=false,geradoEm=''}={}) {
-  const guias=[['Guia prestador','Unidade','Convênio','Lote','Período execução','Situação','Valor guia (R$)','Críticas iniciais','Guias anteriores coincidentes','Prioridade de revisão']]
+  const guias=[['Guia prestador','Unidade','Convênio','Lote','Período execução','Situação','Valor guia (R$)','Críticas iniciais','Guias anteriores coincidentes','Prioridade de revisão','Tratamento','Responsável']]
   const alertas=[['Guia prestador','Convênio','Categoria','Nível','Crítica']]
   for(const r of registros){
     const g=r.guia
-    guias.push([clean(g.numero_guia_prestador),clean(g.unidade_nome||g.unidade_id),clean(g.convenio_nome),clean(g.numero_lote),periodoExecucaoAuditoria(r.itens),rotuloAuditoria[r.situacao]||r.situacao,Number.isFinite(centavos(g.valor_total))?centavos(g.valor_total)/100:null,r.alertas.length,incluirHistorico?(r.historicoDuplicidades?.total||0):'Não consultado',rotuloPrioridadeAuditoria(prioridadeAuditoria(r))])
+    guias.push([clean(g.numero_guia_prestador),clean(g.unidade_nome||g.unidade_id),clean(g.convenio_nome),clean(g.numero_lote),periodoExecucaoAuditoria(r.itens),rotuloAuditoria[r.situacao]||r.situacao,Number.isFinite(centavos(g.valor_total))?centavos(g.valor_total)/100:null,r.alertas.length,incluirHistorico?(r.historicoDuplicidades?.total||0):'Não consultado',rotuloPrioridadeAuditoria(prioridadeAuditoria(r)),rotuloTratamentoAuditoria(r),r.tratamentoConsultado?clean(r.tratamento?.responsavel_nome):''])
     for(const a of r.alertas) alertas.push([clean(g.numero_guia_prestador),clean(g.convenio_nome),clean(a.categoria),a.nivel==='pendencia'?'Pendência':'Revisão',clean(a.mensagem)])
   }
   const consolidado=[['Unidade','Convênio','Lote','Período execução','Guias','Pendências','Revisão','Sem alerta inicial','Valor total (R$)','Valor com pendências (R$)','Guias com coincidência histórica'],
