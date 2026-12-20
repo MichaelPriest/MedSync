@@ -1,6 +1,6 @@
 import { supabase } from '../lib/supabase/client'
 import { listarPorIdClinica, mapearComLimiteClinica } from '../lib/clinica/consultasClinica.js'
-import { montarAuditoriaGuia, compararPrecoAuditoria, STATUS_AUDITAVEIS } from '../lib/clinica/auditoriaPreFaturamento.js'
+import { montarAuditoriaGuia, compararPrecoAuditoria, marcarDuplicidadesEntreGuias, conferirCboAuditoria, conferirRegrasDocumentaisAuditoria, STATUS_AUDITAVEIS } from '../lib/clinica/auditoriaPreFaturamento.js'
 import { avaliarPendenciasGuia, precificarLancamentoClinica, listarAnexosGuiaClinica } from './clinicaTissRuntimeService'
 
 export async function consultarAuditoriaClinica({ tenantId, unidadeId = null, pacienteId = null, ativo = () => true }) {
@@ -13,14 +13,19 @@ export async function consultarAuditoriaClinica({ tenantId, unidadeId = null, pa
   })
   const itensPorGuia = new Map(guias.map(g => [g.id, []]))
   const ids = [...itensPorGuia.keys()]
+  const identidades = new Map()
   // Lotes limitados por ID, paginados inclusive quando uma guia tem muitos itens.
   for (let i = 0; i < ids.length && ativo(); i += 100) {
     const lote = ids.slice(i, i + 100)
-    const itens = await listarPorIdClinica(() => supabase.from('clinica_guia_itens').select('id,guia_id,sequencia,tipo_lancamento,codigo_tabela,codigo_procedimento,codigo_despesa,quantidade,unidade_medida,data_execucao,profissional_id,valor_total,reducao_acrescimo,metadata').eq('tenant_id', tenantId).in('guia_id', lote))
+    const itens = await listarPorIdClinica(() => supabase.from('clinica_guia_itens').select('id,guia_id,sequencia,tipo_lancamento,codigo_tabela,codigo_procedimento,codigo_despesa,quantidade,unidade_medida,data_execucao,profissional_id,cbo,valor_total,reducao_acrescimo,metadata').eq('tenant_id', tenantId).in('guia_id', lote))
     for (const item of itens) itensPorGuia.get(item.guia_id)?.push(item)
+    if (!ativo()) return []
+    const dados = await listarPorIdClinica(() => supabase.from('clinica_guias_tiss').select('id,tenant_id,unidade_id,convenio_id,beneficiario_id').eq('tenant_id', tenantId).in('id', lote))
+    for (const g of dados) identidades.set(g.id,g)
+    if (lote.some(id=>!identidades.has(id))) throw new Error('Não foi possível confirmar a identidade de todas as guias. Atualize a auditoria.')
   }
   if (!ativo()) return []
-  return guias.map(guia => montarAuditoriaGuia(guia, itensPorGuia.get(guia.id), avaliarPendenciasGuia))
+  return marcarDuplicidadesEntreGuias(guias.map(guia => montarAuditoriaGuia(guia, itensPorGuia.get(guia.id), avaliarPendenciasGuia)), identidades)
 }
 
 export async function conferirPrecosAuditoriaClinica({ tenantId, registro, ativo = () => true }) {
@@ -59,4 +64,21 @@ export async function conferirAutorizacaoAuditoriaClinica({ tenantId, registro }
   const itens = await listarPorIdClinica(() => supabase.from('clinica_autorizacao_itens').select('id,quantidade_autorizada,quantidade_utilizada,validade_ate,status').eq('tenant_id', tenantId).eq('autorizacao_id', auth.id))
   const { senha_autorizacao, ...dados } = auth
   return { ...dados, temSenha: Boolean(senha_autorizacao), itens }
+}
+
+export async function conferirCboAuditoriaClinica({ tenantId, registro }) {
+  const guia = registro.guia
+  if (!tenantId || guia.tenant_id !== tenantId) throw new Error('Guia fora da organização selecionada.')
+  if (!guia.convenio_id) return conferirCboAuditoria(guia,registro.itens,[])
+  // Mesma fonte do cadastro CBO por convênio, com paginação completa.
+  const regras = await listarPorIdClinica(() => supabase.from('clinica_convenio_cbo_codigos').select('id,tenant_id,convenio_id,unidade_id,cbo,codigo_tabela,codigo_tuss,ativo').eq('tenant_id',tenantId).eq('convenio_id',guia.convenio_id).eq('ativo',true))
+  return conferirCboAuditoria(guia,registro.itens,regras)
+}
+
+export async function conferirDocumentaisAuditoriaClinica({ tenantId, registro }) {
+  const guia = registro.guia
+  if (!tenantId || guia.tenant_id !== tenantId) throw new Error('Guia fora da organização selecionada.')
+  if (!guia.convenio_id) return []
+  const contratos = await listarPorIdClinica(() => supabase.from('clinica_contratos_precificacao').select('id,tenant_id,convenio_id,unidade_id,nome,status,vigencia_inicio,vigencia_fim,metadata').eq('tenant_id',tenantId).eq('convenio_id',guia.convenio_id).eq('status','ativo'))
+  return conferirRegrasDocumentaisAuditoria(guia,registro.itens,contratos)
 }

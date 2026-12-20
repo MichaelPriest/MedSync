@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { montarAuditoriaGuia, resumirAuditoria, compararPrecoAuditoria, avaliarAutorizacaoAuditoria } from '../src/lib/clinica/auditoriaPreFaturamento.js'
+import { montarAuditoriaGuia, resumirAuditoria, compararPrecoAuditoria, avaliarAutorizacaoAuditoria, marcarDuplicidadesEntreGuias, conferirCboAuditoria, conferirRegrasDocumentaisAuditoria } from '../src/lib/clinica/auditoriaPreFaturamento.js'
 
 const guia = { id:'g1', tipo_guia:'SP_SADT', valor_total: 2.71 }
 const item = { id:'i1', sequencia:1, codigo_procedimento:'90196031', codigo_tabela:'20', codigo_despesa:'02', tipo_lancamento:'outra_despesa', data_execucao:'2026-12-19T15:00:00Z', quantidade:1, unidade_medida:'001', valor_total:2.71, reducao_acrescimo:1 }
@@ -80,4 +80,51 @@ test('validade é histórica e saldo consumido não implica alerta', () => {
   assert.deepEqual(avaliarAutorizacaoAuditoria(auth,[item]),[])
   assert.ok(avaliarAutorizacaoAuditoria(auth,[{...item,data_execucao:'2026-12-21T10:00:00Z'}]).some(a=>a.includes('cobertura')))
   assert.ok(avaliarAutorizacaoAuditoria({...auth,itens:[{quantidade_autorizada:1,quantidade_utilizada:2}]},[item]).some(a=>a.includes('superior')))
+})
+
+const escopo = {tenant_id:'t1',unidade_id:'u1',convenio_id:'c1',beneficiario_id:'b1'}
+const aberta = id=>({...guia,...escopo,id,status:'rascunho'})
+const procedimento = {...item,tipo_lancamento:'procedimento',codigo_tabela:'22',codigo_despesa:null,profissional_id:'p1',cbo:'251510'}
+const registro = (id,i=procedimento,g={})=>montarAuditoriaGuia({...aberta(id),...g},[i],validar)
+
+test('duplicidade entre guias abertas: horários equivalentes e valores diferentes ainda geram revisão',()=>{
+  const a=registro('a'), b=registro('b',{...procedimento,data_execucao:'2026-12-19T12:00:00-03:00',valor_total:3},{valor_total:3})
+  const r=marcarDuplicidadesEntreGuias([a,b],new Map([['a',escopo],['b',escopo]]))
+  assert.ok(r.every(x=>x.situacao==='revisao' && x.alertas.some(y=>y.categoria==='Duplicidade')))
+  assert.equal(a.alertas.length,0)
+})
+test('duplicidades não cruzam tenant, unidade, convênio, beneficiário, executante ou horário',()=>{
+  for(const campo of Object.keys(escopo)){
+    const r=marcarDuplicidadesEntreGuias([registro('a'),registro('b')],new Map([['a',escopo],['b',{...escopo,[campo]:'outro'}]]))
+    assert.ok(r.every(x=>!x.alertas.some(y=>y.categoria==='Duplicidade')))
+  }
+  for(const i of [{...procedimento,profissional_id:null},{...procedimento,profissional_id:'p2'},{...procedimento,data_execucao:'2026-12-19T16:00:00Z'},{...procedimento,data_execucao:'2026-12-19'}]){
+    assert.ok(marcarDuplicidadesEntreGuias([registro('a'),registro('b',i)],new Map([['a',escopo],['b',escopo]])).every(x=>!x.alertas.some(y=>y.categoria==='Duplicidade')))
+  }
+})
+test('duplicidade não inclui guias canceladas, não rebaixa pendências e não cruza identidade ausente',()=>{
+  const ids=new Map([['a',escopo],['b',escopo]])
+  assert.ok(marcarDuplicidadesEntreGuias([registro('a'),registro('b',procedimento,{status:'cancelada'})],ids).every(x=>!x.alertas.some(y=>y.categoria==='Duplicidade')))
+  const r=marcarDuplicidadesEntreGuias([registro('a',procedimento,{valor_total:20}),registro('b')],ids)
+  assert.equal(r[0].situacao,'pendencia')
+  assert.equal(r[1].situacao,'revisao')
+  assert.ok(marcarDuplicidadesEntreGuias([registro('a'),registro('b')],new Map([['a',escopo],['b',{...escopo,beneficiario_id:null}]])).every(x=>!x.alertas.some(y=>y.categoria==='Duplicidade')))
+})
+test('CBO compara código e tabela exatos, unidade ou geral, sem inferir falta de cobertura',()=>{
+  const regra={...escopo,ativo:true,codigo_tabela:'22',codigo_tuss:procedimento.codigo_procedimento,cbo:'251510'}
+  const g=aberta('a')
+  assert.equal(conferirCboAuditoria(g,[procedimento],[regra])[0].situacao,'corresponde')
+  assert.equal(conferirCboAuditoria(g,[{...procedimento,cbo:'123456'}],[regra])[0].situacao,'revisar')
+  assert.equal(conferirCboAuditoria(g,[{...procedimento,cbo:null}],[regra])[0].situacao,'sem_cbo')
+  assert.equal(conferirCboAuditoria(g,[procedimento],[{...regra,unidade_id:'outra'},{...regra,ativo:false},{...regra,codigo_tabela:'00'}])[0].situacao,'sem_referencia')
+  assert.equal(conferirCboAuditoria(g,[procedimento],[{...regra,unidade_id:null}])[0].situacao,'corresponde')
+  assert.deepEqual(conferirCboAuditoria(g,[item],[regra]),[])
+})
+test('regras documentais respeitam vigência histórica, escopo, atividade e apresentam candidatos sem escolher',()=>{
+  const contrato={...escopo,id:'ct',nome:'Contrato',status:'ativo',vigencia_inicio:'2026-12-01',vigencia_fim:'2026-12-19',metadata:{regras_contratuais:[{codigo:'A',regra:'Conferir documento'},{codigo:'B',regra:'Inativa',ativo:false}]}}
+  const r=conferirRegrasDocumentaisAuditoria(aberta('a'),[procedimento],[contrato,{...contrato,id:'geral',unidade_id:null},{...contrato,id:'futuro',vigencia_inicio:'2026-12-20'},{...contrato,id:'outra',tenant_id:'t2'},{...contrato,id:'inativo',status:'inativo'}])
+  assert.deepEqual(r.map(c=>c.id),['ct','geral'])
+  assert.deepEqual(r[0].dias,['2026-12-19'])
+  assert.deepEqual(r[0].regras.map(x=>x.codigo),['A'])
+  assert.deepEqual(conferirRegrasDocumentaisAuditoria(aberta('a'),[],[contrato]),[])
 })

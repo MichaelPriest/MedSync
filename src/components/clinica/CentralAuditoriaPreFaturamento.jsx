@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, CheckCircle2, FileSearch, RefreshCw, Search } from 'lucide-react'
 import { ClinicLoading, ClinicMetricCard, ClinicStatusBadge, clinicFieldClass, clinicSecondaryButtonClass } from './ClinicUI'
 import ClinicDataTable from './ClinicDataTable'
-import { consultarAuditoriaClinica, conferirPrecosAuditoriaClinica, conferirAnexosAuditoriaClinica, conferirAutorizacaoAuditoriaClinica } from '../../services/clinicaAuditoriaService'
+import { consultarAuditoriaClinica, conferirPrecosAuditoriaClinica, conferirAnexosAuditoriaClinica, conferirAutorizacaoAuditoriaClinica, conferirCboAuditoriaClinica, conferirDocumentaisAuditoriaClinica } from '../../services/clinicaAuditoriaService'
 import { resumirAuditoria, avaliarAutorizacaoAuditoria } from '../../lib/clinica/auditoriaPreFaturamento.js'
 
 const money = v => Number(v ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -19,14 +19,14 @@ function EvidenciasGuia({ tenantId, registro }) {
     setDados(null)
     const args = { tenantId, registro, ativo: () => ativo }
     Promise.allSettled([
-      conferirPrecosAuditoriaClinica(args), conferirAnexosAuditoriaClinica(args), conferirAutorizacaoAuditoriaClinica(args),
+      conferirPrecosAuditoriaClinica(args), conferirAnexosAuditoriaClinica(args), conferirAutorizacaoAuditoriaClinica(args), conferirCboAuditoriaClinica(args), conferirDocumentaisAuditoriaClinica(args),
     ]).then(res => { if (ativo) setDados(res) })
     return () => { ativo = false }
   }, [tenantId, registro, revisao])
   const erro = r => r?.status === 'rejected' ? 'Não foi possível conferir esta fonte. ' + (r.reason?.message || '') : ''
   return <div className="space-y-3 rounded-xl border border-slate-200 p-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <div><h3 className="text-sm font-bold">Conferência detalhada da guia {registro.guia.numero_guia_prestador}</h3><p className="text-xs text-slate-500">Preço por data de execução, autorização vinculada e anexos existentes.</p></div>
+      <div><h3 className="text-sm font-bold">Conferência detalhada da guia {registro.guia.numero_guia_prestador}</h3><p className="text-xs text-slate-500">Preço por execução, autorização, CBO e documentos contratuais.</p></div>
       <button type="button" disabled={revisao > 0 && !dados} onClick={() => setRevisao(v => v + 1)} className={clinicSecondaryButtonClass}><Search className="h-4 w-4"/>Conferir fontes</button>
     </div>
     {revisao > 0 && !dados && <ClinicLoading label="Consultando fontes da guia..."/>}
@@ -47,11 +47,26 @@ function EvidenciasGuia({ tenantId, registro }) {
         </div> : <p className="text-xs">Sem vínculo explícito. Confirme se a operadora exige autorização.</p>}
       </section>
       <section className="space-y-1 border-t pt-3">
+        <h4 className="text-sm font-semibold">CBO por procedimento</h4>
+        <p className="text-xs text-slate-500">Referência cadastral atual do convênio e unidade; não confirma cobertura ou autorização histórica.</p>
+        {erro(dados[3]) ? <p role="alert" className="text-sm text-rose-700">{erro(dados[3])}</p> : dados[3].value.length ? dados[3].value.map(r => <div key={r.item.id} className="flex flex-wrap items-center gap-2 rounded-lg border p-2 text-xs">
+          <strong>{r.item.codigo_tabela}/{r.item.codigo_procedimento}</strong><span>CBO lançado: {r.item.cbo || '—'}</span><span>Referências: {r.cbos.join(', ') || '—'}</span>
+          <ClinicStatusBadge tone={['sem_cbo','revisar'].includes(r.situacao)?'amber':'slate'}>{{corresponde:'Correspondência cadastrada',sem_referencia:'Sem referência cadastrada',sem_cbo:'Conferir CBO ausente',revisar:'Conferir divergência'}[r.situacao]}</ClinicStatusBadge>
+        </div>) : <p className="text-xs">Sem procedimentos para comparar.</p>}
+      </section>
+      <section className="space-y-1 border-t pt-3">
         <h4 className="text-sm font-semibold">Documentos</h4>
         {erro(dados[1]) ? <p role="alert" className="text-sm text-rose-700">{erro(dados[1])}</p> : <>
           <p className="text-xs">{dados[1].value.length} anexo(s) localizado(s). Confira as exigências específicas do contrato.</p>
           {dados[1].value.map(a => <p key={a.id} className="text-xs">{a.categoria || 'Documento'} · {a.nome_arquivo}</p>)}
         </>}
+        <h4 className="pt-3 text-sm font-semibold">Condições documentais cadastradas</h4>
+        <p className="text-xs text-slate-500">Contratos atualmente ativos com vigência nas datas executadas. Confira a aplicabilidade das regras, inclusive quando há mais de um contrato. As condições não são bloqueios automáticos.</p>
+        {erro(dados[4]) ? <p role="alert" className="text-sm text-rose-700">{erro(dados[4])}</p> : dados[4].value.length ? dados[4].value.map(c => <div key={c.id} className="space-y-1 rounded-lg border p-2 text-xs">
+          <strong>{c.nome} · {c.unidadeEspecifica?'Contrato da unidade':'Contrato geral'}</strong>
+          <p>Datas cobertas: {c.dias.join(', ')}</p>
+          {c.regras.length ? c.regras.map((r,i)=><div key={r.codigo||i} className="border-t pt-1"><strong>{r.titulo||r.codigo||'Condição'}</strong><p className="whitespace-pre-wrap">{r.regra}</p>{(r.clausula||r.pagina)&&<p className="text-slate-500">{r.clausula} {r.pagina}</p>}</div>) : <p>Nenhuma condição documental ativa cadastrada.</p>}
+        </div>) : <p className="text-xs">Nenhum contrato ativo correspondente às datas dos lançamentos foi localizado.</p>}
       </section>
     </>}
   </div>
@@ -109,7 +124,7 @@ export default function CentralAuditoriaPreFaturamento({ tenantId, unidadeId, pa
         {key:'acoes',header:'Ações',sortable:false,cell:r=><div className="flex flex-wrap gap-2"><button type="button" className={clinicSecondaryButtonClass} onClick={()=>setDetalheId(r.guia.id)}>Detalhar</button><button type="button" className={clinicSecondaryButtonClass} onClick={()=>onAbrirGuia(r.guia,r.alertas[0]?.aba||'procedimentos')}>Abrir guia</button></div>},
       ]}/>
       {detalhe && <EvidenciasGuia key={detalhe.guia.id} registro={detalhe} tenantId={tenantId}/>}
-      <p className="text-xs text-slate-500">Sem alerta inicial não significa guia homologada. Validação XSD, regras documentais, duplicidades entre guias e consumo de saldo continuam sujeitos às conferências existentes.</p>
+      <p className="text-xs text-slate-500">Sem alerta inicial não significa guia homologada. Coincidências são verificadas apenas entre as guias abertas do escopo, com beneficiário, horário e executante identificados. XSD, regras documentais e consumo de saldo exigem conferência.</p>
     </>}
   </div>
 }

@@ -81,3 +81,60 @@ export function avaliarAutorizacaoAuditoria(auth, itens) {
   if (auth.itens?.some(i=>Number(i.quantidade_utilizada)>Number(i.quantidade_autorizada))) avisos.push('Há item da autorização com utilização superior à quantidade autorizada; conferir histórico.')
   return avisos
 }
+
+// Compara apenas guias abertas do mesmo escopo e beneficiário. Não presume
+// duplicidade com base em nomes, datas sem horário ou ausência de executante.
+export function marcarDuplicidadesEntreGuias(registros, identidades) {
+  const grupos = new Map()
+  const porGuia = new Map()
+  for (const { guia, itens } of registros) {
+    const g = identidades.get(guia.id)
+    if (!g || !STATUS_AUDITAVEIS.includes(guia.status) || ![g.tenant_id,g.unidade_id,g.convenio_id,g.beneficiario_id].every(clean)) continue
+    for (const item of itens) {
+      if (![item.codigo_tabela,item.codigo_procedimento,item.profissional_id,item.data_execucao].every(clean) ||
+          !/T\d{2}:\d{2}/i.test(item.data_execucao) || !(numero(item.quantidade)>0)) continue
+      const instante = Date.parse(item.data_execucao)
+      if (!Number.isFinite(instante)) continue
+      const key = JSON.stringify([g.tenant_id,g.unidade_id,g.convenio_id,g.beneficiario_id,
+        clean(item.codigo_tabela),clean(item.codigo_procedimento),instante,item.profissional_id,
+        clean(item.codigo_despesa),clean(item.tipo_lancamento),numero(item.quantidade)])
+      if (!grupos.has(key)) grupos.set(key,new Set())
+      grupos.get(key).add(guia.id)
+    }
+  }
+  for (const grupo of grupos.values()) {
+    if (grupo.size < 2) continue
+    for (const id of grupo) porGuia.set(id,(porGuia.get(id)||0)+1)
+  }
+  return registros.map(r => {
+    const qtd = porGuia.get(r.guia.id)
+    if (!qtd) return r
+    const alerta = critica('Duplicidade', qtd + ' combinação(ões) de lançamento coincidente(s) em outras guias abertas do mesmo beneficiário, horário e executante. Conferir origem.', 'procedimentos','revisao')
+    return { ...r, alertas:[...r.alertas,alerta], situacao:r.situacao==='pendencia'?'pendencia':'revisao' }
+  })
+}
+
+// As associações de CBO são cadastrais e atuais; não são uma lista exaustiva
+// de procedimentos autorizados, nem necessariamente a configuração histórica.
+export function conferirCboAuditoria(guia,itens,regras) {
+  return itens.filter(i=>i.tipo_lancamento!=='outra_despesa' && ![18,19,20].includes(Number(i.codigo_tabela))).map(item=>{
+    const candidatas = regras.filter(r=>r.ativo===true && r.tenant_id===guia.tenant_id &&
+      r.convenio_id===guia.convenio_id && (!r.unidade_id||r.unidade_id===guia.unidade_id) &&
+      clean(r.codigo_tabela)===clean(item.codigo_tabela) && clean(r.codigo_tuss)===clean(item.codigo_procedimento))
+    const cbos = [...new Set(candidatas.map(r=>clean(r.cbo)).filter(Boolean))].sort()
+    return { item, cbos, situacao: !cbos.length?'sem_referencia':!clean(item.cbo)?'sem_cbo':cbos.includes(clean(item.cbo))?'corresponde':'revisar' }
+  })
+}
+
+// Exibe condições documentais textuais, sem convertê-las em bloqueios.
+export function conferirRegrasDocumentaisAuditoria(guia,itens,contratos) {
+  const dias = [...new Set(itens.filter(i=>i.data_execucao).map(i=>diaClinica(i.data_execucao)).filter(Boolean))].sort()
+  return contratos.filter(c=>c.tenant_id===guia.tenant_id && c.convenio_id===guia.convenio_id &&
+    (!c.unidade_id||c.unidade_id===guia.unidade_id) && c.status==='ativo' && c.vigencia_inicio)
+    .map(c=>({ id:c.id,nome:c.nome, unidadeEspecifica:Boolean(c.unidade_id),
+      dias:dias.filter(d=>d>=c.vigencia_inicio&&(!c.vigencia_fim||d<=c.vigencia_fim)),
+      regras:(Array.isArray(c.metadata?.regras_contratuais)?c.metadata.regras_contratuais:[])
+        .filter(r=>r && r.ativo!==false && clean(r.regra))
+        .map(r=>({ codigo:r.codigo,titulo:r.titulo,regra:r.regra,clausula:r.clausula,pagina:r.pagina })) }))
+    .filter(c=>c.dias.length)
+}
