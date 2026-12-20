@@ -104,16 +104,16 @@ export async function conferirAnexosAuditoriaClinica({ tenantId, registro }) {
 
 export async function conferirAutorizacaoAuditoriaClinica({ tenantId, registro }) {
   if (!tenantId || registro.guia.tenant_id !== tenantId) throw new Error('Guia fora da organização selecionada.')
-  const { data: guia, error } = await supabase.from('clinica_guias_tiss').select('id,autorizacao_id').eq('tenant_id', tenantId).eq('id', registro.guia.id).maybeSingle()
+  const { data: guia, error } = await supabase.from('clinica_guias_tiss').select('id,autorizacao_id,atendimento_id').eq('tenant_id', tenantId).eq('id', registro.guia.id).maybeSingle()
   if (error) throw error
   if (!guia) throw new Error('Guia não localizada. Atualize a auditoria.')
   if (!guia.autorizacao_id) return null
-  const { data: auth, error: authError } = await supabase.from('clinica_autorizacoes_tiss').select('id,status,senha_autorizacao,validade_senha,cobertura_inicio,cobertura_fim').eq('tenant_id', tenantId).eq('id', guia.autorizacao_id).maybeSingle()
+  const { data: auth, error: authError } = await supabase.from('clinica_autorizacoes_tiss').select('id,atendimento_id,status,senha_autorizacao,validade_senha,cobertura_inicio,cobertura_fim').eq('tenant_id', tenantId).eq('id', guia.autorizacao_id).maybeSingle()
   if (authError) throw authError
   if (!auth) throw new Error('Autorização vinculada não disponível.')
-  const itens = await listarPorIdClinica(() => supabase.from('clinica_autorizacao_itens').select('id,quantidade_autorizada,quantidade_utilizada,validade_ate,status').eq('tenant_id', tenantId).eq('autorizacao_id', auth.id))
-  const { senha_autorizacao, ...dados } = auth
-  return { ...dados, temSenha: Boolean(senha_autorizacao), itens }
+  const itens = await listarPorIdClinica(() => supabase.from('clinica_autorizacao_itens').select('id,autorizacao_id,guia_item_id,codigo_tabela,codigo_procedimento,quantidade_autorizada,quantidade_utilizada,validade_ate,status').eq('tenant_id', tenantId).eq('autorizacao_id', auth.id))
+  const { senha_autorizacao, atendimento_id, ...dados } = auth
+  return { ...dados, atendimentoDivergente: Boolean(guia.atendimento_id && atendimento_id && atendimento_id!==guia.atendimento_id), temSenha: Boolean(senha_autorizacao), itens }
 }
 
 export async function conferirCboAuditoriaClinica({ tenantId, registro }) {

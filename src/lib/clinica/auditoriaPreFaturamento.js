@@ -6,6 +6,7 @@ export const STATUS_HISTORICO_AUDITORIA = ['enviada', 'enviada_lote']
 const clean = v => String(v ?? '').trim()
 const numero = v => clean(v) === '' ? NaN : Number(v)
 const centavos = v => Math.round(numero(v) * 100)
+const diaExecucaoAuditoria = v => /^\d{4}-\d{2}-\d{2}$/.test(clean(v)) && Number.isFinite(Date.parse(v)) ? clean(v) : diaClinica(v)
 const critica = (categoria, mensagem, aba = 'procedimentos', nivel = 'pendencia') => ({ categoria, mensagem, aba, nivel })
 
 export function avaliarItensAuditoria(guia, itens) {
@@ -75,8 +76,9 @@ export function avaliarAutorizacaoAuditoria(auth, itens) {
   if (!auth) return []
   const avisos = []
   if (['negada','cancelada','solicitada'].includes(auth.status)) avisos.push('Situação da autorização exige conferência: ' + auth.status + '.')
+  if (auth.atendimentoDivergente) avisos.push('Autorização vinculada a outro atendimento; conferir se é compartilhada ou consolidada.')
   if (!auth.temSenha) avisos.push('Senha não registrada; conferir exigência da operadora.')
-  const dias = [...new Set(itens.filter(i=>i.data_execucao).map(i=>diaClinica(i.data_execucao)).filter(Boolean))]
+  const dias = [...new Set(itens.filter(i=>i.data_execucao).map(i=>diaExecucaoAuditoria(i.data_execucao)).filter(Boolean))]
   if (dias.some(d => (auth.cobertura_inicio && d < auth.cobertura_inicio) || (auth.cobertura_fim && d > auth.cobertura_fim))) avisos.push('Há execução fora do período de cobertura informado.')
   if (auth.validade_senha && dias.some(d=>d>auth.validade_senha)) avisos.push('Há execução posterior à validade da senha informada; conferir regra contratual.')
   if (auth.itens?.some(i=>Number(i.quantidade_utilizada)>Number(i.quantidade_autorizada))) avisos.push('Há item da autorização com utilização superior à quantidade autorizada; conferir histórico.')
@@ -134,7 +136,7 @@ export function conferirCboAuditoria(guia,itens,regras) {
 
 // Exibe condições documentais textuais, sem convertê-las em bloqueios.
 export function conferirRegrasDocumentaisAuditoria(guia,itens,contratos) {
-  const dias = [...new Set(itens.filter(i=>i.data_execucao).map(i=>diaClinica(i.data_execucao)).filter(Boolean))].sort()
+  const dias = [...new Set(itens.filter(i=>i.data_execucao).map(i=>diaExecucaoAuditoria(i.data_execucao)).filter(Boolean))].sort()
   return contratos.filter(c=>c.tenant_id===guia.tenant_id && c.convenio_id===guia.convenio_id &&
     (!c.unidade_id||c.unidade_id===guia.unidade_id) && c.status==='ativo' && c.vigencia_inicio)
     .map(c=>({ id:c.id,nome:c.nome, unidadeEspecifica:Boolean(c.unidade_id),
@@ -219,4 +221,104 @@ export function resumirPrecosAuditoria(resultados) {
     resumo.acima+=Math.max(0,cobrado-esperado)
   }
   return {...resumo,abaixo:resumo.abaixo/100,acima:resumo.acima/100}
+}
+
+// Reutiliza os vínculos gravados pelo motor de baixa, sem presumir consumo
+// a partir de um código igual ou somar novamente a quantidade já utilizada.
+export function conferirItensAutorizacaoAuditoria(auth,itens) {
+  if (!auth) return {linhas:[],consumos:[]}
+  const autorizados=auth.itens||[]
+  const porId=new Map(autorizados.map(a=>[a.id,a]))
+  const consumo=new Map()
+  const linhas=itens.filter(i=>i.tipo_lancamento!=='outra_despesa'&&![18,19,20].includes(Number(i.codigo_tabela))).map(item=>{
+    const meta=item.metadata||{}
+    const referencia=clean(meta.autorizacao_item_id)
+    const candidatos=autorizados.filter(a=>clean(a.codigo_tabela)===clean(item.codigo_tabela)&&clean(a.codigo_procedimento)===clean(item.codigo_procedimento))
+    const legado=autorizados.filter(a=>a.guia_item_id===item.id)
+    const a=referencia?porId.get(referencia):legado.length===1?legado[0]:null
+    const avisos=[]
+    let vinculo=referencia?'explícito':a?'legado':'não confirmado'
+    if(meta.autorizacao_id&&meta.autorizacao_id!==auth.id) {
+      avisos.push('Item referencia outra autorização; conferir origem ou consolidação.')
+      vinculo='outra autorização'
+      return {item,vinculo,avisos,candidatos:0}
+    }
+    if(!a){
+      if(referencia) avisos.push('Item de autorização referenciado não localizado na autorização vinculada.')
+      else if(legado.length>1) avisos.push('Mais de um vínculo legado; conferir origem.')
+      else if(candidatos.length>1) avisos.push('Mais de uma referência por código; vínculo não comprovado.')
+      else if(candidatos.length===1) avisos.push('Código encontrado, mas vínculo e consumo não comprovados.')
+      else avisos.push('Nenhuma referência por código na autorização vinculada; conferir exigência.')
+      return {item,vinculo,avisos,candidatos:candidatos.length}
+    }
+    if(!candidatos.includes(a)) avisos.push('Tabela ou procedimento diverge do item de autorização vinculado.')
+    if(!['autorizado','parcial'].includes(a.status)) avisos.push('Status do item de autorização exige conferência: '+(a.status||'não informado')+'.')
+    const dia=item.data_execucao?diaExecucaoAuditoria(item.data_execucao):''
+    if(dia&&a.validade_ate&&dia>a.validade_ate) avisos.push('Execução posterior à validade do item de autorização.')
+    const qtd=numero(item.quantidade)
+    if(Number.isFinite(qtd)&&qtd>0&&meta.autorizacao_status==='autorizado'&&candidatos.includes(a)&&referencia) {
+      if(!consumo.has(a.id))consumo.set(a.id,{id:a.id,codigo:a.codigo_procedimento,tabela:a.codigo_tabela,quantidadeGuia:0,autorizada:numero(a.quantidade_autorizada),utilizada:numero(a.quantidade_utilizada)})
+      consumo.get(a.id).quantidadeGuia+=qtd
+    }
+    return {item,vinculo,avisos,candidatos:candidatos.length,autorizacaoItem:a}
+  })
+  const consumos=[...consumo.values()].map(c=>{
+    const avisos=[]
+    if(!Number.isFinite(c.autorizada)||!Number.isFinite(c.utilizada)||c.autorizada<0||c.utilizada<0) avisos.push('Quantidade autorizada ou utilizada indisponível.')
+    else {
+      const maior=(x,y)=>x-y>1e-8
+      if(maior(c.utilizada,c.autorizada)) avisos.push('Utilização registrada supera o autorizado.')
+      if(maior(c.quantidadeGuia,c.utilizada)) avisos.push('Quantidade explicitamente vinculada e marcada como autorizada na guia supera a utilização registrada.')
+      if(maior(c.quantidadeGuia,c.autorizada)) avisos.push('Quantidade desta guia supera o autorizado.')
+    }
+    return {...c,avisos}
+  })
+  return {linhas,consumos}
+}
+
+// Quantidades e valores por categoria são por guia única dentro de cada
+// categoria; uma guia pode pertencer a várias categorias.
+export function resumirCategoriasAuditoria(registros) {
+  const mapa=new Map()
+  for(const r of registros){
+    for(const categoria of new Set(r.alertas.map(a=>a.categoria))){
+      if(!mapa.has(categoria))mapa.set(categoria,{categoria,guias:0,valor:0})
+      const g=mapa.get(categoria)
+      g.guias++
+      if(Number.isFinite(centavos(r.guia.valor_total)))g.valor+=centavos(r.guia.valor_total)
+    }
+  }
+  return [...mapa.values()].sort((a,b)=>b.guias-a.guias||a.categoria.localeCompare(b.categoria)).map(r=>({...r,valor:r.valor/100}))
+}
+
+const rotuloAuditoria={pendencia:'Pendências',revisao:'Revisão sugerida',sem_alerta:'Sem alerta inicial'}
+
+// Exportação minimizada: não inclui paciente, carteirinha, senha, anexos,
+// metadados brutos ou referências de autorização.
+export function montarExportacaoAuditoria(registros,{incluirHistorico=false,geradoEm=''}={}) {
+  const guias=[['Guia prestador','Unidade','Convênio','Lote','Período execução','Situação','Valor guia (R$)','Críticas iniciais','Guias anteriores coincidentes']]
+  const alertas=[['Guia prestador','Convênio','Categoria','Nível','Crítica']]
+  for(const r of registros){
+    const g=r.guia
+    guias.push([clean(g.numero_guia_prestador),clean(g.unidade_nome||g.unidade_id),clean(g.convenio_nome),clean(g.numero_lote),periodoExecucaoAuditoria(r.itens),rotuloAuditoria[r.situacao]||r.situacao,Number.isFinite(centavos(g.valor_total))?centavos(g.valor_total)/100:null,r.alertas.length,incluirHistorico?(r.historicoDuplicidades?.total||0):'Não consultado'])
+    for(const a of r.alertas) alertas.push([clean(g.numero_guia_prestador),clean(g.convenio_nome),clean(a.categoria),a.nivel==='pendencia'?'Pendência':'Revisão',clean(a.mensagem)])
+  }
+  const consolidado=[['Unidade','Convênio','Lote','Período execução','Guias','Pendências','Revisão','Sem alerta inicial','Valor total (R$)','Valor com pendências (R$)','Guias com coincidência histórica'],
+    ...consolidarAuditoria(registros).map(g=>[g.unidade,g.convenio,g.lote,g.periodo,g.total,g.pendencia,g.revisao,g.sem_alerta,g.valorTotal,g.valorPendencias,incluirHistorico?g.duplicidadesHistoricas:'Não consultado'])]
+  const categorias=[['Categoria','Guias','Valor das guias (R$)'],...resumirCategoriasAuditoria(registros).map(r=>[r.categoria,r.guias,r.valor])]
+  const notas=[['Informação','Descrição'],['Gerado em',geradoEm],['Escopo','Somente guias abertas nos filtros selecionados; críticas iniciais, sem evidências detalhadas sob demanda.'],['Histórico',incluirHistorico?'Consulta histórica ativada':'Não consultado'],['Período','Mês de execução, não competência fiscal.'],['Valores','Valores das guias; não são previsão de glosa. Categorias podem se sobrepor.'],['Privacidade','Não contém nomes de pacientes, carteirinhas, senhas ou conteúdo de anexos. Trate números de guias como informação restrita.']]
+  return {Guias:guias,Críticas:alertas,Consolidado:consolidado,Categorias:categorias,Notas:notas}
+}
+
+// Dependência passada pelo chamador para manter os cálculos puros e permitir
+// importação tardia de SheetJS no navegador.
+export function montarWorkbookAuditoria(XLSX,abas) {
+  const livro=XLSX.utils.book_new()
+  for(const [nome,linhas] of Object.entries(abas)){
+    const folha=XLSX.utils.aoa_to_sheet(linhas)
+    folha['!cols']=linhas[0].map(c=>({wch:Math.max(18,Math.min(38,String(c).length+3))}))
+    if(folha['!ref']) folha['!autofilter']={ref:folha['!ref']}
+    XLSX.utils.book_append_sheet(livro,folha,nome)
+  }
+  return livro
 }

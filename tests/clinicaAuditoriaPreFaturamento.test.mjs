@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { montarAuditoriaGuia, resumirAuditoria, compararPrecoAuditoria, avaliarAutorizacaoAuditoria, marcarDuplicidadesEntreGuias, conferirCboAuditoria, conferirRegrasDocumentaisAuditoria, indexarDuplicidadesAuditoria, acumularDuplicidadesHistoricas, aplicarDuplicidadesHistoricas, periodoExecucaoAuditoria, consolidarAuditoria, resumirPrecosAuditoria } from '../src/lib/clinica/auditoriaPreFaturamento.js'
+import { montarAuditoriaGuia, resumirAuditoria, compararPrecoAuditoria, avaliarAutorizacaoAuditoria, marcarDuplicidadesEntreGuias, conferirCboAuditoria, conferirRegrasDocumentaisAuditoria, indexarDuplicidadesAuditoria, acumularDuplicidadesHistoricas, aplicarDuplicidadesHistoricas, periodoExecucaoAuditoria, consolidarAuditoria, resumirPrecosAuditoria, conferirItensAutorizacaoAuditoria, resumirCategoriasAuditoria, montarExportacaoAuditoria, montarWorkbookAuditoria } from '../src/lib/clinica/auditoriaPreFaturamento.js'
 
 const guia = { id:'g1', tipo_guia:'SP_SADT', valor_total: 2.71 }
 const item = { id:'i1', sequencia:1, codigo_procedimento:'90196031', codigo_tabela:'20', codigo_despesa:'02', tipo_lancamento:'outra_despesa', data_execucao:'2026-12-19T15:00:00Z', quantidade:1, unidade_medida:'001', valor_total:2.71, reducao_acrescimo:1 }
@@ -195,4 +195,89 @@ test('consulta histórica é opcional, paginada e limitada ao tenant, beneficiá
   assert.match(ui,/aria-label="Período de execução"/)
   assert.match(ui,/consolidarAuditoria\(filtrados\)/)
   assert.match(ui,/historicoDuplicidades\.guias/)
+})
+
+const ai={id:'ai',autorizacao_id:'au',codigo_tabela:'22',codigo_procedimento:procedimento.codigo_procedimento,status:'autorizado',quantidade_autorizada:2,quantidade_utilizada:2,validade_ate:'2026-12-19'}
+const au={id:'au',status:'autorizada',temSenha:true,itens:[ai]}
+const vinculado={...procedimento,metadata:{autorizacao_id:'au',autorizacao_item_id:'ai',autorizacao_status:'autorizado'}}
+test('autorização explícita: consumo já registrado não é descontado novamente nem tratado como glosa',()=>{
+  const r=conferirItensAutorizacaoAuditoria(au,[vinculado,{...vinculado,id:'outro'}])
+  assert.equal(r.linhas[0].vinculo,'explícito')
+  assert.deepEqual(r.linhas[0].avisos,[])
+  assert.equal(r.consumos[0].quantidadeGuia,2)
+  assert.deepEqual(r.consumos[0].avisos,[])
+})
+test('detecta consumo acima dos limites, código divergente, validade e status do item',()=>{
+  const r=conferirItensAutorizacaoAuditoria({...au,itens:[{...ai,quantidade_autorizada:1,quantidade_utilizada:1}]},[{...vinculado,quantidade:2}])
+  assert.equal(r.consumos[0].avisos.length,2)
+  const status=conferirItensAutorizacaoAuditoria({...au,itens:[{...ai,status:'negado'}]},[{...vinculado,data_execucao:'2026-12-20T15:00:00Z',codigo_tabela:'00'}])
+  assert.equal(status.linhas[0].avisos.length,3)
+  assert.equal(status.consumos.length,0)
+  const data=conferirItensAutorizacaoAuditoria(au,[{...vinculado,data_execucao:'2026-12-20'}])
+  assert.ok(data.linhas[0].avisos.some(a=>a.includes('validade')))
+})
+test('não deduz consumo por código, vínculo legado, autorização compartilhada de outra origem ou despesas',()=>{
+  const r=conferirItensAutorizacaoAuditoria(au,[procedimento,{...vinculado,metadata:{...vinculado.metadata,autorizacao_id:'outra'}},item])
+  assert.equal(r.linhas.length,2)
+  assert.equal(r.linhas[0].vinculo,'não confirmado')
+  assert.equal(r.linhas[1].vinculo,'outra autorização')
+  assert.equal(r.consumos.length,0)
+  const legado=conferirItensAutorizacaoAuditoria({...au,itens:[{...ai,guia_item_id:procedimento.id}]},[procedimento])
+  assert.equal(legado.linhas[0].vinculo,'legado')
+  assert.equal(legado.consumos.length,0)
+  const ausente=conferirItensAutorizacaoAuditoria(au,[{...vinculado,metadata:{autorizacao_item_id:'errado'}}])
+  assert.ok(ausente.linhas[0].avisos[0].includes('não localizado'))
+})
+test('autorizações parciais e atendimento compartilhado são tratados como conferência, não bloqueio automático',()=>{
+  const r=conferirItensAutorizacaoAuditoria({...au,itens:[{...ai,status:'parcial'}]},[vinculado])
+  assert.deepEqual(r.linhas[0].avisos,[])
+  assert.ok(avaliarAutorizacaoAuditoria({...au,atendimentoDivergente:true},[vinculado]).some(a=>a.includes('compartilhada')))
+})
+test('categorias contam uma guia uma vez por categoria sem somar duplicatas de alertas',()=>{
+  const r={...registro('a'),alertas:[{categoria:'Financeiro'},{categoria:'Financeiro'},{categoria:'TISS'}]}
+  const c=resumirCategoriasAuditoria([r,{...registro('b'),alertas:[{categoria:'Financeiro'}]}])
+  assert.deepEqual(c,[{categoria:'Financeiro',guias:2,valor:5.42},{categoria:'TISS',guias:1,valor:2.71}])
+})
+test('exportação mantém filtros, identificadores textuais e valores numéricos, omite dados pessoais e senhas',()=>{
+  const r=registro('a',vinculado,{numero_guia_prestador:'000123',paciente_nome:'PACIENTE_TESTE',numero_carteira:'CARTEIRA_TESTE',senha_autorizacao:'SENHA_TESTE'})
+  r.guia.nome_arquivo='ANEXO_TESTE'
+  r.alertas=[{categoria:'Autorização',nivel:'revisao',mensagem:'Conferir autorização'}]
+  const abas=montarExportacaoAuditoria([r],{incluirHistorico:false,geradoEm:'20/12/2026'})
+  assert.deepEqual(Object.keys(abas),['Guias','Críticas','Consolidado','Categorias','Notas'])
+  assert.equal(abas.Guias[1][0],'000123')
+  assert.equal(abas.Guias[1][6],2.71)
+  assert.equal(abas.Guias[1][8],'Não consultado')
+  assert.equal(abas.Críticas.length,2)
+  assert.equal(abas.Consolidado[1][8],2.71)
+  assert.doesNotMatch(JSON.stringify(abas),/PACIENTE_TESTE|CARTEIRA_TESTE|SENHA_TESTE|ANEXO_TESTE|autorizacao_item_id/)
+  assert.equal(montarExportacaoAuditoria([r],{incluirHistorico:true}).Guias[1][8],0)
+})
+test('interface usa exportação local e fonte autorizativa paginada sem expor senha',()=>{
+  const ui=readFileSync(new URL('../src/components/clinica/CentralAuditoriaPreFaturamento.jsx',import.meta.url),'utf8')
+  const svc=readFileSync(new URL('../src/services/clinicaAuditoriaService.js',import.meta.url),'utf8')
+  assert.match(ui,/montarExportacaoAuditoria\(filtrados/)
+  assert.match(ui,/await import\('xlsx'\)/)
+  assert.match(ui,/XLSX\.writeFile/)
+  assert.match(svc,/guia_item_id,codigo_tabela,codigo_procedimento/)
+  assert.match(svc,/const \{ senha_autorizacao, atendimento_id, \.\.\.dados \}/)
+  assert.match(svc,/temSenha: Boolean\(senha_autorizacao\)/)
+})
+
+test('XLSX real: round-trip preserva número com zeros, texto de fórmula literal e valores numéricos',async t=>{
+  let XLSX
+  try { XLSX=await import('xlsx') } catch(error) {
+    if(error.code==='ERR_MODULE_NOT_FOUND'){t.skip('Dependências npm não instaladas neste workspace; executado no CI.');return}
+    throw error
+  }
+  const r=registro('a',procedimento,{numero_guia_prestador:'000123',convenio_nome:'=1+1'})
+  const abas=montarExportacaoAuditoria([r])
+  const livro=montarWorkbookAuditoria(XLSX,abas)
+  const arquivo=XLSX.write(livro,{type:'buffer',bookType:'xlsx'})
+  const lido=XLSX.read(arquivo,{type:'buffer'})
+  assert.deepEqual(lido.SheetNames,['Guias','Críticas','Consolidado','Categorias','Notas'])
+  assert.equal(lido.Sheets.Guias.A2.v,'000123')
+  assert.equal(lido.Sheets.Guias.C2.v,'=1+1')
+  assert.equal(lido.Sheets.Guias.C2.f,undefined)
+  assert.equal(lido.Sheets.Guias.G2.v,2.71)
+  assert.equal(lido.Sheets.Guias.G2.t,'n')
 })
