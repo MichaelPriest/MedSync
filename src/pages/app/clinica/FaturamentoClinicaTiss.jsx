@@ -201,6 +201,7 @@ export default function FaturamentoClinicaTiss() {
               busca: termo,
               tabelaTuss: categoria?.tabelaTuss || 18,
               tipoDespesa: categoria?.value || '',
+              dataExecucao: item.dataExecucao,
               limite: 30,
             })
           : await buscarProcedimentosTuss({ busca: termo, pagina: 1 })
@@ -225,7 +226,7 @@ export default function FaturamentoClinicaTiss() {
       active = false
       window.clearTimeout(timer)
     }
-  }, [itemModal, tussBusca, tussSelecionado, lancamentoTipo, despesaCategoria, tenantAtual?.id, selecionada?.convenio_id, selecionada?.unidade_id])
+  }, [itemModal, tussBusca, tussSelecionado, lancamentoTipo, despesaCategoria, tenantAtual?.id, selecionada?.convenio_id, selecionada?.unidade_id, item.dataExecucao])
 
   const selecionarProcedimentoTuss = (procedimento) => {
     setTussSelecionado(procedimento)
