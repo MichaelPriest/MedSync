@@ -193,6 +193,10 @@ export default function ContratosTabelasClinica() {
   const [modalTabela, setModalTabela] = useState(false)
   const [edicaoEncerrar, setEdicaoEncerrar] = useState(null)
   const [fimEdicao, setFimEdicao] = useState('')
+  const [copiarEdicao, setCopiarEdicao] = useState(null)
+  const [origemNegociacao, setOrigemNegociacao] = useState('')
+  const [selecionadosNegociacao, setSelecionadosNegociacao] = useState([])
+  const [resultadoNegociacao, setResultadoNegociacao] = useState(null)
   const [modalItem, setModalItem] = useState(false)
   const [modalCatalogo, setModalCatalogo] = useState(false)
   const [modalRegra, setModalRegra] = useState(false)
@@ -314,6 +318,46 @@ export default function ContratosTabelasClinica() {
     } catch(error) {notify.error(error.message||'Falha ao salvar condição documental.')} finally {setSalvando(false)}
   }
 
+  const origensNegociacao = copiarEdicao ? tabelas.filter(t=>t.tipo===copiarEdicao.tipo && t.id!==copiarEdicao.id && t.vigencia_inicio<copiarEdicao.vigencia_inicio) : []
+  const negociacoesOrigem = copiarEdicao && origemNegociacao ? contratos.filter(c=>c.status==='ativo' && (!c.vigencia_fim || c.vigencia_fim>=copiarEdicao.vigencia_inicio)).flatMap(c=>{
+    const existentes=c.clinica_contrato_tabelas_precificacao||[]
+    const anteriores=existentes.filter(v=>v.tabela_id===origemNegociacao && v.vigencia_inicio<=copiarEdicao.vigencia_inicio).sort((a,b)=>String(b.vigencia_inicio).localeCompare(String(a.vigencia_inicio)))
+    const vistos=new Set()
+    return anteriores.filter(v=>{
+      if(vistos.has(v.escopo_categoria))return false
+      vistos.add(v.escopo_categoria)
+      return !existentes.some(current=>current.tabela_id===copiarEdicao.id && current.escopo_categoria===v.escopo_categoria && (!current.vigencia_fim || current.vigencia_fim>=copiarEdicao.vigencia_inicio))
+    }).map(v=>({contrato:c,vinculo:v}))
+  }) : []
+  const abrirCopiarNegociacoes = (row) => {
+    setCopiarEdicao(row)
+    setOrigemNegociacao(tabelas.find(t=>t.tipo===row.tipo && t.id!==row.id && t.vigencia_inicio<row.vigencia_inicio)?.id||'')
+    setSelecionadosNegociacao([])
+    setResultadoNegociacao(null)
+  }
+  const copiarNegociacoes = async (event) => {
+    event.preventDefault()
+    if (!copiarEdicao || !selecionadosNegociacao.length) return
+    setSalvando(true)
+    const falhas=[]
+    let ok=0
+    try {
+      for (const {contrato,vinculo} of negociacoesOrigem.filter(v=>selecionadosNegociacao.includes(v.vinculo.id))) {
+        const inicio=[copiarEdicao.vigencia_inicio,contrato.vigencia_inicio].sort().at(-1)
+        const fim=[copiarEdicao.vigencia_fim,contrato.vigencia_fim].filter(Boolean).sort()[0]||null
+        try {
+          await vincularTabelaContratoClinica({tenantId:tenantAtual.id,contratoId:contrato.id,vinculo:{
+            tabelaId:copiarEdicao.id,escopoCategoria:vinculo.escopo_categoria,prioridade:String(vinculo.prioridade),modoPercentual:'ajuste',
+            ajustePercentual:String(vinculo.ajuste_percentual||0),vigenciaInicio:inicio,vigenciaFim:fim,
+          }})
+          ok++
+        } catch (error) { falhas.push({nome:contrato.nome,escopo:vinculo.escopo_categoria,motivo:error.message||'Falha ao copiar vínculo.'}) }
+      }
+      setResultadoNegociacao({ok,falhas})
+      setSelecionadosNegociacao([])
+      await carregar()
+    } finally { setSalvando(false) }
+  }
   const abrirEdicao = (tipo) => {
     const anterior = tabelas.find(row => row.tipo === tipo)
     setTabelaForm({ ...tabelaVazia, tipo, nome: tipo === 'SIMPRO' ? 'SIMPRO - ' : 'Brasíndice - ', metodoCalculo: 'referencial',
@@ -524,7 +568,7 @@ export default function ContratosTabelasClinica() {
           {tabelas.filter(row=>['SIMPRO','BRASINDICE'].includes(row.tipo)).map(row=><div key={row.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-3">
             <div><p className="text-sm font-semibold">{row.nome}</p><p className="text-xs text-slate-500">{row.tipo} · Edição {row.edicao || '—'} · {PERIODICIDADES[row.metadata?.periodicidade] || 'Periodicidade não informada'} · {dataBR(row.vigencia_inicio)} a {dataBR(row.vigencia_fim)} · {row.total_itens || 0} itens</p></div>
             <div className="flex flex-wrap items-center gap-2"><ClinicStatusBadge tone={row.status==='ativo'?'emerald':'slate'}>{row.status==='ativo'?'Ativa':'Em preparação'}</ClinicStatusBadge>
-              <button type="button" className={clinicSecondaryButtonClass} onClick={()=>{selecionarTabela(row.id);setTab('tabelas')}}>Abrir valores</button>
+              <button type="button" className={clinicSecondaryButtonClass} onClick={()=>{selecionarTabela(row.id);setTab('tabelas')}}>Abrir valores</button><button type="button" className={clinicSecondaryButtonClass} disabled={salvando || !tabelas.some(t=>t.tipo===row.tipo&&t.vigencia_inicio<row.vigencia_inicio)} onClick={()=>abrirCopiarNegociacoes(row)}>Copiar negociações</button>
               {row.status!=='ativo' && <button type="button" className={clinicPrimaryButtonClass} disabled={salvando} onClick={()=>ativarEdicao(row)}>Ativar edição</button>}
               {row.status==='ativo' && <button type="button" className={clinicSecondaryButtonClass} disabled={salvando} onClick={()=>{setEdicaoEncerrar(row);setFimEdicao(row.vigencia_fim || '')}}>Encerrar vigência</button>}
             </div>
@@ -844,6 +888,18 @@ export default function ContratosTabelasClinica() {
             </ClinicFormGrid>
           </ClinicFormSection>
           <button disabled={salvando} className={clinicPrimaryButtonClass + ' w-full'} type="submit">{salvando && <Loader2 className="h-4 w-4 animate-spin" />}Salvar tabela</button>
+        </form>
+      </ClinicModal>
+
+      <ClinicModal open={Boolean(copiarEdicao)} onOpenChange={open=>{if(!open&&!salvando)setCopiarEdicao(null)}} title="Copiar negociações da edição anterior" description={copiarEdicao?.nome} size="lg">
+        <form onSubmit={copiarNegociacoes} className="space-y-3">
+          <ClinicFormHint>Selecione os contratos e categorias que devem continuar com o percentual e a prioridade da edição anterior. Os vínculos antigos serão preservados; a nova edição só entra no cálculo conforme sua vigência e status ativo.</ClinicFormHint>
+          <ClinicFormField label="Edição de origem"><select className={clinicFieldClass} disabled={salvando} value={origemNegociacao} onChange={e=>{setOrigemNegociacao(e.target.value);setSelecionadosNegociacao([]);setResultadoNegociacao(null)}}><option value="">Selecione</option>{origensNegociacao.map(t=><option key={t.id} value={t.id}>{t.nome} · {dataBR(t.vigencia_inicio)}</option>)}</select></ClinicFormField>
+          <label className="flex items-center gap-2 text-xs"><input type="checkbox" disabled={salvando||!negociacoesOrigem.length} checked={negociacoesOrigem.length>0&&negociacoesOrigem.every(v=>selecionadosNegociacao.includes(v.vinculo.id))} onChange={e=>setSelecionadosNegociacao(e.target.checked?negociacoesOrigem.map(v=>v.vinculo.id):[])}/>Selecionar todas as condições elegíveis</label>
+          <div className="space-y-2 max-h-[44vh] overflow-auto">{negociacoesOrigem.map(({contrato,vinculo})=><label key={vinculo.id} className="flex items-center gap-2 rounded-lg border border-slate-200 p-3 text-xs"><input type="checkbox" disabled={salvando} checked={selecionadosNegociacao.includes(vinculo.id)} onChange={e=>setSelecionadosNegociacao(atual=>e.target.checked?[...atual,vinculo.id]:atual.filter(id=>id!==vinculo.id))}/><span className="flex-1"><strong>{contrato.nome} · {contrato.convenios?.nome}</strong><br/>{vinculo.escopo_categoria} · {Number((100+Number(vinculo.ajuste_percentual||0)).toFixed(4))}% da base · prioridade {vinculo.prioridade}</span></label>)}
+          {!negociacoesOrigem.length && <p className="text-xs text-slate-500">Não há condições elegíveis ou os contratos já estão vinculados à nova edição.</p>}</div>
+          {resultadoNegociacao&&<div role="status" className="rounded-lg border p-3 text-xs"><strong>{resultadoNegociacao.ok} condição(ões) copiada(s) · {resultadoNegociacao.falhas.length} pendência(s)</strong>{resultadoNegociacao.falhas.map((f,i)=><p key={i} className="text-red-700">{f.nome} ({f.escopo}): {f.motivo}</p>)}</div>}
+          <button type="submit" className={clinicPrimaryButtonClass+' w-full'} disabled={salvando||!selecionadosNegociacao.length}>{salvando?'Copiando…':'Copiar '+selecionadosNegociacao.length+' condição(ões)'}</button>
         </form>
       </ClinicModal>
 
