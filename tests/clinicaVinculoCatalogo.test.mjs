@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { mapaDuplicidadesCatalogo, prepararVinculoCatalogo, registrarVinculoCatalogo, valorVinculoCatalogo, calcularPrecoCatalogo, permiteVinculoValorDireto, ajustePercentualNegociado, prepararImportacaoPrecosCatalogo } from '../src/utils/clinicaVinculoCatalogo.js'
+import { mapaDuplicidadesCatalogo, prepararVinculoCatalogo, registrarVinculoCatalogo, valorVinculoCatalogo, calcularPrecoCatalogo, permiteVinculoValorDireto, ajustePercentualNegociado, prepararImportacaoPrecosCatalogo, dataCivilPrecificacaoClinica, dataHoraInputLocalClinica } from '../src/utils/clinicaVinculoCatalogo.js'
 
 const novalgina = { id: 'catalogo-1', nome: 'Novalgina', tipo_item: 'medicamento', tabela_tuss: '20', codigo_tuss: '90196031', codigo_interno: '90196031', unidade_cobranca: 'AMP', ativo: true, valor_venda: '1.0000', valor_referencia: '1.6000' }
 const vazios = () => mapaDuplicidadesCatalogo([], [])
@@ -165,4 +165,17 @@ test('salva a negociação sobre a base e impede sobreposição no escopo da mes
   const row=await svc.vincularTabelaContratoClinica(args)
   assert.equal(row.ajuste_percentual,-20)
   await assert.rejects(svc.vincularTabelaContratoClinica(args),/Já existe vínculo/)
+})
+
+test('vigência civil em São Paulo não antecipa a data após 21h e respeita a virada real', () => {
+  assert.equal(dataCivilPrecificacaoClinica(new Date('2026-12-20T01:30:00Z')), '2026-12-19')
+  assert.equal(dataCivilPrecificacaoClinica(new Date('2026-12-20T02:59:59Z')), '2026-12-19')
+  assert.equal(dataCivilPrecificacaoClinica(new Date('2026-12-20T03:00:00Z')), '2026-12-20')
+  assert.equal(dataCivilPrecificacaoClinica(new Date('2027-01-01T01:00:00Z')), '2026-12-31')
+})
+test('horário do simulador é datetime-local, não UTC sem fuso', () => {
+  const data = new Date('2026-12-20T01:30:00Z')
+  const p = n => String(n).padStart(2, '0')
+  const esperado = `${data.getFullYear()}-${p(data.getMonth()+1)}-${p(data.getDate())}T${p(data.getHours())}:${p(data.getMinutes())}`
+  assert.equal(dataHoraInputLocalClinica(data), esperado)
 })
