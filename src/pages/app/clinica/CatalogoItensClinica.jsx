@@ -21,7 +21,7 @@ const blankItem = (tenantId, unidadeId) => ({
   tenant_id: tenantId, unidade_id: unidadeId || '', tipo_item: 'material', codigo_interno: '', nome: '',
   nome_reduzido: '', descricao: '', especificacao_tecnica: '', sinonimos: [], grupo_id: '', subgrupo_id: '',
   marca: '', fabricante: '', modelo_referencia: '', apresentacao: '', principio_ativo: '', concentracao: '',
-  forma_farmaceutica: '', via_administracao: '', registro_anvisa: '', controlado_anvisa: false, classe_terapeutica: '',
+  forma_farmaceutica: '', via_administracao: '', registro_anvisa: '', autorizacao_funcionamento: '', controlado_anvisa: false, classe_terapeutica: '',
   codigo_barras_ean: '', codigo_tuss: '', tabela_tuss: '', codigo_cbhpm: '', codigo_sigtap: '', codigo_simpro: '',
   codigo_brasindice: '', codigo_proprio_operadora: '', codigo_cnes_servico: '', codigo_ncm: '', codigo_cest: '',
   cfop_padrao: '', cst_icms: '', csosn: '', cst_pis: '', cst_cofins: '', cst_ipi: '', aliquota_icms: '',
@@ -60,7 +60,7 @@ const SECTIONS = [
   { title: 'Fabricante, apresentação e medicamento', icon: Package, fields: [
     ['marca','Marca'],['fabricante','Fabricante'],['modelo_referencia','Modelo / referência'],['apresentacao','Apresentação'],
     ['principio_ativo','Princípio ativo'],['concentracao','Concentração'],['forma_farmaceutica','Forma farmacêutica'],
-    ['via_administracao','Via de administração'],['registro_anvisa','Registro ANVISA'],['controlado_anvisa','Medicamento controlado'],
+    ['via_administracao','Via de administração'],['registro_anvisa','Registro ANVISA'],['autorizacao_funcionamento','Autorização de funcionamento (AFE)'],['controlado_anvisa','Medicamento controlado'],
     ['classe_terapeutica','Classe terapêutica'],['exige_anvisa','Exige registro ANVISA'],
   ]},
   { title: 'Códigos e tabelas', icon: BookOpen, fields: [
@@ -107,6 +107,13 @@ const labelClass = 'mb-1 block text-xs font-semibold text-slate-600'
 function normalizarItem(item, tenantId, unidadeId) {
   const out = { ...item, tenant_id: tenantId, unidade_id: item.unidade_id || unidadeId || null }
   delete out.id
+  // AFE é informação regulatória do catálogo, armazenada no metadata já
+  // existente para preservar compatibilidade com cadastros anteriores.
+  out.metadata = { ...(item.metadata || {}) }
+  const afe = String(item.autorizacao_funcionamento || '').trim()
+  if (afe) out.metadata.autorizacao_funcionamento = afe
+  else delete out.metadata.autorizacao_funcionamento
+  delete out.autorizacao_funcionamento
   delete out.created_at
   delete out.updated_at
   for (const key of Object.keys(out)) {
@@ -186,6 +193,7 @@ export default function CatalogoItensClinica() {
     setForm({ ...blankItem(tenantId, unidadeAtual?.id), ...item, grupo_id: item.grupo_id || '', subgrupo_id: item.subgrupo_id || '',
       unidade_id: item.unidade_id || '', fornecedor_preferencial_id: item.fornecedor_preferencial_id || '',
       estoque_produto_id: item.estoque_produto_id || '', tabela_precificacao_id: item.tabela_precificacao_id || '',
+      autorizacao_funcionamento: item.metadata?.autorizacao_funcionamento || '',
       sinonimos: (item.sinonimos || []).join(', '), vigencia_inicio: item.vigencia_inicio || '', vigencia_fim: item.vigencia_fim || '' })
     setMostrarForm(true)
     window.scrollTo({ top: 0, behavior: 'smooth' })
