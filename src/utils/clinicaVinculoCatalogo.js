@@ -6,6 +6,21 @@ const categorias = {
 }
 const tabelaPorTipo = { material: 19, medicamento: 20, opme: 19, diaria: 18, taxa: 18, gas_medicinal: 18 }
 const trim = (v) => String(v ?? '').trim()
+// A vigência civil da clínica usa o fuso padrão do motor de precificação.
+// Não usar toISOString().slice(0, 10): após 21h no Brasil a data UTC já é amanhã.
+const calendarioPrecificacao = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit',
+})
+export function dataCivilPrecificacaoClinica(agora = new Date()) {
+  const partes = Object.fromEntries(calendarioPrecificacao.formatToParts(agora).map(p => [p.type, p.value]))
+  return `${partes.year}-${partes.month}-${partes.day}`
+}
+
+// Campos datetime-local devem receber a hora local, não uma hora UTC sem sufixo.
+export function dataHoraInputLocalClinica(agora = new Date()) {
+  return new Date(agora.getTime() - agora.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+}
+
 export const chaveTussCatalogo = (tabela, codigo) => `${Number(tabela)}:${trim(codigo)}`
 export const tabelaReferencialCatalogo = (tabela) => ['SIMPRO', 'BRASINDICE'].includes(tabela?.tipo) || tabela?.metodo_calculo === 'referencial'
 export function ajustePercentualNegociado(valor, modo = 'ajuste') {
