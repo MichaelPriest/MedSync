@@ -1,13 +1,14 @@
 // Pure experimental reception/RBAC. Never use client-supplied grants for server authorization.
 import { newOrder, advanceOrder, PAYERS } from './domain.js'
 import { applyLabAction, laboratoryEvidence } from './laboratory.js'
+import { applyImagingAction, imagingConflict, imagingEvidence, imagingSchedule, validateScopedRequests } from './imaging.js'
 
 const ROLE_ACTIONS = Object.freeze({
   RECEPCAO: Object.freeze(['create', 'scheduled']),
   COLETA: Object.freeze(['collect','dispatch']),
-  TRIAGEM: Object.freeze(['received','receive_sample','accept_sample','reject_sample']),
-  QUALIDADE: Object.freeze(['record_quality']),
-  TECNICO: Object.freeze(['executed', 'drafted','assign_bench']),
+  TRIAGEM: Object.freeze(['received','receive_sample','accept_sample','reject_sample','prepare_study']),
+  QUALIDADE: Object.freeze(['record_quality','check_study']),
+  TECNICO: Object.freeze(['executed', 'drafted','assign_bench','acquire_study']),
   REVISOR: Object.freeze(['reviewed']),
   ADMIN_CONFIG: Object.freeze(['configure']),
   FATURAMENTO: Object.freeze(['quote']),
@@ -71,17 +72,21 @@ function hasConflict(request, selected, evidence) {
     return start < Date.parse(slot.endsAt) && Date.parse(slot.startsAt) < end
   })
 }
-export function advanceRequestItem(request, command, context) {
+export function advanceRequestItem(request, command, context, otherRequests = []) {
   requireAccess(context, request, command?.next)
   if (request.simulated !== true || !Number.isSafeInteger(request.revision) ||
       command.expectedRevision !== request.revision) fail('REVISAO_CONCORRENTE')
   if (!iso(command.at) || Date.parse(command.at) < Date.parse(request.createdAt)) fail('EVENTO_FORA_DE_ORDEM')
   const selected = request.items.find(item => item.id === command.itemId)
   if (!selected) fail('ITEM_NAO_ENCONTRADO')
-  if (command.next === 'scheduled' && hasConflict(request, selected, command.evidence ?? {})) fail('CONFLITO_AGENDA_PEDIDO')
+  if (command.next === 'scheduled') {
+    const proposed=command.evidence??{}
+    if(hasConflict(request, selected, proposed))fail('CONFLITO_AGENDA_PEDIDO')
+    if(imagingConflict(request,selected,imagingSchedule(selected,proposed),otherRequests))fail('CONFLITO_AGENDA_UNIDADE')
+  }
   if (command.next === 'reviewed' && selected.events.find(e => e.to === 'drafted')?.actor === context.actor) fail('REVISAO_EXIGE_OUTRO_ATOR')
   const item = advanceOrder(selected, { ...scopeOf(request), next: command.next,
-    actor: context.actor, at: command.at, evidence: laboratoryEvidence(selected,command.next,command.at,command.evidence), results: command.results })
+    actor: context.actor, at: command.at, evidence: imagingEvidence(selected,command.next,command.at,laboratoryEvidence(selected,command.next,command.at,command.evidence)), results: command.results })
   return { ...request, revision: request.revision + 1, items: request.items.map(row => row.id === item.id ? item : row) }
 }
 
@@ -93,5 +98,18 @@ export function recordLabAction(request,command,context) {
   const selected=request.items.find(item=>item.id===command.itemId)
   if(!selected)fail('ITEM_NAO_ENCONTRADO')
   const item=applyLabAction(selected,request.id,{action:command.action,actor:context.actor,at:command.at,evidence:command.evidence})
+  return {...request,revision:request.revision+1,items:request.items.map(row=>row.id===item.id?item:row)}
+}
+
+
+export function recordImagingAction(request,command,context,otherRequests=[]) {
+  requireAccess(context,request,command?.action)
+  if(request.simulated!==true||!Number.isSafeInteger(request.revision)||command.expectedRevision!==request.revision)fail('REVISAO_CONCORRENTE')
+  if(!iso(command.at)||Date.parse(command.at)<Date.parse(request.createdAt))fail('EVENTO_FORA_DE_ORDEM')
+  const selected=request.items.find(item=>item.id===command.itemId)
+  if(!selected)fail('ITEM_NAO_ENCONTRADO')
+  validateScopedRequests(request,otherRequests)
+  const item=applyImagingAction(selected,request.id,{action:command.action,actor:context.actor,at:command.at,evidence:command.evidence})
+  if(item.imaging.study&&(request.items.some(i=>i.id!==item.id&&i.imaging?.study?.ref===item.imaging.study.ref)||otherRequests.some(r=>r.items.some(i=>i.imaging?.study?.ref===item.imaging.study.ref))))fail('ESTUDO_DUPLICADO')
   return {...request,revision:request.revision+1,items:request.items.map(row=>row.id===item.id?item:row)}
 }

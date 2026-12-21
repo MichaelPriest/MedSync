@@ -37,7 +37,7 @@ test('schedule requires valid interval and prevents same-patient overlap',()=>{
   assert.throws(()=>step(r,'i1','scheduled','RECEPCAO',{evidence:{...slot,endsAt:slot.startsAt}}),/INTERVALO/)
   r=step(r,'i1','scheduled','RECEPCAO',{evidence:slot})
   assert.throws(()=>step(r,'i2','scheduled','RECEPCAO',{evidence:{...slot,resource:'r2'}}),/CONFLITO/)
-  r=step(r,'i2','scheduled','RECEPCAO',{evidence:{...slot,startsAt:slot.endsAt,endsAt:'2026-12-21T15:00:00Z'}})
+  r=step(r,'i2','scheduled','RECEPCAO',{evidence:{...slot,resource:'demo-ct',startsAt:slot.endsAt,endsAt:'2026-12-21T15:00:00Z'}})
   assert.equal(r.items[1].status,'scheduled')
 })
 test('stale revision, role mixup and cross tenant denied',()=>{

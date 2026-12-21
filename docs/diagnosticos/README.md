@@ -40,7 +40,7 @@ MedSync Connect local Windows/Linux, fila durável, identidade e autenticação 
 | 3 | Banco isolado, RLS, entitlements, cadastros compartilhados, persistência, servidor | proposta SQL e RBAC simulado; validação real pendente |
 | 4 | Recepção real, agenda, pedidos multi-itens, orçamento, autorização/regulação | simulação multi-itens e estimativa por pagador; persistência e regulação pendentes |
 | 5 | LIS coleta, triagem, bancada, CQI/CEQ, estoque, laboratório de apoio | [simulação de coleta/triagem/recoleta/bancada/CQ](LIS_COLETA_E_BANCADA.md); CQ real, estoque e apoio pendentes |
-| 6 | RIS, salas, segurança, imagem, worklist, PACS local e OHIF em teste | pendente |
+| 6 | RIS, salas, segurança, imagem, worklist, PACS local e OHIF em teste | [agenda e fluxo RIS local simulados](RIS_WORKLIST_E_PACS.md); PACS/OHIF e DICOM real pendentes |
 | 7 | Patologia, cardiologia, gráficos, endoscopia e especializados | pendente |
 | 8 | Editor completo, versões, PDF, assinatura, retificação, críticos, portal | pendente |
 | 9 | Particular, TISS, SUS, retorno, conciliação, custos e repasse | pendente |
