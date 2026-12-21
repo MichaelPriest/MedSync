@@ -1,3 +1,4 @@
+import { abaFaturamentoClinica } from '../../../lib/clinica/dashboardClinica.js'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import ClinicPatientLinks from '../../../components/clinica/ClinicPatientLinks'
@@ -114,7 +115,7 @@ const criarItemLancamento = ({ tipo = 'procedimento', categoria = 'taxa_aluguel'
 
 export default function FaturamentoClinicaTiss() {
   const { tenantAtual, unidadeAtual } = useTenant()
-  const [searchParams] = useSearchParams()
+  const [searchParams,setSearchParams] = useSearchParams()
   const pacienteQuery = searchParams.get('paciente')
   const [guias, setGuias] = useState([])
   const [lotes, setLotes] = useState([])
@@ -131,7 +132,15 @@ export default function FaturamentoClinicaTiss() {
   const [historicoGuia, setHistoricoGuia] = useState([])
   const [detalheLoading, setDetalheLoading] = useState(false)
   const [loading, setLoading] = useState(true)
-  const [tab, setTab] = useState('guias')
+  const tab=abaFaturamentoClinica(searchParams.get('tab'))
+  const prazoQuery=tab==='auditoria'?searchParams.get('prazo'):null
+  const setTab=value=>setSearchParams(prev=>{
+    const next=new URLSearchParams(prev)
+    const aba=abaFaturamentoClinica(value)
+    if(aba==='guias')next.delete('tab');else next.set('tab',aba)
+    if(aba!=='auditoria')next.delete('prazo')
+    return next
+  })
   const [editorTab, setEditorTab] = useState('cabecalho')
   const [itemModal, setItemModal] = useState(false)
   const [guiaAberta, setGuiaAberta] = useState(false)
@@ -951,8 +960,8 @@ export default function FaturamentoClinicaTiss() {
       {tab !== 'guias' ? (
         <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_3px_16px_rgba(15,23,42,0.035)]">
           {tab === 'auditoria' && <CentralAuditoriaPreFaturamento
-            key={[tenantAtual?.id,unidadeAtual?.id,pacienteQuery].join(':')}
-            tenantId={tenantAtual?.id} unidadeId={unidadeAtual?.id || null} pacienteId={pacienteQuery || null}
+            key={[tenantAtual?.id,unidadeAtual?.id,pacienteQuery,prazoQuery].join(':')}
+            prazoInicial={prazoQuery} tenantId={tenantAtual?.id} unidadeId={unidadeAtual?.id || null} pacienteId={pacienteQuery || null}
             onAbrirGuia={(g,aba)=>{setSelecionada(g);setEditorTab(aba);setBuscaLancamento('');setFiltroDespesa('todos');setTab('guias');setGuiaAberta(true)}}
           />}
           {tab === 'fechamento' && <CentralFechamentoClinica key={[tenantAtual?.id,unidadeAtual?.id,pacienteQuery].join(':')} tenantId={tenantAtual?.id} unidadeId={unidadeAtual?.id || null} pacienteId={pacienteQuery || null}/>}

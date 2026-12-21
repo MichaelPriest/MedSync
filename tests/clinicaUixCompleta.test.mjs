@@ -108,7 +108,7 @@ test('dashboard da Clínica prioriza indicadores e acompanhamento de gestão', (
   assert.doesNotMatch(dashboard, /Todos os módulos da Clínica/)
   assert.doesNotMatch(dashboard, /Buscar página ou funcionalidade/)
   assert.match(dashboard, /Ações prioritárias/)
-  assert.match(dashboard, /agendaHoje\.slice\(0, 5\)/)
+  assert.match(dashboard, /agenda\.proximos\.slice\(0,\s*5\)/)
   assert.match(dashboard, /guiasAbertas\.slice\(0, 5\)/)
 })
 
@@ -143,3 +143,4 @@ test('rotas detalhadas de glosa e recurso adotam o shell da Clinica quando acess
   assert.match(recursosLegacy, /<ClinicPageHeader/)
   assert.match(recursosLegacy, /<ClinicTabs/)
 })
+
