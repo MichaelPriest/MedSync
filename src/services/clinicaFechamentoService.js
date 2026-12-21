@@ -1,6 +1,8 @@
 import { supabase } from '../lib/supabase/client'
-import { listarPorIdClinica } from '../lib/clinica/consultasClinica.js'
+import { listarPorIdClinica, mapearComLimiteClinica } from '../lib/clinica/consultasClinica.js'
 import { limitesFechamento, montarFechamento } from '../lib/clinica/fechamentoCompetencia.js'
+import { conferirConsumoFechamento, selecionarItensFechamento } from '../lib/clinica/fechamentoConsumo.js'
+import { conferirPrecoItemAuditoriaClinica } from './clinicaAuditoriaService'
 import { conferirLotesFechamento } from '../lib/clinica/fechamentoLotes.js'
 
 const unicos=values=>[...new Set(values.filter(Boolean))]
@@ -10,7 +12,7 @@ const scopeCols='id,tenant_id,unidade_id,paciente_id,convenio_id'
 const nomes='clinica_pacientes(nome),convenios(nome),unidades(nome)'
 const atCols=scopeCols+',agenda_id,codigo_atendimento,status,data_entrada,'+nomes
 const guiaCols=scopeCols+',atendimento_id,numero_guia_prestador,status,autorizacao_id,consolidada_na_guia_id:campos_tiss->>consolidadaNaGuiaId'
-const itemCols='id,tenant_id,guia_id,codigo_tabela,codigo_procedimento,quantidade,valor_total,origem_atendimento_id:metadata->>origem_atendimento_id,origem_guia_id:metadata->>origem_guia_id,origem_item_id:metadata->>origem_item_guia_id,autorizacao_id:metadata->>autorizacao_id'
+const itemCols='id,tenant_id,guia_id,codigo_tabela,codigo_procedimento,quantidade,valor_total,tipo_lancamento,data_execucao,reducao_acrescimo,autorizacao_item_id:metadata->>autorizacao_item_id,autorizacao_status:metadata->>autorizacao_status,origem_atendimento_id:metadata->>origem_atendimento_id,origem_guia_id:metadata->>origem_guia_id,origem_item_id:metadata->>origem_item_guia_id,autorizacao_id:metadata->>autorizacao_id'
 
 export async function consultarFechamentoClinica({tenantId,unidadeId=null,pacienteId=null,competencia,ativo=()=>true}){
   if(!tenantId)throw new Error('Selecione a organização.')
@@ -37,7 +39,7 @@ export async function consultarFechamentoClinica({tenantId,unidadeId=null,pacien
   const guias=unir(iniciais,await porIds('clinica_guias_tiss',guiaCols,'id',iniciais.map(g=>g.consolidada_na_guia_id).filter(uuid)))
   const itens=await porIds('clinica_guia_itens',itemCols,'guia_id',guias.map(g=>g.id))
   if(!ativo())return null
-  const authCols='id,tenant_id,atendimento_id,convenio_id,status,atendimento:clinica_atendimentos!clinica_autorizacoes_tiss_atendimento_id_fkey!inner(tenant_id,unidade_id,paciente_id,convenio_id)'
+  const authCols='id,tenant_id,atendimento_id,convenio_id,status,cobertura_inicio,cobertura_fim,validade_senha,atendimento:clinica_atendimentos!clinica_autorizacoes_tiss_atendimento_id_fkey!inner(tenant_id,unidade_id,paciente_id,convenio_id)'
   const autorizacoes=unir(await porIds('clinica_autorizacoes_tiss',authCols,'atendimento_id',atIds),
     await porIds('clinica_autorizacoes_tiss',authCols,'id',[...guias.map(g=>g.autorizacao_id),...itens.map(i=>i.autorizacao_id).filter(uuid)]))
   const vinculos=await porIds('clinica_lote_guias','id,tenant_id,guia_id,lote_id','guia_id',guias.map(g=>g.id))
@@ -69,4 +71,23 @@ export async function consultarLotesFechamentoClinica({tenantId,unidadeId=null,c
   const itens=await porIds('clinica_guia_itens','id,tenant_id,guia_id,valor_total','guia_id',guias.map(g=>g.id))
   if(!ativo())return null
   return conferirLotesFechamento({lotes,vinculos,guias,itens})
+}
+
+// Apenas IDs de autorizações cujo escopo foi confirmado no fechamento.
+export async function consultarConsumoFechamentoClinica({tenantId,rows,ativo=()=>true}){
+  if(!tenantId)throw new Error('Selecione a organização.')
+  const selecionados=selecionarItensFechamento(rows,tenantId)
+  const ids=unicos(selecionados.map(r=>r.autorizacao?.id)).filter(uuid)
+  const itens=[]
+  for(let i=0;i<ids.length&&ativo();i+=100){
+    itens.push(...await listarPorIdClinica(()=>supabase.from('clinica_autorizacao_itens')
+      .select('id,tenant_id,autorizacao_id,guia_item_id,codigo_tabela,codigo_procedimento,quantidade_autorizada,quantidade_utilizada,validade_ate,status')
+      .eq('tenant_id',tenantId).in('autorizacao_id',ids.slice(i,i+100))))
+  }
+  return ativo()?conferirConsumoFechamento(selecionados,itens,tenantId):null
+}
+
+export async function consultarPrecosFechamentoClinica({tenantId,selecionados,ativo=()=>true}){
+  if(!tenantId||selecionados.length>100||selecionados.some(r=>r.guia.tenant_id!==tenantId))throw new Error('Selecione até 100 itens da organização.')
+  return mapearComLimiteClinica(selecionados,3,async r=>({...r,...await conferirPrecoItemAuditoriaClinica({tenantId,guia:r.guia,item:r.item})}),ativo)
 }

@@ -1,6 +1,6 @@
 import { supabase } from '../lib/supabase/client'
 import { listarPorIdClinica, mapearComLimiteClinica } from '../lib/clinica/consultasClinica.js'
-import { montarAuditoriaGuia, compararPrecoAuditoria, marcarDuplicidadesEntreGuias, conferirCboAuditoria, conferirRegrasDocumentaisAuditoria, STATUS_AUDITAVEIS, STATUS_HISTORICO_AUDITORIA, chaveDuplicidadeAuditoria, indexarDuplicidadesAuditoria, acumularDuplicidadesHistoricas, aplicarDuplicidadesHistoricas } from '../lib/clinica/auditoriaPreFaturamento.js'
+import { montarAuditoriaGuia, compararPrecoAuditoria, dataHoraPrecoAuditoria, marcarDuplicidadesEntreGuias, conferirCboAuditoria, conferirRegrasDocumentaisAuditoria, STATUS_AUDITAVEIS, STATUS_HISTORICO_AUDITORIA, chaveDuplicidadeAuditoria, indexarDuplicidadesAuditoria, acumularDuplicidadesHistoricas, aplicarDuplicidadesHistoricas } from '../lib/clinica/auditoriaPreFaturamento.js'
 import { avaliarPendenciasGuia, precificarLancamentoClinica, listarAnexosGuiaClinica } from './clinicaTissRuntimeService'
 
 export async function consultarAuditoriaClinica({ tenantId, unidadeId = null, pacienteId = null, incluirHistorico = false, ativo = () => true, guiaIds = null, incluirEmLote = false }) {
@@ -89,22 +89,26 @@ async function consultarHistoricoAuditoria({ tenantId, unidadeId, registros, ide
   return ativo()?aplicarDuplicidadesHistoricas(registros,coincidencias):[]
 }
 
+export async function conferirPrecoItemAuditoriaClinica({tenantId,guia,item}) {
+  if (!tenantId || guia.tenant_id !== tenantId) throw new Error('Guia fora da organização selecionada.')
+  try {
+    const dataHora=dataHoraPrecoAuditoria(item.data_execucao)
+    if (!dataHora || !item.codigo_procedimento || !item.codigo_tabela || !(Number(item.quantidade) > 0)) return { item, situacao: 'inconclusivo' }
+    const calculo = await precificarLancamentoClinica({
+      tenantId, convenioId: guia.convenio_id, unidadeId: guia.unidade_id,
+      tabelaTuss: item.codigo_tabela, codigoTuss: item.codigo_procedimento,
+      quantidade: item.quantidade, dataHora,
+    })
+    return { item, ...compararPrecoAuditoria(item, calculo) }
+  } catch (error) {
+    return { item, situacao: 'inconclusivo', motivo: error.message || 'Não foi possível consultar o contrato.' }
+  }
+}
+
 export async function conferirPrecosAuditoriaClinica({ tenantId, registro, ativo = () => true }) {
   const guia = registro.guia
   if (!tenantId || guia.tenant_id !== tenantId) throw new Error('Guia fora da organização selecionada.')
-  return mapearComLimiteClinica(registro.itens, 3, async item => {
-    try {
-      if (!item.data_execucao || !Number.isFinite(Date.parse(item.data_execucao)) || !item.codigo_procedimento || !item.codigo_tabela || !(Number(item.quantidade) > 0)) return { item, situacao: 'inconclusivo' }
-      const calculo = await precificarLancamentoClinica({
-        tenantId, convenioId: guia.convenio_id, unidadeId: guia.unidade_id,
-        tabelaTuss: item.codigo_tabela, codigoTuss: item.codigo_procedimento,
-        quantidade: item.quantidade, dataHora: new Date(item.data_execucao).toISOString(),
-      })
-      return { item, ...compararPrecoAuditoria(item, calculo) }
-    } catch (error) {
-      return { item, situacao: 'inconclusivo', motivo: error.message || 'Não foi possível consultar o contrato.' }
-    }
-  }, ativo)
+  return mapearComLimiteClinica(registro.itens, 3, item=>conferirPrecoItemAuditoriaClinica({tenantId,guia,item}),ativo)
 }
 
 export async function conferirAnexosAuditoriaClinica({ tenantId, registro }) {

@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { ClinicLoading, ClinicMetricCard, ClinicStatusBadge, clinicFieldClass, clinicSecondaryButtonClass } from './ClinicUI'
 import ClinicDataTable from './ClinicDataTable'
 import ConferenciaLotesFechamento from './ConferenciaLotesFechamento'
+import ConferenciaConsumoFechamento from './ConferenciaConsumoFechamento'
 import { diaClinica } from '../../lib/clinica/consultasClinica.js'
 import { limitesFechamento, resumirFechamento, SITUACOES_FECHAMENTO } from '../../lib/clinica/fechamentoCompetencia.js'
 import { montarWorkbookAuditoria } from '../../lib/clinica/auditoriaPreFaturamento.js'
@@ -73,6 +74,7 @@ export default function CentralFechamentoClinica({tenantId,unidadeId,pacienteId}
     {loading&&<ClinicLoading label="Consultando vínculos de atendimento, execução e faturamento..."/>}
     <ConferenciaLotesFechamento key={JSON.stringify([tenantId,unidadeId,pacienteId,competencia])} tenantId={tenantId} unidadeId={unidadeId} pacienteId={pacienteId} competencia={competencia}/>
     {dados&&<>
+      <ConferenciaConsumoFechamento tenantId={tenantId} rows={dados} competencia={competencia}/>
       <div className="flex flex-wrap gap-2">
         <select aria-label="Situação de fechamento" className={clinicFieldClass} value={situacao} onChange={e=>setSituacao(e.target.value)}><option value="">Todas as situações</option>{Object.entries(SITUACOES_FECHAMENTO).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
         <select aria-label="Convênio" className={clinicFieldClass} value={convenio} onChange={e=>setConvenio(e.target.value)}><option value="">Todos os convênios</option>{opcoesConvenio.map(([id,nome])=><option key={id} value={id}>{nome}</option>)}</select>
