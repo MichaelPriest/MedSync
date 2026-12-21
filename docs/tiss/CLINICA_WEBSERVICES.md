@@ -74,3 +74,9 @@ A validação central exige um único payload no namespace oficial ANS, consider
 A CI executa regressões de validação e os testes clínicos de solicitações/respostas nas três versões. O resultado não atesta aceitação pela operadora nem autoriza automaticamente serviços catalogados ou ainda incompletos.
 
 O laboratório oferece simulação local de dez serviços por versão (30 combinações), incluindo lote de guias, recurso de glosa, status de recurso e demonstrativos. Lote de anexos estruturados e comunicação ao beneficiário continuam disponíveis apenas para validação de XML existente; sua geração e transmissão dependem de desenvolvimento adicional.
+
+### Matriz de pré-homologação offline
+
+Na Central de Anexos > Laboratório de Web Services TISS, selecione uma versão ou todas e execute a matriz. A interface compara o catálogo de capacidades da Edge publicada com o catálogo do frontend (raízes, nomes WSDL, disponibilidade de XSD/WSDL e geração local). Uma divergência impede a simulação daquela combinação. Executa uma chamada sintética de cada vez e confere versão, serviço, raiz, XSD, hash do manifesto e sinalizadores de teste e não transmissão. As 36 combinações de serviço/versão são listadas, inclusive as seis sem gerador, classificadas como validação de XML existente. Não são marcadas como aprovadas. A comunicação de beneficiário se refere a internação/alta e não constitui fluxo assistencial ambulatorial.
+
+É possível interromper após a chamada em curso e exportar relatório JSON dos resultados concluídos ou pendentes. Não inclui XML, credencial, erro bruto ou dados pessoais; nenhuma chamada consulta operadora, altera configuração ou persiste informação financeira. A matriz verifica a execução técnica na Edge implantada, não o endpoint da operadora, a autenticação ou o binding SOAP efetivo. A homologação por operadora continua separada e requer evidência específica em ambiente autorizado. Sem migration ou Edge nova.
