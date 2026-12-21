@@ -76,7 +76,7 @@ export default function CentralFechamentoClinica({tenantId,unidadeId,pacienteId}
     <ConferenciaLotesFechamento key={JSON.stringify([tenantId,unidadeId,pacienteId,competencia])} tenantId={tenantId} unidadeId={unidadeId} pacienteId={pacienteId} competencia={competencia}/>
     <RegistroFechamentoClinica key={JSON.stringify([tenantId,unidadeId,pacienteId,competencia])} tenantId={tenantId} unidadeId={unidadeId} pacienteId={pacienteId} competencia={competencia}/>
     {dados&&<>
-      <ConferenciaConsumoFechamento tenantId={tenantId} rows={dados} competencia={competencia}/>
+      <ConferenciaConsumoFechamento key={JSON.stringify([tenantId,unidadeId,pacienteId,competencia])} pacienteId={pacienteId} tenantId={tenantId} rows={dados} competencia={competencia}/>
       <div className="flex flex-wrap gap-2">
         <select aria-label="Situação de fechamento" className={clinicFieldClass} value={situacao} onChange={e=>setSituacao(e.target.value)}><option value="">Todas as situações</option>{Object.entries(SITUACOES_FECHAMENTO).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
         <select aria-label="Convênio" className={clinicFieldClass} value={convenio} onChange={e=>setConvenio(e.target.value)}><option value="">Todos os convênios</option>{opcoesConvenio.map(([id,nome])=><option key={id} value={id}>{nome}</option>)}</select>

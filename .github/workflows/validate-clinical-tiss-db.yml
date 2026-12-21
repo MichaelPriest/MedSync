@@ -57,3 +57,13 @@ jobs:
         run: |
           psql -d postgres -v ON_ERROR_STOP=1 -c 'create database fechamento_fixture'
           psql -v ON_ERROR_STOP=1 -f tests/sql/clinica_tiss_fechamento_administrativo.sql
+      - name: Test personal price checkpoints in separate synthetic database
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGDATABASE: preco_fixture
+          PGPASSWORD: fixture_only
+        run: |
+          psql -d postgres -v ON_ERROR_STOP=1 -c 'create database preco_fixture'
+          psql -v ON_ERROR_STOP=1 -f tests/sql/clinica_tiss_preco_conferencia_pessoal.sql

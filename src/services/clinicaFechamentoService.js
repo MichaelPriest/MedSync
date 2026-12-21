@@ -91,3 +91,25 @@ export async function consultarPrecosFechamentoClinica({tenantId,selecionados,at
   if(!tenantId||selecionados.length>100||selecionados.some(r=>r.guia.tenant_id!==tenantId))throw new Error('Selecione até 100 itens da organização.')
   return mapearComLimiteClinica(selecionados,3,async r=>({...r,...await conferirPrecoItemAuditoriaClinica({tenantId,guia:r.guia,item:r.item})}),ativo)
 }
+
+// Rascunho pessoal, sujeito às políticas de autor, tenant e unidade.
+// Não há alteração de guia, item, contrato ou valor faturado.
+export async function salvarPrecosPessoaisClinica({tenantId,competencia,registros}){
+  limitesFechamento(competencia)
+  if(!tenantId||!registros.length||registros.length>100)throw new Error('Bloco inválido para salvar.')
+  const {data:{user},error:authError}=await supabase.auth.getUser()
+  if(authError||!user)throw new Error('Sessão não confirmada. Entre novamente.')
+  const {error}=await supabase.from('clinica_preco_conferencia_pessoal').upsert(
+    registros.map(r=>({...r,tenant_id:tenantId,autor_id:user.id,competencia})),
+    {onConflict:'tenant_id,autor_id,competencia,item_id'})
+  if(error)throw error
+}
+
+export async function recuperarPrecosPessoaisClinica({tenantId,competencia,ids}){
+  limitesFechamento(competencia)
+  if(!tenantId||!ids.length||ids.length>100)throw new Error('Bloco inválido para recuperar.')
+  const {data,error}=await supabase.from('clinica_preco_conferencia_pessoal')
+    .select('item_id,assinatura,consultado_em,referencia').eq('tenant_id',tenantId).eq('competencia',competencia).in('item_id',ids)
+  if(error)throw error
+  return data||[]
+}
