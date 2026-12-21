@@ -6,8 +6,8 @@ import { diagnosticsFieldClass, diagnosticsPrimaryButtonClass, diagnosticsSecond
 
 const localTime=iso=>new Intl.DateTimeFormat('en-GB',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(iso))
 const field=diagnosticsFieldClass+' mt-1'
-export default function AppointmentManagement({item,onManage}){
-  const slot=activeAppointment(item),available=appointmentActionsAvailable(item),resources=resourcesForExam(item.exam)
+export default function AppointmentManagement({item,onManage,registry}){
+  const slot=activeAppointment(item),available=appointmentActionsAvailable(item),resources=resourcesForExam(item.exam,registry)
   const [mode,setMode]=useState('')
   const [date,setDate]=useState(()=>slot?saoPauloDate(slot.startsAt):item.serviceDate)
   const [time,setTime]=useState(()=>slot?localTime(slot.startsAt):'')

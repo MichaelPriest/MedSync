@@ -5,7 +5,7 @@ import MedSyncSidebarIcon from '../../../components/layout/MedSyncSidebarIcons'
 import { applyTheme, getSavedTheme, resolveTheme } from '../../../lib/theme'
 import { DIAGNOSTICS_NAV } from '../../../lib/diagnosticos/navigation.js'
 
-const icons={patients:UsersRound,dashboard:LayoutDashboard,new:PlusCircle,queue:ClipboardList,calendar:CalendarDays,lab:FlaskConical,image:Image,microscope:Microscope,heart:HeartPulse,activity:Activity,scope:ScanLine,special:Stethoscope,report:FileText,billing:Wallet,settings:Settings}
+const icons={patients:UsersRound,dashboard:LayoutDashboard,new:PlusCircle,queue:ClipboardList,calendar:CalendarDays,lab:FlaskConical,image:Image,microscope:Microscope,heart:HeartPulse,activity:Activity,scope:ScanLine,special:Stethoscope,report:FileText,billing:Wallet,settings:Settings,resource:Building2}
 const sections=DIAGNOSTICS_NAV.flatMap(g=>g.items)
 const normalize=v=>v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
 export default function DiagnosticosLayout({section,onNavigate,children}){

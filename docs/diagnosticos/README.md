@@ -38,7 +38,7 @@ MedSync Connect local Windows/Linux, fila durável, identidade e autenticação 
 | 1 | Pesquisa e arquitetura; ADR de integração | inicial |
 | 2 | Núcleo de catálogo versionado, pagador, editor visual de modelo dinâmico, máquina de estados, sandbox sintético | implementado experimentalmente; revisão real pendente |
 | 3 | Banco isolado, RLS, entitlements, cadastros compartilhados, persistência, servidor | proposta SQL e RBAC simulado; validação real pendente |
-| 4 | Recepção real, agenda, pedidos multi-itens, orçamento, autorização/regulação | [formulário e fila de atendimentos](RECEPCAO_ATENDIMENTO.md), conferência documental, multi-itens e estimativa por pagador; [cadastro de pacientes e agenda universal](PACIENTES_E_AGENDA.md) demonstrativos; agenda visual dia/semana/mês, remarcação e cancelamento demonstrativos; persistência e regulação pendentes |
+| 4 | Recepção real, agenda, pedidos multi-itens, orçamento, autorização/regulação | [formulário e fila de atendimentos](RECEPCAO_ATENDIMENTO.md), conferência documental, multi-itens e estimativa por pagador; [cadastro de pacientes e agenda universal](PACIENTES_E_AGENDA.md) demonstrativos; agenda visual dia/semana/mês, remarcação e cancelamento demonstrativos; [recursos e disponibilidade](RECURSOS_OPERACIONAIS.md) com horários, equipes, capacidade e bloqueios; persistência e regulação pendentes |
 | 5 | LIS coleta, triagem, bancada, CQI/CEQ, estoque, laboratório de apoio | [simulação de coleta/triagem/recoleta/bancada/CQ](LIS_COLETA_E_BANCADA.md); CQ real, estoque e apoio pendentes |
 | 6 | RIS, salas, segurança, imagem, worklist, PACS local e OHIF em teste | [agenda, fluxo RIS e manifesto PACS simulados](RIS_WORKLIST_E_PACS.md); PACS/OHIF e DICOM real pendentes |
 | 7 | Patologia, cardiologia, gráficos, endoscopia e especializados | cadeia histológica e captura/controle técnico demonstrativos; fluxos clínicos completos e integrações pendentes |
@@ -61,3 +61,6 @@ O Diagnósticos é produto separado de Clínica e Conciliação: [layout, sideba
 
 ### Pacientes e agenda universal
 [Cadastro sintético, histórico, agenda por setor, calendário visual, remarcação/cancelamento revisionados e validação de horário/recursos/conflitos](PACIENTES_E_AGENDA.md). Estado exclusivo da sessão, sem integração real.
+
+### Recursos e disponibilidade
+[Cadastros operacionais demonstrativos](RECURSOS_OPERACIONAIS.md): salas, equipamentos, equipes, expediente semanal, capacidade e manutenção/bloqueios, integrados à validação de reservas e à agenda visual. Sem inventário ou dispositivo real.

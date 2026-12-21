@@ -5,6 +5,7 @@ import { newOrder, advanceOrder, PAYERS } from './domain.js'
 import { applyLabAction, laboratoryEvidence } from './laboratory.js'
 import { applyImagingAction, imagingEvidence, validateScopedRequests } from './imaging.js'
 import { activeAppointment, appointmentActionsAvailable, APPOINTMENT_REASONS } from './appointment.js'
+import { assertRegistryScope } from './resources.js'
 import { resolveUniversalSlot, hasUniversalConflict } from './scheduling.js'
 
 const ROLE_ACTIONS = Object.freeze({
@@ -77,7 +78,7 @@ function hasConflict(request, selected, evidence) {
     return start < Date.parse(slot.endsAt) && Date.parse(slot.startsAt) < end
   })
 }
-export function advanceRequestItem(request, command, context, otherRequests = []) {
+export function advanceRequestItem(request, command, context, otherRequests = [],registry) {
   requireAccess(context, request, command?.next)
   if (request.simulated !== true || !Number.isSafeInteger(request.revision) ||
       command.expectedRevision !== request.revision) fail('REVISAO_CONCORRENTE')
@@ -87,9 +88,10 @@ export function advanceRequestItem(request, command, context, otherRequests = []
   if (command.next === 'received' && selected.reception?.documents === 'PENDENTE') fail('DOCUMENTOS_PENDENTES')
   let evidence=command.evidence
   if (command.next === 'scheduled') {
+    if(registry){assertRegistryScope(registry,request);if(command.expectedResourceRevision!==registry.revision)fail('REVISAO_RECURSO_CONCORRENTE')}
     const proposed=command.evidence??{}
     if(hasConflict(request, selected, proposed))fail('CONFLITO_AGENDA_PEDIDO')
-    evidence=resolveUniversalSlot(selected,proposed,command.appointmentDate??selected.serviceDate)
+    evidence=resolveUniversalSlot(selected,proposed,command.appointmentDate??selected.serviceDate,registry)
     if(command.appointmentDate&&command.appointmentDate!==selected.serviceDate&&selected.reception)evidence.previousDocuments={documents:selected.reception.documents,documentCheck:structuredClone(selected.reception.documentCheck??null)}
     if(hasUniversalConflict(request,selected,evidence,otherRequests))fail('CONFLITO_AGENDA_UNIDADE')
   }
@@ -101,7 +103,7 @@ export function advanceRequestItem(request, command, context, otherRequests = []
 }
 
 // Administrative appointment changes are restricted to untouched items and keep immutable history.
-export function manageRequestAppointment(request,command,context,otherRequests=[]){
+export function manageRequestAppointment(request,command,context,otherRequests=[],registry){
   requireAccess(context,request,command?.action)
   if(request.simulated!==true||!Number.isSafeInteger(request.revision)||command.expectedRevision!==request.revision)fail('REVISAO_CONCORRENTE')
   if(!['cancel','reschedule'].includes(command.action)||command.confirmed!==true||!Object.hasOwn(APPOINTMENT_REASONS,command.reason))fail('ALTERACAO_AGENDA_INVALIDA')
@@ -113,7 +115,8 @@ export function manageRequestAppointment(request,command,context,otherRequests=[
   const previous=activeAppointment(selected)
   let evidence={reason:command.reason,previous:structuredClone(previous),simulated:true}
   if(command.action==='reschedule'){
-    const slot=resolveUniversalSlot(selected,command.evidence??{},command.appointmentDate)
+    if(registry){assertRegistryScope(registry,request);if(command.expectedResourceRevision!==registry.revision)fail('REVISAO_RECURSO_CONCORRENTE')}
+    const slot=resolveUniversalSlot(selected,command.evidence??{},command.appointmentDate,registry)
     if(!command.appointmentDate||slot.startsAt===previous.startsAt&&slot.endsAt===previous.endsAt&&slot.resource===previous.resource)fail('ALTERACAO_AGENDA_INVALIDA')
     if(hasConflict(request,selected,slot))fail('CONFLITO_AGENDA_PEDIDO')
     if(hasUniversalConflict(request,selected,slot,otherRequests))fail('CONFLITO_AGENDA_UNIDADE')

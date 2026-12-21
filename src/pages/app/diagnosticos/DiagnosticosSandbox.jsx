@@ -14,6 +14,8 @@ import AttendanceForm from './AttendanceForm.jsx'
 import PatientRegistry from './PatientRegistry.jsx'
 import AgendaUniversal from './AgendaUniversal.jsx'
 import AppointmentManagement from './AppointmentManagement.jsx'
+import OperationalRegistry from './OperationalRegistry.jsx'
+import { initializeOperationalRegistry, updateOperationalRegistry, operationalResources, operationalErrorMessage } from '../../../lib/diagnosticos/resources.js'
 import { APPOINTMENT_REASONS } from '../../../lib/diagnosticos/appointment.js'
 import { initializePatientRegistry, listPatients, registerDemoPatient, setDemoPatientActive } from '../../../lib/diagnosticos/patients.js'
 import { resourcesForExam, localSlotEvidence, universalAgendaOverview } from '../../../lib/diagnosticos/scheduling.js'
@@ -37,6 +39,7 @@ const context = role => ({ tenantId:scope.tenantId, unitIds:[scope.unitId], acto
 const money = cents => new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(cents/100)
 export default function DiagnosticosSandbox() {
   const [catalogState,setCatalogState]=useState(()=>initializeCatalog(scope))
+  const [operationalRegistry,setOperationalRegistry]=useState(()=>initializeOperationalRegistry(scope))
   const location=useLocation()
   const navigate=useNavigate()
   const section=getDiagnosticsSection(location.pathname)
@@ -58,7 +61,7 @@ export default function DiagnosticosSandbox() {
   const [confirmed, setConfirmed] = useState(false)
   const [error, setError] = useState('')
   const order = request?.items.find(i=>i.id===selectedId)
-  const resources=order?resourcesForExam(order.exam):[]
+  const resources=order?resourcesForExam(order.exam,operationalRegistry):[]
   const selectedResource=resources.find(r=>r.id===resourceId)??resources[0]
   const results=drafts[request?.id]?.[selectedId]??{}
   const quote = request ? quoteRequest(request,context('FATURAMENTO')) : null
@@ -68,7 +71,7 @@ export default function DiagnosticosSandbox() {
   const summary=summarizeAttendance(allRequests)
   function registerPatient(form){
     try{setPatientRegistry(registerDemoPatient(patientRegistry,{...form,at:new Date().toISOString(),expectedRevision:patientRegistry.revision},context('RECEPCAO')));setError('');return true}
-    catch(e){setError(e.message);return false}
+    catch(e){setError(operationalErrorMessage(e));return false}
   }
   function togglePatient(patientId,active){
     try{setPatientRegistry(setDemoPatientActive(patientRegistry,{patientId,active,confirmed:true,at:new Date().toISOString(),expectedRevision:patientRegistry.revision},context('RECEPCAO')));setError('')}
@@ -101,13 +104,17 @@ export default function DiagnosticosSandbox() {
       :next==='received'?{}
       :next==='executed'?{qualityPassed:confirmed,executionRef:'execucao-simulada'}
       :next==='reviewed'?{reviewRef:'revisao-simulada',criticalPending:!confirmed}:{}
-      setRequest(advanceRequestItem(request,{itemId:order.id,next,expectedRevision:request.revision,at,evidence,results,...(next==='scheduled'?{appointmentDate:slotDate||request.serviceDate}:{})},context(ROLES[next]),archived))
+      setRequest(advanceRequestItem(request,{itemId:order.id,next,expectedRevision:request.revision,at,evidence,results,...(next==='scheduled'?{appointmentDate:slotDate||request.serviceDate,expectedResourceRevision:operationalRegistry.revision}:{})},context(ROLES[next]),archived,operationalRegistry))
       setConfirmed(false); setError('')
-    } catch(e) { setError(e.message) }
+    } catch(e) { setError(operationalErrorMessage(e)) }
   }
   function manageAppointment(command){
-    try{setRequest(manageRequestAppointment(request,{...command,itemId:order.id,at:new Date().toISOString(),expectedRevision:request.revision},context('RECEPCAO'),archived));setError('');return true}
-    catch(e){setError(e.message);return false}
+    try{setRequest(manageRequestAppointment(request,{...command,expectedResourceRevision:operationalRegistry.revision,itemId:order.id,at:new Date().toISOString(),expectedRevision:request.revision},context('RECEPCAO'),archived,operationalRegistry));setError('');return true}
+    catch(e){setError(operationalErrorMessage(e));return false}
+  }
+  function configureOperational(command){
+    try{setOperationalRegistry(updateOperationalRegistry(operationalRegistry,{...command,at:new Date().toISOString(),expectedRevision:operationalRegistry.revision},context('ADMIN_CONFIG'),allRequests));setError('');return true}
+    catch(e){setError(operationalErrorMessage(e));return false}
   }
   function labAction(action,role,evidence) {
     try {
@@ -148,7 +155,8 @@ export default function DiagnosticosSandbox() {
     {error && <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-red-900">{error}</p>}
     <div hidden={tab!=='recepcao'}><AttendanceForm catalog={catalog} onRegister={start} patients={patients} patientSelection={patientSelection}/></div>
     {tab==='pacientes'&&<PatientRegistry patients={patients} requests={allRequests} onRegister={registerPatient} onSetActive={togglePatient} onAttendance={startPatientAttendance}/>}
-    {tab==='agenda'&&<AgendaUniversal rows={agendaRows} patients={patients} selected={order?{requestId:request.id,itemId:order.id}:null} onOpen={(id,itemId)=>openRequest(id,itemId,'agenda')}/>}
+    {tab==='recursos'&&<OperationalRegistry registry={operationalRegistry} onCommand={configureOperational}/>}
+    {tab==='agenda'&&<AgendaUniversal registry={operationalRegistry} resources={operationalResources(operationalRegistry)} rows={agendaRows} patients={patients} selected={order?{requestId:request.id,itemId:order.id}:null} onOpen={(id,itemId)=>openRequest(id,itemId,'agenda')}/>}
     {tab==='visao-geral'&&<DiagnosticsOverview requests={allRequests} summary={summary} onNavigate={setTab} patients={patients}/>}
     {(section.specialty||tab==='laudos')&&<DiagnosticsSector key={section.id} section={section} requests={allRequests} patients={patients} selected={order?{requestId:request.id,itemId:order.id}:null} onOpen={(id,itemId)=>openRequest(id,itemId,tab)}/>}
     {tab==='faturamento'&&<DiagnosticsBilling requests={allRequests} context={context}/>}
@@ -175,7 +183,7 @@ export default function DiagnosticosSandbox() {
         <label className="text-sm font-medium">Duração demonstrativa<select className={fieldClass+' mt-1'} value={duration} onChange={e=>setDuration(Number(e.target.value))}>{[15,30,45,60,90,120,180].map(n=><option value={n} key={n}>{n} min</option>)}</select></label>
         <p className="text-xs text-slate-600 md:col-span-2">{selectedResource?.professional??'Sem recurso disponível'} · Se a data do exame diferir do pedido, confira novamente os documentos. A estimativa original é preservada; capacidade e duração são demonstrativas.</p>
       </div>}
-      {order.status!=='cancelled'&&<AppointmentManagement key={request.id+':'+order.id+':'+request.revision} item={order} onManage={manageAppointment}/>}
+      {order.status!=='cancelled'&&<AppointmentManagement key={request.id+':'+order.id+':'+request.revision} item={order} registry={operationalRegistry} onManage={manageAppointment}/>}
       {isImage&&!['requested','cancelled'].includes(order.status)&&<ImagingPanel key={request.id+order.id} item={order} requestId={request.id} onAction={imageAction}/>}
       {isSample&&!['requested','cancelled'].includes(order.status)&&<LaboratoryPanel key={request.id+order.id} item={order} onAction={labAction} qualityReady={!isPathology||histologyReady}/>}
       {isPathology&&['received','executed','drafted','reviewed'].includes(order.status)&&<PathologyPanel key={request.id+'path'+order.id} item={order} onAction={pathologyAction}/>}

@@ -15,7 +15,7 @@ export const DIAGNOSTICS_NAV=[
     {id:'endoscopia',label:'Endoscopia',icon:'scope',specialty:'ENDOSCOPIA'},
     {id:'especializados',label:'Exames especializados',icon:'special',specialty:'ESPECIALIZADOS'}
   ]},
-  {label:'CONTROLE',items:[{id:'laudos',label:'Fila de laudos',icon:'report'},{id:'faturamento',label:'Estimativas de cobrança',icon:'billing'},{id:'catalogo',label:'Catálogo e modelos',icon:'settings'}]}
+  {label:'CONTROLE',items:[{id:'laudos',label:'Fila de laudos',icon:'report'},{id:'faturamento',label:'Estimativas de cobrança',icon:'billing'},{id:'catalogo',label:'Catálogo e modelos',icon:'settings'},{id:'recursos',label:'Recursos e disponibilidade',icon:'resource'}]}
 ]
 const items=DIAGNOSTICS_NAV.flatMap(g=>g.items)
 export function getDiagnosticsSection(pathname){
