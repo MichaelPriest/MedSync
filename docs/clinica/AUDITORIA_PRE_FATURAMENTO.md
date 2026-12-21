@@ -50,3 +50,15 @@ Atividade por autor é uma consulta explícita, com período padrão de sete dia
 Exportação própria em Excel: Responsáveis, Unidades, Liberadas, Notas e, somente se consultada para o recorte atual, Atividade. Não contém nomes de pacientes, senhas, justificativas, metadados brutos ou conteúdo de anexos. Números de guia são restritos. Consultas somente leitura, sem migrations novas, sem alterações de valores, status ou transmissões.
 
 Regressões sintéticas: `node --test tests/clinicaIndicadoresAuditoria.test.mjs`.
+
+### Histórico de todas as situações e antiguidade
+
+Na visão Indicadores operacionais, a atividade permite escolher as guias abertas filtradas ou **Histórico de todas as situações**. A segunda opção consulta eventos do período independentemente da fila aberta, inclusive de guias em lote, enviadas, processadas ou canceladas, mantendo organização, unidade e paciente escolhidos. Os demais filtros da carteira não se aplicam e isso é indicado na tela e no Excel. A relação explícita evento → guia utiliza a FK existente e RLS das duas tabelas; verifica o escopo de cada linha retornada e pagina por ID. Busca eventos anteriores apenas das guias com atividade no período, para medir ciclos iniciados antes do intervalo. A distribuição de situações se refere ao estado atual das guias, não ao estado na data do evento. A consulta é sob demanda e não usa dados de produção em testes.
+
+Antiguidade agrupa guias com críticas iniciais atuais por tempo desde sua criação (0–7, 8–15, 16–30, 31+ dias ou data inconclusiva), em dias civis de São Paulo. Não é idade da crítica; a análise inicial não persiste quando a crítica surgiu. Valores indisponíveis aparecem separados.
+
+A conferência de prazos reutiliza o campo `prazo_faturamento_dias` do cadastro **Clínica > Convênios**, sem novo cadastro ou gravação. Usa somente a configuração atual da organização e convênio, com referência indicativa em dias corridos desde a execução mais antiga da guia. Não assume que esse seja o marco contratual, não aplica feriados, não comprova perda de prazo e não bloqueia. Ausência de configuração, execução incompleta, futura ou inválida e consulta não realizada são distinguidas. A faixa de atenção de sete dias é operacional; não é prazo contratual. Ordena pela referência restante, com valores conhecidos primeiro; permite filtrar e exportar a lista e os consolidados de antiguidade e prazos sem paciente ou justificativa.
+
+Consultas são de leitura, sem novas migrations. A janela histórica é limitada a 93 dias de eventos, com histórico anterior das guias afetadas; desempenho e resultado da relação PostgREST ainda devem ser homologados em ambiente autorizado. Registros excluídos fisicamente não estão disponíveis na trilha existente. Não há alteração na trilha, valores ou transmissões.
+
+Regressões: `node --test tests/clinicaAntiguidadeAuditoria.test.mjs`.

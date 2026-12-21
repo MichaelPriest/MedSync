@@ -216,7 +216,7 @@ export default function CentralAuditoriaPreFaturamento({ tenantId, unidadeId, pa
         <button type="button" className={clinicSecondaryButtonClass} aria-pressed={visao==='consolidado'} onClick={()=>setVisao('consolidado')}>Consolidado</button>
         <button type="button" className={clinicSecondaryButtonClass} aria-pressed={visao==='indicadores'} onClick={()=>setVisao('indicadores')}>Indicadores operacionais</button>
       </div>
-      {visao==='indicadores' ? <IndicadoresAuditoria tenantId={tenantId} registros={filtrados} onAbrirGuia={onAbrirGuia}/> : visao==='consolidado' ? <>
+      {visao==='indicadores' ? <IndicadoresAuditoria tenantId={tenantId} unidadeId={unidadeId} pacienteId={pacienteId} registros={filtrados} onAbrirGuia={onAbrirGuia}/> : visao==='consolidado' ? <>
         <p className="text-xs text-slate-500">Agrupado por unidade, convênio, lote e mês de execução. Guias com vários meses aparecem em um único grupo, sem duplicar valores. Não é a competência fiscal do lote.</p>
         <ClinicDataTable data={grupos} getRowId={g=>g.id} minWidth="950px" pageSize={15} emptyTitle="Nenhum grupo no filtro" columns={[
           {key:'unidade',header:'Unidade',cell:g=>g.unidade},
