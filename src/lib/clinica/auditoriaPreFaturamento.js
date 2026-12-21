@@ -62,23 +62,35 @@ export function resumirAuditoria(registros) {
   return resumo
 }
 
+// Datas sem horário representam o dia civil de execução, não meia-noite UTC.
+export function dataHoraPrecoAuditoria(value) {
+  const raw=clean(value)
+  if(!raw)return null
+  if(/^\d{4}-\d{2}-\d{2}$/.test(raw)){
+    const date=new Date(raw+'T12:00:00-03:00')
+    return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===raw?date.toISOString():null
+  }
+  const date=new Date(raw)
+  return Number.isFinite(date.getTime())?date.toISOString():null
+}
+
 // Comparação indicativa do preço atual aplicável à data histórica, jamais regrava a cobrança.
 export function compararPrecoAuditoria(item, calculo) {
   const fator = numero(item.reducao_acrescimo ?? 1)
   const base = numero(calculo?.valor_total)
   const cobrado = centavos(item.valor_total)
-  if (!Number.isFinite(base) || base < 0 || !(fator > 0) || !Number.isFinite(cobrado)) return { situacao: 'inconclusivo' }
+  if (!Number.isFinite(base) || base < 0 || !(fator > 0) || !Number.isFinite(cobrado) || cobrado < 0) return { situacao: 'inconclusivo' }
   const esperado = Math.round(base * fator * 100)
   return { situacao: esperado === cobrado ? 'igual' : 'divergente', esperado: esperado / 100, cobrado: cobrado / 100, tabela: calculo?.tabela?.nome || null }
 }
 
 // Validade é comparada à execução, nunca ao dia em que a auditoria é aberta.
-export function avaliarAutorizacaoAuditoria(auth, itens) {
+export function avaliarAutorizacaoAuditoria(auth, itens, {verificarSenha=true}={}) {
   if (!auth) return []
   const avisos = []
   if (['negada','cancelada','solicitada'].includes(auth.status)) avisos.push('Situação da autorização exige conferência: ' + auth.status + '.')
   if (auth.atendimentoDivergente) avisos.push('Autorização vinculada a outro atendimento; conferir se é compartilhada ou consolidada.')
-  if (!auth.temSenha) avisos.push('Senha não registrada; conferir exigência da operadora.')
+  if (verificarSenha && !auth.temSenha) avisos.push('Senha não registrada; conferir exigência da operadora.')
   const dias = [...new Set(itens.filter(i=>i.data_execucao).map(i=>diaExecucaoAuditoria(i.data_execucao)).filter(Boolean))]
   if (dias.some(d => (auth.cobertura_inicio && d < auth.cobertura_inicio) || (auth.cobertura_fim && d > auth.cobertura_fim))) avisos.push('Há execução fora do período de cobertura informado.')
   if (auth.validade_senha && dias.some(d=>d>auth.validade_senha)) avisos.push('Há execução posterior à validade da senha informada; conferir regra contratual.')

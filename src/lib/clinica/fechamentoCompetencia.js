@@ -100,7 +100,14 @@ export function montarFechamento({agendas,atendimentos,execucoes,guias,itens,aut
       }
       guardarAuth(i.autorizacao_id||g.autorizacao_id)
       const estado=estadoGuia(g)
-      const linha={execucaoId:e.id,itemId:i.id,guiaId:g.id,situacao:estado.situacao,lotes:estado.lotes,valor:estado.situacao==='inconsistente'?null:valor(i.valor_total)}
+      const authId=i.autorizacao_id||g.autorizacao_id
+      const auth=authPorId.get(authId)
+      const authConfirmada=auth&&auth.tenant_id===base.tenant_id&&auth.convenio_id===base.convenio_id&&mesmoEscopo(base,auth.atendimento)
+      const linha={execucaoId:e.id,itemId:i.id,guiaId:g.id,situacao:estado.situacao,lotes:estado.lotes,valor:estado.situacao==='inconsistente'?null:valor(i.valor_total),
+        detalhe:{guia:{id:g.id,tenant_id:g.tenant_id,unidade_id:g.unidade_id,convenio_id:g.convenio_id,numero_guia_prestador:g.numero_guia_prestador},
+          item:{id:i.id,codigo_tabela:i.codigo_tabela,codigo_procedimento:i.codigo_procedimento,quantidade:i.quantidade,valor_total:i.valor_total,data_execucao:i.data_execucao,tipo_lancamento:i.tipo_lancamento,reducao_acrescimo:i.reducao_acrescimo,
+            metadata:{autorizacao_id:i.autorizacao_id,autorizacao_item_id:i.autorizacao_item_id,autorizacao_status:i.autorizacao_status}},
+          autorizacao:authConfirmada?{id:auth.id,status:auth.status,cobertura_inicio:auth.cobertura_inicio,cobertura_fim:auth.cobertura_fim,validade_senha:auth.validade_senha}:null}}
       linhas.push(linha);evidencias.push(linha)
     }
     if(!ex.length&&referencias.size)motivos.push('Guia localizada, mas sem execução confirmada; conferir lançamentos manuais.')
