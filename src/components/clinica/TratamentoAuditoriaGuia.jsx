@@ -3,7 +3,7 @@ import { ClinicLoading, ClinicStatusBadge, clinicFieldClass, clinicSecondaryButt
 import { SITUACOES_TRATAMENTO, validarTratamentoAuditoria } from '../../lib/clinica/auditoriaTratamento.js'
 import { consultarContextoTratamentoAuditoria, registrarTratamentoAuditoria } from '../../services/clinicaAuditoriaTratamentoService'
 
-export default function TratamentoAuditoriaGuia({tenantId,guiaId,onSalvo}){
+export default function TratamentoAuditoriaGuia({tenantId,guiaId,onSalvo,sugestao}){
   const [contexto,setContexto]=useState(null)
   const [loading,setLoading]=useState(true)
   const [salvando,setSalvando]=useState(false)
@@ -52,6 +52,11 @@ export default function TratamentoAuditoriaGuia({tenantId,guiaId,onSalvo}){
             {candidatos.map(c=><option key={c.id} value={c.id}>{c.nome}</option>)}
           </select>:<p>{atual?.responsavel_nome||'Não atribuído'}</p>}</label>
         </div>
+        {sugestao&&<div className="space-y-1 rounded-lg border p-2 text-xs">
+          <p>Resumo indicativo da conferência contratual. A sugestão não muda a situação nem o responsável; confira antes de registrar.</p>
+          <p>{sugestao}</p>
+          <button type="button" disabled={salvando||Boolean(justificativa.trim())} className={clinicSecondaryButtonClass} onClick={()=>setJustificativa(sugestao)}>Usar sugestão na justificativa</button>
+        </div>}
         <label className="block text-xs">Justificativa do tratamento<textarea disabled={salvando} required minLength={3} maxLength={500} rows={3} value={justificativa} onChange={e=>setJustificativa(e.target.value)} className={clinicFieldClass} placeholder="Registre a providência, sem dados clínicos ou credenciais."/></label>
         <button type="submit" disabled={salvando} className={clinicPrimaryButtonClass}>{salvando?'Registrando…':'Registrar tratamento'}</button>
       </form>:<p className="text-xs text-slate-500">Somente administradores ou o responsável ativo atribuído podem registrar tratamento de guias abertas.</p>}

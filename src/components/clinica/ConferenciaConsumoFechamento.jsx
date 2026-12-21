@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ClinicLoading, ClinicStatusBadge, clinicFieldClass, clinicSecondaryButtonClass } from './ClinicUI'
 import ClinicDataTable from './ClinicDataTable'
+import DivergenciasContratuaisFechamento from './DivergenciasContratuaisFechamento'
 import { blocosPrecos, consolidarBlocosPrecos, executarBlocosPrecos } from '../../lib/clinica/fechamentoPrecosConsolidado.js'
 import { prepararRegistroPreco, recuperarBlocoPreco } from '../../lib/clinica/fechamentoPrecosPersistencia.js'
 import { selecionarItensFechamento } from '../../lib/clinica/fechamentoConsumo.js'
@@ -166,6 +167,7 @@ function PrecosConsolidados({tenantId,itens,competencia,pacienteId}){
      {key:'abaixo',header:'Abaixo da referência',cell:r=>moeda(r.abaixo)},
      {key:'acima',header:'Acima da referência',cell:r=>moeda(r.acima)},
    ]}/>
+   <DivergenciasContratuaisFechamento tenantId={tenantId} competencia={competencia} linhas={linhas} ocupado={ocupado||persistindo}/>
    <label className="text-xs">Filtrar itens<select className={clinicFieldClass} value={filtro} onChange={e=>setFiltro(e.target.value)}><option value="todos">Todos</option>{Object.entries(labels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
    <ClinicDataTable data={visiveis} getRowId={r=>r.item.id} minWidth="900px" pageSize={10} emptyTitle="Nenhum item no filtro" columns={[
      {key:'guia',header:'Guia / convênio',cell:r=><div>{guia(r)}<p className="text-xs">{r.convenio}</p></div>},
