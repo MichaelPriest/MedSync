@@ -9,7 +9,7 @@ const ctx=(role,actor=role)=>({tenantId:'t',unitIds:['u'],roles:[role],actor,act
 const create=(id='r')=>createRequest({id,tenantId:'t',unitId:'u',patientRef:'p',requesterRef:'q',serviceDate:'2026-12-21',at,items:[{id:'lab',examId:'lab',payer:DEMO_PAYERS.SUS},{id:'ris',examId:'ris',payer:DEMO_PAYERS.CONVENIO}]},ctx('RECEPCAO'),DEMO_EXAMS,DEMO_MAPPINGS)
 const step=(r,next,role,evidence={},itemId='lab')=>advanceRequestItem(r,{itemId,next,expectedRevision:r.revision,at,evidence},ctx(role))
 const cmd=(r,action,role,evidence={},actor=role)=>recordLabAction(r,{itemId:'lab',action,expectedRevision:r.revision,at,evidence},ctx(role,actor))
-const schedule=r=>step(r,'scheduled','RECEPCAO',{resource:'demo',startsAt:at,endsAt:'2026-12-21T13:00:00Z'})
+const schedule=r=>step(r,'scheduled','RECEPCAO',{resource:'demo-lab-a',startsAt:at,endsAt:'2026-12-21T13:00:00Z'})
 const collect=r=>cmd(r,'collect','COLETA',{material:'A',container:'B',identityConfirmed:true})
 const sample=r=>currentSpecimen(r.items[0])
 const event=(r,action,role,evidence={})=>cmd(r,action,role,{sampleId:sample(r).id,...evidence})

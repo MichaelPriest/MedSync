@@ -7,7 +7,7 @@ const at='2026-12-21T12:00:00Z'
 const ctx=(role,actor=role)=>({tenantId:'t',unitIds:['u'],roles:[role],actor,simulated:true,active:true,enabled:true})
 const create=(examId='card')=>createRequest({id:'r',tenantId:'t',unitId:'u',patientRef:'p',requesterRef:'q',serviceDate:'2026-12-21',at,items:[{id:'i',examId,payer:DEMO_PAYERS.SUS}]},ctx('RECEPCAO'),DEMO_EXAMS,DEMO_MAPPINGS)
 const step=(r,next,role,evidence={},results)=>advanceRequestItem(r,{itemId:'i',next,expectedRevision:r.revision,at,evidence,results},ctx(role))
-const ready=(r=create())=>step(step(r,'scheduled','RECEPCAO',{resource:'demo',startsAt:at,endsAt:'2026-12-21T13:00:00Z'}),'received','TRIAGEM')
+const ready=(r=create())=>step(step(r,'scheduled','RECEPCAO',{resource:({CARDIOLOGIA:'demo-card',METODOS_GRAFICOS:'demo-graf',ENDOSCOPIA:'demo-endo',ESPECIALIZADOS:'demo-esp'}[r.items[0].exam.specialty]),startsAt:at,endsAt:'2026-12-21T13:00:00Z'}),'received','TRIAGEM')
 const act=(r,action,role,evidence,actor=role)=>recordProcedureAction(r,{itemId:'i',action,expectedRevision:r.revision,at,evidence},ctx(role,actor))
 const ref=r=>procedureFixture(r.id,r.items[0]).ref
 const capture=r=>act(r,'capture_procedure','TECNICO',{ref:ref(r),identityConfirmed:true,recordComplete:true})

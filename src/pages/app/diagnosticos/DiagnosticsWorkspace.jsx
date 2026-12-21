@@ -2,26 +2,26 @@ import { useState } from 'react'
 import { DiagnosticsPanel, diagnosticsFieldClass, diagnosticsSecondaryButtonClass, diagnosticsCardClass } from './DiagnosticsUI.jsx'
 import { ArrowRight, ClipboardList, CalendarDays, FileText } from 'lucide-react'
 import { diagnosticsWorkspaceRows, filterWorkspaceRows } from '../../../lib/diagnosticos/navigation.js'
-import { DEMO_PATIENTS, PAYMENT_LABELS } from '../../../lib/diagnosticos/attendance.js'
+import { PAYMENT_LABELS } from '../../../lib/diagnosticos/attendance.js'
 import { quoteRequest } from '../../../lib/diagnosticos/reception.js'
 
 const states={requested:'Pedido',scheduled:'Agendado',received:'Recepção / triagem',executed:'Executado',drafted:'Rascunho',reviewed:'Revisão simulada'}
 const card=diagnosticsCardClass
 const money=cents=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(cents/100)
-export function DiagnosticsOverview({requests,summary,onNavigate}){
+export function DiagnosticsOverview({requests,summary,onNavigate,patients}){
   const statusCounts=Object.keys(states).map(id=>({id,label:states[id],count:requests.reduce((total,r)=>total+r.items.filter(i=>i.status===id).length,0)}))
   return <div className="space-y-5">
-    <div className="grid gap-3 md:grid-cols-3">{[{id:'recepcao',title:'Novo atendimento',detail:'Identifique o paciente e registre exames.',Icon:ClipboardList},{id:'ris',title:'Agenda de imagem',detail:'Consulte reservas e estudos demonstrativos.',Icon:CalendarDays},{id:'laudos',title:'Fila de laudos',detail:'Acompanhe resultados e revisões.',Icon:FileText}].map(({id,title,detail,Icon})=><button key={id} type="button" onClick={()=>onNavigate(id)} className={card+' flex items-start gap-3 text-left hover:border-blue-400'}><span className="rounded-lg bg-blue-50 p-2 text-blue-700"><Icon size={20}/></span><span className="min-w-0 flex-1"><span className="block font-semibold">{title}</span><span className="mt-1 block text-sm text-slate-500">{detail}</span></span><ArrowRight size={18} className="mt-1 shrink-0 text-slate-500"/></button>)}</div>
+    <div className="grid gap-3 md:grid-cols-3">{[{id:'recepcao',title:'Novo atendimento',detail:'Identifique o paciente e registre exames.',Icon:ClipboardList},{id:'agenda',title:'Agenda universal',detail:'Consulte reservas e recursos de todos os setores.',Icon:CalendarDays},{id:'laudos',title:'Fila de laudos',detail:'Acompanhe resultados e revisões.',Icon:FileText}].map(({id,title,detail,Icon})=><button key={id} type="button" onClick={()=>onNavigate(id)} className={card+' flex items-start gap-3 text-left hover:border-blue-400'}><span className="rounded-lg bg-blue-50 p-2 text-blue-700"><Icon size={20}/></span><span className="min-w-0 flex-1"><span className="block font-semibold">{title}</span><span className="mt-1 block text-sm text-slate-500">{detail}</span></span><ArrowRight size={18} className="mt-1 shrink-0 text-slate-500"/></button>)}</div>
     <section className={card}><h2 className="text-lg font-semibold">Fluxo de exames</h2><p className="mt-1 text-sm text-slate-500">{summary.exams} exame(s) registrados nesta sessão.</p><div className="mt-5 space-y-4">{statusCounts.map(s=><div key={s.id}><div className="mb-1 flex items-center justify-between text-sm"><span>{s.label}</span><span className="font-semibold tabular-nums">{s.count}</span></div><div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-blue-600" style={{width:summary.exams?100*s.count/summary.exams+'%':'0%'}}/></div></div>)}</div></section>
-    <section className={card}><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-semibold">Atendimentos recentes</h2><p className="mt-1 text-sm text-slate-500">Registros desta sessão.</p></div><button type="button" onClick={()=>onNavigate('atendimentos')} className="text-sm font-semibold text-blue-700">Abrir fila</button></div>{requests.length?<ul className="mt-3 divide-y">{requests.slice().sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,5).map(r=><li key={r.id} className="flex justify-between gap-3 py-3 text-sm"><span>{DEMO_PATIENTS.find(p=>p.id===r.patientRef)?.name??r.patientRef}</span><span>{r.items.length} exame(s)</span></li>)}</ul>:<p className="mt-4 rounded-lg border border-dashed p-5 text-center text-sm text-slate-500">Nenhum atendimento registrado.</p>}</section>
+    <section className={card}><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-semibold">Atendimentos recentes</h2><p className="mt-1 text-sm text-slate-500">Registros desta sessão.</p></div><button type="button" onClick={()=>onNavigate('atendimentos')} className="text-sm font-semibold text-blue-700">Abrir fila</button></div>{requests.length?<ul className="mt-3 divide-y">{requests.slice().sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,5).map(r=><li key={r.id} className="flex justify-between gap-3 py-3 text-sm"><span>{patients.find(p=>p.id===r.patientRef)?.name??r.patientRef}</span><span>{r.items.length} exame(s)</span></li>)}</ul>:<p className="mt-4 rounded-lg border border-dashed p-5 text-center text-sm text-slate-500">Nenhum atendimento registrado.</p>}</section>
   </div>
 }
-export function DiagnosticsSector({section,requests,onOpen,selected}){
+export function DiagnosticsSector({section,requests,onOpen,selected,patients}){
   const [status,setStatus]=useState('')
   const [payer,setPayer]=useState('')
   const [query,setQuery]=useState('')
   const all=diagnosticsWorkspaceRows(requests,section.id)
-  const patientName=ref=>DEMO_PATIENTS.find(p=>p.id===ref)?.name??ref
+  const patientName=ref=>patients.find(p=>p.id===ref)?.name??ref
   const rows=filterWorkspaceRows(all,{status,payer,query},patientName)
   const statusIds=section.id==='laudos'?['executed','drafted','reviewed']:Object.keys(states)
   return <DiagnosticsPanel title={section.id==='laudos'?'Central de resultados e revisão':'Fila operacional do setor'} description={all.length+' exame(s) nesta sessão.'}>

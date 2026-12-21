@@ -3,7 +3,8 @@ import { applyProcedureAction, procedureEvidence } from './procedure.js'
 // Pure experimental reception/RBAC. Never use client-supplied grants for server authorization.
 import { newOrder, advanceOrder, PAYERS } from './domain.js'
 import { applyLabAction, laboratoryEvidence } from './laboratory.js'
-import { applyImagingAction, imagingConflict, imagingEvidence, imagingSchedule, validateScopedRequests } from './imaging.js'
+import { applyImagingAction, imagingEvidence, validateScopedRequests } from './imaging.js'
+import { resolveUniversalSlot, hasUniversalConflict } from './scheduling.js'
 
 const ROLE_ACTIONS = Object.freeze({
   RECEPCAO: Object.freeze(['create', 'scheduled','confirm_documents']),
@@ -82,14 +83,16 @@ export function advanceRequestItem(request, command, context, otherRequests = []
   const selected = request.items.find(item => item.id === command.itemId)
   if (!selected) fail('ITEM_NAO_ENCONTRADO')
   if (command.next === 'received' && selected.reception?.documents === 'PENDENTE') fail('DOCUMENTOS_PENDENTES')
+  let evidence=command.evidence
   if (command.next === 'scheduled') {
     const proposed=command.evidence??{}
     if(hasConflict(request, selected, proposed))fail('CONFLITO_AGENDA_PEDIDO')
-    if(imagingConflict(request,selected,imagingSchedule(selected,proposed),otherRequests))fail('CONFLITO_AGENDA_UNIDADE')
+    evidence=resolveUniversalSlot(selected,proposed)
+    if(hasUniversalConflict(request,selected,evidence,otherRequests))fail('CONFLITO_AGENDA_UNIDADE')
   }
   if (command.next === 'reviewed' && selected.events.find(e => e.to === 'drafted')?.actor === context.actor) fail('REVISAO_EXIGE_OUTRO_ATOR')
   const item = advanceOrder(selected, { ...scopeOf(request), next: command.next,
-    actor: context.actor, at: command.at, evidence: pathologyEvidence(selected,command.next,command.at,procedureEvidence(selected,command.next,command.at,imagingEvidence(selected,command.next,command.at,laboratoryEvidence(selected,command.next,command.at,command.evidence)))), results: command.results })
+    actor: context.actor, at: command.at, evidence: command.next==='scheduled'?evidence:pathologyEvidence(selected,command.next,command.at,procedureEvidence(selected,command.next,command.at,imagingEvidence(selected,command.next,command.at,laboratoryEvidence(selected,command.next,command.at,command.evidence)))), results: command.results })
   return { ...request, revision: request.revision + 1, items: request.items.map(row => row.id === item.id ? item : row) }
 }
 

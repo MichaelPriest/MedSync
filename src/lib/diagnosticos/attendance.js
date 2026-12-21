@@ -1,11 +1,8 @@
 // Reception form for the isolated synthetic sandbox. No real patient credentials.
 import { createRequest } from './reception.js'
 import { DEMO_PAYERS } from './demo.js'
-export const DEMO_PATIENTS=Object.freeze([
-  Object.freeze({id:'demo-patient-001',name:'Paciente demonstrativo A',record:'DEMO-0001',birth:'1990-01-01',document:'Documento fictício A',card:'CARTEIRA-DEMO-A',cns:'CNS-DEMO-A'}),
-  Object.freeze({id:'demo-patient-002',name:'Paciente demonstrativo B',record:'DEMO-0002',birth:'1985-06-15',document:'Documento fictício B',card:'CARTEIRA-DEMO-B',cns:'CNS-DEMO-B'}),
-  Object.freeze({id:'demo-patient-003',name:'Paciente demonstrativo C',record:'DEMO-0003',birth:'2010-03-20',document:'Documento fictício C',card:'CARTEIRA-DEMO-C',cns:'CNS-DEMO-C'})
-])
+import { DEMO_PATIENTS, listPatients } from './patients.js'
+export { DEMO_PATIENTS } from './patients.js'
 export const DEMO_REQUESTERS=Object.freeze([
   Object.freeze({id:'demo-requester-1',name:'Solicitante demonstrativo A',register:'CONSELHO-DEMO-A'}),
   Object.freeze({id:'demo-requester-2',name:'Solicitante demonstrativo B',register:'CONSELHO-DEMO-B'})
@@ -15,8 +12,10 @@ export const PRIORITIES=Object.freeze(['Rotina','Prioritário'])
 export const DOCUMENT_STATES=Object.freeze(['PENDENTE','CONFERIDO_DEMO'])
 export const PAYMENT_LABELS=Object.freeze({PARTICULAR:'Particular',CONVENIO:'Convênio',SUS:'SUS'})
 const fail=message=>{throw new Error(message)}
-export function createAttendance(input,context,catalog,mappings) {
-  const patient=DEMO_PATIENTS.find(p=>p.id===input?.patientRef)
+export function createAttendance(input,context,catalog,mappings,patientRegistry) {
+  const patients=patientRegistry?listPatients(patientRegistry,context):DEMO_PATIENTS
+  if(patientRegistry&&(patientRegistry.tenantId!==input?.tenantId||patientRegistry.unitId!==input?.unitId))fail('Escopo de cadastro divergente.')
+  const patient=patients.find(p=>p.id===input?.patientRef&&p.active!==false)
   const requester=DEMO_REQUESTERS.find(p=>p.id===input?.requesterRef)
   if(!patient||!requester)fail('Selecione paciente e solicitante demonstrativos.')
   if(!ORIGINS.includes(input.origin)||!PRIORITIES.includes(input.priority)||input.identityConfirmed!==true)fail('Confira identificação, origem e prioridade.')

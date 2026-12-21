@@ -12,7 +12,7 @@ const step=(r,next,role,evidence={},results)=>advanceRequestItem(r,{itemId:'i',n
 const lab=(r,action,role,evidence={})=>recordLabAction(r,{itemId:'i',action,expectedRevision:r.revision,at,evidence:{sampleId:sample(r)?.id,...evidence}},ctx(role))
 const path=(r,action,role='TECNICO',evidence={},actor=role)=>recordPathologyAction(r,{itemId:'i',action,expectedRevision:r.revision,at,evidence:{sampleId:sample(r)?.id,...evidence}},ctx(role,actor))
 const prep=(r=create())=>{
- r=step(r,'scheduled','RECEPCAO',{resource:'demo',startsAt:at,endsAt:'2026-12-21T13:00:00Z'})
+ r=step(r,'scheduled','RECEPCAO',{resource:(r.items[0].exam.specialty==='PATOLOGIA'?'demo-pat':'demo-lab-a'),startsAt:at,endsAt:'2026-12-21T13:00:00Z'})
  r=lab(r,'collect','COLETA',{material:'Fictício',container:'Demo',identityConfirmed:true})
  r=lab(r,'dispatch','COLETA',{transportRef:'DEMO'})
  r=lab(r,'receive_sample','TRIAGEM',{identityConfirmed:true})

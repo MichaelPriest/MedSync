@@ -8,7 +8,7 @@ const input = { id:'p1', patientRef:'p-sim', requesterRef:'req-sim', tenantId:'t
   items:[{id:'i1',examId:'lab',payer:DEMO_PAYERS.SUS},{id:'i2',examId:'ris',payer:DEMO_PAYERS.CONVENIO},{id:'i3',examId:'endo',payer:DEMO_PAYERS.PARTICULAR}] }
 const create = () => createRequest(input,ctx('RECEPCAO'),DEMO_EXAMS,DEMO_MAPPINGS)
 const step = (r,id,next,role,extra={}) => advanceRequestItem(r,{itemId:id,next,expectedRevision:r.revision,at,...extra},ctx(role))
-const slot = { resource:'r1',startsAt:'2026-12-21T13:00:00Z',endsAt:'2026-12-21T14:00:00Z' }
+const slot = { resource:'demo-lab-a',startsAt:'2026-12-21T13:00:00Z',endsAt:'2026-12-21T14:00:00Z' }
 test('three payers in one request: totals distinct and not receipts',()=>{
   const r=create(); const q=quoteRequest(r,ctx('FATURAMENTO'))
   assert.equal(r.items.length,3)

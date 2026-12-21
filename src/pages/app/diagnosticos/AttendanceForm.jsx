@@ -1,7 +1,7 @@
 import { UserRound, ClipboardList, FlaskConical } from 'lucide-react'
 import { DiagnosticsPanel, diagnosticsCardClass, diagnosticsFieldClass, diagnosticsPrimaryButtonClass, diagnosticsSecondaryButtonClass } from './DiagnosticsUI.jsx'
-import { useState } from 'react'
-import { DEMO_PATIENTS, DEMO_REQUESTERS, ORIGINS, PRIORITIES, PAYMENT_LABELS, coverageDetails } from '../../../lib/diagnosticos/attendance.js'
+import { useEffect, useState } from 'react'
+import { DEMO_REQUESTERS, ORIGINS, PRIORITIES, PAYMENT_LABELS, coverageDetails } from '../../../lib/diagnosticos/attendance.js'
 
 const field=diagnosticsFieldClass+' mt-1 block'
 const btn=diagnosticsPrimaryButtonClass
@@ -9,7 +9,7 @@ const secondary=diagnosticsSecondaryButtonClass
 const card=diagnosticsCardClass
 const labels={LIS:'Laboratório',RIS:'Imagem',PATOLOGIA:'Anatomia patológica',CARDIOLOGIA:'Cardiologia',METODOS_GRAFICOS:'Métodos gráficos',ENDOSCOPIA:'Endoscopia',ESPECIALIZADOS:'Especializados'}
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
-export default function AttendanceForm({catalog,onRegister}) {
+export default function AttendanceForm({catalog,onRegister,patients,patientSelection}) {
   const [patientRef,setPatientRef]=useState('')
   const [requesterRef,setRequesterRef]=useState('')
   const [origin,setOrigin]=useState('Ambulatório')
@@ -23,7 +23,8 @@ export default function AttendanceForm({catalog,onRegister}) {
   const [documents,setDocuments]=useState('PENDENTE')
   const [cart,setCart]=useState([])
   const [notice,setNotice]=useState('')
-  const patient=DEMO_PATIENTS.find(p=>p.id===patientRef)
+  const patient=patients.find(p=>p.id===patientRef&&p.active)
+  useEffect(()=>{if(patientSelection){setPatientRef(patientSelection.id);setIdentityConfirmed(false);setDocuments('PENDENTE');setCart(old=>old.map(i=>({...i,documents:'PENDENTE'}))) }},[patientSelection])
   const requester=DEMO_REQUESTERS.find(p=>p.id===requesterRef)
   const filtered=catalog.filter(e=>(!specialty||e.specialty===specialty)&&e.name.toLocaleLowerCase('pt-BR').includes(query.toLocaleLowerCase('pt-BR')))
   const available=filtered.filter(e=>!cart.some(i=>i.examId===e.id))
@@ -44,7 +45,7 @@ export default function AttendanceForm({catalog,onRegister}) {
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
       <div className="min-w-0 space-y-4">
         <DiagnosticsPanel title="Identificação do paciente" description="Selecione um cadastro fictício. Não informe dados reais." icon={UserRound}>
-          <label className="block text-sm font-medium">Paciente *<select required className={field} value={patientRef} onChange={e=>{setPatientRef(e.target.value);setIdentityConfirmed(false);setDocuments('PENDENTE');setCart(old=>old.map(i=>({...i,documents:'PENDENTE'})))}}><option value="">Selecione o paciente</option>{DEMO_PATIENTS.map(p=><option key={p.id} value={p.id}>{p.name} · {p.record}</option>)}</select></label>
+          <label className="block text-sm font-medium">Paciente *<select required className={field} value={patientRef} onChange={e=>{setPatientRef(e.target.value);setIdentityConfirmed(false);setDocuments('PENDENTE');setCart(old=>old.map(i=>({...i,documents:'PENDENTE'})))}}><option value="">Selecione o paciente</option>{patients.filter(p=>p.active).map(p=><option key={p.id} value={p.id}>{p.name} · {p.record}</option>)}</select></label>
           <div className="mt-3 grid gap-3 sm:grid-cols-3">{[['Prontuário',patient?.record],['Nascimento',patient?.birth],['Documento',patient?.document]].map(([label,value])=><div className="rounded-lg bg-slate-50 p-3" key={label}><p className="text-xs text-slate-500">{label}</p><p className="mt-1 text-sm font-medium">{value??'—'}</p></div>)}</div>
           <label className="mt-4 flex items-center gap-2 text-sm"><input type="checkbox" required disabled={!patient} checked={identityConfirmed} onChange={e=>{setIdentityConfirmed(e.target.checked);if(!e.target.checked){setDocuments('PENDENTE');setCart(old=>old.map(i=>({...i,documents:'PENDENTE'})))}}}/> Identificação demonstrativa conferida *</label>
         </DiagnosticsPanel>
@@ -72,7 +73,7 @@ export default function AttendanceForm({catalog,onRegister}) {
         </DiagnosticsPanel>
       </div>
       <aside className="space-y-4">
-        <section className={card+' xl:sticky xl:top-4'}><h2 className="font-semibold">Resumo do atendimento</h2><dl className="mt-4 space-y-4 text-sm"><div><dt className="text-xs text-slate-500">Paciente</dt><dd className="font-medium">{patient?.name??'Não selecionado'}</dd></div><div><dt className="text-xs text-slate-500">Solicitante</dt><dd>{requester?.name??'Não selecionado'}</dd></div><div><dt className="text-xs text-slate-500">Origem e prioridade</dt><dd>{origin} · {priority}</dd></div></dl><div className="my-4 border-t border-slate-200"/><div className="flex items-center justify-between"><span className="text-sm">Exames</span><strong className="text-2xl">{cart.length}</strong></div><div className="mt-3 space-y-2">{Object.entries(PAYMENT_LABELS).map(([id,label])=><div className="flex justify-between text-sm" key={id}><span>{label}</span><span>{cart.filter(i=>i.payerType===id).length}</span></div>)}</div><p className="mt-4 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">Apenas dados sintéticos. Pendências documentais não significam autorização de cobrança ou execução clínica.</p><button type="submit" className={btn+' mt-4 w-full'} disabled={!identityConfirmed||!requester||!serviceDate||!cart.length}>Registrar atendimento</button><button type="button" className={secondary+' mt-2 w-full'} onClick={()=>{setCart([]);setPatientRef('');setRequesterRef('');setIdentityConfirmed(false);setOrigin('Ambulatório');setPriority('Rotina');setServiceDate(today());setDocuments('PENDENTE');setNotice('')}}>Limpar formulário</button>{notice&&<p role="status" className="mt-2 text-sm text-emerald-700">{notice}</p>}</section>
+        <section className={card+' xl:sticky xl:top-4'}><h2 className="font-semibold">Resumo do atendimento</h2><dl className="mt-4 space-y-4 text-sm"><div><dt className="text-xs text-slate-500">Paciente</dt><dd className="font-medium">{patient?.name??'Não selecionado'}</dd></div><div><dt className="text-xs text-slate-500">Solicitante</dt><dd>{requester?.name??'Não selecionado'}</dd></div><div><dt className="text-xs text-slate-500">Origem e prioridade</dt><dd>{origin} · {priority}</dd></div></dl><div className="my-4 border-t border-slate-200"/><div className="flex items-center justify-between"><span className="text-sm">Exames</span><strong className="text-2xl">{cart.length}</strong></div><div className="mt-3 space-y-2">{Object.entries(PAYMENT_LABELS).map(([id,label])=><div className="flex justify-between text-sm" key={id}><span>{label}</span><span>{cart.filter(i=>i.payerType===id).length}</span></div>)}</div><p className="mt-4 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">Apenas dados sintéticos. Pendências documentais não significam autorização de cobrança ou execução clínica.</p><button type="submit" className={btn+' mt-4 w-full'} disabled={!patient||!identityConfirmed||!requester||!serviceDate||!cart.length}>Registrar atendimento</button><button type="button" className={secondary+' mt-2 w-full'} onClick={()=>{setCart([]);setPatientRef('');setRequesterRef('');setIdentityConfirmed(false);setOrigin('Ambulatório');setPriority('Rotina');setServiceDate(today());setDocuments('PENDENTE');setNotice('')}}>Limpar formulário</button>{notice&&<p role="status" className="mt-2 text-sm text-emerald-700">{notice}</p>}</section>
       </aside>
     </div>
   </form>

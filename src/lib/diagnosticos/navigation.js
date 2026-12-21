@@ -3,7 +3,7 @@ import { pathologySummary } from './pathology.js'
 export const DIAGNOSTICS_BASE='/diagnosticos/sandbox'
 export const DIAGNOSTICS_NAV=[
   {label:'GESTÃO',items:[{id:'visao-geral',label:'Visão geral',icon:'dashboard'}]},
-  {label:'ATENDIMENTO',items:[{id:'recepcao',label:'Novo atendimento',icon:'new'},{id:'atendimentos',label:'Fila de atendimentos',icon:'queue'},{id:'ris',label:'Agenda de imagem (RIS)',icon:'calendar'}]},
+  {label:'ATENDIMENTO',items:[{id:'pacientes',label:'Pacientes',icon:'patients'},{id:'recepcao',label:'Novo atendimento',icon:'new'},{id:'atendimentos',label:'Fila de atendimentos',icon:'queue'},{id:'agenda',label:'Agenda universal',icon:'calendar'},{id:'ris',label:'Agenda de imagem (RIS)',icon:'calendar'}]},
   {label:'SETORES DE DIAGNÓSTICO',items:[
     {id:'laboratorio',label:'Laboratório (LIS)',icon:'lab',specialty:'LIS'},
     {id:'imagem',label:'Imagem e PACS',icon:'image',specialty:'RIS'},
