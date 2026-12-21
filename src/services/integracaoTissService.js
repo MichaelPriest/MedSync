@@ -144,6 +144,10 @@ class IntegracaoTissService {
     })
   }
 
+  async diagnosticarMonitoramentoLoteClinica(lote) {
+    return invoke({ acao: 'diagnosticar_monitoramento_lote_clinica', convenio_id: lote.convenio_id, unidade_id: lote.unidade_id, clinica_lote_id: lote.id })
+  }
+
   async consultarStatusProtocoloClinica(loteId, convenioId, numeroProtocolo, unidadeId = null) {
     return this.consultarStatusProtocolo(convenioId, numeroProtocolo, unidadeId, {
       contexto: 'clinica',

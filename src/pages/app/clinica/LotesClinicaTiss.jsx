@@ -1,3 +1,4 @@
+import ClinicProtocolMonitoringPreflight from '../../../components/clinica/ClinicProtocolMonitoringPreflight'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CheckCircle2, Download, ExternalLink, Loader2, PackagePlus, Plus, Printer, RefreshCw, Upload, Search, X } from 'lucide-react'
@@ -918,6 +919,7 @@ export default function LotesClinicaTiss() {
                     </div>
                     <p className="mt-1 break-all text-[11px] font-semibold text-slate-700">{loteSelecionado.protocolo || 'Nenhum protocolo registrado'}</p>
                     {loteSelecionado.resposta_tiss?.status_protocolo?.validado_xsd && <div className="mt-2 rounded border border-blue-100 p-2 text-xs text-slate-700"><strong>{loteSelecionado.resposta_tiss.status_protocolo.situacao_label}</strong><p>Última consulta: {new Date(loteSelecionado.resposta_tiss.status_protocolo.consultado_em).toLocaleString('pt-BR')}</p><p className="mt-1 text-[10px]">Consulta informativa: não confirma pagamento ou glosa financeira. Os demonstrativos financeiros são tratados pelo motor da Conciliação.</p></div>}
+                    {profile?.role === 'admin_grupo' && <ClinicProtocolMonitoringPreflight key={loteSelecionado.id+':'+loteSelecionado.updated_at} lote={loteSelecionado}/>}
                     <p className="mt-1 text-[11px] text-slate-500">Envio: {loteSelecionado.portal_enviado_em || loteSelecionado.data_envio ? new Date(loteSelecionado.portal_enviado_em || loteSelecionado.data_envio).toLocaleString('pt-BR') : 'Data não registrada'}</p>
                   </div>
                   <div className="rounded-lg bg-slate-50 p-3 sm:col-span-2">
