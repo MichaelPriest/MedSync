@@ -47,3 +47,13 @@ jobs:
         run: |
           psql -d postgres -v ON_ERROR_STOP=1 -c 'create database auditoria_fixture'
           psql -v ON_ERROR_STOP=1 -f tests/sql/clinica_tiss_auditoria_tratamentos.sql
+      - name: Test administrative closing history and permissions in separate synthetic database
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGDATABASE: fechamento_fixture
+          PGPASSWORD: fixture_only
+        run: |
+          psql -d postgres -v ON_ERROR_STOP=1 -c 'create database fechamento_fixture'
+          psql -v ON_ERROR_STOP=1 -f tests/sql/clinica_tiss_fechamento_administrativo.sql
