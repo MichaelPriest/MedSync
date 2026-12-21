@@ -1,5 +1,9 @@
 # Guia de desenvolvimento, testes e entrega
 
+## Diagnósticos — desenvolvimento em branch (21/12/2026)
+
+Trabalhar em `feat/diagnosticos-foundation`; testes isolados `node --test tests/diagnosticosFoundation.test.mjs`. O sandbox em `/diagnosticos/sandbox` requer Vite em modo desenvolvimento e administrador da plataforma; somente dados sintéticos, sem persistência. Usar projeto de homologação, nunca credenciais de produção. Sem alterações de workflows ou migrations nesta fase. [Roadmap](diagnosticos/README.md).
+
 Revisão: 30/10/2026. Comandos extraídos do `package.json` da branch `main` nesta data.
 
 ## Pré-requisitos

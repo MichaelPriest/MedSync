@@ -1,5 +1,13 @@
 # Documentação MedSync
 
+## Checkpoint de 21/12/2026
+
+- [Standby de Clínica e Conciliação](STANDBY_20261221.md) — baseline e fila de retomada.
+- [MedSync Diagnósticos](diagnosticos/README.md) — novo produto experimental e roadmap.
+- [Requisitos regulatórios e interoperabilidade](diagnosticos/REGULATORIO_E_INTEROPERABILIDADE.md) — pesquisa inicial e ADR.
+
+Os guias históricos mantêm as datas de suas revisões; não representam homologação atual.
+
 ## Atualização de 16/12/2026
 
 - [Notas técnicas, operação e evidências de dezembro](ATUALIZACOES_20261216.md): importação em massa, retornos de pagamento e desempenho clínico.
