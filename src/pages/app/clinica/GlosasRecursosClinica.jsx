@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, ArrowRight, CheckCircle2, RefreshCw } from 'lucide-react'
 import { GlosaGuiaIcon as FileWarning, GuiaAutorizadaIcon as ShieldCheck } from '../../../components/layout/MedSyncTissIcons'
 import {
+  ClinicLoading,
   ClinicMetricCard,
   ClinicPage,
   ClinicPageHeader,
@@ -43,7 +44,7 @@ const toneFor = (etapa) => {
 }
 
 export default function GlosasRecursosClinica() {
-  const { tenantAtual } = useTenant()
+  const { tenantAtual, unidadeAtual } = useTenant()
   const [dados, setDados] = useState({
     guiasClinica: [],
     guiasConciliacao: [],
@@ -55,19 +56,38 @@ export default function GlosasRecursosClinica() {
   const [busca, setBusca] = useState('')
   const [filtro, setFiltro] = useState('todos')
 
+  const requestRef = useRef(0)
+  const scope = (tenantAtual?.id || '') + ':' + (unidadeAtual?.id || '')
+  const [loadedScope, setLoadedScope] = useState('')
+  const [loadError, setLoadError] = useState('')
+
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
+    const request = ++requestRef.current
     setLoading(true)
+    setLoadError('')
+    setLoadedScope('')
     try {
-      setDados(await carregarCicloFinanceiroClinica({ tenantId: tenantAtual.id }))
+      const resultado = await carregarCicloFinanceiroClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null })
+      if (request !== requestRef.current) return
+      setDados(resultado)
     } catch (error) {
-      notify.error(error.message || 'Falha ao carregar glosas da Clínica.')
+      if (request !== requestRef.current) return
+      const message = error.message || 'Falha ao carregar glosas da Clínica.'
+      setLoadError(message)
+      notify.error(message)
     } finally {
-      setLoading(false)
+      if (request === requestRef.current) {
+        setLoadedScope(scope)
+        setLoading(false)
+      }
     }
-  }, [tenantAtual?.id])
+  }, [tenantAtual?.id, unidadeAtual?.id, scope])
 
-  useEffect(() => { void carregar() }, [carregar])
+  useEffect(() => {
+    void carregar()
+    return () => { requestRef.current++ }
+  }, [carregar])
 
   const guiasPorConciliacao = useMemo(
     () => mapearGuiasClinicaPorConciliacao(dados),
@@ -105,11 +125,25 @@ export default function GlosasRecursosClinica() {
     })
   }, [itens, filtro, busca, guiasPorConciliacao])
 
+  if (loading || loadedScope !== scope) {
+    return <ClinicPage><ClinicLoading label="Carregando dados financeiros..." /></ClinicPage>
+  }
+  if (loadError) {
+    return <ClinicPage>
+      <section role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+        <p className="font-semibold">Dados financeiros indisponíveis</p>
+        <p className="mt-1">{loadError} Os totais não foram calculados para evitar exibir valores incompletos.</p>
+        <button type="button" onClick={() => void carregar()} className={clinicSecondaryButtonClass + ' mt-3'}>Tentar novamente</button>
+      </section>
+    </ClinicPage>
+  }
+
   return (
     <ClinicPage>
       <ClinicPageHeader
         title="Glosas e Recursos"
-        description="Glosas e recursos das tabelas oficiais do MedSync, filtrados pelas conciliações originadas na Clínica. Não existem cópias paralelas para este módulo."
+        description="Glosas e recursos das conciliações vinculadas à Clínica, na unidade selecionada."
+        meta={<ClinicStatusBadge tone="sky">{unidadeAtual?.nome || 'Todas as unidades'}</ClinicStatusBadge>}
         icon={FileWarning}
         eyebrow="Clínica › Pós-faturamento"
         actions={
@@ -120,7 +154,7 @@ export default function GlosasRecursosClinica() {
       />
 
       <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <ClinicMetricCard label="Total glosado" value={dinheiro(totais.total_glosado)} hint="nas guias da Clínica" icon={AlertTriangle} tone="rose" />
+        <ClinicMetricCard label="Total glosado" value={dinheiro(totais.total_glosado)} hint="nas conciliações vinculadas" icon={AlertTriangle} tone="rose" />
         <ClinicMetricCard label="Total recursado" value={dinheiro(totais.total_recursado)} hint="valor contestado" icon={ShieldCheck} tone="sky" />
         <ClinicMetricCard label="Deferido" value={dinheiro(totais.total_deferido)} hint="resultado administrativo" icon={CheckCircle2} tone="emerald" />
         <ClinicMetricCard label="Glosas sem recurso" value={totais.sem_recurso} hint="pendências para análise" icon={FileWarning} tone="amber" />

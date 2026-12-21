@@ -12,7 +12,7 @@ import { carregarCicloFinanceiroClinica } from './clinicaCicloFinanceiroService'
  * As antigas tabelas clinica_financeiro_titulos / clinica_financeiro_movimentos
  * permanecem somente como legado histórico e não são usadas por este runtime.
  */
-export async function carregarFinanceiroClinica({ tenantId }) {
+export async function carregarFinanceiroClinica({ tenantId, unidadeId = null }) {
   if (!tenantId) {
     return {
       cicloConvenios: {
@@ -25,6 +25,6 @@ export async function carregarFinanceiroClinica({ tenantId }) {
     }
   }
 
-  const cicloConvenios = await carregarCicloFinanceiroClinica({ tenantId })
+  const cicloConvenios = await carregarCicloFinanceiroClinica({ tenantId, unidadeId })
   return { cicloConvenios }
 }

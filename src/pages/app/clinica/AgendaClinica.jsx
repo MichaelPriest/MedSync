@@ -37,6 +37,7 @@ import {
   processarBaixaPacienteClinica,
   vincularAutorizacoesBaixaClinica,
 } from '../../../services/clinicaBaixaSequencialService'
+import { criarCacheConsultaClinica, mapearComLimiteClinica } from '../../../lib/clinica/consultasClinica.js'
 import { ClinicModal, ClinicStepper } from '../../../components/clinica/ClinicOverlay'
 import { useTenant } from '../../../contexts/TenantContext'
 import { useAuth } from '../../../contexts/AuthContext'
@@ -174,25 +175,37 @@ export default function AgendaClinica() {
   )
 
   const agendaRequest=useRef(0)
+  const cadastrosCache = useRef(null)
+  if (!cadastrosCache.current) cadastrosCache.current = criarCacheConsultaClinica()
+  const cadastroScope = [profile?.id, tenantAtual?.id, unidadeAtual?.id || ''].join(':')
+  const loadedCadastroScope = useRef('')
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
     const request=++agendaRequest.current
     setLoading(true)
     try {
       const range = agendaRangeIso(anchorDate, viewMode)
-      const [p, b, pr, a, configs, cobrancas] = await Promise.all([
-        listarPacientesClinica({ tenantId: tenantAtual.id }),
-        listarBeneficiariosClinica({ tenantId: tenantAtual.id }),
-        listarProfissionaisClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null }),
+      // Limpa valores do escopo anterior; a resposta em andamento é descartada pelo token.
+      if (loadedCadastroScope.current !== cadastroScope) {
+        setPacientes([]); setBeneficiarios([]); setProfissionais([]); setConfigRows([]); setCodigosCobranca([]); setAgenda([])
+        loadedCadastroScope.current = cadastroScope
+      }
+      const [cadastros, a] = await Promise.all([
+        cadastrosCache.current.carregar(cadastroScope, () => Promise.all([
+          listarPacientesClinica({ tenantId: tenantAtual.id }),
+          listarBeneficiariosClinica({ tenantId: tenantAtual.id }),
+          listarProfissionaisClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null }),
+          listarConfiguracoesClinica({ tenantId: tenantAtual.id }),
+          listarCodigosCboConvenioClinica({ tenantId: tenantAtual.id }),
+        ])),
         listarAgendaClinica({
           tenantId: tenantAtual.id,
           unidadeId: unidadeAtual?.id || null,
           inicio: range.inicio,
           fim: range.fim,
         }),
-        listarConfiguracoesClinica({ tenantId: tenantAtual.id }),
-        listarCodigosCboConvenioClinica({ tenantId: tenantAtual.id }),
       ])
+      const [p, b, pr, configs, cobrancas] = cadastros
       if(request!==agendaRequest.current)return
       setPacientes(p)
       setBeneficiarios(b)
@@ -205,9 +218,13 @@ export default function AgendaClinica() {
     } finally {
       if(request===agendaRequest.current)setLoading(false)
     }
-  }, [tenantAtual?.id, unidadeAtual?.id, anchorDate, viewMode])
+  }, [tenantAtual?.id, unidadeAtual?.id, anchorDate, viewMode, cadastroScope])
 
   useEffect(() => { void carregar();return ()=>{agendaRequest.current++} }, [carregar])
+  useEffect(() => {
+    const cache = cadastrosCache.current
+    return () => cache.limpar()
+  }, [])
 
   useEffect(() => {
     let ativo = true
@@ -246,7 +263,7 @@ export default function AgendaClinica() {
     setBaixaAuthOptions([]);setBaixaAuthId({});setBaixaAuthError('');setBaixaAuthKey('');setBaixaDeclaracao(false)
     if(!baixaAberta||!tenantAtual?.id||!baixaSelecaoKey){setBaixaAuthLoading(false);return}
     let alive=true;setBaixaAuthLoading(true)
-    Promise.all(baixaLotes.map(async g=>({id:g.id,opcoes:await listarAutorizacoesBaixaClinica({tenantId:tenantAtual.id,sessoes:g.sessoes})}))).then(rows=>{if(alive){setBaixaAuthOptions(rows);setBaixaAuthKey(baixaSelecaoKey);setBaixaAuthId(Object.fromEntries(rows.filter(r=>r.opcoes.length===1).map(r=>[r.id,r.opcoes[0].opcao_id])))}}).catch(e=>{if(alive)setBaixaAuthError(e.message||'Falha ao consultar autorizações.')}).finally(()=>{if(alive)setBaixaAuthLoading(false)})
+    mapearComLimiteClinica(baixaLotes, 3, async g=>({id:g.id,opcoes:await listarAutorizacoesBaixaClinica({tenantId:tenantAtual.id,sessoes:g.sessoes})}), ()=>alive).then(rows=>{if(alive){setBaixaAuthOptions(rows);setBaixaAuthKey(baixaSelecaoKey);setBaixaAuthId(Object.fromEntries(rows.filter(r=>r.opcoes.length===1).map(r=>[r.id,r.opcoes[0].opcao_id])))}}).catch(e=>{if(alive)setBaixaAuthError(e.message||'Falha ao consultar autorizações.')}).finally(()=>{if(alive)setBaixaAuthLoading(false)})
     return()=>{alive=false}
   },[baixaAberta,tenantAtual?.id,baixaSelecaoKey,baixaRevisao])
 
@@ -687,6 +704,7 @@ export default function AgendaClinica() {
         meta={<ClinicStatusBadge tone="emerald">{unidadeAtual?.nome || 'Todas as unidades'}</ClinicStatusBadge>}
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <button type="button" disabled={loading} onClick={() => { cadastrosCache.current.limpar(); void carregar() }} className={clinicSecondaryButtonClass}>Atualizar agenda</button>
             {podeBaixa&&<button type="button" onClick={() => {setBaixaCompetencia(anchorDate.slice(0,7));setBaixaAberta(true)}}
               className={clinicSecondaryButtonClass}>
               <BaixaSequencialIcon className="h-5 w-5" /> Baixa sequencial para faturamento

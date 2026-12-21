@@ -1,3 +1,4 @@
+import { listarPorIdClinica, janelaDashboardClinica } from '../lib/clinica/consultasClinica.js'
 import { buscarItensComerciaisPorDataClinica } from './clinicaContratosService'
 import { supabase } from '../lib/supabase/client'
 import { construirDatasMesmoMes, construirSessoesPersonalizadas } from '../lib/clinica/agendaMultipleDates'
@@ -2637,7 +2638,7 @@ export async function listarAnexosClinica({ tenantId, atendimentoId = null, paci
 
 // Uma guia SP/SADT consolidada pode reunir vários atendimentos.
 // A consolidação preserva os IDs das guias de origem em campos_tiss.consolidacaoAutorizacao.guiasOrigem.
-export async function listarAnexosGuiaClinica({ tenantId, guia }) {
+export async function listarAnexosGuiaClinica({ tenantId, guia, auditoriaCompleta = false, atendimentosOrigem = [] }) {
   if (!tenantId || !guia?.id) return []
   // A fila de faturamento é uma view resumida e não expõe campos_tiss/paciente_id.
   // Busca o cabeçalho real para recuperar as guias de origem da consolidação.
@@ -2648,11 +2649,37 @@ export async function listarAnexosGuiaClinica({ tenantId, guia }) {
     .eq('id', guia.id)
     .maybeSingle()
   if (guiaError) throw clinicRuntimeError(guiaError)
-  if (!guiaBase) return []
+  if (!guiaBase) {
+    if (auditoriaCompleta) throw new Error('Guia não localizada para conferência documental.')
+    return []
+  }
 
   const consolidacao = guiaBase.campos_tiss?.consolidacaoAutorizacao || {}
   const guiasOrigem = Array.isArray(consolidacao.guiasOrigem) ? consolidacao.guiasOrigem : []
   const guiaIds = [...new Set([guiaBase.id, ...guiasOrigem].filter(Boolean))]
+  // A auditoria exige paginação completa e origem confirmada para não
+  // apresentar ausência de anexo a partir de resultados parciais.
+  if (auditoriaCompleta) {
+    const pacienteId = guiaBase.paciente_id
+    if (!pacienteId) throw new Error('Paciente da guia não identificado para conferir documentos.')
+    const origens = []
+    for(let i=0;i<guiaIds.length;i+=100){
+      const lote=guiaIds.slice(i,i+100)
+      const rows=await listarPorIdClinica(()=>supabase.from('clinica_guias_tiss').select('id,atendimento_id,paciente_id').eq('tenant_id',tenantId).in('id',lote))
+      if(lote.some(id=>!rows.some(g=>g.id===id&&g.paciente_id===pacienteId)))throw new Error('Não foi possível confirmar todas as guias de origem do paciente.')
+      origens.push(...rows)
+    }
+    const idsAtendimento=[...new Set([...origens.map(g=>g.atendimento_id),...atendimentosOrigem].filter(Boolean))]
+    const anexos=[]
+    for(let i=0;i<idsAtendimento.length;i+=100){
+      const lote=idsAtendimento.slice(i,i+100)
+      const rows=await listarPorIdClinica(()=>supabase.from('clinica_atendimentos').select('id,paciente_id').eq('tenant_id',tenantId).eq('paciente_id',pacienteId).in('id',lote))
+      if(lote.some(id=>!rows.some(a=>a.id===id)))throw new Error('Não foi possível confirmar todos os atendimentos de origem do paciente.')
+      anexos.push(...await listarPorIdClinica(()=>supabase.from('clinica_anexos').select('id,categoria,nome_arquivo,atendimento_id').eq('tenant_id',tenantId).eq('paciente_id',pacienteId).in('atendimento_id',lote)))
+    }
+    anexos.push(...await listarPorIdClinica(()=>supabase.from('clinica_anexos').select('id,categoria,nome_arquivo,atendimento_id').eq('tenant_id',tenantId).eq('paciente_id',pacienteId).is('atendimento_id',null)))
+    return [...new Map(anexos.map(a=>[a.id,a])).values()]
+  }
   let guias = [guiaBase]
   if (guiasOrigem.length) {
     const { data, error } = await supabase
@@ -2808,7 +2835,25 @@ export async function registrarAnexoClinicaMetadata({
 }
 
 
-export async function obterResumoClinica({ tenantId, unidadeId = null }) {
+// O gráfico lê apenas a janela visível; a lista é uma prévia, nunca um total.
+export async function listarDadosDashboardClinica({ tenantId, unidadeId = null, janela = janelaDashboardClinica() }) {
+  if (!tenantId) return { agenda: [], guias: [], guiasAbertas: [] }
+  const unidade = query => unidadeId ? query.eq('unidade_id', unidadeId) : query
+  const [agenda, guias, abertas] = await Promise.all([
+    listarAgendaClinica({ tenantId, unidadeId, inicio: janela.inicio, fim: janela.fim }),
+    listarPorIdClinica(() => unidade(supabase.from('clinica_guias_tiss')
+      .select('id,created_at,status,valor_total').eq('tenant_id', tenantId)
+      .gte('created_at', janela.inicio).lt('created_at', janela.fim))),
+    unidade(supabase.from('clinica_tiss_fila_faturamento')
+      .select('id,numero_guia_prestador,paciente_nome,convenio_nome,status')
+      .eq('tenant_id', tenantId).in('status', ['rascunho','pendencia','pronta_envio'])
+      .order('created_at', { ascending: false }).order('id', { ascending: true }).limit(5)),
+  ])
+  if (abertas.error) throw clinicRuntimeError(abertas.error)
+  return { agenda, guias, guiasAbertas: abertas.data || [] }
+}
+
+export async function obterResumoClinica({ tenantId, unidadeId = null, janela = janelaDashboardClinica() }) {
   if (!tenantId) return {
     pacientes: 0,
     agendaHoje: 0,
@@ -2819,9 +2864,7 @@ export async function obterResumoClinica({ tenantId, unidadeId = null }) {
     valorProntoFaturar: 0,
   }
 
-  const hoje = new Date()
-  const inicioDia = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()).toISOString()
-  const fimDia = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + 1).toISOString()
+  const { inicioDia, fimDia } = janela
 
   const unidade = (query) => unidadeId ? query.eq('unidade_id', unidadeId) : query
 
@@ -2840,12 +2883,12 @@ export async function obterResumoClinica({ tenantId, unidadeId = null }) {
     unidade(supabase.from('clinica_guias_tiss').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).in('status', ['rascunho','pendencia'])),
     unidade(supabase.from('clinica_guias_tiss').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('status', 'pronta_envio')),
     unidade(supabase.from('clinica_lotes_tiss').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).in('status', ['rascunho','pronto_envio','enviado','protocolado'])),
-    unidade(supabase.from('clinica_guias_tiss').select('valor_total').eq('tenant_id', tenantId).eq('status', 'pronta_envio')),
+    listarPorIdClinica(() => unidade(supabase.from('clinica_guias_tiss').select('id,valor_total').eq('tenant_id', tenantId).eq('status', 'pronta_envio'))),
   ])
 
   const firstError = [
     pacientesResult, agendaResult, atendimentosResult, guiasPendentesResult,
-    guiasProntasResult, lotesResult, valoresResult,
+    guiasProntasResult, lotesResult,
   ].find((result) => result.error)?.error
   if (firstError) throw clinicRuntimeError(firstError)
 
@@ -2856,6 +2899,6 @@ export async function obterResumoClinica({ tenantId, unidadeId = null }) {
     guiasPendentes: guiasPendentesResult.count || 0,
     guiasProntas: guiasProntasResult.count || 0,
     lotesAbertos: lotesResult.count || 0,
-    valorProntoFaturar: (valoresResult.data || []).reduce((total, guia) => total + Number(guia.valor_total || 0), 0),
+    valorProntoFaturar: valoresResult.reduce((total, guia) => total + Number(guia.valor_total || 0), 0),
   }
 }

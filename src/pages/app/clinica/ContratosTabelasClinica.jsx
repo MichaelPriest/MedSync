@@ -12,6 +12,7 @@ import { ClinicModal, ClinicTabs } from '../../../components/clinica/ClinicOverl
 import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
 import VincularCatalogoTabela from '../../../components/clinica/VincularCatalogoTabela'
 import { permiteVinculoValorDireto, tabelaReferencialCatalogo, ajustePercentualNegociado, dataCivilPrecificacaoClinica, dataHoraInputLocalClinica } from '../../../utils/clinicaVinculoCatalogo'
+import { CATEGORIAS_ANEXOS_AUDITORIA, ESCOPOS_ANEXOS_AUDITORIA, TIPOS_GUIA_ANEXOS_AUDITORIA, normalizarExigenciaAnexo } from '../../../lib/clinica/auditoriaDocumentos.js'
 import { useTenant } from '../../../contexts/TenantContext'
 import { exigeUnidadeTiss60, opcoesUnidadeClinica, rotuloUnidadeClinica } from '../../../utils/clinicaDadosDespesa'
 import { supabase } from '../../../lib/supabase/client'
@@ -109,7 +110,7 @@ const regraTipos = { operacional: 'Operacional', excecao: 'Exceção', diretriz:
 const normalizarBusca = (value) => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 const regrasContrato = (contrato) => Array.isArray(contrato?.metadata?.regras_contratuais) ? contrato.metadata.regras_contratuais : []
 const dataBR = (value) => value ? String(value).slice(0,10).split('-').reverse().join('/') : '—'
-const regraDocumentalVazia = { titulo: '', tipo: 'operacional', regra: '', clausula: '', pagina: '', ativo: true }
+const regraDocumentalVazia = { titulo: '', tipo: 'operacional', regra: '', clausula: '', pagina: '', ativo: true, auditoria_anexo: null }
 
 function CobrancaContrato({ tenantId, contrato, unidades }) {
   const [estado, setEstado] = useState({ loading: true, rows: [], error: '' })
@@ -309,7 +310,7 @@ export default function ContratosTabelasClinica() {
     try {
       const c = contratoSelecionado
       const codigo = documentalContexto.codigo || 'DOC_'+crypto.randomUUID()
-      const novo = {...formDocumental,codigo,titulo:formDocumental.titulo.trim(),regra:formDocumental.regra.trim(),ativo:formDocumental.ativo!==false}
+      const novo = {...formDocumental,auditoria_anexo:normalizarExigenciaAnexo(formDocumental.auditoria_anexo),codigo,titulo:formDocumental.titulo.trim(),regra:formDocumental.regra.trim(),ativo:formDocumental.ativo!==false}
       const regras = documentalContexto.codigo ? regrasContrato(c).map((r)=>r.codigo===codigo?{...r,...novo}:r) : [...regrasContrato(c),novo]
       if (!documentalContexto.updatedAt || c.updated_at!==documentalContexto.updatedAt) throw new Error('Contrato alterado. Atualize a página e revise antes de salvar.')
       const {data,error} = await supabase.from('clinica_contratos_precificacao').update({metadata:{...(c.metadata||{}),regras_contratuais:regras},updated_at:new Date().toISOString()}).eq('tenant_id',tenantAtual.id).eq('id',c.id).eq('updated_at',documentalContexto.updatedAt).select('id').maybeSingle()
@@ -716,7 +717,7 @@ export default function ContratosTabelasClinica() {
                   {key:'tipo',header:'Categoria',cell:(r)=>regraTipos[r.tipo]||r.tipo},
                   {key:'clausula',header:'Referência',cell:(r)=><div className="text-xs">{r.clausula||'—'}<p className="text-slate-500">{r.pagina?'Pág. '+r.pagina:''}</p></div>},
                   {key:'ativo',header:'Status documental',cell:(r)=><ClinicStatusBadge tone={r.ativo===false?'slate':'emerald'}>{r.ativo===false?'Inativa':'Ativa'}</ClinicStatusBadge>},
-                  {key:'aplicacao',header:'Aplicação',cell:(r)=>r.codigo==='GLOSA'&&contratoSelecionado.metadata?.segundo_recurso_canal?'Segundo recurso parametrizado':'Informativa'},
+                  {key:'aplicacao',header:'Aplicação',cell:(r)=>r.codigo==='GLOSA'&&contratoSelecionado.metadata?.segundo_recurso_canal?'Segundo recurso parametrizado':r.auditoria_anexo?'Checklist de anexos':'Informativa'},
                   {key:'acoes',header:'Ações',sortable:false,cell:(r)=><button type="button" className={clinicSecondaryButtonClass} onClick={()=>abrirDocumental(r)}><Pencil className="h-3.5 w-3.5"/>Editar</button>}
                 ]}/>
               </ClinicPanel>
@@ -836,7 +837,7 @@ export default function ContratosTabelasClinica() {
         </div>
       )}
 
-      <ClinicModal open={modalDocumental} onOpenChange={(open)=>{if(!salvando)setModalDocumental(open)}} title={documentalContexto?.codigo?'Editar condição documental':'Nova condição documental'} description="Alteração exclusiva da documentação contratual, sem aplicação automática no faturamento." size="lg">
+      <ClinicModal open={modalDocumental} onOpenChange={(open)=>{if(!salvando)setModalDocumental(open)}} title={documentalContexto?.codigo?'Editar condição documental':'Nova condição documental'} description="Condição documental e checklist consultivo da auditoria; não altera valores ou bloqueia faturamento." size="lg">
         <form onSubmit={salvarDocumental} className="space-y-3">
           <ClinicFormGrid>
             <ClinicFormField label="Título" required className="md:col-span-2"><input required className={clinicFieldClass} value={formDocumental.titulo} onChange={(e)=>setFormDocumental({...formDocumental,titulo:e.target.value})}/></ClinicFormField>
@@ -844,6 +845,16 @@ export default function ContratosTabelasClinica() {
             <ClinicFormField label="Status documental"><select className={clinicFieldClass} value={formDocumental.ativo!==false?'ativa':'inativa'} onChange={(e)=>setFormDocumental({...formDocumental,ativo:e.target.value==='ativa'})}><option value="ativa">Ativa</option><option value="inativa">Inativa</option></select></ClinicFormField>
             <ClinicFormField label="Cláusula"><input className={clinicFieldClass} value={formDocumental.clausula||''} onChange={(e)=>setFormDocumental({...formDocumental,clausula:e.target.value})}/></ClinicFormField>
             <ClinicFormField label="Página"><input className={clinicFieldClass} value={formDocumental.pagina||''} onChange={(e)=>setFormDocumental({...formDocumental,pagina:e.target.value})}/></ClinicFormField>
+            <ClinicFormField label="Conferência de anexos" className="md:col-span-2">
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={formDocumental.auditoria_anexo!=null} onChange={e=>setFormDocumental({...formDocumental,auditoria_anexo:e.target.checked?{categoria:'documento',escopo:'atendimento',tipo_guia:'todas',quantidade_minima:1}:null})}/> Exigir presença de anexo na auditoria pré-faturamento</label>
+              <p className="text-xs text-slate-500">Consulta de apoio, sem bloquear a liberação ou confirmar a validade do documento.</p>
+            </ClinicFormField>
+            {formDocumental.auditoria_anexo&&<>
+              <ClinicFormField label="Categoria do anexo"><select required className={clinicFieldClass} value={formDocumental.auditoria_anexo.categoria} onChange={e=>setFormDocumental({...formDocumental,auditoria_anexo:{...formDocumental.auditoria_anexo,categoria:e.target.value}})}>{Object.entries(CATEGORIAS_ANEXOS_AUDITORIA).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></ClinicFormField>
+              <ClinicFormField label="Origem dos anexos"><select required className={clinicFieldClass} value={formDocumental.auditoria_anexo.escopo} onChange={e=>setFormDocumental({...formDocumental,auditoria_anexo:{...formDocumental.auditoria_anexo,escopo:e.target.value}})}>{Object.entries(ESCOPOS_ANEXOS_AUDITORIA).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></ClinicFormField>
+              <ClinicFormField label="Tipo de guia"><select required className={clinicFieldClass} value={formDocumental.auditoria_anexo.tipo_guia} onChange={e=>setFormDocumental({...formDocumental,auditoria_anexo:{...formDocumental.auditoria_anexo,tipo_guia:e.target.value}})}>{Object.entries(TIPOS_GUIA_ANEXOS_AUDITORIA).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></ClinicFormField>
+              <ClinicFormField label="Quantidade mínima"><input type="number" min="1" max="100" step="1" required className={clinicFieldClass} value={formDocumental.auditoria_anexo.quantidade_minima} onChange={e=>setFormDocumental({...formDocumental,auditoria_anexo:{...formDocumental.auditoria_anexo,quantidade_minima:e.target.value}})}/></ClinicFormField>
+            </>}
             <ClinicFormField label="Condição" required className="md:col-span-2"><textarea required rows={6} className={clinicFieldClass} value={formDocumental.regra} onChange={(e)=>setFormDocumental({...formDocumental,regra:e.target.value})}/></ClinicFormField>
           </ClinicFormGrid>
           <button type="submit" disabled={salvando} className={clinicPrimaryButtonClass+' w-full'}>{salvando?'Salvando...':'Salvar condição documental'}</button>

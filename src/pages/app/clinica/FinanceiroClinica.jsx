@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, Banknote, CheckCircle2, RefreshCw } from 'lucide-react'
 import { FinanceiroClinicoIcon as CircleDollarSign, FinanceiroClinicoIcon as WalletCards } from '../../../components/layout/MedSyncCoreIcons'
@@ -53,19 +53,38 @@ export default function FinanceiroClinica() {
   const [loading, setLoading] = useState(true)
   const [tab, setTab] = useState('visao')
 
+  const requestRef = useRef(0)
+  const scope = (tenantAtual?.id || '') + ':' + (unidadeAtual?.id || '')
+  const [loadedScope, setLoadedScope] = useState('')
+  const [loadError, setLoadError] = useState('')
+
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
+    const request = ++requestRef.current
     setLoading(true)
+    setLoadError('')
+    setLoadedScope('')
     try {
-      setDados(await carregarFinanceiroClinica({ tenantId: tenantAtual.id }))
+      const resultado = await carregarFinanceiroClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null })
+      if (request !== requestRef.current) return
+      setDados(resultado)
     } catch (error) {
-      notify.error(error.message || 'Falha ao carregar Financeiro da Clínica.')
+      if (request !== requestRef.current) return
+      const message = error.message || 'Falha ao carregar Financeiro da Clínica.'
+      setLoadError(message)
+      notify.error(message)
     } finally {
-      setLoading(false)
+      if (request === requestRef.current) {
+        setLoadedScope(scope)
+        setLoading(false)
+      }
     }
-  }, [tenantAtual?.id])
+  }, [tenantAtual?.id, unidadeAtual?.id, scope])
 
-  useEffect(() => { void carregar() }, [carregar])
+  useEffect(() => {
+    void carregar()
+    return () => { requestRef.current++ }
+  }, [carregar])
 
   const ciclo = dados?.cicloConvenios || {}
   const todasConciliacoes = ciclo.conciliacoes || []
@@ -106,8 +125,19 @@ export default function FinanceiroClinica() {
     [recursos],
   )
 
-  if (loading && !dados) {
-    return <ClinicPage><ClinicLoading label="Carregando Financeiro..." /></ClinicPage>
+
+
+  if (loading || loadedScope !== scope) {
+    return <ClinicPage><ClinicLoading label="Carregando dados financeiros..." /></ClinicPage>
+  }
+  if (loadError) {
+    return <ClinicPage>
+      <section role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+        <p className="font-semibold">Dados financeiros indisponíveis</p>
+        <p className="mt-1">{loadError} Os totais não foram calculados para evitar exibir valores incompletos.</p>
+        <button type="button" onClick={() => void carregar()} className={clinicSecondaryButtonClass + ' mt-3'}>Tentar novamente</button>
+      </section>
+    </ClinicPage>
   }
 
   return (
