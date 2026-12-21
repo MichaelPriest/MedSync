@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { validateResults } from '../../../lib/diagnosticos/domain.js'
-import { createRequest, advanceRequestItem, quoteRequest } from '../../../lib/diagnosticos/reception.js'
+import { createRequest, advanceRequestItem, quoteRequest, recordLabAction } from '../../../lib/diagnosticos/reception.js'
 import { DEMO_EXAMS, DEMO_PAYERS } from '../../../lib/diagnosticos/demo.js'
 import { initializeCatalog, getReceptionCatalog } from '../../../lib/diagnosticos/catalog.js'
 import CatalogEditor from './CatalogEditor.jsx'
 import ResultFields from './ResultFields.jsx'
+import LaboratoryPanel from './LaboratoryPanel.jsx'
+import { currentSpecimen } from '../../../lib/diagnosticos/laboratory.js'
 
 const LABELS = { requested: 'Pedido', scheduled: 'Agendado', received: 'Recepção / triagem', executed: 'Executado', drafted: 'Rascunho', reviewed: 'Revisão simulada' }
 const NEXT = { requested: 'scheduled', scheduled: 'received', received: 'executed', executed: 'drafted', drafted: 'reviewed' }
@@ -34,7 +36,7 @@ export default function DiagnosticosSandbox() {
   }
   function start() {
     try {
-      const r=createRequest({...scope,id:'sandbox-order',patientRef:'sandbox-patient',requesterRef:'sandbox-requester',serviceDate:'2026-12-21',at:new Date().toISOString(),items:cart},context('RECEPCAO'),catalog,mappings)
+      const r=createRequest({...scope,id:'sandbox-'+crypto.randomUUID(),patientRef:'sandbox-patient',requesterRef:'sandbox-requester',serviceDate:'2026-12-21',at:new Date().toISOString(),items:cart},context('RECEPCAO'),catalog,mappings)
       setRequest(r); setSelectedId(r.items[0].id); setResults({}); setError(''); setConfirmed(false)
     } catch(e) { setError(e.message) }
   }
@@ -46,7 +48,7 @@ export default function DiagnosticosSandbox() {
     const startsAt=new Date(Date.parse(request.createdAt)+index*3600000).toISOString()
     const endsAt=new Date(Date.parse(startsAt)+1800000).toISOString()
     const evidence=next==='scheduled'?{resource:'recurso-simulado',startsAt,endsAt}
-      :next==='received'?{sampleId:'amostra-'+order.id,accepted:confirmed}
+      :next==='received'?{}
       :next==='executed'?{qualityPassed:confirmed,executionRef:'execucao-simulada'}
       :next==='reviewed'?{reviewRef:'revisao-simulada',criticalPending:!confirmed}:{}
     try {
@@ -54,7 +56,16 @@ export default function DiagnosticosSandbox() {
       setConfirmed(false); setError('')
     } catch(e) { setError(e.message) }
   }
-  const needsConfirm=order&&(['received','drafted'].includes(order.status)||(order.status==='scheduled'&&order.exam.workflow==='sample'))
+  function labAction(action,role,evidence) {
+    try {
+      setRequest(recordLabAction(request,{itemId:order.id,action,evidence,at:new Date().toISOString(),expectedRevision:request.revision},context(role)))
+      setError('')
+    } catch(e){setError(e.message)}
+  }
+  const isSample=order?.exam.workflow==='sample'
+  const specimen=isSample?currentSpecimen(order):null
+  const labBlocked=isSample&&((order.status==='scheduled'&&specimen?.state!=='accepted')||(order.status==='received'&&specimen?.quality.at(-1)?.passed!==true))
+  const needsConfirm=order&&(order.status==='drafted'||(!isSample&&order.status==='received'))
   const fieldValue=(id,v)=>setResults(old=>({...old,[id]:v}))
   return <div className="mx-auto max-w-6xl space-y-5 p-6">
     <header><p className="text-sm font-semibold text-blue-700">Ambiente de desenvolvimento · dados sintéticos</p><h1 className="text-3xl font-bold">MedSync Diagnósticos</h1><p className="mt-2 text-sm">Monte um pedido com exames e pagadores distintos e simule o fluxo individual até revisão. Sem dados reais, persistência ou emissão de laudo.</p></header>
@@ -81,9 +92,10 @@ export default function DiagnosticosSandbox() {
       <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-semibold">{order.exam.name}</h2><span className="rounded bg-blue-100 px-3 py-1 text-blue-900">{LABELS[order.status]}</span></div>
       <p className="text-sm">{order.payer.type} · {order.exam.specialty} · Modelo v{order.exam.template.version}</p>
       <ol className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">{Object.entries(LABELS).map(([k,label],i)=><li className={'rounded border p-2 text-sm '+(i<=order.events.length?'border-blue-300 bg-blue-50':'border-gray-200')} key={k}>{label}</li>)}</ol>
+      {isSample&&order.status!=='requested'&&<LaboratoryPanel key={request.id+order.id} item={order} onAction={labAction}/>}
       {order.status==='executed' && <div className="space-y-3"><h3 className="font-semibold">Formulário dinâmico demonstrativo</h3><ResultFields fields={order.exam.template.fields} values={results} onChange={fieldValue}/><p className="text-sm">{validateResults(order.exam.template,results).length} campo(s) pendente(s) ou inválido(s)</p></div>}
-      {needsConfirm && <label className="flex items-center gap-2"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>{order.status==='scheduled'?'Amostra simulada aceita':order.status==='received'?'Controle simulado aprovado':'Revisão simulada sem pendência crítica'}</label>}
-      {NEXT[order.status] ? <button className={buttonClass} onClick={advance} disabled={Boolean(needsConfirm&&!confirmed)}>Avançar para {LABELS[NEXT[order.status]]} · {ROLES[NEXT[order.status]]}</button> : <p className="rounded bg-amber-50 p-3 font-medium text-amber-900">Fim da simulação. Assinatura, liberação clínica, faturamento real e transmissão bloqueados.</p>}
+      {needsConfirm && <label className="flex items-center gap-2"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>{order.status==='received'?'Controle simulado aprovado':'Revisão simulada sem pendência crítica'}</label>}
+      {NEXT[order.status] ? <button className={buttonClass} onClick={advance} disabled={Boolean(labBlocked||(needsConfirm&&!confirmed))}>Avançar para {LABELS[NEXT[order.status]]} · {ROLES[NEXT[order.status]]}</button> : <p className="rounded bg-amber-50 p-3 font-medium text-amber-900">Fim da simulação. Assinatura, liberação clínica, faturamento real e transmissão bloqueados.</p>}
       <h3 className="font-semibold">Rastreabilidade</h3><ul className="space-y-1 text-sm">{order.events.map((e,i)=><li className="border-b py-2" key={i}>{LABELS[e.from]} → {LABELS[e.to]} · {e.actor} · {e.at}</li>)}</ul>
     </section>}</>}
   </div>

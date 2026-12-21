@@ -39,7 +39,7 @@ MedSync Connect local Windows/Linux, fila durável, identidade e autenticação 
 | 2 | Núcleo de catálogo versionado, pagador, editor visual de modelo dinâmico, máquina de estados, sandbox sintético | implementado experimentalmente; revisão real pendente |
 | 3 | Banco isolado, RLS, entitlements, cadastros compartilhados, persistência, servidor | proposta SQL e RBAC simulado; validação real pendente |
 | 4 | Recepção real, agenda, pedidos multi-itens, orçamento, autorização/regulação | simulação multi-itens e estimativa por pagador; persistência e regulação pendentes |
-| 5 | LIS coleta, triagem, bancada, CQI/CEQ, estoque, laboratório de apoio | pendente |
+| 5 | LIS coleta, triagem, bancada, CQI/CEQ, estoque, laboratório de apoio | [simulação de coleta/triagem/recoleta/bancada/CQ](LIS_COLETA_E_BANCADA.md); CQ real, estoque e apoio pendentes |
 | 6 | RIS, salas, segurança, imagem, worklist, PACS local e OHIF em teste | pendente |
 | 7 | Patologia, cardiologia, gráficos, endoscopia e especializados | pendente |
 | 8 | Editor completo, versões, PDF, assinatura, retificação, críticos, portal | pendente |

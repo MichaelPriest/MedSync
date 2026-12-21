@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createRequest, quoteRequest, advanceRequestItem } from '../src/lib/diagnosticos/reception.js'
+import { createRequest, quoteRequest, advanceRequestItem, recordLabAction } from '../src/lib/diagnosticos/reception.js'
 import { DEMO_EXAMS, DEMO_MAPPINGS, DEMO_PAYERS } from '../src/lib/diagnosticos/demo.js'
 const at = '2026-12-21T12:00:00Z'
 const ctx = (role, actor = 'actor') => ({ tenantId:'t1', unitIds:['u1'], roles:[role], simulated:true, enabled:true, active:true, actor })
@@ -48,8 +48,16 @@ test('stale revision, role mixup and cross tenant denied',()=>{
 })
 test('item workflow independent; technical reviewer cannot be draft author',()=>{
   let r=step(create(),'i1','scheduled','RECEPCAO',{evidence:slot})
-  r=step(r,'i1','received','TRIAGEM',{evidence:{sampleId:'s1',accepted:true}})
-  r=step(r,'i1','executed','TECNICO',{evidence:{qualityPassed:true,executionRef:'ex1'}})
+  const lab=(action,role,evidence,actor=role)=>{r=recordLabAction(r,{itemId:'i1',action,at,expectedRevision:r.revision,evidence},ctx(role,actor))}
+  lab('collect','COLETA',{material:'Demo',container:'Demo',identityConfirmed:true})
+  const sampleId=r.items[0].lab.specimens[0].id
+  lab('dispatch','COLETA',{sampleId,transportRef:'t'})
+  lab('receive_sample','TRIAGEM',{sampleId,identityConfirmed:true})
+  lab('accept_sample','TRIAGEM',{sampleId,integrityConfirmed:true})
+  r=step(r,'i1','received','TRIAGEM')
+  lab('assign_bench','TECNICO',{sampleId,benchRef:'b'})
+  lab('record_quality','QUALIDADE',{sampleId,controlRef:'q',passed:true})
+  r=step(r,'i1','executed','TECNICO',{evidence:{executionRef:'ex1'}})
   r=step(r,'i1','drafted','TECNICO',{results:{resultado:2,metodo:'simulado'}})
   const cmd={itemId:'i1',next:'reviewed',expectedRevision:r.revision,at,evidence:{reviewRef:'rev',criticalPending:false}}
   assert.throws(()=>advanceRequestItem(r,cmd,ctx('REVISOR')),/OUTRO_ATOR/)

@@ -1,10 +1,13 @@
 // Pure experimental reception/RBAC. Never use client-supplied grants for server authorization.
 import { newOrder, advanceOrder, PAYERS } from './domain.js'
+import { applyLabAction, laboratoryEvidence } from './laboratory.js'
 
 const ROLE_ACTIONS = Object.freeze({
   RECEPCAO: Object.freeze(['create', 'scheduled']),
-  TRIAGEM: Object.freeze(['received']),
-  TECNICO: Object.freeze(['executed', 'drafted']),
+  COLETA: Object.freeze(['collect','dispatch']),
+  TRIAGEM: Object.freeze(['received','receive_sample','accept_sample','reject_sample']),
+  QUALIDADE: Object.freeze(['record_quality']),
+  TECNICO: Object.freeze(['executed', 'drafted','assign_bench']),
   REVISOR: Object.freeze(['reviewed']),
   ADMIN_CONFIG: Object.freeze(['configure']),
   FATURAMENTO: Object.freeze(['quote']),
@@ -78,6 +81,17 @@ export function advanceRequestItem(request, command, context) {
   if (command.next === 'scheduled' && hasConflict(request, selected, command.evidence ?? {})) fail('CONFLITO_AGENDA_PEDIDO')
   if (command.next === 'reviewed' && selected.events.find(e => e.to === 'drafted')?.actor === context.actor) fail('REVISAO_EXIGE_OUTRO_ATOR')
   const item = advanceOrder(selected, { ...scopeOf(request), next: command.next,
-    actor: context.actor, at: command.at, evidence: command.evidence, results: command.results })
+    actor: context.actor, at: command.at, evidence: laboratoryEvidence(selected,command.next,command.at,command.evidence), results: command.results })
   return { ...request, revision: request.revision + 1, items: request.items.map(row => row.id === item.id ? item : row) }
+}
+
+// Same optimistic aggregate revision for all specimen and examination commands.
+export function recordLabAction(request,command,context) {
+  requireAccess(context,request,command?.action)
+  if(request.simulated!==true||!Number.isSafeInteger(request.revision)||command.expectedRevision!==request.revision)fail('REVISAO_CONCORRENTE')
+  if(!iso(command.at)||Date.parse(command.at)<Date.parse(request.createdAt))fail('EVENTO_FORA_DE_ORDEM')
+  const selected=request.items.find(item=>item.id===command.itemId)
+  if(!selected)fail('ITEM_NAO_ENCONTRADO')
+  const item=applyLabAction(selected,request.id,{action:command.action,actor:context.actor,at:command.at,evidence:command.evidence})
+  return {...request,revision:request.revision+1,items:request.items.map(row=>row.id===item.id?item:row)}
 }
