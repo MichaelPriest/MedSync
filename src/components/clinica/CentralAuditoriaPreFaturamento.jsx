@@ -114,7 +114,7 @@ function EvidenciasGuia({ tenantId, registro }) {
   </div>
 }
 
-export default function CentralAuditoriaPreFaturamento({ tenantId, unidadeId, pacienteId, onAbrirGuia }) {
+export default function CentralAuditoriaPreFaturamento({ tenantId, unidadeId, pacienteId, onAbrirGuia, prazoInicial }) {
   const [revisao, setRevisao] = useState(0)
   const [registros, setRegistros] = useState([])
   const [loading, setLoading] = useState(true)
@@ -131,7 +131,7 @@ export default function CentralAuditoriaPreFaturamento({ tenantId, unidadeId, pa
   const [exportando, setExportando] = useState(false)
   const [erroExportacao, setErroExportacao] = useState('')
   const [filtroTratamento,setFiltroTratamento]=useState('')
-  const [filtroPrazo,setFiltroPrazo]=useState('')
+  const [filtroPrazo,setFiltroPrazo]=useState(()=>Object.hasOwn(PRAZOS_INTERNOS,prazoInicial)?prazoInicial:'')
   const [responsavel,setResponsavel]=useState('')
   const [tratamentos,setTratamentos]=useState(null)
   const [erroTratamentos,setErroTratamentos]=useState('')
