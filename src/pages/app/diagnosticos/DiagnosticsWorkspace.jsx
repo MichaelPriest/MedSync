@@ -1,6 +1,7 @@
-import { diagnosticsCardClass } from './DiagnosticsUI.jsx'
+import { useState } from 'react'
+import { DiagnosticsPanel, diagnosticsFieldClass, diagnosticsSecondaryButtonClass, diagnosticsCardClass } from './DiagnosticsUI.jsx'
 import { ArrowRight, ClipboardList, CalendarDays, FileText } from 'lucide-react'
-import { diagnosticsWorkspaceRows } from '../../../lib/diagnosticos/navigation.js'
+import { diagnosticsWorkspaceRows, filterWorkspaceRows } from '../../../lib/diagnosticos/navigation.js'
 import { DEMO_PATIENTS, PAYMENT_LABELS } from '../../../lib/diagnosticos/attendance.js'
 import { quoteRequest } from '../../../lib/diagnosticos/reception.js'
 
@@ -15,12 +16,21 @@ export function DiagnosticsOverview({requests,summary,onNavigate}){
     <section className={card}><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-semibold">Atendimentos recentes</h2><p className="mt-1 text-sm text-slate-500">Registros desta sessão.</p></div><button type="button" onClick={()=>onNavigate('atendimentos')} className="text-sm font-semibold text-blue-700">Abrir fila</button></div>{requests.length?<ul className="mt-3 divide-y">{requests.slice().sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,5).map(r=><li key={r.id} className="flex justify-between gap-3 py-3 text-sm"><span>{DEMO_PATIENTS.find(p=>p.id===r.patientRef)?.name??r.patientRef}</span><span>{r.items.length} exame(s)</span></li>)}</ul>:<p className="mt-4 rounded-lg border border-dashed p-5 text-center text-sm text-slate-500">Nenhum atendimento registrado.</p>}</section>
   </div>
 }
-export function DiagnosticsSector({section,requests,onOpen}){
-  const rows=diagnosticsWorkspaceRows(requests,section.id)
-  return <section className={card}><h2 className="text-lg font-semibold">{section.label}</h2><p className="mt-1 text-sm text-slate-500">{rows.length} exame(s) disponíveis nesta sessão. Abra o exame para acessar seu fluxo demonstrativo.</p>
-  {section.id==='imagem'&&<p className="mt-3 rounded bg-amber-50 p-3 text-xs text-amber-900">Manifesto PACS simulado, sem visualização DICOM ou conexão com equipamento.</p>}
-  {!rows.length?<p className="mt-5 rounded-lg border border-dashed border-slate-300 py-10 text-center text-sm text-slate-500">Nenhum exame nesta fila. Registre um atendimento ou avance o exame para a etapa correspondente.</p>:<div className="mt-4 overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b bg-slate-50 text-xs text-slate-600"><tr>{['Paciente','Exame','Data','Pagador','Status','Ação'].map(c=><th key={c} className="px-3 py-3">{c}</th>)}</tr></thead><tbody>{rows.map(r=><tr key={r.requestId+':'+r.itemId} className="border-b"><td className="px-3 py-3">{DEMO_PATIENTS.find(p=>p.id===r.patientRef)?.name??r.patientRef}</td><td className="px-3 py-3 font-medium">{r.exam}</td><td className="px-3 py-3">{r.serviceDate}</td><td className="px-3 py-3">{PAYMENT_LABELS[r.payer]}</td><td className="px-3 py-3">{states[r.status]}</td><td className="px-3 py-3"><button type="button" onClick={()=>onOpen(r.requestId,r.itemId)} className="font-semibold text-blue-700 hover:underline">Abrir exame</button></td></tr>)}</tbody></table></div>}
-  </section>
+export function DiagnosticsSector({section,requests,onOpen,selected}){
+  const [status,setStatus]=useState('')
+  const [payer,setPayer]=useState('')
+  const [query,setQuery]=useState('')
+  const all=diagnosticsWorkspaceRows(requests,section.id)
+  const patientName=ref=>DEMO_PATIENTS.find(p=>p.id===ref)?.name??ref
+  const rows=filterWorkspaceRows(all,{status,payer,query},patientName)
+  const statusIds=section.id==='laudos'?['executed','drafted','reviewed']:Object.keys(states)
+  return <DiagnosticsPanel title={section.id==='laudos'?'Central de resultados e revisão':'Fila operacional do setor'} description={all.length+' exame(s) nesta sessão.'}>
+    <div className="mb-4 flex flex-wrap gap-2"><button type="button" className={diagnosticsSecondaryButtonClass+(status===''?' ring-2 ring-blue-400':'')} aria-pressed={status===''} onClick={()=>setStatus('')}>Todos · {all.length}</button>{statusIds.map(id=><button type="button" key={id} className={diagnosticsSecondaryButtonClass+(status===id?' ring-2 ring-blue-400':'')} aria-pressed={status===id} onClick={()=>setStatus(id)}>{states[id]} · {all.filter(r=>r.status===id).length}</button>)}</div>
+    <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_220px]"><label className="text-sm font-medium">Buscar paciente, exame ou atendimento<input className={diagnosticsFieldClass+' mt-1'} value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar na fila"/></label><label className="text-sm font-medium">Pagador<select value={payer} onChange={e=>setPayer(e.target.value)} className={diagnosticsFieldClass+' mt-1'}><option value="">Todos os pagadores</option>{Object.entries(PAYMENT_LABELS).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label></div>
+    {section.id==='imagem'&&<p className="mt-3 rounded bg-amber-50 p-3 text-xs text-amber-900">Manifesto PACS simulado, sem visualização DICOM ou conexão com equipamento.</p>}
+    <p className="mt-4 text-xs text-slate-500">{rows.length} de {all.length} exame(s) · Prioridade administrativa primeiro, seguida da data.</p>
+    {!rows.length?<p className="mt-3 rounded-xl border border-dashed border-slate-300 py-10 text-center text-sm text-slate-500">{all.length?'Nenhum resultado para os filtros.':'Nenhum exame nesta fila. Registre um atendimento ou avance para a etapa correspondente.'}</p>:<div className="mt-3 overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b bg-slate-50 text-xs text-slate-600"><tr>{['Paciente','Exame','Data','Pagador','Prioridade','Status','Ação'].map(c=><th key={c} className="px-3 py-3">{c}</th>)}</tr></thead><tbody>{rows.map(r=><tr key={r.requestId+':'+r.itemId} className={'border-b '+(selected?.requestId===r.requestId&&selected.itemId===r.itemId?'bg-blue-50':'')}><td className="px-3 py-3">{patientName(r.patientRef)}<p className="text-xs text-slate-500">{r.requestId.slice(-8)}</p></td><td className="px-3 py-3 font-medium">{r.exam}</td><td className="px-3 py-3">{r.serviceDate}</td><td className="px-3 py-3">{PAYMENT_LABELS[r.payer]}</td><td className="px-3 py-3">{r.priority}</td><td className="px-3 py-3">{states[r.status]}{r.documents==='PENDENTE'&&<p className="text-xs text-amber-700">Documentos pendentes</p>}</td><td className="px-3 py-3"><button type="button" onClick={()=>onOpen(r.requestId,r.itemId)} className="font-semibold text-blue-700 hover:underline">{selected?.requestId===r.requestId&&selected.itemId===r.itemId?'Selecionado':'Abrir exame'}</button></td></tr>)}</tbody></table></div>}
+  </DiagnosticsPanel>
 }
 export function DiagnosticsBilling({requests,context}){
   const totals=Object.fromEntries(Object.keys(PAYMENT_LABELS).map(id=>[id,{quantity:0,estimatedCents:0}]))

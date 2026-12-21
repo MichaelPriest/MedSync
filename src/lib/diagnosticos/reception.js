@@ -1,3 +1,4 @@
+import { applyProcedureAction, procedureEvidence } from './procedure.js'
 // Pure experimental reception/RBAC. Never use client-supplied grants for server authorization.
 import { newOrder, advanceOrder, PAYERS } from './domain.js'
 import { applyLabAction, laboratoryEvidence } from './laboratory.js'
@@ -7,8 +8,8 @@ const ROLE_ACTIONS = Object.freeze({
   RECEPCAO: Object.freeze(['create', 'scheduled','confirm_documents']),
   COLETA: Object.freeze(['collect','dispatch']),
   TRIAGEM: Object.freeze(['received','receive_sample','accept_sample','reject_sample','prepare_study']),
-  QUALIDADE: Object.freeze(['record_quality','check_study']),
-  TECNICO: Object.freeze(['executed', 'drafted','assign_bench','acquire_study','attach_manifest']),
+  QUALIDADE: Object.freeze(['record_quality','check_study','check_procedure']),
+  TECNICO: Object.freeze(['executed', 'drafted','assign_bench','acquire_study','attach_manifest','capture_procedure']),
   REVISOR: Object.freeze(['reviewed']),
   ADMIN_CONFIG: Object.freeze(['configure']),
   FATURAMENTO: Object.freeze(['quote']),
@@ -87,7 +88,7 @@ export function advanceRequestItem(request, command, context, otherRequests = []
   }
   if (command.next === 'reviewed' && selected.events.find(e => e.to === 'drafted')?.actor === context.actor) fail('REVISAO_EXIGE_OUTRO_ATOR')
   const item = advanceOrder(selected, { ...scopeOf(request), next: command.next,
-    actor: context.actor, at: command.at, evidence: imagingEvidence(selected,command.next,command.at,laboratoryEvidence(selected,command.next,command.at,command.evidence)), results: command.results })
+    actor: context.actor, at: command.at, evidence: procedureEvidence(selected,command.next,command.at,imagingEvidence(selected,command.next,command.at,laboratoryEvidence(selected,command.next,command.at,command.evidence))), results: command.results })
   return { ...request, revision: request.revision + 1, items: request.items.map(row => row.id === item.id ? item : row) }
 }
 
@@ -124,4 +125,14 @@ export function confirmAttendanceDocuments(request,command,context) {
   if(selected.events.some(e=>Date.parse(e.at)>Date.parse(command.at)))fail('EVENTO_FORA_DE_ORDEM')
   const item={...selected,reception:{...selected.reception,documents:'CONFERIDO_DEMO',documentCheck:{actor:context.actor,at:command.at,simulated:true}}}
   return {...request,revision:request.revision+1,items:request.items.map(i=>i.id===item.id?item:i)}
+}
+
+export function recordProcedureAction(request,command,context){
+  requireAccess(context,request,command?.action)
+  if(request.simulated!==true||!Number.isSafeInteger(request.revision)||command.expectedRevision!==request.revision)fail('REVISAO_CONCORRENTE')
+  if(!iso(command.at)||Date.parse(command.at)<Date.parse(request.createdAt))fail('EVENTO_FORA_DE_ORDEM')
+  const selected=request.items.find(item=>item.id===command.itemId)
+  if(!selected)fail('ITEM_NAO_ENCONTRADO')
+  const item=applyProcedureAction(selected,request.id,{action:command.action,actor:context.actor,at:command.at,evidence:command.evidence})
+  return {...request,revision:request.revision+1,items:request.items.map(row=>row.id===item.id?item:row)}
 }

@@ -41,3 +41,11 @@ test('independent layout reuses MedSync visual primitives without product shell'
   assert.ok(page.includes('<DiagnosticsPageHeader'))
   assert.ok(page.includes('<DiagnosticsMetricCard'))
 })
+test('workspace filters payer, status and accent-insensitive search; priority sorts without mutation',async()=>{
+  const {filterWorkspaceRows}=await import('../src/lib/diagnosticos/navigation.js')
+  const base={requestId:'r',serviceDate:'2026-12-21',status:'received',payer:'SUS',patientRef:'p',exam:'Cardiologia',priority:'Rotina'}
+  const rows=[{...base,itemId:'i1'},{...base,itemId:'i2',priority:'Prioritário'},{...base,itemId:'i3',status:'executed',payer:'CONVENIO',patientRef:'q'}]
+  assert.deepEqual(filterWorkspaceRows(rows,{query:'joao',payer:'SUS',status:'received'},r=>r==='p'?'João':'Outro').map(i=>i.itemId),['i2','i1'])
+  assert.deepEqual(filterWorkspaceRows(rows,{status:'executed'}).map(i=>i.itemId),['i3'])
+  assert.equal(rows[0].itemId,'i1')
+})

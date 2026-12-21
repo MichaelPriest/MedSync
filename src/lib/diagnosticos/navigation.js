@@ -28,5 +28,11 @@ export function diagnosticsPath(id){
 export function diagnosticsWorkspaceRows(requests,sectionId){
   const section=items.find(i=>i.id===sectionId)
   if(!section?.specialty&&sectionId!=='laudos')return []
-  return requests.filter(r=>r.simulated===true).flatMap(r=>r.items.filter(i=>i.simulated===true&&(sectionId==='laudos'?['executed','drafted','reviewed'].includes(i.status):i.exam.specialty===section.specialty)).map(i=>({requestId:r.id,itemId:i.id,patientRef:r.patientRef,status:i.status,exam:i.exam.name,payer:i.payer.type,serviceDate:r.serviceDate})))
+  return requests.filter(r=>r.simulated===true).flatMap(r=>r.items.filter(i=>i.simulated===true&&(sectionId==='laudos'?['executed','drafted','reviewed'].includes(i.status):i.exam.specialty===section.specialty)).map(i=>({requestId:r.id,itemId:i.id,patientRef:r.patientRef,status:i.status,exam:i.exam.name,payer:i.payer.type,serviceDate:r.serviceDate,priority:r.attendance?.priority??'Rotina',documents:i.reception?.documents??'—'})))
+}
+
+const normalize=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+export function filterWorkspaceRows(rows,{status='',payer='',query=''}={},patientName=ref=>ref){
+  const term=normalize(query.trim())
+  return rows.filter(r=>(!status||r.status===status)&&(!payer||r.payer===payer)&&(!term||normalize([patientName(r.patientRef),r.patientRef,r.exam,r.requestId].join(' ')).includes(term))).sort((a,b)=>Number(b.priority==='Prioritário')-Number(a.priority==='Prioritário')||a.serviceDate.localeCompare(b.serviceDate)||a.requestId.localeCompare(b.requestId)||a.itemId.localeCompare(b.itemId))
 }

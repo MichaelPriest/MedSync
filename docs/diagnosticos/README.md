@@ -52,3 +52,6 @@ O build verifica VERCEL=1, VERCEL_ENV=preview e VERCEL_GIT_COMMIT_REF=feat/diagn
 
 ### Navegação e identidade do produto
 O Diagnósticos é produto separado de Clínica e Conciliação: [layout, sidebar, rotas e filas independentes](NAVEGACAO.md). Compartilha apenas infraestrutura de autenticação/organização e futuramente serviços autorizados. A rota experimental não monta AppLayout.
+
+### Bancadas operacionais e resultados
+[Filas e controle técnico demonstrativo](BANCADAS_E_RESULTADOS.md) por setor, com captura fictícia independente para procedimentos não LIS/RIS e central de resultados por etapa. Não substitui fluxos especializados reais.
