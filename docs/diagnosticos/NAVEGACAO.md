@@ -6,7 +6,7 @@ O módulo não é uma área da Clínica ou Conciliação. O route guard existent
 - Gestão: visão geral (dashboard da sessão).
 - Atendimento: pacientes, novo atendimento, fila de atendimentos, agenda universal, agenda de imagem RIS.
 - Setores: laboratório LIS, imagem e PACS, anatomia patológica, cardiologia, métodos gráficos, endoscopia, especializados.
-- Controle: fila de laudos, estimativas de cobrança, catálogo e modelos, recursos e disponibilidade.
+- Controle: autorizações e orçamentos, fila de laudos, estimativas de cobrança, catálogo e modelos, recursos e disponibilidade.
 
 Cada item possui rota interna navegável no histórico e seletor ativo. A sidebar é recolhível em desktop e expansível em telas pequenas. O estado de cadastros, pedidos, agenda e rascunho continua em memória enquanto se navega dentro do módulo; sair para a conta, atualizar ou trocar de sessão descarta os dados. Setores agrupam exames por especialidade e abrem o fluxo existente, não constituem bancadas específicas completas. A fila de laudos mostra itens executados/rascunhados/revisados. Estimativas agregam o motor de cobrança simulado por pagador, não constituem contas faturadas.
 

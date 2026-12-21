@@ -1,4 +1,5 @@
 // Reception form for the isolated synthetic sandbox. No real patient credentials.
+import { initializeCoverage } from './coverage.js'
 import { createRequest } from './reception.js'
 import { DEMO_PAYERS } from './demo.js'
 import { DEMO_PATIENTS, listPatients } from './patients.js'
@@ -26,7 +27,7 @@ export function createAttendance(input,context,catalog,mappings,patientRegistry)
     return {id:row.id,examId:row.examId,payer}
   })
   const request=createRequest({id:input.id,tenantId:input.tenantId,unitId:input.unitId,patientRef:patient.id,requesterRef:requester.id,serviceDate:input.serviceDate,at:input.at,items},context,catalog,mappings)
-  return {...request,attendance:{origin:input.origin,priority:input.priority,identityConfirmed:true,patientRecord:patient.record,requesterRegister:requester.register,simulated:true},items:request.items.map((item,i)=>({...item,reception:{documents:input.items[i].documents,coverage:coverageDetails(item.payer.type,patient),...(input.items[i].documents==='CONFERIDO_DEMO'?{documentCheck:{actor:context.actor,at:input.at,simulated:true}}:{})}}))}
+  return {...request,attendance:{origin:input.origin,priority:input.priority,identityConfirmed:true,patientRecord:patient.record,requesterRegister:requester.register,simulated:true},items:request.items.map((item,i)=>({...item,funding:initializeCoverage(item),reception:{documents:input.items[i].documents,coverage:coverageDetails(item.payer.type,patient),...(input.items[i].documents==='CONFERIDO_DEMO'?{documentCheck:{actor:context.actor,at:input.at,simulated:true}}:{})}}))}
 }
 export function coverageDetails(type,patient) {
   if(type==='PARTICULAR')return {label:'Tabela particular demonstrativa',reference:'Orçamento — sem cobrança'}

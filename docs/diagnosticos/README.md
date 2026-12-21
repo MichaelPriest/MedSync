@@ -38,12 +38,12 @@ MedSync Connect local Windows/Linux, fila durável, identidade e autenticação 
 | 1 | Pesquisa e arquitetura; ADR de integração | inicial |
 | 2 | Núcleo de catálogo versionado, pagador, editor visual de modelo dinâmico, máquina de estados, sandbox sintético | implementado experimentalmente; revisão real pendente |
 | 3 | Banco isolado, RLS, entitlements, cadastros compartilhados, persistência, servidor | proposta SQL e RBAC simulado; validação real pendente |
-| 4 | Recepção real, agenda, pedidos multi-itens, orçamento, autorização/regulação | [formulário e fila de atendimentos](RECEPCAO_ATENDIMENTO.md), conferência documental, multi-itens e estimativa por pagador; [cadastro de pacientes e agenda universal](PACIENTES_E_AGENDA.md) demonstrativos; agenda visual dia/semana/mês, remarcação e cancelamento demonstrativos; [recursos e disponibilidade](RECURSOS_OPERACIONAIS.md) com horários, equipes, capacidade e bloqueios; persistência e regulação pendentes |
+| 4 | Recepção real, agenda, pedidos multi-itens, orçamento, autorização/regulação | [formulário e fila de atendimentos](RECEPCAO_ATENDIMENTO.md), conferência documental, multi-itens e estimativa por pagador; [cadastro de pacientes e agenda universal](PACIENTES_E_AGENDA.md) demonstrativos; agenda visual dia/semana/mês, remarcação e cancelamento demonstrativos; [recursos e disponibilidade](RECURSOS_OPERACIONAIS.md) com horários, equipes, capacidade e bloqueios; [central de cobertura, autorizações, regulação e orçamentos demonstrativos](COBERTURA_E_ORCAMENTOS.md); persistência e homologação pendentes |
 | 5 | LIS coleta, triagem, bancada, CQI/CEQ, estoque, laboratório de apoio | [simulação de coleta/triagem/recoleta/bancada/CQ](LIS_COLETA_E_BANCADA.md); CQ real, estoque e apoio pendentes |
 | 6 | RIS, salas, segurança, imagem, worklist, PACS local e OHIF em teste | [agenda, fluxo RIS e manifesto PACS simulados](RIS_WORKLIST_E_PACS.md); PACS/OHIF e DICOM real pendentes |
 | 7 | Patologia, cardiologia, gráficos, endoscopia e especializados | cadeia histológica e captura/controle técnico demonstrativos; fluxos clínicos completos e integrações pendentes |
 | 8 | Editor completo, versões, PDF, assinatura, retificação, críticos, portal | pendente |
-| 9 | Particular, TISS, SUS, retorno, conciliação, custos e repasse | pendente |
+| 9 | Particular, TISS, SUS, retorno, conciliação, custos e repasse | cobertura e orçamentos em simulação; contas, lotes, retorno, conciliação, custos e repasse pendentes |
 | 10 | Connect, protocolos homologados, segurança, testes ponta a ponta, validação clínica e regulatória | pendente |
 
 Sandbox local: com Vite em modo desenvolvimento ou build Git Vercel Preview da branch exata `feat/diagnosticos-foundation`, e conta de administrador da plataforma, abrir `/diagnosticos/sandbox`. Usa dados em memória; não consulta ou grava a base diagnóstica. Não deve ser usado para homologação clínica. `node --test tests/diagnosticos*.test.mjs` testa o domínio isolado. Gate de ativação: segurança RLS/RBAC, testes integrados, segregação de unidades, backup/restore, aprovação profissional/normativa, CI e deploy controlados. Sem transmissão nem laudo real.
@@ -64,3 +64,6 @@ O Diagnósticos é produto separado de Clínica e Conciliação: [layout, sideba
 
 ### Recursos e disponibilidade
 [Cadastros operacionais demonstrativos](RECURSOS_OPERACIONAIS.md): salas, equipamentos, equipes, expediente semanal, capacidade e manutenção/bloqueios, integrados à validação de reservas e à agenda visual. Sem inventário ou dispositivo real.
+
+### Central de cobertura administrativa
+[Orçamentos, elegibilidade e autorizações fictícias, regulação SUS e conferência por instrumento](COBERTURA_E_ORCAMENTOS.md), integrados à agenda, às filas e aos bloqueios pré-técnicos. Sem transmissões ou produção financeira.

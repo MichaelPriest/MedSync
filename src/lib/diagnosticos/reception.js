@@ -5,6 +5,7 @@ import { newOrder, advanceOrder, PAYERS } from './domain.js'
 import { applyLabAction, laboratoryEvidence } from './laboratory.js'
 import { applyImagingAction, imagingEvidence, validateScopedRequests } from './imaging.js'
 import { activeAppointment, appointmentActionsAvailable, APPOINTMENT_REASONS } from './appointment.js'
+import { assertCoverageReady } from './coverage.js'
 import { assertRegistryScope } from './resources.js'
 import { resolveUniversalSlot, hasUniversalConflict } from './scheduling.js'
 
@@ -17,6 +18,8 @@ const ROLE_ACTIONS = Object.freeze({
   REVISOR: Object.freeze(['reviewed']),
   ADMIN_CONFIG: Object.freeze(['configure']),
   FATURAMENTO: Object.freeze(['quote']),
+  AUTORIZACAO: Object.freeze([]),
+  REGULACAO: Object.freeze([]),
 })
 export const DIAG_ROLES = Object.freeze(Object.keys(ROLE_ACTIONS))
 const text = v => typeof v === 'string' && v.trim().length > 0
@@ -85,7 +88,7 @@ export function advanceRequestItem(request, command, context, otherRequests = []
   if (!iso(command.at) || Date.parse(command.at) < Date.parse(request.createdAt)) fail('EVENTO_FORA_DE_ORDEM')
   const selected = request.items.find(item => item.id === command.itemId)
   if (!selected) fail('ITEM_NAO_ENCONTRADO')
-  if (command.next === 'received' && selected.reception?.documents === 'PENDENTE') fail('DOCUMENTOS_PENDENTES')
+  if (command.next === 'received') assertCoverageReady(selected,command.at)
   let evidence=command.evidence
   if (command.next === 'scheduled') {
     if(registry){assertRegistryScope(registry,request);if(command.expectedResourceRevision!==registry.revision)fail('REVISAO_RECURSO_CONCORRENTE')}
@@ -110,7 +113,7 @@ export function manageRequestAppointment(request,command,context,otherRequests=[
   if(!iso(command.at)||Date.parse(command.at)<Date.parse(request.createdAt))fail('EVENTO_FORA_DE_ORDEM')
   const selected=request.items.find(i=>i.id===command.itemId)
   if(!selected||selected.tenantId!==request.tenantId||selected.unitId!==request.unitId||!appointmentActionsAvailable(selected)[command.action])fail('ALTERACAO_AGENDA_BLOQUEADA')
-  if(selected.events.some(e=>Date.parse(e.at)>Date.parse(command.at))||(selected.reception?.documentCheck&&Date.parse(selected.reception.documentCheck.at)>Date.parse(command.at)))fail('EVENTO_FORA_DE_ORDEM')
+  if([...selected.events,...(selected.funding?.events??[])].some(e=>Date.parse(e.at)>Date.parse(command.at))||(selected.reception?.documentCheck&&Date.parse(selected.reception.documentCheck.at)>Date.parse(command.at)))fail('EVENTO_FORA_DE_ORDEM')
   validateScopedRequests(request,otherRequests)
   const previous=activeAppointment(selected)
   let evidence={reason:command.reason,previous:structuredClone(previous),simulated:true}
@@ -139,6 +142,7 @@ export function recordLabAction(request,command,context) {
   if(!iso(command.at)||Date.parse(command.at)<Date.parse(request.createdAt))fail('EVENTO_FORA_DE_ORDEM')
   const selected=request.items.find(item=>item.id===command.itemId)
   if(!selected)fail('ITEM_NAO_ENCONTRADO')
+  if(command.action==='collect')assertCoverageReady(selected,command.at)
   if(command.action==='record_quality')pathologyQualityGuard(selected,command.at)
   const item=applyLabAction(selected,request.id,{action:command.action,actor:context.actor,at:command.at,evidence:command.evidence})
   return {...request,revision:request.revision+1,items:request.items.map(row=>row.id===item.id?item:row)}
@@ -151,6 +155,7 @@ export function recordImagingAction(request,command,context,otherRequests=[]) {
   if(!iso(command.at)||Date.parse(command.at)<Date.parse(request.createdAt))fail('EVENTO_FORA_DE_ORDEM')
   const selected=request.items.find(item=>item.id===command.itemId)
   if(!selected)fail('ITEM_NAO_ENCONTRADO')
+  if(command.action==='prepare_study')assertCoverageReady(selected,command.at)
   validateScopedRequests(request,otherRequests)
   const item=applyImagingAction(selected,request.id,{action:command.action,actor:context.actor,at:command.at,evidence:command.evidence})
   if(item.imaging.study&&(request.items.some(i=>i.id!==item.id&&i.imaging?.study?.ref===item.imaging.study.ref)||otherRequests.some(r=>r.items.some(i=>i.imaging?.study?.ref===item.imaging.study.ref))))fail('ESTUDO_DUPLICADO')
@@ -163,7 +168,7 @@ export function confirmAttendanceDocuments(request,command,context) {
   if(!iso(command.at)||Date.parse(command.at)<Date.parse(request.createdAt)||command.confirmed!==true)fail('CONFERENCIA_INVALIDA')
   const selected=request.items.find(i=>i.id===command.itemId)
   if(!selected||!['requested','scheduled'].includes(selected.status)||selected.reception?.documents!=='PENDENTE')fail('CONFERENCIA_BLOQUEADA')
-  if(selected.events.some(e=>Date.parse(e.at)>Date.parse(command.at)))fail('EVENTO_FORA_DE_ORDEM')
+  if([...selected.events,...(selected.funding?.events??[])].some(e=>Date.parse(e.at)>Date.parse(command.at)))fail('EVENTO_FORA_DE_ORDEM')
   const item={...selected,reception:{...selected.reception,documents:'CONFERIDO_DEMO',documentCheck:{actor:context.actor,at:command.at,simulated:true}}}
   return {...request,revision:request.revision+1,items:request.items.map(i=>i.id===item.id?item:i)}
 }

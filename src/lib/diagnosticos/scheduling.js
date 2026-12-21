@@ -1,3 +1,4 @@
+import { coverageStatus } from './coverage.js'
 import { activeAppointment, latestAppointment } from './appointment.js'
 import { validateScopedRequests } from './imaging.js'
 import { DEMO_APPOINTMENT_RESOURCES, operationalResources, assertRegistryScope, assertOperationalAvailability, peakConcurrent } from './resources.js'
@@ -51,7 +52,7 @@ export function universalAgendaOverview(requests,context){
       if(item.simulated!==true||item.tenantId!==req.tenantId||item.unitId!==req.unitId)fail('ESCOPO_AGENDA_INVALIDO')
       const slot=slotOf(item), historySlot=latestAppointment(item)
       const appointmentDate=historySlot?saoPauloDate(historySlot.startsAt):req.serviceDate
-      rows.push({requestId:req.id,itemId:item.id,patientRef:req.patientRef,exam:item.exam.name,specialty:item.exam.specialty,payer:item.payer.type,serviceDate:appointmentDate,requestedDate:req.serviceDate,status:item.status,resource:slot?.resource??null,room:slot?.room??null,professional:slot?.professional??null,professionalId:slot?.professionalId??null,roomId:slot?.roomId??null,startsAt:slot?.startsAt??null,endsAt:slot?.endsAt??null})
+      rows.push({requestId:req.id,itemId:item.id,patientRef:req.patientRef,exam:item.exam.name,specialty:item.exam.specialty,payer:item.payer.type,serviceDate:appointmentDate,requestedDate:req.serviceDate,status:item.status,coverage:coverageStatus(item),resource:slot?.resource??null,room:slot?.room??null,professional:slot?.professional??null,professionalId:slot?.professionalId??null,roomId:slot?.roomId??null,startsAt:slot?.startsAt??null,endsAt:slot?.endsAt??null})
     }
   }
   return rows.sort((a,b)=>a.serviceDate.localeCompare(b.serviceDate)||(a.startsAt??'z').localeCompare(b.startsAt??'z')||a.requestId.localeCompare(b.requestId)||a.itemId.localeCompare(b.itemId))
