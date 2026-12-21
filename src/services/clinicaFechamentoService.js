@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase/client'
 import { listarPorIdClinica } from '../lib/clinica/consultasClinica.js'
 import { limitesFechamento, montarFechamento } from '../lib/clinica/fechamentoCompetencia.js'
+import { conferirLotesFechamento } from '../lib/clinica/fechamentoLotes.js'
 
 const unicos=values=>[...new Set(values.filter(Boolean))]
 const unir=(...listas)=>[...new Map(listas.flat().map(r=>[r.id,r])).values()]
@@ -43,4 +44,29 @@ export async function consultarFechamentoClinica({tenantId,unidadeId=null,pacien
   const lotes=await porIds('clinica_lotes_tiss','id,tenant_id,unidade_id,convenio_id,numero_lote,competencia,status','id',vinculos.map(v=>v.lote_id))
   if(!ativo())return null
   return montarFechamento({agendas,atendimentos,execucoes,guias,itens,autorizacoes,vinculos,lotes})
+}
+
+// Consulta explicitamente a competência do lote, não o mês dos atendimentos.
+export async function consultarLotesFechamentoClinica({tenantId,unidadeId=null,competencia,ativo=()=>true}){
+  if(!tenantId)throw new Error('Selecione a organização.')
+  limitesFechamento(competencia)
+  const base=(t,cols)=>supabase.from(t).select(cols).eq('tenant_id',tenantId)
+  const lotes=await listarPorIdClinica(()=>{
+    let q=base('clinica_lotes_tiss','id,tenant_id,unidade_id,convenio_id,numero_lote,status,quantidade_guias,valor_total,unidades(nome),convenios(nome)').eq('competencia',competencia)
+    if(unidadeId)q=q.eq('unidade_id',unidadeId)
+    return q
+  })
+  const porIds=async(t,cols,campo,ids)=>{
+    const rows=[],selecionados=unicos(ids)
+    for(let i=0;i<selecionados.length&&ativo();i+=100)
+      rows.push(...await listarPorIdClinica(()=>base(t,cols).in(campo,selecionados.slice(i,i+100))))
+    return rows
+  }
+  if(!ativo())return null
+  const vinculos=await porIds('clinica_lote_guias','id,tenant_id,lote_id,guia_id,valor_guia','lote_id',lotes.map(l=>l.id))
+  const ativos=new Set(lotes.filter(l=>['rascunho','pronto_envio','enviado','protocolado','processado'].includes(l.status)).map(l=>l.id))
+  const guias=await porIds('clinica_guias_tiss','id,tenant_id,unidade_id,convenio_id,status,valor_total','id',vinculos.filter(v=>ativos.has(v.lote_id)).map(v=>v.guia_id))
+  const itens=await porIds('clinica_guia_itens','id,tenant_id,guia_id,valor_total','guia_id',guias.map(g=>g.id))
+  if(!ativo())return null
+  return conferirLotesFechamento({lotes,vinculos,guias,itens})
 }

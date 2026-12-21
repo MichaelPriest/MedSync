@@ -3,6 +3,7 @@ import { Download, Search, AlertTriangle, CheckCircle2, FileCheck } from 'lucide
 import { Link } from 'react-router-dom'
 import { ClinicLoading, ClinicMetricCard, ClinicStatusBadge, clinicFieldClass, clinicSecondaryButtonClass } from './ClinicUI'
 import ClinicDataTable from './ClinicDataTable'
+import ConferenciaLotesFechamento from './ConferenciaLotesFechamento'
 import { diaClinica } from '../../lib/clinica/consultasClinica.js'
 import { limitesFechamento, resumirFechamento, SITUACOES_FECHAMENTO } from '../../lib/clinica/fechamentoCompetencia.js'
 import { montarWorkbookAuditoria } from '../../lib/clinica/auditoriaPreFaturamento.js'
@@ -70,6 +71,7 @@ export default function CentralFechamentoClinica({tenantId,unidadeId,pacienteId}
     {erro&&<p role="alert" className="text-sm text-rose-700">{erro} Nenhum resultado parcial foi apresentado.</p>}
     {erroExportacao&&<p role="alert" className="text-xs text-rose-700">{erroExportacao}</p>}
     {loading&&<ClinicLoading label="Consultando vínculos de atendimento, execução e faturamento..."/>}
+    <ConferenciaLotesFechamento key={JSON.stringify([tenantId,unidadeId,pacienteId,competencia])} tenantId={tenantId} unidadeId={unidadeId} pacienteId={pacienteId} competencia={competencia}/>
     {dados&&<>
       <div className="flex flex-wrap gap-2">
         <select aria-label="Situação de fechamento" className={clinicFieldClass} value={situacao} onChange={e=>setSituacao(e.target.value)}><option value="">Todas as situações</option>{Object.entries(SITUACOES_FECHAMENTO).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
