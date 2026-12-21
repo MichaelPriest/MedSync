@@ -4,10 +4,11 @@ import { applyProcedureAction, procedureEvidence } from './procedure.js'
 import { newOrder, advanceOrder, PAYERS } from './domain.js'
 import { applyLabAction, laboratoryEvidence } from './laboratory.js'
 import { applyImagingAction, imagingEvidence, validateScopedRequests } from './imaging.js'
+import { activeAppointment, appointmentActionsAvailable, APPOINTMENT_REASONS } from './appointment.js'
 import { resolveUniversalSlot, hasUniversalConflict } from './scheduling.js'
 
 const ROLE_ACTIONS = Object.freeze({
-  RECEPCAO: Object.freeze(['create', 'scheduled','confirm_documents']),
+  RECEPCAO: Object.freeze(['create', 'scheduled','confirm_documents','reschedule','cancel']),
   COLETA: Object.freeze(['collect','dispatch']),
   TRIAGEM: Object.freeze(['received','receive_sample','accept_sample','reject_sample','prepare_study']),
   QUALIDADE: Object.freeze(['record_quality','check_study','check_procedure','check_path_slide']),
@@ -55,6 +56,7 @@ export function quoteRequest(request, context) {
   if (request.simulated !== true) fail('PEDIDO_NAO_SIMULADO')
   const totals = Object.fromEntries(PAYERS.map(p => [p, {quantity:0, estimatedCents:0}]))
   for (const item of request.items) {
+    if(item.status==='cancelled')continue
     const bucket = totals[item.payer.type]
     if (!bucket || !Number.isSafeInteger(item.billing.priceCents) || item.billing.priceCents < 0) fail('COBRANCA_INVALIDA')
     bucket.quantity += 1
@@ -69,7 +71,7 @@ function hasConflict(request, selected, evidence) {
   const start = Date.parse(startsAt), end = Date.parse(endsAt)
   return request.items.some(item => {
     if (item.id === selected.id) return false
-    const slot = item.events.find(event => event.to === 'scheduled')?.evidence
+    const slot = activeAppointment(item)
     if (!slot) return false
     // Same patient cannot perform any parallel exam, even using another resource.
     return start < Date.parse(slot.endsAt) && Date.parse(slot.startsAt) < end
@@ -87,13 +89,44 @@ export function advanceRequestItem(request, command, context, otherRequests = []
   if (command.next === 'scheduled') {
     const proposed=command.evidence??{}
     if(hasConflict(request, selected, proposed))fail('CONFLITO_AGENDA_PEDIDO')
-    evidence=resolveUniversalSlot(selected,proposed)
+    evidence=resolveUniversalSlot(selected,proposed,command.appointmentDate??selected.serviceDate)
+    if(command.appointmentDate&&command.appointmentDate!==selected.serviceDate&&selected.reception)evidence.previousDocuments={documents:selected.reception.documents,documentCheck:structuredClone(selected.reception.documentCheck??null)}
     if(hasUniversalConflict(request,selected,evidence,otherRequests))fail('CONFLITO_AGENDA_UNIDADE')
   }
   if (command.next === 'reviewed' && selected.events.find(e => e.to === 'drafted')?.actor === context.actor) fail('REVISAO_EXIGE_OUTRO_ATOR')
   const item = advanceOrder(selected, { ...scopeOf(request), next: command.next,
     actor: context.actor, at: command.at, evidence: command.next==='scheduled'?evidence:pathologyEvidence(selected,command.next,command.at,procedureEvidence(selected,command.next,command.at,imagingEvidence(selected,command.next,command.at,laboratoryEvidence(selected,command.next,command.at,command.evidence)))), results: command.results })
+  if(command.next==='scheduled'&&evidence.previousDocuments){item.reception={...selected.reception,documents:'PENDENTE'};delete item.reception.documentCheck}
   return { ...request, revision: request.revision + 1, items: request.items.map(row => row.id === item.id ? item : row) }
+}
+
+// Administrative appointment changes are restricted to untouched items and keep immutable history.
+export function manageRequestAppointment(request,command,context,otherRequests=[]){
+  requireAccess(context,request,command?.action)
+  if(request.simulated!==true||!Number.isSafeInteger(request.revision)||command.expectedRevision!==request.revision)fail('REVISAO_CONCORRENTE')
+  if(!['cancel','reschedule'].includes(command.action)||command.confirmed!==true||!Object.hasOwn(APPOINTMENT_REASONS,command.reason))fail('ALTERACAO_AGENDA_INVALIDA')
+  if(!iso(command.at)||Date.parse(command.at)<Date.parse(request.createdAt))fail('EVENTO_FORA_DE_ORDEM')
+  const selected=request.items.find(i=>i.id===command.itemId)
+  if(!selected||selected.tenantId!==request.tenantId||selected.unitId!==request.unitId||!appointmentActionsAvailable(selected)[command.action])fail('ALTERACAO_AGENDA_BLOQUEADA')
+  if(selected.events.some(e=>Date.parse(e.at)>Date.parse(command.at))||(selected.reception?.documentCheck&&Date.parse(selected.reception.documentCheck.at)>Date.parse(command.at)))fail('EVENTO_FORA_DE_ORDEM')
+  validateScopedRequests(request,otherRequests)
+  const previous=activeAppointment(selected)
+  let evidence={reason:command.reason,previous:structuredClone(previous),simulated:true}
+  if(command.action==='reschedule'){
+    const slot=resolveUniversalSlot(selected,command.evidence??{},command.appointmentDate)
+    if(!command.appointmentDate||slot.startsAt===previous.startsAt&&slot.endsAt===previous.endsAt&&slot.resource===previous.resource)fail('ALTERACAO_AGENDA_INVALIDA')
+    if(hasConflict(request,selected,slot))fail('CONFLITO_AGENDA_PEDIDO')
+    if(hasUniversalConflict(request,selected,slot,otherRequests))fail('CONFLITO_AGENDA_UNIDADE')
+    evidence={...slot,...evidence}
+    if(selected.reception)evidence.previousDocuments={documents:selected.reception.documents,documentCheck:structuredClone(selected.reception.documentCheck??null)}
+  }
+  const status=command.action==='cancel'?'cancelled':'scheduled'
+  const item={...selected,status,events:[...selected.events,{action:command.action,from:selected.status,to:status,actor:context.actor,at:command.at,evidence}]}
+  if(command.action==='reschedule'&&selected.reception){
+    item.reception={...selected.reception,documents:'PENDENTE'}
+    delete item.reception.documentCheck
+  }
+  return {...request,revision:request.revision+1,items:request.items.map(i=>i.id===item.id?item:i)}
 }
 
 // Same optimistic aggregate revision for all specimen and examination commands.

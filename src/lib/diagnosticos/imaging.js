@@ -1,3 +1,4 @@
+import { activeAppointment } from './appointment.js'
 import { verifyManifest } from './pacs.js'
 // RIS simulation only. No DICOM dataset, UID creation, medical safety assessment or network traffic.
 const fail=code=>{throw new Error(code)}
@@ -10,7 +11,7 @@ export const DEMO_IMAGING_RESOURCES=Object.freeze([
   Object.freeze({id:'demo-mg',room:'Sala MG demo',modality:'MG',name:'Mamografia demo'}),
   Object.freeze({id:'demo-dx',room:'Sala DX demo',modality:'DX',name:'Densitometria / outro demo'}),
 ])
-const scheduled=item=>item.events.find(e=>e.to==='scheduled')?.evidence
+const scheduled=activeAppointment
 const accession=(requestId,itemId)=>'DEMO-IMG:'+encodeURIComponent(requestId)+':'+encodeURIComponent(itemId)
 export function imagingSchedule(item,evidence) {
   if(item.exam.workflow!=='study')return evidence

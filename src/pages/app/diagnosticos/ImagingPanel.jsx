@@ -1,3 +1,4 @@
+import { activeAppointment } from '../../../lib/diagnosticos/appointment.js'
 import { diagnosticsFieldClass, diagnosticsPrimaryButtonClass } from './DiagnosticsUI.jsx'
 import { useState } from 'react'
 import { syntheticManifest } from '../../../lib/diagnosticos/pacs.js'
@@ -12,7 +13,7 @@ export default function ImagingPanel({item,requestId,onAction}) {
   const [pending,setPending]=useState(false)
   const [reason,setReason]=useState('Pendência demonstrativa')
   const [corrected,setCorrected]=useState(false)
-  const slot=item.events.find(e=>e.to==='scheduled')?.evidence
+  const slot=activeAppointment(item)
   const state=item.imaging
   const accession='DEMO-IMG:'+encodeURIComponent(requestId)+':'+encodeURIComponent(item.id)
   const passed=state?.checks?.at(-1)?.passed

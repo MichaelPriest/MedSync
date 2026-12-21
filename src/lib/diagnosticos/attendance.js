@@ -35,5 +35,5 @@ export function coverageDetails(type,patient) {
   fail('Pagador inválido.')
 }
 export function summarizeAttendance(requests) {
-  return {attendances:requests.length,exams:requests.reduce((n,r)=>n+r.items.length,0),pending:requests.reduce((n,r)=>n+r.items.filter(i=>i.reception?.documents==='PENDENTE').length,0),reviewed:requests.reduce((n,r)=>n+r.items.filter(i=>i.status==='reviewed').length,0)}
+  return {attendances:requests.length,exams:requests.reduce((n,r)=>n+r.items.length,0),pending:requests.reduce((n,r)=>n+r.items.filter(i=>i.status!=='cancelled'&&i.reception?.documents==='PENDENTE').length,0),reviewed:requests.reduce((n,r)=>n+r.items.filter(i=>i.status==='reviewed').length,0)}
 }

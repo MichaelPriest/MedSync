@@ -5,7 +5,7 @@ import { diagnosticsWorkspaceRows, filterWorkspaceRows } from '../../../lib/diag
 import { PAYMENT_LABELS } from '../../../lib/diagnosticos/attendance.js'
 import { quoteRequest } from '../../../lib/diagnosticos/reception.js'
 
-const states={requested:'Pedido',scheduled:'Agendado',received:'Recepção / triagem',executed:'Executado',drafted:'Rascunho',reviewed:'Revisão simulada'}
+const states={requested:'Pedido',scheduled:'Agendado',received:'Recepção / triagem',executed:'Executado',drafted:'Rascunho',reviewed:'Revisão simulada',cancelled:'Cancelado'}
 const card=diagnosticsCardClass
 const money=cents=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(cents/100)
 export function DiagnosticsOverview({requests,summary,onNavigate,patients}){
@@ -35,5 +35,5 @@ export function DiagnosticsSector({section,requests,onOpen,selected,patients}){
 export function DiagnosticsBilling({requests,context}){
   const totals=Object.fromEntries(Object.keys(PAYMENT_LABELS).map(id=>[id,{quantity:0,estimatedCents:0}]))
   for(const r of requests){const quote=quoteRequest(r,context('FATURAMENTO'));for(const id of Object.keys(totals)){totals[id].quantity+=quote[id].quantity;totals[id].estimatedCents+=quote[id].estimatedCents}}
-  return <section className={card}><h2 className="text-lg font-semibold">Estimativas de cobrança</h2><p className="mt-1 text-sm text-slate-500">Valores fictícios dos pedidos desta sessão. Não são contas faturadas, recebimentos ou produção SUS confirmada.</p><div className="mt-5 grid gap-3 sm:grid-cols-3">{Object.entries(totals).map(([id,t])=><div key={id} className="rounded-lg border border-slate-200 p-4"><p className="text-sm font-medium text-slate-600">{PAYMENT_LABELS[id]}</p><p className="mt-2 text-lg font-semibold tabular-nums">{money(t.estimatedCents)}</p><p className="mt-1 text-sm text-slate-500">{t.quantity} exame(s)</p></div>)}</div><p className="mt-4 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">Não há envio TISS, SUS, cobrança particular, autorização ou lançamento financeiro.</p></section>
+  return <section className={card}><h2 className="text-lg font-semibold">Estimativas de cobrança</h2><p className="mt-1 text-sm text-slate-500">Valores fictícios com base na data original dos pedidos, exceto exames cancelados. Não são contas faturadas, recebimentos ou produção SUS confirmada.</p><div className="mt-5 grid gap-3 sm:grid-cols-3">{Object.entries(totals).map(([id,t])=><div key={id} className="rounded-lg border border-slate-200 p-4"><p className="text-sm font-medium text-slate-600">{PAYMENT_LABELS[id]}</p><p className="mt-2 text-lg font-semibold tabular-nums">{money(t.estimatedCents)}</p><p className="mt-1 text-sm text-slate-500">{t.quantity} exame(s)</p></div>)}</div><p className="mt-4 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">Não há envio TISS, SUS, cobrança particular, autorização ou lançamento financeiro.</p></section>
 }

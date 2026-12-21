@@ -1,3 +1,5 @@
+import { latestAppointment } from './appointment.js'
+import { saoPauloDate } from './scheduling.js'
 import { pathologySummary } from './pathology.js'
 // Navigation stays within the experimental module; no clinic/conciliation layout.
 export const DIAGNOSTICS_BASE='/diagnosticos/sandbox'
@@ -29,7 +31,7 @@ export function diagnosticsPath(id){
 export function diagnosticsWorkspaceRows(requests,sectionId){
   const section=items.find(i=>i.id===sectionId)
   if(!section?.specialty&&sectionId!=='laudos')return []
-  return requests.filter(r=>r.simulated===true).flatMap(r=>r.items.filter(i=>i.simulated===true&&(sectionId==='laudos'?['executed','drafted','reviewed'].includes(i.status):i.exam.specialty===section.specialty)).map(i=>({requestId:r.id,itemId:i.id,patientRef:r.patientRef,status:i.status,exam:i.exam.name,payer:i.payer.type,serviceDate:r.serviceDate,priority:r.attendance?.priority??'Rotina',documents:i.reception?.documents??'—',...(i.exam.specialty==='PATOLOGIA'?{pathology:pathologySummary(i)}:{})})))
+  return requests.filter(r=>r.simulated===true).flatMap(r=>r.items.filter(i=>i.simulated===true&&(sectionId==='laudos'?['executed','drafted','reviewed'].includes(i.status):i.exam.specialty===section.specialty)).map(i=>({requestId:r.id,itemId:i.id,patientRef:r.patientRef,status:i.status,exam:i.exam.name,payer:i.payer.type,serviceDate:latestAppointment(i)?saoPauloDate(latestAppointment(i).startsAt):r.serviceDate,priority:r.attendance?.priority??'Rotina',documents:i.status==='cancelled'?'—':i.reception?.documents??'—',...(i.exam.specialty==='PATOLOGIA'?{pathology:pathologySummary(i)}:{})})))
 }
 
 const normalize=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()

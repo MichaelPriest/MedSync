@@ -1,3 +1,4 @@
+import { activeAppointment, latestAppointment } from './appointment.js'
 import { DEMO_IMAGING_RESOURCES, validateScopedRequests } from './imaging.js'
 const fail=code=>{throw new Error(code)}
 const resource=(id,specialty,name,room,professional)=>Object.freeze({id,specialty,name,room,professional})
@@ -23,16 +24,16 @@ export function localSlotEvidence(date,time,minutes,resourceId){
   if(!Number.isFinite(start.getTime())||saoPauloDate(start)!==date||new Intl.DateTimeFormat('en-GB',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(start)!==time)fail('HORARIO_LOCAL_INVALIDO')
   return {resource:resourceId,startsAt:start.toISOString(),endsAt:new Date(start.getTime()+minutes*60000).toISOString()}
 }
-export function resolveUniversalSlot(item,evidence){
+export function resolveUniversalSlot(item,evidence,appointmentDate=item.serviceDate){
   const r=resourcesForExam(item.exam).find(r=>r.id===evidence?.resource)
   if(!r)fail(item.exam.workflow==='study'?'EQUIPAMENTO_IMAGEM_INVALIDO':'RECURSO_SETOR_INVALIDO')
   const {startsAt,endsAt}=evidence
   const minutes=(Date.parse(endsAt)-Date.parse(startsAt))/60000
   if(!iso(startsAt)||!iso(endsAt)||!Number.isInteger(minutes)||minutes<15||minutes>180)fail('INTERVALO_INVALIDO')
-  if(saoPauloDate(startsAt)!==item.serviceDate||saoPauloDate(endsAt)!==item.serviceDate)fail('DATA_AGENDA_DIVERGENTE')
+  if(saoPauloDate(startsAt)!==appointmentDate||saoPauloDate(endsAt)!==appointmentDate)fail('DATA_AGENDA_DIVERGENTE')
   return {startsAt,endsAt,resource:r.id,room:r.room,professional:r.professional,...(r.modality?{modality:r.modality}:{})}
 }
-const slotOf=item=>item.events.find(e=>e.to==='scheduled')?.evidence
+const slotOf=activeAppointment
 export function hasUniversalConflict(request,selected,slot,others){
   validateScopedRequests(request,others)
   return [request,...others].some(other=>other.items.some(row=>{
@@ -50,12 +51,13 @@ export function universalAgendaOverview(requests,context){
     ids.add(req.id)
     for(const item of req.items){
       if(item.simulated!==true||item.tenantId!==req.tenantId||item.unitId!==req.unitId)fail('ESCOPO_AGENDA_INVALIDO')
-      const slot=slotOf(item)
-      rows.push({requestId:req.id,itemId:item.id,patientRef:req.patientRef,exam:item.exam.name,specialty:item.exam.specialty,payer:item.payer.type,serviceDate:req.serviceDate,status:item.status,resource:slot?.resource??null,room:slot?.room??null,professional:slot?.professional??null,startsAt:slot?.startsAt??null,endsAt:slot?.endsAt??null})
+      const slot=slotOf(item), historySlot=latestAppointment(item)
+      const appointmentDate=historySlot?saoPauloDate(historySlot.startsAt):req.serviceDate
+      rows.push({requestId:req.id,itemId:item.id,patientRef:req.patientRef,exam:item.exam.name,specialty:item.exam.specialty,payer:item.payer.type,serviceDate:appointmentDate,requestedDate:req.serviceDate,status:item.status,resource:slot?.resource??null,room:slot?.room??null,professional:slot?.professional??null,startsAt:slot?.startsAt??null,endsAt:slot?.endsAt??null})
     }
   }
   return rows.sort((a,b)=>a.serviceDate.localeCompare(b.serviceDate)||(a.startsAt??'z').localeCompare(b.startsAt??'z')||a.requestId.localeCompare(b.requestId)||a.itemId.localeCompare(b.itemId))
 }
-export function filterAgendaRows(rows,{date='',specialty='',status='',resource='',professional=''}={}){
-  return rows.filter(r=>(!date||r.serviceDate===date)&&(!specialty||r.specialty===specialty)&&(!status||(status==='pending'?!r.startsAt:status==='booked'?Boolean(r.startsAt):r.status===status))&&(!resource||r.resource===resource)&&(!professional||r.professional===professional))
+export function filterAgendaRows(rows,{date='',from='',until='',specialty='',status='',resource='',professional='',payer=''}={}){
+  return rows.filter(r=>(!date||r.serviceDate===date)&&(!from||r.serviceDate>=from)&&(!until||r.serviceDate<=until)&&(!payer||r.payer===payer)&&(!specialty||r.specialty===specialty)&&(!status||(status==='pending'?r.status==='requested'&&!r.startsAt:status==='booked'?Boolean(r.startsAt):r.status===status))&&(!resource||r.resource===resource)&&(!professional||r.professional===professional))
 }
