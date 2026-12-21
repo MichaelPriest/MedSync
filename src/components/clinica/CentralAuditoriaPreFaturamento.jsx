@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, CheckCircle2, FileSearch, RefreshCw, Search, Download } from 'lucide-react'
 import { ClinicLoading, ClinicMetricCard, ClinicStatusBadge, clinicFieldClass, clinicSecondaryButtonClass } from './ClinicUI'
 import ClinicDataTable from './ClinicDataTable'
+import { PRAZOS_INTERNOS,classificarPrazoInterno,rotuloPrazoInterno,resumirPrazosInternos } from '../../lib/clinica/auditoriaPrazoInterno.js'
 import TratamentoAuditoriaGuia from './TratamentoAuditoriaGuia'
 import IndicadoresAuditoria from './IndicadoresAuditoria'
 import { chaveResponsavelAuditoria, resumirCarteiraAuditoria } from '../../lib/clinica/indicadoresAuditoria.js'
@@ -130,6 +131,7 @@ export default function CentralAuditoriaPreFaturamento({ tenantId, unidadeId, pa
   const [exportando, setExportando] = useState(false)
   const [erroExportacao, setErroExportacao] = useState('')
   const [filtroTratamento,setFiltroTratamento]=useState('')
+  const [filtroPrazo,setFiltroPrazo]=useState('')
   const [responsavel,setResponsavel]=useState('')
   const [tratamentos,setTratamentos]=useState(null)
   const [erroTratamentos,setErroTratamentos]=useState('')
@@ -154,10 +156,11 @@ export default function CentralAuditoriaPreFaturamento({ tenantId, unidadeId, pa
   const opcoesResponsavel=useMemo(()=>resumirCarteiraAuditoria(registrosComTratamento).responsaveis,[registrosComTratamento])
   const filtrados = useMemo(() => ordenarPrioridadeAuditoria(registrosComTratamento.filter(r => {
     const g = r.guia
-    return (!responsavel||chaveResponsavelAuditoria(r)===responsavel) && (!filtroTratamento||situacaoTratamentoAuditoria(r)===filtroTratamento) && (!prioridade||prioridadeAuditoria(r)===prioridade) && (filtro==='todos'||r.situacao===filtro) && (!categoria||r.alertas.some(a=>a.categoria===categoria)) &&
+    return (!filtroPrazo||classificarPrazoInterno(r)===filtroPrazo) && (!responsavel||chaveResponsavelAuditoria(r)===responsavel) && (!filtroTratamento||situacaoTratamentoAuditoria(r)===filtroTratamento) && (!prioridade||prioridadeAuditoria(r)===prioridade) && (filtro==='todos'||r.situacao===filtro) && (!categoria||r.alertas.some(a=>a.categoria===categoria)) &&
       (!operadora||g.convenio_nome===operadora) && (!periodo||periodoExecucaoAuditoria(r.itens)===periodo) &&
       (!busca.trim() || [g.numero_guia_prestador,g.paciente_nome,g.convenio_nome].join(' ').toLocaleLowerCase('pt-BR').includes(busca.trim().toLocaleLowerCase('pt-BR')))
-  })), [registrosComTratamento,filtro,categoria,operadora,busca,periodo,prioridade,filtroTratamento,responsavel])
+  })), [registrosComTratamento,filtro,categoria,operadora,busca,periodo,prioridade,filtroTratamento,responsavel,filtroPrazo])
+  const prazosInternos=useMemo(()=>resumirPrazosInternos(filtrados),[filtrados])
   const resumo = useMemo(() => resumirAuditoria(filtrados), [filtrados])
   const grupos = useMemo(()=>consolidarAuditoria(filtrados),[filtrados])
   const categoriasResumo = useMemo(()=>resumirCategoriasAuditoria(filtrados),[filtrados])
@@ -189,6 +192,7 @@ export default function CentralAuditoriaPreFaturamento({ tenantId, unidadeId, pa
         <input aria-label="Buscar guia" placeholder="Guia, paciente, convênio" className={clinicFieldClass} value={busca} onChange={e=>setBusca(e.target.value)}/>
         <select aria-label="Situação" className={clinicFieldClass} value={filtro} onChange={e=>setFiltro(e.target.value)}><option value="todos">Todas as situações</option>{Object.entries(status).map(([k,v])=><option key={k} value={k}>{v[0]}</option>)}</select>
         <select aria-label="Tratamento" className={clinicFieldClass} value={filtroTratamento} onChange={e=>setFiltroTratamento(e.target.value)}><option value="">Todos os tratamentos</option>{Object.entries(SITUACOES_TRATAMENTO).map(([k,v])=><option key={k} value={k}>{v}</option>)}<option value="indisponivel">Não consultado</option></select>
+        <select aria-label="Prazo interno" className={clinicFieldClass} value={filtroPrazo} onChange={e=>setFiltroPrazo(e.target.value)}><option value="">Todos os prazos internos</option>{Object.entries(PRAZOS_INTERNOS).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
         <select aria-label="Responsável atual" className={clinicFieldClass} value={responsavel} onChange={e=>setResponsavel(e.target.value)}><option value="">Todos os responsáveis</option>{opcoesResponsavel.map(r=><option key={r.id} value={r.id}>{r.nome}</option>)}</select>
         <select aria-label="Prioridade de revisão" className={clinicFieldClass} value={prioridade} onChange={e=>setPrioridade(e.target.value)}><option value="">Todas as prioridades</option>{['alta','revisao','sem_alerta'].map(p=><option key={p} value={p}>{rotuloPrioridadeAuditoria(p)}</option>)}</select>
         <select aria-label="Categoria" className={clinicFieldClass} value={categoria} onChange={e=>setCategoria(e.target.value)}><option value="">Todas as categorias</option>{[...new Set(registros.flatMap(r=>r.alertas.map(a=>a.categoria)))].sort().map(c=><option key={c}>{c}</option>)}</select>
@@ -201,6 +205,7 @@ export default function CentralAuditoriaPreFaturamento({ tenantId, unidadeId, pa
         <ClinicMetricCard label="Revisão sugerida" value={resumo.revisao} icon={CheckCircle2} tone="amber"/>
         <ClinicMetricCard label="Valor das guias com pendências" value={money(resumo.valorPendencias)} hint="Não representa glosa prevista" icon={FileSearch} tone="violet"/>
       </div>
+      <div className="flex flex-wrap gap-2 text-xs"><span className="font-semibold">Data-alvo interna no filtro:</span>{['vencido','hoje','proximo','sem_prazo','indisponivel'].map(k=><button type="button" key={k} className={clinicSecondaryButtonClass} onClick={()=>setFiltroPrazo(filtroPrazo===k?'':k)}>{PRAZOS_INTERNOS[k]}: {prazosInternos[k]}</button>)}</div>
       {categoriasResumo.length>0&&<details className="space-y-2 rounded-xl border p-3">
         <summary className="cursor-pointer text-sm font-semibold">Pendências e revisões por categoria</summary>
         <p className="text-xs text-slate-500">Guias únicas por categoria. Uma guia pode aparecer em mais de uma categoria; os valores não representam glosa prevista.</p>
@@ -237,6 +242,7 @@ export default function CentralAuditoriaPreFaturamento({ tenantId, unidadeId, pa
         {key:'situacao',header:'Auditoria',cell:r=><ClinicStatusBadge tone={status[r.situacao][1]}>{status[r.situacao][0]}</ClinicStatusBadge>},
         {key:'tratamento',header:'Tratamento',sortable:false,cell:r=><div className="space-y-1 text-xs"><ClinicStatusBadge tone={situacaoTratamentoAuditoria(r)==='revisado'?'emerald':'slate'}>{rotuloTratamentoAuditoria(r)}</ClinicStatusBadge><p>{r.tratamento?.responsavel_nome||'—'}</p></div>},
         {key:'alertas',header:'Críticas iniciais',cell:r=><div className="space-y-1 whitespace-normal">{r.alertas.length?r.alertas.map((a,i)=><p key={i} className="text-xs"><strong>{a.categoria}:</strong> {a.mensagem}</p>):<span className="text-xs text-slate-500">Sem alerta nas regras iniciais; fontes ainda não conferidas.</span>}</div>},
+        {key:'prazo',header:'Data-alvo interna',sortable:false,cell:r=><div><ClinicStatusBadge tone={classificarPrazoInterno(r)==='vencido'?'rose':['hoje','proximo'].includes(classificarPrazoInterno(r))?'amber':'slate'}>{rotuloPrazoInterno(r)}</ClinicStatusBadge><p className="text-xs">{r.tratamento?.prazo_ate||'—'}</p></div>},
         {key:'valor',header:'Valor da guia',cell:r=>money(r.guia.valor_total)},
         {key:'acoes',header:'Ações',sortable:false,cell:r=><div className="flex flex-wrap gap-2"><button type="button" className={clinicSecondaryButtonClass} onClick={()=>setDetalheId(r.guia.id)}>Detalhar</button><button type="button" className={clinicSecondaryButtonClass} onClick={()=>onAbrirGuia(r.guia,r.alertas[0]?.aba||'procedimentos')}>Abrir guia</button></div>},
       ]}/>
