@@ -1,3 +1,4 @@
+import {syntheticManifest} from '../src/lib/diagnosticos/pacs.js'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createRequest,advanceRequestItem,recordLabAction,recordImagingAction} from '../src/lib/diagnosticos/reception.js'
@@ -23,5 +24,6 @@ test('independent actor quality; non-sample flow unaffected',()=>{let r=accepted
   img('prepare_study','TRIAGEM',{identityConfirmed:true,preparationReviewed:true,safetyReviewed:true,pending:false})
   x=step(x,'received','TRIAGEM',{},'ris')
   img('acquire_study','TECNICO',{studyRef:'DEMO-study',resource:'demo-ct',identityConfirmed:true})
+  img('attach_manifest','TECNICO',{manifest:syntheticManifest(x.items[1].imaging.study,x.items[1].imaging.accession)})
   img('check_study','QUALIDADE',{studyRef:'DEMO-study',checkRef:'q',passed:true})
   x=step(x,'executed','TECNICO',{},'ris');assert.equal(x.items[1].status,'executed')})

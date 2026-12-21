@@ -8,7 +8,7 @@ const ROLE_ACTIONS = Object.freeze({
   COLETA: Object.freeze(['collect','dispatch']),
   TRIAGEM: Object.freeze(['received','receive_sample','accept_sample','reject_sample','prepare_study']),
   QUALIDADE: Object.freeze(['record_quality','check_study']),
-  TECNICO: Object.freeze(['executed', 'drafted','assign_bench','acquire_study']),
+  TECNICO: Object.freeze(['executed', 'drafted','assign_bench','acquire_study','attach_manifest']),
   REVISOR: Object.freeze(['reviewed']),
   ADMIN_CONFIG: Object.freeze(['configure']),
   FATURAMENTO: Object.freeze(['quote']),

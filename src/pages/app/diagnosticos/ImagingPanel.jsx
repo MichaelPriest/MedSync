@@ -1,8 +1,9 @@
 import { useState } from 'react'
+import { syntheticManifest } from '../../../lib/diagnosticos/pacs.js'
 
 const css='rounded border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900'
 const button='rounded bg-blue-700 px-3 py-2 text-sm font-medium text-white disabled:opacity-40'
-const labels={prepare_study:'Preparo e segurança',acquire_study:'Aquisição',check_study:'Verificação técnica'}
+const labels={prepare_study:'Preparo e segurança',acquire_study:'Aquisição',attach_manifest:'Vínculo PACS simulado',check_study:'Verificação técnica'}
 export default function ImagingPanel({item,requestId,onAction}) {
   const [identity,setIdentity]=useState(false)
   const [prep,setPrep]=useState(false)
@@ -29,7 +30,8 @@ export default function ImagingPanel({item,requestId,onAction}) {
     </div>}
     {item.status==='received'&&!state?.study&&<div className="space-y-2 rounded bg-white p-3"><h4 className="font-semibold">Aquisição simulada</h4><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={identity} onChange={e=>setIdentity(e.target.checked)}/>Identificação e pedido correspondentes</label><button className={button} disabled={!identity} onClick={()=>act('acquire_study','TECNICO',{studyRef:ref,resource:slot.resource,identityConfirmed:identity})}>Registrar estudo fictício</button></div>}
     {state?.study&&<div className="rounded border bg-white p-3"><p className="text-xs text-gray-500">Referência do estudo (não DICOM)</p><p className="break-all font-mono text-sm">{state.study.ref}</p></div>}
-    {item.status==='received'&&state?.study&&passed!==true&&<div className="space-y-2 rounded bg-white p-3"><h4 className="font-semibold">Verificação técnica simulada</h4>
+    {state?.study&&<div className="space-y-2 rounded border bg-white p-3"><h4 className="font-semibold">PACS · manifesto demonstrativo</h4>{state.manifest?<><p className="text-sm">{state.manifest.series.length} série · {state.manifest.series[0].instances.length} instâncias fictícias · {state.manifest.modality}</p><ul className="break-all font-mono text-xs">{state.manifest.series[0].instances.map(ref=><li key={ref}>{ref}</li>)}</ul></>:<button className={button} disabled={item.status!=='received'} onClick={()=>act('attach_manifest','TECNICO',{manifest:syntheticManifest(state.study,accession)})}>Vincular manifesto fictício</button>}<p className="text-xs">Não contém imagens nem arquivo DICOM. Nenhum envio externo.</p></div>}
+    {item.status==='received'&&state?.study&&state.manifest&&passed!==true&&<div className="space-y-2 rounded bg-white p-3"><h4 className="font-semibold">Verificação técnica simulada</h4>
       {passed===false&&<label className="flex items-center gap-2 text-sm text-red-800"><input type="checkbox" checked={corrected} onChange={e=>setCorrected(e.target.checked)}/>Ação corretiva demonstrativa registrada</label>}
       <div className="flex flex-wrap gap-2"><button className={button} disabled={passed===false&&!corrected} onClick={()=>act('check_study','QUALIDADE',{studyRef:state.study.ref,checkRef,passed:true,...(corrected?{correctiveRef:'DEMO-CORRECAO'}:{})})}>Aprovar verificação</button><button className="rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800" onClick={()=>act('check_study','QUALIDADE',{studyRef:state.study.ref,checkRef,passed:false,reason:'Verificação fictícia reprovada'})}>Reprovar</button></div>
     </div>}

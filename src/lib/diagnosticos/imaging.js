@@ -1,3 +1,4 @@
+import { verifyManifest } from './pacs.js'
 // RIS simulation only. No DICOM dataset, UID creation, medical safety assessment or network traffic.
 const fail=code=>{throw new Error(code)}
 const text=v=>typeof v==='string'&&v.trim().length>0&&v.length<=160
@@ -78,8 +79,13 @@ export function applyImagingAction(item,requestId,{action,actor,at,evidence={}})
     if(item.status!=='received'||state.preparation?.ready!==true||state.study||evidence.resource!==slot.resource||evidence.identityConfirmed!==true||!text(evidence.studyRef)||!evidence.studyRef.startsWith('DEMO-'))fail('AQUISICAO_IMAGEM_BLOQUEADA')
     detail={ref:evidence.studyRef.trim(),resource:slot.resource,modality:slot.modality,identityConfirmed:true}
     state.study={...detail,actor,at}
+  } else if(action==='attach_manifest') {
+    if(item.status!=='received'||!state.study||state.manifest||state.checks.length)fail('PACS_VINCULO_BLOQUEADO')
+    detail=verifyManifest(state.study,expected,evidence.manifest)
+    state.manifest={...detail,actor,at}
   } else if(action==='check_study') {
     if(item.status!=='received'||!state.study||evidence.studyRef!==state.study.ref||typeof evidence.passed!=='boolean'||!text(evidence.checkRef))fail('VERIFICACAO_IMAGEM_INVALIDA')
+    if(!state.manifest)fail('PACS_MANIFESTO_OBRIGATORIO')
     if(state.study.actor===actor)fail('VERIFICACAO_EXIGE_OUTRO_ATOR')
     if(state.checks.some(c=>c.checkRef===evidence.checkRef.trim()))fail('VERIFICACAO_DUPLICADA')
     const previous=state.checks.at(-1)
@@ -102,7 +108,7 @@ export function imagingEvidence(item,next,at,evidence) {
     return {accession:state.accession,prepared:true}
   }
   if(next==='executed') {
-    if(!state?.study||state.checks?.at(-1)?.passed!==true)fail('QUALIDADE_IMAGEM_PENDENTE')
+    if(!state?.study||!state.manifest||state.checks?.at(-1)?.passed!==true)fail('QUALIDADE_IMAGEM_PENDENTE')
     return {accession:state.accession,studyRef:state.study.ref,executionRef:state.study.ref,qualityPassed:true,checkRef:state.checks.at(-1).checkRef}
   }
   return evidence

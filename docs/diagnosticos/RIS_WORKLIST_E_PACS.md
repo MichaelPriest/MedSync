@@ -18,8 +18,12 @@ Identificadores `DEMO-IMG:...` e `DEMO-STUDY:...` não são accession clínico o
 2. Criar outro pedido simultâneo e tentar reservar o mesmo equipamento (deve bloquear). Os pedidos do sandbox podem ser reabertos.
 3. Abrir Agenda e fila RIS. Registrar preparo pendente, depois conferência fictícia concluída; verificar entrada na lista local.
 4. Avançar para recepção/triagem, registrar aquisição simulada e verificar retirada da lista.
-5. Reprovar verificação técnica e verificar bloqueio de resultados; registrar correção e nova verificação aprovada.
+5. Vincular manifesto PACS fictício (uma série, duas instâncias, sem pixels). Reprovar verificação técnica e verificar bloqueio de resultados; registrar correção e nova verificação aprovada.
 6. Avançar para formulário e revisão; ao acessar a agenda conferir fila de laudos e histórico.
+
+## Manifesto PACS local
+
+O técnico vincula uma fixture determinística após aquisição; validação exige accession, referência, modalidade, uma série e duas instâncias distintas esperadas. Metadados extras não são persistidos. Divergência é rejeitada sem alterar o pedido; revisão concorrente e escopo são verificados no agregado. Vínculo duplicado é bloqueado. A qualidade técnica requer manifesto associado. Não há fila de quarentena persistente, visualização de pixels, ingestão de arquivos ou integração real.
 
 ## Contrato futuro com PACS
 
