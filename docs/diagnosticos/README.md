@@ -55,3 +55,6 @@ O Diagnósticos é produto separado de Clínica e Conciliação: [layout, sideba
 
 ### Bancadas operacionais e resultados
 [Filas e controle técnico demonstrativo](BANCADAS_E_RESULTADOS.md) por setor, com captura fictícia independente para procedimentos não LIS/RIS e central de resultados por etapa. Não substitui fluxos especializados reais.
+
+### Anatomia patológica
+[Cadeia histológica experimental](ANATOMIA_PATOLOGICA.md) após aceite da amostra, com macro, blocos, lâminas, controle independente e registro microscópico fictício antes do controle final.

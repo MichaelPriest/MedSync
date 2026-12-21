@@ -6,7 +6,7 @@ import { getDiagnosticsSection, diagnosticsPath } from '../../../lib/diagnostico
 import DiagnosticosLayout from './DiagnosticosLayout.jsx'
 import { DiagnosticsOverview, DiagnosticsSector, DiagnosticsBilling } from './DiagnosticsWorkspace.jsx'
 import { validateResults } from '../../../lib/diagnosticos/domain.js'
-import { advanceRequestItem, quoteRequest, recordLabAction, recordImagingAction, confirmAttendanceDocuments, recordProcedureAction } from '../../../lib/diagnosticos/reception.js'
+import { advanceRequestItem, quoteRequest, recordLabAction, recordImagingAction, confirmAttendanceDocuments, recordProcedureAction, recordPathologyAction } from '../../../lib/diagnosticos/reception.js'
 import { DEMO_PAYERS } from '../../../lib/diagnosticos/demo.js'
 import { initializeCatalog, getReceptionCatalog } from '../../../lib/diagnosticos/catalog.js'
 import { createAttendance, summarizeAttendance, DEMO_PATIENTS, DEMO_REQUESTERS, PAYMENT_LABELS } from '../../../lib/diagnosticos/attendance.js'
@@ -14,6 +14,8 @@ import AttendanceForm from './AttendanceForm.jsx'
 import CatalogEditor from './CatalogEditor.jsx'
 import ResultFields from './ResultFields.jsx'
 import LaboratoryPanel from './LaboratoryPanel.jsx'
+import PathologyPanel from './PathologyPanel.jsx'
+import { pathologySummary } from '../../../lib/diagnosticos/pathology.js'
 import ProcedurePanel from './ProcedurePanel.jsx'
 import ImagingPanel from './ImagingPanel.jsx'
 import { DEMO_IMAGING_RESOURCES, imagingOverview } from '../../../lib/diagnosticos/imaging.js'
@@ -92,6 +94,10 @@ export default function DiagnosticosSandbox() {
     catch(e){setError(e.message)}
   }
   function procedureAction(action,role,evidence){try{setRequest(recordProcedureAction(request,{itemId:order.id,action,evidence,at:new Date().toISOString(),expectedRevision:request.revision},context(role)));setError('')}catch(e){setError(e.message)}}
+  function pathologyAction(action,role,evidence){try{setRequest(recordPathologyAction(request,{itemId:order.id,action,evidence,at:new Date().toISOString(),expectedRevision:request.revision},context(role)));setError('')}catch(e){setError(e.message)}}
+  const isPathology=order?.exam.specialty==='PATOLOGIA'
+  const histologyReady=isPathology&&pathologySummary(order).ready
+  const pathologyBlocked=isPathology&&order.status==='received'&&!histologyReady
   const isProcedure=order?.exam.workflow==='procedure'
   const procedureBlocked=isProcedure&&order.status==='received'&&order.procedure?.checks.at(-1)?.passed!==true
   const isImage=order?.exam.workflow==='study'
@@ -132,16 +138,17 @@ export default function DiagnosticosSandbox() {
     </>:null}
     {showOrder && <section className={diagnosticsCardClass+' space-y-4'}>
       <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-semibold">{order.exam.name}</h2><p className="mt-1 text-sm text-slate-500">{DEMO_PATIENTS.find(p=>p.id===request.patientRef)?.name??request.patientRef} · {request.serviceDate} · {request.id.slice(-8)}</p></div><span className="rounded bg-blue-100 px-3 py-1 text-blue-900">{LABELS[order.status]}</span></div>
-      <p className="text-sm">{PAYMENT_LABELS[order.payer.type]} · {order.exam.specialty} · Modelo v{order.exam.template.version}</p>{order.reception&&<div className="rounded-lg bg-slate-50 p-3 text-sm"><span className="font-semibold">{order.reception.coverage.label}</span> · {order.reception.coverage.reference} · {order.reception.documents==='PENDENTE'?'Documentos pendentes':'Documentos conferidos (demo)'}{order.reception.documents==='PENDENTE'&&['requested','scheduled'].includes(order.status)&&<div className="mt-2"><button type="button" className="rounded border border-blue-300 bg-white px-3 py-2 text-sm font-semibold text-blue-800" onClick={confirmDocs}>Conferir documentação fictícia</button><p className="mt-1 text-xs text-slate-500">Necessário antes da recepção/triagem. Não é autorização clínica ou financeira.</p></div>}</div>}}
+      <p className="text-sm">{PAYMENT_LABELS[order.payer.type]} · {order.exam.specialty} · Modelo v{order.exam.template.version}</p>{order.reception&&<div className="rounded-lg bg-slate-50 p-3 text-sm"><span className="font-semibold">{order.reception.coverage.label}</span> · {order.reception.coverage.reference} · {order.reception.documents==='PENDENTE'?'Documentos pendentes':'Documentos conferidos (demo)'}{order.reception.documents==='PENDENTE'&&['requested','scheduled'].includes(order.status)&&<div className="mt-2"><button type="button" className="rounded border border-blue-300 bg-white px-3 py-2 text-sm font-semibold text-blue-800" onClick={confirmDocs}>Conferir documentação fictícia</button><p className="mt-1 text-xs text-slate-500">Necessário antes da recepção/triagem. Não é autorização clínica ou financeira.</p></div>}</div>}
       <ol className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">{Object.entries(LABELS).map(([k,label],i)=><li className={'rounded border p-2 text-sm '+(i<=order.events.length?'border-blue-300 bg-blue-50':'border-gray-200')} key={k}>{label}</li>)}</ol>
       {order.status==='requested'&&<div className="grid gap-3 rounded border p-3 md:grid-cols-2">{isImage&&<label>Equipamento / sala<select className={fieldClass} value={imageResource} onChange={e=>setImageResource(e.target.value)}>{DEMO_IMAGING_RESOURCES.map(r=><option value={r.id} key={r.id}>{r.name} · {r.room}</option>)}</select></label>}<label>Horário local (opcional)<input type="datetime-local" className={fieldClass} value={slotDate} onChange={e=>setSlotDate(e.target.value)}/></label><p className="text-xs text-gray-600">Reserva demonstrativa de 30 minutos. Sem horário informado, será usada a sequência automática do pedido.</p></div>}
       {isImage&&order.status!=='requested'&&<ImagingPanel key={request.id+order.id} item={order} requestId={request.id} onAction={imageAction}/>}
-      {isSample&&order.status!=='requested'&&<LaboratoryPanel key={request.id+order.id} item={order} onAction={labAction}/>}
+      {isSample&&order.status!=='requested'&&<LaboratoryPanel key={request.id+order.id} item={order} onAction={labAction} qualityReady={!isPathology||histologyReady}/>}
+      {isPathology&&['received','executed','drafted','reviewed'].includes(order.status)&&<PathologyPanel key={request.id+'path'+order.id} item={order} onAction={pathologyAction}/>}
       {isProcedure&&['received','executed','drafted','reviewed'].includes(order.status)&&<ProcedurePanel key={request.id+order.id} item={order} requestId={request.id} onAction={procedureAction}/>}
       {order.status==='executed' && <div className="space-y-3"><h3 className="font-semibold">Formulário dinâmico demonstrativo</h3><ResultFields fields={order.exam.template.fields} values={results} onChange={fieldValue}/><p className="text-sm">{validateResults(order.exam.template,results).length} campo(s) pendente(s) ou inválido(s)</p></div>}
       {['drafted','reviewed'].includes(order.status)&&<div className="rounded-xl border border-slate-200 bg-slate-50 p-4"><h3 className="mb-3 font-semibold">Resultado registrado · somente leitura · não clínico</h3><ResultFields fields={order.exam.template.fields} values={order.results??{}} prefix="review-" readOnly/></div>}
       {needsConfirm && <label className="flex items-center gap-2"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>{order.status==='received'?'Controle simulado aprovado':'Revisão simulada sem pendência crítica'}</label>}
-      {NEXT[order.status] ? <button className={buttonClass} onClick={advance} disabled={Boolean(docsBlocked||labBlocked||imageBlocked||procedureBlocked||resultsBlocked||(needsConfirm&&!confirmed))}>Avançar para {LABELS[NEXT[order.status]]} · {ROLES[NEXT[order.status]]}</button> : <p className="rounded bg-amber-50 p-3 font-medium text-amber-900">Fim da simulação. Assinatura, liberação clínica, faturamento real e transmissão bloqueados.</p>}
+      {NEXT[order.status] ? <button className={buttonClass} onClick={advance} disabled={Boolean(docsBlocked||labBlocked||imageBlocked||procedureBlocked||pathologyBlocked||resultsBlocked||(needsConfirm&&!confirmed))}>Avançar para {LABELS[NEXT[order.status]]} · {ROLES[NEXT[order.status]]}</button> : <p className="rounded bg-amber-50 p-3 font-medium text-amber-900">Fim da simulação. Assinatura, liberação clínica, faturamento real e transmissão bloqueados.</p>}
       <h3 className="font-semibold">Rastreabilidade</h3><ul className="space-y-1 text-sm">{order.events.map((e,i)=><li className="border-b py-2" key={i}>{LABELS[e.from]} → {LABELS[e.to]} · {e.actor} · {e.at}</li>)}</ul>
     </section>}
   </DiagnosticsPage></DiagnosticosLayout>
