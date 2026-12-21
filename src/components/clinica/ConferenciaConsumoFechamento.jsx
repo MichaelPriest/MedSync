@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ClinicLoading, ClinicStatusBadge, clinicFieldClass, clinicSecondaryButtonClass } from './ClinicUI'
 import ClinicDataTable from './ClinicDataTable'
 import { blocosPrecos, consolidarBlocosPrecos, executarBlocosPrecos } from '../../lib/clinica/fechamentoPrecosConsolidado.js'
+import { prepararRegistroPreco, recuperarBlocoPreco } from '../../lib/clinica/fechamentoPrecosPersistencia.js'
 import { selecionarItensFechamento } from '../../lib/clinica/fechamentoConsumo.js'
 import { montarWorkbookAuditoria } from '../../lib/clinica/auditoriaPreFaturamento.js'
-import { consultarConsumoFechamentoClinica, consultarPrecosFechamentoClinica } from '../../services/clinicaFechamentoService'
+import { consultarConsumoFechamentoClinica, consultarPrecosFechamentoClinica, salvarPrecosPessoaisClinica, recuperarPrecosPessoaisClinica } from '../../services/clinicaFechamentoService'
 
 const qtd=v=>v==null||!Number.isFinite(v)?'—':v.toLocaleString('pt-BR',{maximumFractionDigits:8})
 const moeda=v=>v==null?'—':Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})
@@ -71,26 +72,54 @@ function Consumo({tenantId,rows,competencia}){
     </>}
   </div>
 }
-function PrecosConsolidados({tenantId,itens,competencia}){
+function PrecosConsolidados({tenantId,itens,competencia,pacienteId}){
  const blocos=useMemo(()=>blocosPrecos(itens),[itens])
  const [bloco,setBloco]=useState(0),[resultados,setResultados]=useState({}),[ocupado,setOcupado]=useState(false)
  const [erro,setErro]=useState(''),[filtro,setFiltro]=useState('todos'),[progresso,setProgresso]=useState('')
  const execucao=useRef(null)
+ const [persistindo,setPersistindo]=useState(false)
  useEffect(()=>()=>{if(execucao.current)execucao.current.cancelado=true;execucao.current=null},[])
  const consolidado=useMemo(()=>consolidarBlocosPrecos(itens,resultados),[itens,resultados])
  const {total,grupos,linhas}=consolidado
  const indicesPendentes=blocos.map((_,i)=>i).filter(i=>!resultados[i])
  const iniciar=async indices=>{
-   if(execucao.current||!indices.length)return
+   if(execucao.current||persistindo||!indices.length)return
    const run={cancelado:false};execucao.current=run
    setOcupado(true);setErro('');setProgresso('')
    const ativo=()=>execucao.current===run&&!run.cancelado
    try{
      await executarBlocosPrecos({blocos,indices,ativo,consultar:(selecionados,ativo)=>consultarPrecosFechamentoClinica({tenantId,selecionados,ativo}),
-       aoConcluir:(i,rows)=>{if(ativo()){setResultados(r=>({...r,[i]:rows}));setProgresso('Bloco '+(i+1)+' de '+blocos.length+' concluído.')}}})
+       aoConcluir:(i,rows)=>{if(ativo()){setResultados(r=>({...r,[i]:rows.map(r=>({...r,consultadoEm:new Date().toISOString()}))}));setProgresso('Bloco '+(i+1)+' de '+blocos.length+' concluído.')}}})
    }catch(e){if(ativo())setErro(e.message||'Falha na conferência. Blocos concluídos foram preservados.')}
    finally{if(execucao.current===run){if(run.cancelado)setProgresso('Consulta interrompida. Blocos concluídos foram preservados.');execucao.current=null;setOcupado(false)}}
  }
+ const persistir=async acao=>{
+   if(execucao.current||persistindo||pacienteId)return
+   const run={cancelado:false};execucao.current=run
+   setPersistindo(true);setErro('');setProgresso('')
+   const ativo=()=>execucao.current===run&&!run.cancelado
+   let quantidade=0
+   try{
+     for(let i=0;i<blocos.length&&ativo();i++){
+       if(acao==='salvar'){
+         if(!resultados[i]||resultados[i].some(r=>r.recuperado))continue
+         const registros=await Promise.all(resultados[i].map(prepararRegistroPreco))
+         if(!ativo())break
+         await salvarPrecosPessoaisClinica({tenantId,competencia,registros})
+         quantidade+=registros.length
+       }else{
+         if(resultados[i])continue
+         const registros=await recuperarPrecosPessoaisClinica({tenantId,competencia,ids:blocos[i].map(r=>r.item.id)})
+         const rows=await recuperarBlocoPreco(blocos[i],registros)
+         if(ativo()&&rows){setResultados(r=>({...r,[i]:rows}));quantidade+=rows.length}
+       }
+       if(ativo())setProgresso(quantidade+' itens '+(acao==='salvar'?'salvos':'recuperados')+'.')
+     }
+     if(ativo())setProgresso(quantidade+' itens '+(acao==='salvar'?'salvos no rascunho pessoal.':'recuperados de blocos completos e inalterados. Demais blocos devem ser comparados.'))
+   }catch{if(ativo())setErro('Falha ao '+(acao==='salvar'?'salvar':'recuperar')+' o rascunho. '+quantidade+' itens concluídos antes da falha; tente novamente.')}
+   finally{if(execucao.current===run){execucao.current=null;setPersistindo(false)}}
+ }
+ const recuperados=linhas.filter(r=>r.recuperado).length
  const parar=()=>{if(execucao.current){execucao.current.cancelado=true;setProgresso('Interrompendo após as consultas em andamento…')}}
  const labels={igual:'Coincide',divergente:'Divergência',inconclusivo:'Inconclusivo',nao_consultado:'Não consultado'}
  const visiveis=linhas.filter(r=>filtro==='todos'||r.situacao===filtro)
@@ -98,19 +127,27 @@ function PrecosConsolidados({tenantId,itens,competencia}){
  const vals=r=>[r.itens,r.consultados,r.comparados,r.divergentes,r.inconclusivos,r.pendentes,r.cobrado,r.referencia,r.abaixo,r.acima]
  return <div className="space-y-3">
    <h4 className="font-semibold">Valores executados × contrato — consolidado</h4>
-   <p className="text-xs text-slate-500">Cada bloco tem até 100 itens, com três consultas simultâneas. Resultados ficam nesta conferência até atualizar o mês ou escopo; valores são indicativos e somam apenas itens comparáveis. A configuração contratual atual é consultada pela data da execução.</p>
+   <p className="text-xs text-slate-500">Cada bloco tem até 100 itens, com três consultas simultâneas. É possível salvar os blocos consultados no seu rascunho pessoal e recuperá-los no mesmo mês; valores são indicativos e somam apenas itens comparáveis. A configuração contratual atual é consultada pela data da execução.</p>
    {blocos.length>0&&<div className="flex flex-wrap items-end gap-2">
-     <label className="text-xs">Bloco de comparação<select className={clinicFieldClass} disabled={ocupado} value={bloco} onChange={e=>setBloco(Number(e.target.value))}>{blocos.map((b,i)=><option key={i} value={i}>Bloco {i+1} · {b.length} itens · {resultados[i]?'Consultado':'Pendente'}</option>)}</select></label>
-     <button type="button" className={clinicSecondaryButtonClass} disabled={ocupado} onClick={()=>iniciar([bloco])}>{resultados[bloco]?'Recomparar bloco':'Comparar bloco'}</button>
-     <button type="button" className={clinicSecondaryButtonClass} disabled={ocupado||!indicesPendentes.length} onClick={()=>iniciar(indicesPendentes)}>Comparar todos os blocos pendentes ({indicesPendentes.length})</button>
+     <label className="text-xs">Bloco de comparação<select className={clinicFieldClass} disabled={ocupado||persistindo} value={bloco} onChange={e=>setBloco(Number(e.target.value))}>{blocos.map((b,i)=><option key={i} value={i}>Bloco {i+1} · {b.length} itens · {resultados[i]?'Consultado':'Pendente'}</option>)}</select></label>
+     <button type="button" className={clinicSecondaryButtonClass} disabled={ocupado||persistindo} onClick={()=>iniciar([bloco])}>{resultados[bloco]?'Recomparar bloco':'Comparar bloco'}</button>
+     <button type="button" className={clinicSecondaryButtonClass} disabled={ocupado||persistindo||!indicesPendentes.length} onClick={()=>iniciar(indicesPendentes)}>Comparar todos os blocos pendentes ({indicesPendentes.length})</button>
+     {!pacienteId&&<>
+       <button type="button" className={clinicSecondaryButtonClass} disabled={ocupado||persistindo||!Object.values(resultados).some(b=>b.some(r=>!r.recuperado))} onClick={()=>persistir('salvar')}>Salvar conferência pessoal</button>
+       <button type="button" className={clinicSecondaryButtonClass} disabled={ocupado||persistindo||!indicesPendentes.length} onClick={()=>persistir('recuperar')}>Recuperar conferência salva</button>
+     </>}
+     {recuperados>0&&<button type="button" className={clinicSecondaryButtonClass} disabled={ocupado||persistindo} onClick={()=>iniciar(blocos.map((_,i)=>i).filter(i=>resultados[i]?.some(r=>r.recuperado)))}>Recomparar blocos recuperados</button>}
      {ocupado&&<button type="button" className={clinicSecondaryButtonClass} onClick={parar}>Interromper</button>}
      {total.consultados>0&&<Exportar nome={'MedSync_Preco_Consolidado_'+competencia} abas={{
        Consolidado:[cab,['Total do recorte','',...vals(total)],...grupos.map(r=>[r.unidade,r.convenio,...vals(r)])],
-       Itens:[['Unidade','Convênio','Guia','Tabela/procedimento','Data execução','Cobrado comparável (R$)','Referência (R$)','Situação','Tabela contratual'],...linhas.map(r=>[r.unidade,r.convenio,guia(r),codigo(r),r.item.data_execucao,r.cobrado??null,r.esperado??null,labels[r.situacao],r.tabela||''])],
-       Notas:[['Mês da origem',competencia],['Cobertura',total.consultados+' de '+total.itens],['Escopo','Somente itens de origens confirmadas; blocos não consultados são explícitos. Preço indicativo pela configuração atual aplicável à data de execução. Não é perda nem receita confirmada.'],['Tempo','Consultas em momentos distintos; não é fotografia transacional.']]
+       Itens:[['Unidade','Convênio','Guia','Tabela/procedimento','Data execução','Cobrado comparável (R$)','Referência (R$)','Situação','Tabela contratual','Origem da consulta','Consultado em'],...linhas.map(r=>[r.unidade,r.convenio,guia(r),codigo(r),r.item.data_execucao,r.cobrado??null,r.esperado??null,labels[r.situacao],r.tabela||'',r.recuperado?'Rascunho recuperado':r.consultadoEm?'Consulta desta sessão':'',r.consultadoEm||''])],
+       Notas:[['Mês da origem',competencia],['Cobertura',total.consultados+' de '+total.itens],['Escopo','Somente itens de origens confirmadas; blocos não consultados são explícitos. Preço indicativo pela configuração atual aplicável à data de execução. Não é perda nem receita confirmada.'],['Tempo','Consultas em momentos distintos; não é fotografia transacional. Resultados recuperados são históricos pessoais, não revalidam a configuração contratual.'],['Itens recuperados',recuperados]]
      }}/>}
    </div>}
    {ocupado&&<ClinicLoading label="Consultando referências contratuais…"/>}
+   {persistindo&&<ClinicLoading label="Processando rascunho pessoal…"/>}
+   {pacienteId&&<p className="text-xs text-slate-500">Salvamento pessoal disponível apenas sem filtro de paciente.</p>}
+   {recuperados>0&&<p className="text-xs text-amber-700">{recuperados} itens recuperados de consultas anteriores. Recompare para verificar os contratos atuais antes de decidir sobre divergências.</p>}
    {progresso&&<p role="status" className="text-xs text-slate-500">{progresso}</p>}
    {erro&&<p role="alert" className="text-sm text-rose-700">{erro}</p>}
    <div className="grid gap-2 text-xs sm:grid-cols-2 lg:grid-cols-4">
@@ -135,16 +172,16 @@ function PrecosConsolidados({tenantId,itens,competencia}){
      {key:'codigo',header:'Procedimento / execução',cell:r=><div>{codigo(r)}<p className="text-xs">{r.item.data_execucao||'—'}</p></div>},
      {key:'cobrado',header:'Cobrado comparável',cell:r=>moeda(r.cobrado)},
      {key:'esperado',header:'Referência indicativa',cell:r=>moeda(r.esperado)},
-     {key:'situacao',header:'Conferência',cell:r=><div><ClinicStatusBadge tone={r.situacao==='igual'?'emerald':r.situacao==='divergente'?'amber':'slate'}>{labels[r.situacao]}</ClinicStatusBadge><p className="text-xs">{r.tabela||r.motivo}</p></div>},
+     {key:'situacao',header:'Conferência',cell:r=><div><ClinicStatusBadge tone={r.situacao==='igual'?'emerald':r.situacao==='divergente'?'amber':'slate'}>{labels[r.situacao]}</ClinicStatusBadge><p className="text-xs">{r.tabela||r.motivo}</p>{r.recuperado&&<p className="text-xs text-amber-700">Salvo · {new Date(r.consultadoEm).toLocaleString('pt-BR')}</p>}</div>},
    ]}/>
  </div>
 }
-export default function ConferenciaConsumoFechamento({tenantId,rows,competencia}){
+export default function ConferenciaConsumoFechamento({tenantId,rows,competencia,pacienteId}){
   const itens=useMemo(()=>selecionarItensFechamento(rows,tenantId),[rows,tenantId])
   return <section className="space-y-4 border-t border-slate-200 pt-4 dark:border-slate-700">
     <h3 className="font-semibold">Conferência complementar do mês de origem</h3>
     <p className="text-xs text-slate-500">{itens.length} itens com origem confirmada no escopo consultado, independentemente dos filtros visuais de situação e convênio. Execuções não materializadas ou com vínculos inconsistentes não entram na comparação.</p>
     <Consumo tenantId={tenantId} rows={rows} competencia={competencia}/>
-    <div className="border-t border-slate-200 pt-3 dark:border-slate-700"><PrecosConsolidados tenantId={tenantId} itens={itens} competencia={competencia}/></div>
+    <div className="border-t border-slate-200 pt-3 dark:border-slate-700"><PrecosConsolidados tenantId={tenantId} itens={itens} competencia={competencia} pacienteId={pacienteId}/></div>
   </section>
 }
