@@ -5,6 +5,7 @@ import { ClinicLoading, ClinicMetricCard, ClinicStatusBadge, clinicFieldClass, c
 import ClinicDataTable from './ClinicDataTable'
 import ConferenciaLotesFechamento from './ConferenciaLotesFechamento'
 import ConferenciaConsumoFechamento from './ConferenciaConsumoFechamento'
+import RegistroFechamentoClinica from './RegistroFechamentoClinica'
 import { diaClinica } from '../../lib/clinica/consultasClinica.js'
 import { limitesFechamento, resumirFechamento, SITUACOES_FECHAMENTO } from '../../lib/clinica/fechamentoCompetencia.js'
 import { montarWorkbookAuditoria } from '../../lib/clinica/auditoriaPreFaturamento.js'
@@ -59,7 +60,7 @@ export default function CentralFechamentoClinica({tenantId,unidadeId,pacienteId}
   return <div className="space-y-4 p-4">
     <div className="flex flex-wrap items-center justify-between gap-2"><div>
       <h2 className="text-lg font-bold">Central de Fechamento de Competência</h2>
-      <p className="text-xs text-slate-500">Conferência consultiva entre agenda, atendimentos, execuções, guias, autorizações e lotes. Não fecha nem transmite.</p>
+      <p className="text-xs text-slate-500">Conferência consultiva entre agenda, atendimentos, execuções, guias, autorizações e lotes. Sem bloqueio financeiro ou transmissão.</p>
     </div>
       <Link className={clinicSecondaryButtonClass} to="/clinica/lotes-tiss">Gestão de lotes</Link>
       <button type="button" disabled={loading||exportando||!filtrados.length} onClick={exportar} className={clinicSecondaryButtonClass}><Download className="h-4 w-4"/>{exportando?'Exportando…':'Exportar Excel'}</button>
@@ -73,6 +74,7 @@ export default function CentralFechamentoClinica({tenantId,unidadeId,pacienteId}
     {erroExportacao&&<p role="alert" className="text-xs text-rose-700">{erroExportacao}</p>}
     {loading&&<ClinicLoading label="Consultando vínculos de atendimento, execução e faturamento..."/>}
     <ConferenciaLotesFechamento key={JSON.stringify([tenantId,unidadeId,pacienteId,competencia])} tenantId={tenantId} unidadeId={unidadeId} pacienteId={pacienteId} competencia={competencia}/>
+    <RegistroFechamentoClinica key={JSON.stringify([tenantId,unidadeId,pacienteId,competencia])} tenantId={tenantId} unidadeId={unidadeId} pacienteId={pacienteId} competencia={competencia}/>
     {dados&&<>
       <ConferenciaConsumoFechamento tenantId={tenantId} rows={dados} competencia={competencia}/>
       <div className="flex flex-wrap gap-2">
