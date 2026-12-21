@@ -33,3 +33,25 @@ test('UI usa somente RPCs de registro e distingue competência fiscal de origem'
  assert.match(sql,/enable row level security/);assert.match(sql,/pg_advisory_xact_lock/);assert.match(sql,/COMPOSICAO_FECHAMENTO_DESATUALIZADA/)
  assert.doesNotMatch(sql,/update public\.clinica_|delete from public\.clinica_|insert into public\.clinica_/i)
 })
+
+test('comparativo fiscal diferencia ausência de fotografia e zero, com deltas monetários em centavos',async()=>{
+ const {compararFotografiasFiscais,checklistFiscal}=await import('../src/lib/clinica/fechamentoAdministrativo.js')
+ const f={fotografia:{lotes_ativos:1,lotes_abertos:0,lotes_divergentes:1,guias_repetidas:0,valor_declarado:'10.10'},fotografia_registrada:{valor_declarado:'10.20',lotes_abertos:2}}
+ const m=compararFotografiasFiscais(f)
+ assert.equal(m.find(r=>r.id==='valor_declarado').delta,-0.1)
+ assert.equal(m.find(r=>r.id==='lotes_abertos').delta,-2)
+ assert.equal(m.find(r=>r.id==='lotes_ativos').delta,null)
+ const checks=checklistFiscal(f)
+ assert.equal(checks.find(r=>r.id==='lotes_abertos').situacao,'ok')
+ assert.equal(checks.find(r=>r.id==='lotes_divergentes').situacao,'conferir')
+ assert.equal(checks.find(r=>r.id==='lotes_rejeitados').situacao,'inconclusivo')
+})
+test('relatório fiscal reutiliza consulta autorizada, limita paralelismo, não registra fechamento',()=>{
+ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8')
+ const svc=read('src/services/clinicaFechamentoAdministrativoService.js')
+ const trecho=svc.slice(svc.indexOf('export async function consultarRelatorioFiscal'))
+ assert.match(trecho,/mapearComLimiteClinica\(escopos,3/)
+ assert.match(trecho,/consultarFechamentoAdministrativo/)
+ assert.doesNotMatch(trecho,/registrarFechamentoAdministrativo|justificativa|historico/)
+ assert.match(read('src/components/clinica/RelatorioFechamentoFiscal.jsx'),/montarWorkbookAuditoria/)
+})

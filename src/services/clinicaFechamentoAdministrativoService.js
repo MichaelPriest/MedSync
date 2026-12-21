@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase/client'
+import { mapearComLimiteClinica } from '../lib/clinica/consultasClinica.js'
 
 const erros={
  ACESSO_FECHAMENTO_NEGADO:'Seu perfil não tem acesso a este escopo.',
@@ -20,3 +21,15 @@ const escopo=({tenantId,competencia,unidadeId,convenioId})=>({p_tenant:tenantId,
 export const listarFechamentosAdministrativos=({tenantId,competencia,unidadeId})=>chamar('clinica_listar_fechamentos',{p_tenant:tenantId,p_competencia:competencia,p_unidade:unidadeId||null})
 export const consultarFechamentoAdministrativo=(args,antes=null)=>chamar('clinica_contexto_fechamento',{...escopo(args),p_antes:antes})
 export const registrarFechamentoAdministrativo=(args,{revisao,acao,justificativa,fotografia,ciente})=>chamar('clinica_registrar_fechamento',{...escopo(args),p_revisao:revisao,p_acao:acao,p_justificativa:justificativa,p_fotografia:fotografia,p_ciente:ciente})
+
+// Apenas consulta os escopos já autorizados pelo servidor; preserva falhas
+// individuais para não apresentar totais incompletos como zero.
+export async function consultarRelatorioFiscal({tenantId,competencia,escopos,ativo=()=>true}){
+ return mapearComLimiteClinica(escopos,3,async r=>{
+   try{
+     const contexto=await consultarFechamentoAdministrativo({tenantId,competencia,unidadeId:r.unidade_id,convenioId:r.convenio_id})
+     return {unidade_id:r.unidade_id,convenio_id:r.convenio_id,unidade:r.unidade,convenio:r.convenio,
+       contexto:{situacao:contexto.situacao,revisao:contexto.revisao,fotografia:contexto.fotografia,fotografia_registrada:contexto.fotografia_registrada}}
+   }catch(error){return {unidade_id:r.unidade_id,convenio_id:r.convenio_id,unidade:r.unidade,convenio:r.convenio,erro:error.message||'Falha na consulta.'}}
+ },ativo)
+}
