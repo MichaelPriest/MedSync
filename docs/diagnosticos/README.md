@@ -6,7 +6,7 @@
 
 Reusar AuthContext, TenantContext, EntitlementsContext, layouts, cadastros de unidades, profissionais, pacientes (avaliar escopo atual antes de referenciar), convênios, contratos, anexos privados, estoque, auditoria e motor pós-faturamento. Não criar novo cadastro de pessoas sem avaliar o existente. Criar produto `diagnosticos` e permissões granulares antes de qualquer operação persistente: recepção, coleta, técnico, laudo, revisão, qualidade, cobrança, administração; tenant e unidade verificados no servidor, nunca presumidos a partir da UI.
 
-Modelo alvo: catálogo versionado (exame, modalidade, técnica, preparo, materiais, prazo, recursos e setores), tabelas de vínculo de códigos e preços por vigência/contrato/competência, pedido e itens independentes por pagador, reserva de agenda, accession, amostra/aliquota/bloco/lâmina, estudo DICOM, execução, resultado estruturado, versão de formulário e snapshot de laudo, revisão/assinatura, evento de rastreabilidade, controle de qualidade, cobrança e retorno. Identidades compostas por tenant, unidade e ID; FKs compostas impedindo cross-tenant, RLS, transações, trilha append-only, idempotência por origem. Sem migração criada/aplicada nesta entrega: exige ambiente isolado, inventário de FKs/RLS e testes de dois tenants.
+Modelo alvo: catálogo versionado (exame, modalidade, técnica, preparo, materiais, prazo, recursos e setores), tabelas de vínculo de códigos e preços por vigência/contrato/competência, pedido e itens independentes por pagador, reserva de agenda, accession, amostra/aliquota/bloco/lâmina, estudo DICOM, execução, resultado estruturado, versão de formulário e snapshot de laudo, revisão/assinatura, evento de rastreabilidade, controle de qualidade, cobrança e retorno. Identidades compostas por tenant, unidade e ID; FKs compostas impedindo cross-tenant, RLS, transações, trilha append-only, idempotência por origem. [Proposta de persistência, acesso e DDL](PERSISTENCIA_E_ACESSO.md) pronta para revisão; sem migration criada/aplicada. Exige ambiente isolado, inventário de FKs/RLS e testes de dois tenants.
 
 ## Fluxos e cobertura
 
@@ -37,8 +37,8 @@ MedSync Connect local Windows/Linux, fila durável, identidade e autenticação 
 | 0 | Snapshot e standby, índices de docs | iniciado |
 | 1 | Pesquisa e arquitetura; ADR de integração | inicial |
 | 2 | Núcleo de catálogo, pagador, modelo dinâmico, máquina de estados, sandbox sintético | implementado experimentalmente |
-| 3 | Banco isolado, RLS, entitlements, cadastros compartilhados, persistência, servidor | pendente |
-| 4 | Recepção real, agenda, pedidos multi-itens, orçamento, autorização/regulação | pendente |
+| 3 | Banco isolado, RLS, entitlements, cadastros compartilhados, persistência, servidor | proposta SQL e RBAC simulado; validação real pendente |
+| 4 | Recepção real, agenda, pedidos multi-itens, orçamento, autorização/regulação | simulação multi-itens e estimativa por pagador; persistência e regulação pendentes |
 | 5 | LIS coleta, triagem, bancada, CQI/CEQ, estoque, laboratório de apoio | pendente |
 | 6 | RIS, salas, segurança, imagem, worklist, PACS local e OHIF em teste | pendente |
 | 7 | Patologia, cardiologia, gráficos, endoscopia e especializados | pendente |
@@ -46,4 +46,4 @@ MedSync Connect local Windows/Linux, fila durável, identidade e autenticação 
 | 9 | Particular, TISS, SUS, retorno, conciliação, custos e repasse | pendente |
 | 10 | Connect, protocolos homologados, segurança, testes ponta a ponta, validação clínica e regulatória | pendente |
 
-Sandbox local: com Vite em modo desenvolvimento e conta de administrador da plataforma, abrir `/diagnosticos/sandbox`. Usa dados em memória; não consulta ou grava a base diagnóstica. Não deve ser usado para homologação clínica. `node --test tests/diagnosticosFoundation.test.mjs` testa o domínio isolado. Gate de ativação: segurança RLS/RBAC, testes integrados, segregação de unidades, backup/restore, aprovação profissional/normativa, CI e deploy controlados. Sem transmissão nem laudo real.
+Sandbox local: com Vite em modo desenvolvimento e conta de administrador da plataforma, abrir `/diagnosticos/sandbox`. Usa dados em memória; não consulta ou grava a base diagnóstica. Não deve ser usado para homologação clínica. `node --test tests/diagnosticos*.test.mjs` testa o domínio isolado. Gate de ativação: segurança RLS/RBAC, testes integrados, segregação de unidades, backup/restore, aprovação profissional/normativa, CI e deploy controlados. Sem transmissão nem laudo real.
