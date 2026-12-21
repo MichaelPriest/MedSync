@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ClinicLoading, ClinicStatusBadge, clinicFieldClass, clinicSecondaryButtonClass } from './ClinicUI'
 import ClinicDataTable from './ClinicDataTable'
+import { blocosPrecos, consolidarBlocosPrecos, executarBlocosPrecos } from '../../lib/clinica/fechamentoPrecosConsolidado.js'
 import { selecionarItensFechamento } from '../../lib/clinica/fechamentoConsumo.js'
-import { montarWorkbookAuditoria, resumirPrecosAuditoria } from '../../lib/clinica/auditoriaPreFaturamento.js'
+import { montarWorkbookAuditoria } from '../../lib/clinica/auditoriaPreFaturamento.js'
 import { consultarConsumoFechamentoClinica, consultarPrecosFechamentoClinica } from '../../services/clinicaFechamentoService'
 
 const qtd=v=>v==null||!Number.isFinite(v)?'—':v.toLocaleString('pt-BR',{maximumFractionDigits:8})
@@ -70,43 +71,80 @@ function Consumo({tenantId,rows,competencia}){
     </>}
   </div>
 }
-function PrecosBloco({tenantId,selecionados,competencia,bloco}){
-  const consultar=useMemo(()=>ativo=>consultarPrecosFechamentoClinica({tenantId,selecionados,ativo}),[tenantId,selecionados])
-  const {dados,erro,loading,iniciar}=useConsultaSobDemanda(consultar)
-  const resumo=dados?resumirPrecosAuditoria(dados):null
-  return <div className="space-y-2">
-    <div className="flex flex-wrap gap-2"><button type="button" disabled={loading||!selecionados.length} className={clinicSecondaryButtonClass} onClick={iniciar}>Comparar {selecionados.length} itens</button>
-      {dados&&<Exportar nome={'MedSync_Preco_Referencia_'+competencia+'_bloco_'+(bloco+1)} abas={{
-        Comparação:[['Unidade','Convênio','Guia','Tabela/procedimento','Data execução','Cobrado (R$)','Referência (R$)','Situação','Tabela contratual'],...dados.map(r=>[r.unidade,r.convenio,guia(r),codigo(r),r.item.data_execucao,r.cobrado??null,r.esperado??null,r.situacao,r.tabela||''])],
-        Notas:[['Mês da origem',competencia],['Bloco',bloco+1],['Escopo','Somente este bloco. Recalcula pela configuração atual aplicável à data de execução; não comprova preço histórico efetivamente contratado, perda nem receita.']]
-      }}/>}
-    </div>
-    {loading&&<ClinicLoading label="Consultando o motor contratual (até três consultas simultâneas)..."/>}
-    {erro&&<p role="alert" className="text-sm text-rose-700">{erro}</p>}
-    {resumo&&<><p className="text-sm">Neste bloco: {resumo.comparados} comparados · {resumo.inconclusivos} inconclusivos · Cobrado abaixo da referência: {moeda(resumo.abaixo)} · Acima: {moeda(resumo.acima)}</p>
-      <ClinicDataTable data={dados} getRowId={r=>r.item.id} minWidth="900px" pageSize={10} emptyTitle="Nenhum item no bloco" columns={[
-        {key:'guia',header:'Guia / convênio',cell:r=><div>{guia(r)}<p className="text-xs">{r.convenio}</p></div>},
-        {key:'codigo',header:'Procedimento / execução',cell:r=><div>{codigo(r)}<p className="text-xs">{r.item.data_execucao||'—'}</p></div>},
-        {key:'cobrado',header:'Cobrado',cell:r=>moeda(r.cobrado)},
-        {key:'esperado',header:'Referência indicativa',cell:r=>moeda(r.esperado)},
-        {key:'situacao',header:'Conferência',cell:r=><div><ClinicStatusBadge tone={r.situacao==='igual'?'emerald':r.situacao==='divergente'?'amber':'slate'}>{{igual:'Coincide',divergente:'Divergência',inconclusivo:'Inconclusivo'}[r.situacao]}</ClinicStatusBadge><p className="text-xs">{r.tabela||r.motivo}</p></div>},
-      ]}/>
-    </>}
-  </div>
+function PrecosConsolidados({tenantId,itens,competencia}){
+ const blocos=useMemo(()=>blocosPrecos(itens),[itens])
+ const [bloco,setBloco]=useState(0),[resultados,setResultados]=useState({}),[ocupado,setOcupado]=useState(false)
+ const [erro,setErro]=useState(''),[filtro,setFiltro]=useState('todos'),[progresso,setProgresso]=useState('')
+ const execucao=useRef(null)
+ useEffect(()=>()=>{if(execucao.current)execucao.current.cancelado=true;execucao.current=null},[])
+ const consolidado=useMemo(()=>consolidarBlocosPrecos(itens,resultados),[itens,resultados])
+ const {total,grupos,linhas}=consolidado
+ const indicesPendentes=blocos.map((_,i)=>i).filter(i=>!resultados[i])
+ const iniciar=async indices=>{
+   if(execucao.current||!indices.length)return
+   const run={cancelado:false};execucao.current=run
+   setOcupado(true);setErro('');setProgresso('')
+   const ativo=()=>execucao.current===run&&!run.cancelado
+   try{
+     await executarBlocosPrecos({blocos,indices,ativo,consultar:(selecionados,ativo)=>consultarPrecosFechamentoClinica({tenantId,selecionados,ativo}),
+       aoConcluir:(i,rows)=>{if(ativo()){setResultados(r=>({...r,[i]:rows}));setProgresso('Bloco '+(i+1)+' de '+blocos.length+' concluído.')}}})
+   }catch(e){if(ativo())setErro(e.message||'Falha na conferência. Blocos concluídos foram preservados.')}
+   finally{if(execucao.current===run){if(run.cancelado)setProgresso('Consulta interrompida. Blocos concluídos foram preservados.');execucao.current=null;setOcupado(false)}}
+ }
+ const parar=()=>{if(execucao.current){execucao.current.cancelado=true;setProgresso('Interrompendo após as consultas em andamento…')}}
+ const labels={igual:'Coincide',divergente:'Divergência',inconclusivo:'Inconclusivo',nao_consultado:'Não consultado'}
+ const visiveis=linhas.filter(r=>filtro==='todos'||r.situacao===filtro)
+ const cab=['Unidade','Convênio','Itens elegíveis','Consultados','Comparados','Divergentes','Inconclusivos','Não consultados','Cobrado comparável (R$)','Referência comparável (R$)','Abaixo da referência (R$)','Acima da referência (R$)']
+ const vals=r=>[r.itens,r.consultados,r.comparados,r.divergentes,r.inconclusivos,r.pendentes,r.cobrado,r.referencia,r.abaixo,r.acima]
+ return <div className="space-y-3">
+   <h4 className="font-semibold">Valores executados × contrato — consolidado</h4>
+   <p className="text-xs text-slate-500">Cada bloco tem até 100 itens, com três consultas simultâneas. Resultados ficam nesta conferência até atualizar o mês ou escopo; valores são indicativos e somam apenas itens comparáveis. A configuração contratual atual é consultada pela data da execução.</p>
+   {blocos.length>0&&<div className="flex flex-wrap items-end gap-2">
+     <label className="text-xs">Bloco de comparação<select className={clinicFieldClass} disabled={ocupado} value={bloco} onChange={e=>setBloco(Number(e.target.value))}>{blocos.map((b,i)=><option key={i} value={i}>Bloco {i+1} · {b.length} itens · {resultados[i]?'Consultado':'Pendente'}</option>)}</select></label>
+     <button type="button" className={clinicSecondaryButtonClass} disabled={ocupado} onClick={()=>iniciar([bloco])}>{resultados[bloco]?'Recomparar bloco':'Comparar bloco'}</button>
+     <button type="button" className={clinicSecondaryButtonClass} disabled={ocupado||!indicesPendentes.length} onClick={()=>iniciar(indicesPendentes)}>Comparar todos os blocos pendentes ({indicesPendentes.length})</button>
+     {ocupado&&<button type="button" className={clinicSecondaryButtonClass} onClick={parar}>Interromper</button>}
+     {total.consultados>0&&<Exportar nome={'MedSync_Preco_Consolidado_'+competencia} abas={{
+       Consolidado:[cab,['Total do recorte','',...vals(total)],...grupos.map(r=>[r.unidade,r.convenio,...vals(r)])],
+       Itens:[['Unidade','Convênio','Guia','Tabela/procedimento','Data execução','Cobrado comparável (R$)','Referência (R$)','Situação','Tabela contratual'],...linhas.map(r=>[r.unidade,r.convenio,guia(r),codigo(r),r.item.data_execucao,r.cobrado??null,r.esperado??null,labels[r.situacao],r.tabela||''])],
+       Notas:[['Mês da origem',competencia],['Cobertura',total.consultados+' de '+total.itens],['Escopo','Somente itens de origens confirmadas; blocos não consultados são explícitos. Preço indicativo pela configuração atual aplicável à data de execução. Não é perda nem receita confirmada.'],['Tempo','Consultas em momentos distintos; não é fotografia transacional.']]
+     }}/>}
+   </div>}
+   {ocupado&&<ClinicLoading label="Consultando referências contratuais…"/>}
+   {progresso&&<p role="status" className="text-xs text-slate-500">{progresso}</p>}
+   {erro&&<p role="alert" className="text-sm text-rose-700">{erro}</p>}
+   <div className="grid gap-2 text-xs sm:grid-cols-2 lg:grid-cols-4">
+     <div className="rounded-lg border p-2">Cobertura da consulta<strong className="block text-base">{total.consultados} / {total.itens}</strong>{total.pendentes} não consultados · {total.inconclusivos} inconclusivos</div>
+     <div className="rounded-lg border p-2">Itens comparáveis<strong className="block text-base">{total.comparados}</strong>{total.divergentes} divergentes</div>
+     <div className="rounded-lg border p-2">Cobrado / referência comparáveis<strong className="block text-base">{moeda(total.cobrado)} / {moeda(total.referencia)}</strong></div>
+     <div className="rounded-lg border p-2">Abaixo / acima da referência<strong className="block text-base">{moeda(total.abaixo)} / {moeda(total.acima)}</strong></div>
+   </div>
+   {total.pendentes>0&&<p className="text-xs text-amber-700">Consolidado parcial: há itens ainda não consultados.</p>}
+   <ClinicDataTable data={grupos} getRowId={r=>r.id} minWidth="1100px" pageSize={10} emptyTitle="Nenhum item elegível" columns={[
+     {key:'convenio',header:'Convênio / unidade',cell:r=><div>{r.convenio}<p className="text-xs">{r.unidade}</p></div>},
+     {key:'consultados',header:'Consultados / elegíveis',cell:r=>r.consultados+' / '+r.itens},
+     {key:'comparados',header:'Comparáveis / divergentes',cell:r=>r.comparados+' / '+r.divergentes},
+     {key:'inconclusivos',header:'Inconclusivos / pendentes',cell:r=>r.inconclusivos+' / '+r.pendentes},
+     {key:'cobrado',header:'Cobrado / referência',cell:r=>moeda(r.cobrado)+' / '+moeda(r.referencia)},
+     {key:'abaixo',header:'Abaixo da referência',cell:r=>moeda(r.abaixo)},
+     {key:'acima',header:'Acima da referência',cell:r=>moeda(r.acima)},
+   ]}/>
+   <label className="text-xs">Filtrar itens<select className={clinicFieldClass} value={filtro} onChange={e=>setFiltro(e.target.value)}><option value="todos">Todos</option>{Object.entries(labels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+   <ClinicDataTable data={visiveis} getRowId={r=>r.item.id} minWidth="900px" pageSize={10} emptyTitle="Nenhum item no filtro" columns={[
+     {key:'guia',header:'Guia / convênio',cell:r=><div>{guia(r)}<p className="text-xs">{r.convenio}</p></div>},
+     {key:'codigo',header:'Procedimento / execução',cell:r=><div>{codigo(r)}<p className="text-xs">{r.item.data_execucao||'—'}</p></div>},
+     {key:'cobrado',header:'Cobrado comparável',cell:r=>moeda(r.cobrado)},
+     {key:'esperado',header:'Referência indicativa',cell:r=>moeda(r.esperado)},
+     {key:'situacao',header:'Conferência',cell:r=><div><ClinicStatusBadge tone={r.situacao==='igual'?'emerald':r.situacao==='divergente'?'amber':'slate'}>{labels[r.situacao]}</ClinicStatusBadge><p className="text-xs">{r.tabela||r.motivo}</p></div>},
+   ]}/>
+ </div>
 }
 export default function ConferenciaConsumoFechamento({tenantId,rows,competencia}){
-  const [bloco,setBloco]=useState(0)
   const itens=useMemo(()=>selecionarItensFechamento(rows,tenantId),[rows,tenantId])
-  const selecionados=useMemo(()=>itens.slice(bloco*100,(bloco+1)*100),[itens,bloco])
   return <section className="space-y-4 border-t border-slate-200 pt-4 dark:border-slate-700">
     <h3 className="font-semibold">Conferência complementar do mês de origem</h3>
     <p className="text-xs text-slate-500">{itens.length} itens com origem confirmada no escopo consultado, independentemente dos filtros visuais de situação e convênio. Execuções não materializadas ou com vínculos inconsistentes não entram na comparação.</p>
     <Consumo tenantId={tenantId} rows={rows} competencia={competencia}/>
-    <div className="space-y-2 border-t border-slate-200 pt-3 dark:border-slate-700">
-      <h4 className="font-semibold">Valores executados × contrato</h4>
-      <p className="text-xs text-slate-500">Consulta a configuração contratual atual aplicável à data da execução, sem alterar valores lançados. Cada bloco tem até 100 itens; não é comparação de todo o mês até que os blocos sejam consultados.</p>
-      {itens.length>0&&<label className="text-xs">Bloco de comparação<select className={clinicFieldClass} value={bloco} onChange={e=>setBloco(Number(e.target.value))}>{Array.from({length:Math.ceil(itens.length/100)},(_,i)=><option key={i} value={i}>Itens {i*100+1} a {Math.min(itens.length,(i+1)*100)} de {itens.length}</option>)}</select></label>}
-      <PrecosBloco key={bloco} tenantId={tenantId} selecionados={selecionados} competencia={competencia} bloco={bloco}/>
-    </div>
+    <div className="border-t border-slate-200 pt-3 dark:border-slate-700"><PrecosConsolidados tenantId={tenantId} itens={itens} competencia={competencia}/></div>
   </section>
 }

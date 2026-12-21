@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import RelatorioFechamentoFiscal, { ComparativoFiscal } from './RelatorioFechamentoFiscal'
 import { ClinicLoading, ClinicStatusBadge, clinicFieldClass, clinicSecondaryButtonClass } from './ClinicUI'
 import { listarFechamentosAdministrativos, consultarFechamentoAdministrativo, registrarFechamentoAdministrativo } from '../../services/clinicaFechamentoAdministrativoService'
 import { ROTULOS_FECHAMENTO_ADMIN, acaoFechamentoAdministrativo, possuiRessalvas, podeRegistrarFechamento, mudouComposicao } from '../../lib/clinica/fechamentoAdministrativo.js'
@@ -61,6 +62,7 @@ function Detalhe({tenantId,competencia,selecionado}){
      <h4 className="text-sm font-semibold">Composição atual</h4><Fotografia foto={contexto.fotografia}/>
      {possuiRessalvas(contexto.fotografia)&&<p className="text-xs text-amber-700">Atenção: há lotes abertos, rejeitados ou divergências. Um registro de fechamento não elimina essas ressalvas.</p>}
      {contexto.situacao==='fechado'&&mudouComposicao(contexto)&&<p role="status" className="text-sm text-amber-700">A composição mudou desde o registro. Reabra e confira antes de registrar um novo fechamento.</p>}
+     <ComparativoFiscal contexto={contexto}/>
      {contexto.fotografia_registrada&&<details className="space-y-2"><summary className="cursor-pointer text-xs font-semibold">Fotografia da última revisão</summary><Fotografia foto={contexto.fotografia_registrada}/></details>}
      {!contexto.pode_registrar&&<p className="text-xs text-slate-500">Somente administradores podem registrar ou reabrir.</p>}
      {contexto.pode_registrar&&!acao&&<p className="text-xs text-slate-500">Não há lotes ativos disponíveis para registrar o fechamento.</p>}
@@ -96,6 +98,7 @@ export default function RegistroFechamentoClinica({tenantId,unidadeId,pacienteId
      {loading&&<ClinicLoading label="Consultando unidades e convênios com lotes ou histórico..."/>}
      {falha&&<p role="alert" className="text-sm text-rose-700">{falha}</p>}
      {dados&&<label className="block text-xs font-semibold">Unidade e convênio<select className={clinicFieldClass} value={escopo} onChange={e=>setEscopo(e.target.value)}><option value="">Selecione um escopo</option>{dados.map(r=><option key={chave(r)} value={chave(r)}>{r.unidade} · {r.convenio}</option>)}</select>{!dados.length&&<span className="block text-slate-500">Nenhum lote ou registro neste mês fiscal.</span>}</label>}
+     {dados&&<RelatorioFechamentoFiscal key={pedido} tenantId={tenantId} competencia={competencia} escopos={dados}/>}
      {selecionado&&<Detalhe key={escopo} tenantId={tenantId} competencia={competencia} selecionado={selecionado}/>}
    </>}
  </section>
