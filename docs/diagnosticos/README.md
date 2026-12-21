@@ -49,3 +49,6 @@ MedSync Connect local Windows/Linux, fila durável, identidade e autenticação 
 Sandbox local: com Vite em modo desenvolvimento ou build Git Vercel Preview da branch exata `feat/diagnosticos-foundation`, e conta de administrador da plataforma, abrir `/diagnosticos/sandbox`. Usa dados em memória; não consulta ou grava a base diagnóstica. Não deve ser usado para homologação clínica. `node --test tests/diagnosticos*.test.mjs` testa o domínio isolado. Gate de ativação: segurança RLS/RBAC, testes integrados, segregação de unidades, backup/restore, aprovação profissional/normativa, CI e deploy controlados. Sem transmissão nem laudo real.
 
 O build verifica VERCEL=1, VERCEL_ENV=preview e VERCEL_GIT_COMMIT_REF=feat/diagnosticos-foundation; qualquer outro build de produção mantém o sandbox desativado. O preview reaproveita autenticação MedSync, mas o módulo não contém consultas, persistência ou transmissões diagnósticas. Não preencher dados reais. Acessar pela URL Preview da branch, observando eventual proteção da Vercel.
+
+### Navegação e identidade do produto
+O Diagnósticos é produto separado de Clínica e Conciliação: [layout, sidebar, rotas e filas independentes](NAVEGACAO.md). Compartilha apenas infraestrutura de autenticação/organização e futuramente serviços autorizados. A rota experimental não monta AppLayout.

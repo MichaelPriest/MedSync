@@ -1,6 +1,6 @@
 # Central de recepção — protótipo (21/12/2026)
 
-A navegação do sandbox separa novo atendimento, fila de atendimentos, agenda RIS e catálogo/modelos. As métricas do cabeçalho são calculadas dos registros em memória: atendimentos, exames, documentos pendentes e revisões demonstrativas; não representam produção.
+A navegação do sandbox usa [sidebar própria](NAVEGACAO.md) e separa visão geral, novo atendimento, fila de atendimentos, agenda RIS, setores, laudos, estimativas e catálogo/modelos. As métricas do cabeçalho são calculadas dos registros em memória: atendimentos, exames, documentos pendentes e revisões demonstrativas; não representam produção.
 
 ## Formulário disponível
 - Seleção de três pacientes fictícios, identificação, prontuário, nascimento e documento, conferência de identidade obrigatória.

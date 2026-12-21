@@ -1,0 +1,32 @@
+// Navigation stays within the experimental module; no clinic/conciliation layout.
+export const DIAGNOSTICS_BASE='/diagnosticos/sandbox'
+export const DIAGNOSTICS_NAV=[
+  {label:'GESTÃO',items:[{id:'visao-geral',label:'Visão geral',icon:'dashboard'}]},
+  {label:'ATENDIMENTO',items:[{id:'recepcao',label:'Novo atendimento',icon:'new'},{id:'atendimentos',label:'Fila de atendimentos',icon:'queue'},{id:'ris',label:'Agenda de imagem (RIS)',icon:'calendar'}]},
+  {label:'SETORES DE DIAGNÓSTICO',items:[
+    {id:'laboratorio',label:'Laboratório (LIS)',icon:'lab',specialty:'LIS'},
+    {id:'imagem',label:'Imagem e PACS',icon:'image',specialty:'RIS'},
+    {id:'patologia',label:'Anatomia patológica',icon:'microscope',specialty:'PATOLOGIA'},
+    {id:'cardiologia',label:'Cardiologia',icon:'heart',specialty:'CARDIOLOGIA'},
+    {id:'metodos-graficos',label:'Métodos gráficos',icon:'activity',specialty:'METODOS_GRAFICOS'},
+    {id:'endoscopia',label:'Endoscopia',icon:'scope',specialty:'ENDOSCOPIA'},
+    {id:'especializados',label:'Exames especializados',icon:'special',specialty:'ESPECIALIZADOS'}
+  ]},
+  {label:'CONTROLE',items:[{id:'laudos',label:'Fila de laudos',icon:'report'},{id:'faturamento',label:'Estimativas de cobrança',icon:'billing'},{id:'catalogo',label:'Catálogo e modelos',icon:'settings'}]}
+]
+const items=DIAGNOSTICS_NAV.flatMap(g=>g.items)
+export function getDiagnosticsSection(pathname){
+  if(pathname===DIAGNOSTICS_BASE||pathname===DIAGNOSTICS_BASE+'/')return items[0]
+  const section=items.find(i=>pathname===DIAGNOSTICS_BASE+'/'+i.id)
+  return section??items[0]
+}
+export function diagnosticsPath(id){
+  if(!items.some(i=>i.id===id))throw new Error('Área de Diagnósticos desconhecida.')
+  return id==='visao-geral'?DIAGNOSTICS_BASE:DIAGNOSTICS_BASE+'/'+id
+}
+// Only synthetic requests already in the current module session.
+export function diagnosticsWorkspaceRows(requests,sectionId){
+  const section=items.find(i=>i.id===sectionId)
+  if(!section?.specialty&&sectionId!=='laudos')return []
+  return requests.filter(r=>r.simulated===true).flatMap(r=>r.items.filter(i=>i.simulated===true&&(sectionId==='laudos'?['executed','drafted','reviewed'].includes(i.status):i.exam.specialty===section.specialty)).map(i=>({requestId:r.id,itemId:i.id,patientRef:r.patientRef,status:i.status,exam:i.exam.name,payer:i.payer.type,serviceDate:r.serviceDate})))
+}

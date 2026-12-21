@@ -1,4 +1,8 @@
 import { useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { getDiagnosticsSection, diagnosticsPath } from '../../../lib/diagnosticos/navigation.js'
+import DiagnosticosLayout from './DiagnosticosLayout.jsx'
+import { DiagnosticsOverview, DiagnosticsSector, DiagnosticsBilling } from './DiagnosticsWorkspace.jsx'
 import { validateResults } from '../../../lib/diagnosticos/domain.js'
 import { advanceRequestItem, quoteRequest, recordLabAction, recordImagingAction, confirmAttendanceDocuments } from '../../../lib/diagnosticos/reception.js'
 import { DEMO_PAYERS } from '../../../lib/diagnosticos/demo.js'
@@ -22,7 +26,11 @@ const context = role => ({ tenantId:scope.tenantId, unitIds:[scope.unitId], acto
 const money = cents => new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(cents/100)
 export default function DiagnosticosSandbox() {
   const [catalogState,setCatalogState]=useState(()=>initializeCatalog(scope))
-  const [tab,setTab]=useState('recepcao')
+  const location=useLocation()
+  const navigate=useNavigate()
+  const section=getDiagnosticsSection(location.pathname)
+  const tab=section.id
+  const setTab=id=>{setError('');navigate(diagnosticsPath(id))}
   const {catalog,mappings}=getReceptionCatalog(catalogState,context('RECEPCAO'))
   const [request, setRequest] = useState(null)
   const [archived,setArchived]=useState([])
@@ -88,16 +96,18 @@ export default function DiagnosticosSandbox() {
   function confirmDocs(){try{setRequest(confirmAttendanceDocuments(request,{itemId:order.id,expectedRevision:request.revision,at:new Date().toISOString(),confirmed:true},context('RECEPCAO')));setError('')}catch(e){setError(e.message)}}
   const needsConfirm=order&&(order.status==='drafted'||(!isSample&&!isImage&&order.status==='received'))
   const fieldValue=(id,v)=>setResults(old=>({...old,[id]:v}))
-  return <div className="min-h-screen bg-slate-50 px-4 py-6 text-slate-900 sm:px-6">
+  return <DiagnosticosLayout section={section} onNavigate={setTab}><div className="px-4 py-6 text-slate-900 sm:px-6">
     <div className="mx-auto max-w-7xl space-y-5">
     <header className="flex flex-wrap items-center justify-between gap-4">
-      <div><p className="text-xs font-semibold uppercase tracking-wider text-blue-700">MedSync / Diagnósticos</p><h1 className="mt-1 text-3xl font-bold tracking-tight">Central de Diagnósticos</h1><p className="mt-1 text-sm text-slate-600">Recepção, agenda, execução e resultados em uma única operação.</p></div>
-      <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">Ambiente de testes · dados fictícios</div>
+      <div><p className="text-xs font-semibold uppercase tracking-wider text-blue-700">MedSync / Diagnósticos</p><h1 className="mt-1 text-3xl font-bold tracking-tight">{section.label}</h1></div>
+
     </header>
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[['Atendimentos',summary.attendances],['Exames solicitados',summary.exams],['Documentos pendentes',summary.pending],['Exames revisados (demo)',summary.reviewed]].map(([label,count])=><div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm" key={label}><p className="text-xs font-medium text-slate-600">{label}</p><p className="mt-2 text-3xl font-semibold tabular-nums">{count}</p></div>)}</div>
-    <nav className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1.5 shadow-sm" aria-label="Áreas de Diagnósticos">{[['recepcao','Novo atendimento'],['atendimentos','Fila de atendimentos'],['ris','Agenda e fila RIS'],['catalogo','Catálogo e modelos']].map(([id,label])=><button key={id} type="button" className={'rounded-lg px-4 py-2.5 text-sm font-semibold '+(tab===id?'bg-blue-700 text-white':'text-slate-700 hover:bg-slate-100')} aria-pressed={tab===id} onClick={()=>{setTab(id);setError('')}}>{label}</button>)}</nav>
     {error && <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-red-900">{error}</p>}
     <div hidden={tab!=='recepcao'}><AttendanceForm catalog={catalog} onRegister={start}/></div>
+    {tab==='visao-geral'&&<DiagnosticsOverview requests={allRequests} summary={summary} onNavigate={setTab}/>}
+    {(section.specialty||tab==='laudos')&&<DiagnosticsSector section={section} requests={allRequests} onOpen={openRequest}/>}
+    {tab==='faturamento'&&<DiagnosticsBilling requests={allRequests} context={context}/>}
     {tab==='catalogo'?<CatalogEditor state={catalogState} onChange={setCatalogState} context={context}/>:tab==='ris'?<section className="space-y-4 rounded-xl border bg-white p-5 text-gray-900"><h2 className="text-xl font-semibold">Agenda e fila de exames de imagem</h2><div className="grid gap-2 sm:grid-cols-3">{[['Agendados',risRows.filter(r=>r.startsAt).length],['Worklist local',risRows.filter(r=>r.worklistReady).length],['Laudos pendentes',risRows.filter(r=>r.reportPending).length]].map(([label,count])=><div className="rounded border p-3" key={label}><p className="text-sm">{label}</p><p className="text-xl font-semibold">{count}</p></div>)}</div><p className="text-sm">Pedidos em memória nesta unidade. Lista demonstrativa, sem serviço DICOM.</p>{risRows.length===0?<p className="text-sm text-gray-600">Nenhum exame de imagem foi incluído.</p>:<ul className="divide-y">{risRows.map(r=><li className="flex flex-wrap items-center justify-between gap-2 py-3" key={r.requestId+':'+r.itemId}><div><p className="font-medium">{r.exam} · {LABELS[r.state]}</p><p className="text-sm">{r.room??'Sem reserva'} · {r.startsAt??'Sem horário'}</p><p className="text-xs text-gray-600">{r.worklistReady?'Preparado para lista local':r.reportPending?'Laudo pendente':''}</p></div><button className={buttonClass} onClick={()=>openRequest(r.requestId,r.itemId)}>Abrir exame</button></li>)}</ul>}</section>:tab==='atendimentos'?<>
     <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-lg font-semibold">Fila de atendimentos</h2><p className="text-sm text-slate-500">Registros desta sessão de teste, sem persistência.</p></div><button className={buttonClass} onClick={()=>setTab('recepcao')}>+ Novo atendimento</button></div>
@@ -122,5 +132,5 @@ export default function DiagnosticosSandbox() {
       <h3 className="font-semibold">Rastreabilidade</h3><ul className="space-y-1 text-sm">{order.events.map((e,i)=><li className="border-b py-2" key={i}>{LABELS[e.from]} → {LABELS[e.to]} · {e.actor} · {e.at}</li>)}</ul>
     </section>}</>:null}
     </div>
-  </div>
+  </div></DiagnosticosLayout>
 }
