@@ -4,7 +4,7 @@ import { applyLabAction, laboratoryEvidence } from './laboratory.js'
 import { applyImagingAction, imagingConflict, imagingEvidence, imagingSchedule, validateScopedRequests } from './imaging.js'
 
 const ROLE_ACTIONS = Object.freeze({
-  RECEPCAO: Object.freeze(['create', 'scheduled']),
+  RECEPCAO: Object.freeze(['create', 'scheduled','confirm_documents']),
   COLETA: Object.freeze(['collect','dispatch']),
   TRIAGEM: Object.freeze(['received','receive_sample','accept_sample','reject_sample','prepare_study']),
   QUALIDADE: Object.freeze(['record_quality','check_study']),
@@ -79,6 +79,7 @@ export function advanceRequestItem(request, command, context, otherRequests = []
   if (!iso(command.at) || Date.parse(command.at) < Date.parse(request.createdAt)) fail('EVENTO_FORA_DE_ORDEM')
   const selected = request.items.find(item => item.id === command.itemId)
   if (!selected) fail('ITEM_NAO_ENCONTRADO')
+  if (command.next === 'received' && selected.reception?.documents === 'PENDENTE') fail('DOCUMENTOS_PENDENTES')
   if (command.next === 'scheduled') {
     const proposed=command.evidence??{}
     if(hasConflict(request, selected, proposed))fail('CONFLITO_AGENDA_PEDIDO')
@@ -112,4 +113,15 @@ export function recordImagingAction(request,command,context,otherRequests=[]) {
   const item=applyImagingAction(selected,request.id,{action:command.action,actor:context.actor,at:command.at,evidence:command.evidence})
   if(item.imaging.study&&(request.items.some(i=>i.id!==item.id&&i.imaging?.study?.ref===item.imaging.study.ref)||otherRequests.some(r=>r.items.some(i=>i.imaging?.study?.ref===item.imaging.study.ref))))fail('ESTUDO_DUPLICADO')
   return {...request,revision:request.revision+1,items:request.items.map(row=>row.id===item.id?item:row)}
+}
+
+export function confirmAttendanceDocuments(request,command,context) {
+  requireAccess(context,request,'confirm_documents')
+  if(request.simulated!==true||request.attendance?.simulated!==true||!Number.isSafeInteger(request.revision)||command?.expectedRevision!==request.revision)fail('REVISAO_CONCORRENTE')
+  if(!iso(command.at)||Date.parse(command.at)<Date.parse(request.createdAt)||command.confirmed!==true)fail('CONFERENCIA_INVALIDA')
+  const selected=request.items.find(i=>i.id===command.itemId)
+  if(!selected||!['requested','scheduled'].includes(selected.status)||selected.reception?.documents!=='PENDENTE')fail('CONFERENCIA_BLOQUEADA')
+  if(selected.events.some(e=>Date.parse(e.at)>Date.parse(command.at)))fail('EVENTO_FORA_DE_ORDEM')
+  const item={...selected,reception:{...selected.reception,documents:'CONFERIDO_DEMO',documentCheck:{actor:context.actor,at:command.at,simulated:true}}}
+  return {...request,revision:request.revision+1,items:request.items.map(i=>i.id===item.id?item:i)}
 }

@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { validateResults } from '../../../lib/diagnosticos/domain.js'
-import { createRequest, advanceRequestItem, quoteRequest, recordLabAction, recordImagingAction } from '../../../lib/diagnosticos/reception.js'
-import { DEMO_EXAMS, DEMO_PAYERS } from '../../../lib/diagnosticos/demo.js'
+import { advanceRequestItem, quoteRequest, recordLabAction, recordImagingAction, confirmAttendanceDocuments } from '../../../lib/diagnosticos/reception.js'
+import { DEMO_PAYERS } from '../../../lib/diagnosticos/demo.js'
 import { initializeCatalog, getReceptionCatalog } from '../../../lib/diagnosticos/catalog.js'
+import { createAttendance, summarizeAttendance, DEMO_PATIENTS, DEMO_REQUESTERS, PAYMENT_LABELS } from '../../../lib/diagnosticos/attendance.js'
+import AttendanceForm from './AttendanceForm.jsx'
 import CatalogEditor from './CatalogEditor.jsx'
 import ResultFields from './ResultFields.jsx'
 import LaboratoryPanel from './LaboratoryPanel.jsx'
@@ -22,9 +24,6 @@ export default function DiagnosticosSandbox() {
   const [catalogState,setCatalogState]=useState(()=>initializeCatalog(scope))
   const [tab,setTab]=useState('recepcao')
   const {catalog,mappings}=getReceptionCatalog(catalogState,context('RECEPCAO'))
-  const [examId, setExamId] = useState(DEMO_EXAMS[0].id)
-  const [payer, setPayer] = useState('PARTICULAR')
-  const [cart, setCart] = useState([])
   const [request, setRequest] = useState(null)
   const [archived,setArchived]=useState([])
   const [imageResource,setImageResource]=useState(DEMO_IMAGING_RESOURCES[0].id)
@@ -37,24 +36,23 @@ export default function DiagnosticosSandbox() {
   const quote = request ? quoteRequest(request,context('FATURAMENTO')) : null
   const allRequests=request?[request,...archived]:archived
   const risRows=imagingOverview(allRequests,context('RECEPCAO'))
-  function add() {
-    if (cart.some(i=>i.examId===examId)) { setError('Exame já incluído neste pedido.'); return }
-    setCart([...cart,{id:'item-'+examId,examId,payer:DEMO_PAYERS[payer]}]); setError('')
-  }
-  function start() {
+  const summary=summarizeAttendance(allRequests)
+  function start(form) {
     try {
-      const r=createRequest({...scope,id:'sandbox-'+crypto.randomUUID(),patientRef:'sandbox-patient',requesterRef:'sandbox-requester',serviceDate:'2026-12-21',at:new Date().toISOString(),items:cart},context('RECEPCAO'),catalog,mappings)
+      const r=createAttendance({...form,...scope,id:'sandbox-'+crypto.randomUUID(),at:new Date().toISOString()},context('RECEPCAO'),catalog,mappings)
       if(request)setArchived(old=>[...old,request])
       setRequest(r); setSelectedId(r.items[0].id); setSlotDate(''); setResults({}); setError(''); setConfirmed(false)
-    } catch(e) { setError(e.message) }
+      setTab('atendimentos')
+      return true
+    } catch(e) { setError(e.message); return false }
   }
   function select(id) { setSelectedId(id); setSlotDate(''); setResults({}); setConfirmed(false); setError('') }
   function openRequest(id,itemId) {
-    if(request?.id===id){select(itemId);setTab('recepcao');return}
+    if(request?.id===id){select(itemId);setTab('atendimentos');return}
     const other=archived.find(r=>r.id===id)
     if(!other)return
     setArchived(old=>[...old.filter(r=>r.id!==id),...(request?[request]:[])])
-    setRequest(other);select(itemId);setTab('recepcao')
+    setRequest(other);select(itemId);setTab('atendimentos')
   }
   function advance() {
     if(!order) return
@@ -86,41 +84,43 @@ export default function DiagnosticosSandbox() {
   const isSample=order?.exam.workflow==='sample'
   const specimen=isSample?currentSpecimen(order):null
   const labBlocked=isSample&&((order.status==='scheduled'&&specimen?.state!=='accepted')||(order.status==='received'&&specimen?.quality.at(-1)?.passed!==true))
+  const docsBlocked=order?.status==='scheduled'&&order.reception?.documents==='PENDENTE'
+  function confirmDocs(){try{setRequest(confirmAttendanceDocuments(request,{itemId:order.id,expectedRevision:request.revision,at:new Date().toISOString(),confirmed:true},context('RECEPCAO')));setError('')}catch(e){setError(e.message)}}
   const needsConfirm=order&&(order.status==='drafted'||(!isSample&&!isImage&&order.status==='received'))
   const fieldValue=(id,v)=>setResults(old=>({...old,[id]:v}))
-  return <div className="mx-auto max-w-6xl space-y-5 p-6">
-    <header><p className="text-sm font-semibold text-blue-700">Ambiente de desenvolvimento · dados sintéticos</p><h1 className="text-3xl font-bold">MedSync Diagnósticos</h1><p className="mt-2 text-sm">Monte um pedido com exames e pagadores distintos e simule o fluxo individual até revisão. Sem dados reais, persistência ou emissão de laudo.</p></header>
-    <nav className="flex gap-2" aria-label="Áreas do sandbox"><button className={buttonClass} aria-pressed={tab==='recepcao'} onClick={()=>setTab('recepcao')}>Recepção e resultados</button><button className={buttonClass} aria-pressed={tab==='catalogo'} onClick={()=>setTab('catalogo')}>Catálogo e modelos</button><button className={buttonClass} aria-pressed={tab==='ris'} onClick={()=>setTab('ris')}>Agenda e fila RIS</button></nav>
-    {tab==='catalogo'?<CatalogEditor state={catalogState} onChange={setCatalogState} context={context}/>:tab==='ris'?<section className="space-y-4 rounded-xl border bg-white p-5 text-gray-900"><h2 className="text-xl font-semibold">Agenda e fila de exames de imagem</h2><div className="grid gap-2 sm:grid-cols-3">{[['Agendados',risRows.filter(r=>r.startsAt).length],['Worklist local',risRows.filter(r=>r.worklistReady).length],['Laudos pendentes',risRows.filter(r=>r.reportPending).length]].map(([label,count])=><div className="rounded border p-3" key={label}><p className="text-sm">{label}</p><p className="text-xl font-semibold">{count}</p></div>)}</div><p className="text-sm">Pedidos em memória nesta unidade. Lista demonstrativa, sem serviço DICOM.</p>{risRows.length===0?<p className="text-sm text-gray-600">Nenhum exame de imagem foi incluído.</p>:<ul className="divide-y">{risRows.map(r=><li className="flex flex-wrap items-center justify-between gap-2 py-3" key={r.requestId+':'+r.itemId}><div><p className="font-medium">{r.exam} · {LABELS[r.state]}</p><p className="text-sm">{r.room??'Sem reserva'} · {r.startsAt??'Sem horário'}</p><p className="text-xs text-gray-600">{r.worklistReady?'Preparado para lista local':r.reportPending?'Laudo pendente':''}</p></div><button className={buttonClass} onClick={()=>openRequest(r.requestId,r.itemId)}>Abrir exame</button></li>)}</ul>}</section>:<>
-    <section className="space-y-3 rounded-xl border border-gray-200 bg-white p-5 text-gray-900">
-      <h2 className="text-lg font-semibold">Recepção e catálogo</h2>
-      <div className="grid gap-3 md:grid-cols-2">
-        <label>Exame<select className={fieldClass} value={examId} onChange={e=>setExamId(e.target.value)}>{catalog.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
-        <label>Modalidade<select className={fieldClass} value={payer} onChange={e=>setPayer(e.target.value)}>{Object.keys(DEMO_PAYERS).map(p=><option key={p}>{p}</option>)}</select></label>
-      </div>
-      <button className={buttonClass} onClick={add}>Adicionar exame</button>
-      {cart.length>0 && <ul className="divide-y">{cart.map(i=><li key={i.id} className="flex justify-between gap-3 py-2 text-sm"><span>{catalog.find(e=>e.id===i.examId)?.name} · {i.payer.type}</span><button type="button" className="text-red-700" onClick={()=>setCart(cart.filter(x=>x.id!==i.id))}>Remover</button></li>)}</ul>}
-      <button className={buttonClass} disabled={!cart.length} onClick={start}>Criar pedido simulado ({cart.length})</button>
+  return <div className="min-h-screen bg-slate-50 px-4 py-6 text-slate-900 sm:px-6">
+    <div className="mx-auto max-w-7xl space-y-5">
+    <header className="flex flex-wrap items-center justify-between gap-4">
+      <div><p className="text-xs font-semibold uppercase tracking-wider text-blue-700">MedSync / Diagnósticos</p><h1 className="mt-1 text-3xl font-bold tracking-tight">Central de Diagnósticos</h1><p className="mt-1 text-sm text-slate-600">Recepção, agenda, execução e resultados em uma única operação.</p></div>
+      <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">Ambiente de testes · dados fictícios</div>
+    </header>
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[['Atendimentos',summary.attendances],['Exames solicitados',summary.exams],['Documentos pendentes',summary.pending],['Exames revisados (demo)',summary.reviewed]].map(([label,count])=><div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm" key={label}><p className="text-xs font-medium text-slate-600">{label}</p><p className="mt-2 text-3xl font-semibold tabular-nums">{count}</p></div>)}</div>
+    <nav className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1.5 shadow-sm" aria-label="Áreas de Diagnósticos">{[['recepcao','Novo atendimento'],['atendimentos','Fila de atendimentos'],['ris','Agenda e fila RIS'],['catalogo','Catálogo e modelos']].map(([id,label])=><button key={id} type="button" className={'rounded-lg px-4 py-2.5 text-sm font-semibold '+(tab===id?'bg-blue-700 text-white':'text-slate-700 hover:bg-slate-100')} aria-pressed={tab===id} onClick={()=>{setTab(id);setError('')}}>{label}</button>)}</nav>
+    {error && <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-red-900">{error}</p>}
+    <div hidden={tab!=='recepcao'}><AttendanceForm catalog={catalog} onRegister={start}/></div>
+    {tab==='catalogo'?<CatalogEditor state={catalogState} onChange={setCatalogState} context={context}/>:tab==='ris'?<section className="space-y-4 rounded-xl border bg-white p-5 text-gray-900"><h2 className="text-xl font-semibold">Agenda e fila de exames de imagem</h2><div className="grid gap-2 sm:grid-cols-3">{[['Agendados',risRows.filter(r=>r.startsAt).length],['Worklist local',risRows.filter(r=>r.worklistReady).length],['Laudos pendentes',risRows.filter(r=>r.reportPending).length]].map(([label,count])=><div className="rounded border p-3" key={label}><p className="text-sm">{label}</p><p className="text-xl font-semibold">{count}</p></div>)}</div><p className="text-sm">Pedidos em memória nesta unidade. Lista demonstrativa, sem serviço DICOM.</p>{risRows.length===0?<p className="text-sm text-gray-600">Nenhum exame de imagem foi incluído.</p>:<ul className="divide-y">{risRows.map(r=><li className="flex flex-wrap items-center justify-between gap-2 py-3" key={r.requestId+':'+r.itemId}><div><p className="font-medium">{r.exam} · {LABELS[r.state]}</p><p className="text-sm">{r.room??'Sem reserva'} · {r.startsAt??'Sem horário'}</p><p className="text-xs text-gray-600">{r.worklistReady?'Preparado para lista local':r.reportPending?'Laudo pendente':''}</p></div><button className={buttonClass} onClick={()=>openRequest(r.requestId,r.itemId)}>Abrir exame</button></li>)}</ul>}</section>:tab==='atendimentos'?<>
+    <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-lg font-semibold">Fila de atendimentos</h2><p className="text-sm text-slate-500">Registros desta sessão de teste, sem persistência.</p></div><button className={buttonClass} onClick={()=>setTab('recepcao')}>+ Novo atendimento</button></div>
+      {!allRequests.length?<div className="rounded-lg border border-dashed border-slate-300 p-8 text-center text-sm text-slate-600">Nenhum atendimento registrado. Abra um novo atendimento para iniciar.</div>:<div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b bg-slate-50 text-xs text-slate-600"><tr>{['Atendimento / paciente','Data','Origem','Exames','Pendências','Ação'].map(c=><th key={c} className="px-3 py-3">{c}</th>)}</tr></thead><tbody>{allRequests.map(r=><tr key={r.id} className={'border-b '+(request?.id===r.id?'bg-blue-50':'')}><td className="px-3 py-3"><p className="font-medium">{DEMO_PATIENTS.find(p=>p.id===r.patientRef)?.name??r.patientRef}</p><p className="text-xs text-slate-500">{r.attendance?.patientRecord??'DEMO'} · {r.id.slice(-8)}</p></td><td className="px-3 py-3">{r.serviceDate}</td><td className="px-3 py-3">{r.attendance?.origin??'—'}</td><td className="px-3 py-3 tabular-nums">{r.items.length}</td><td className="px-3 py-3 tabular-nums">{r.items.filter(i=>i.reception?.documents==='PENDENTE').length}</td><td className="px-3 py-3"><button className="font-semibold text-blue-700 hover:underline" onClick={()=>openRequest(r.id,r.items[0].id)}>Abrir</button></td></tr>)}</tbody></table></div>}
     </section>
-    {archived.length>0&&<section className="rounded border bg-white p-3"><h2 className="font-semibold">Outros pedidos simulados</h2><div className="flex flex-wrap gap-2">{archived.map(r=><button key={r.id} className="rounded border px-3 py-2 text-sm text-blue-700" onClick={()=>openRequest(r.id,r.items[0].id)}>Abrir {r.items.length} exame(s) · {r.id.slice(-8)}</button>)}</div></section>}
-    {error && <p role="alert" className="rounded border border-red-300 bg-red-50 p-3 text-red-900">{error}</p>}
     {request && <section className="space-y-4 rounded-xl border border-gray-200 bg-white p-5 text-gray-900">
-      <h2 className="text-lg font-semibold">Resumo do pedido · revisão {request.revision}</h2>
+      <div><h2 className="text-lg font-semibold">{DEMO_PATIENTS.find(p=>p.id===request.patientRef)?.name??request.patientRef}</h2><p className="text-sm text-slate-600">Atendimento {request.id.slice(-8)} · Revisão {request.revision} · {request.attendance?.origin} · {request.attendance?.priority}</p><p className="text-sm text-slate-600">Solicitante: {DEMO_REQUESTERS.find(p=>p.id===request.requesterRef)?.name??request.requesterRef}</p></div>
       <div className="grid gap-2 md:grid-cols-3">{Object.keys(DEMO_PAYERS).map(p=><div key={p} className="rounded border p-3"><p className="text-xs text-gray-600">{p} · {quote[p].quantity} exame(s)</p><p className="text-lg font-semibold">{money(quote[p].estimatedCents)}</p></div>)}</div>
       <p className="text-sm text-gray-600">Valores fictícios, estimados e não recebidos. Não constituem cobrança real.</p>
-      <div className="grid gap-2 md:grid-cols-2">{request.items.map(i=><button type="button" aria-pressed={i.id===selectedId} key={i.id} className={'rounded border p-3 text-left '+(i.id===selectedId?'border-blue-500 bg-blue-50':'border-gray-200')} onClick={()=>select(i.id)}><span className="block font-medium">{i.exam.name}</span><span className="text-sm">{i.payer.type} · {LABELS[i.status]}</span></button>)}</div>
+      <div className="grid gap-2 md:grid-cols-2">{request.items.map(i=><button type="button" aria-pressed={i.id===selectedId} key={i.id} className={'rounded border p-3 text-left '+(i.id===selectedId?'border-blue-500 bg-blue-50':'border-gray-200')} onClick={()=>select(i.id)}><span className="block font-medium">{i.exam.name}</span><span className="text-sm">{PAYMENT_LABELS[i.payer.type]} · {LABELS[i.status]}</span></button>)}</div>
     </section>}
     {order && <section className="space-y-4 rounded-xl border border-gray-200 bg-white p-5 text-gray-900">
       <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-semibold">{order.exam.name}</h2><span className="rounded bg-blue-100 px-3 py-1 text-blue-900">{LABELS[order.status]}</span></div>
-      <p className="text-sm">{order.payer.type} · {order.exam.specialty} · Modelo v{order.exam.template.version}</p>
+      <p className="text-sm">{PAYMENT_LABELS[order.payer.type]} · {order.exam.specialty} · Modelo v{order.exam.template.version}</p>{order.reception&&<div className="rounded-lg bg-slate-50 p-3 text-sm"><span className="font-semibold">{order.reception.coverage.label}</span> · {order.reception.coverage.reference} · {order.reception.documents==='PENDENTE'?'Documentos pendentes':'Documentos conferidos (demo)'}{order.reception.documents==='PENDENTE'&&['requested','scheduled'].includes(order.status)&&<div className="mt-2"><button type="button" className="rounded border border-blue-300 bg-white px-3 py-2 text-sm font-semibold text-blue-800" onClick={confirmDocs}>Conferir documentação fictícia</button><p className="mt-1 text-xs text-slate-500">Necessário antes da recepção/triagem. Não é autorização clínica ou financeira.</p></div>}</div>}}
       <ol className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">{Object.entries(LABELS).map(([k,label],i)=><li className={'rounded border p-2 text-sm '+(i<=order.events.length?'border-blue-300 bg-blue-50':'border-gray-200')} key={k}>{label}</li>)}</ol>
       {order.status==='requested'&&<div className="grid gap-3 rounded border p-3 md:grid-cols-2">{isImage&&<label>Equipamento / sala<select className={fieldClass} value={imageResource} onChange={e=>setImageResource(e.target.value)}>{DEMO_IMAGING_RESOURCES.map(r=><option value={r.id} key={r.id}>{r.name} · {r.room}</option>)}</select></label>}<label>Horário local (opcional)<input type="datetime-local" className={fieldClass} value={slotDate} onChange={e=>setSlotDate(e.target.value)}/></label><p className="text-xs text-gray-600">Reserva demonstrativa de 30 minutos. Sem horário informado, será usada a sequência automática do pedido.</p></div>}
       {isImage&&order.status!=='requested'&&<ImagingPanel key={request.id+order.id} item={order} requestId={request.id} onAction={imageAction}/>}
       {isSample&&order.status!=='requested'&&<LaboratoryPanel key={request.id+order.id} item={order} onAction={labAction}/>}
       {order.status==='executed' && <div className="space-y-3"><h3 className="font-semibold">Formulário dinâmico demonstrativo</h3><ResultFields fields={order.exam.template.fields} values={results} onChange={fieldValue}/><p className="text-sm">{validateResults(order.exam.template,results).length} campo(s) pendente(s) ou inválido(s)</p></div>}
       {needsConfirm && <label className="flex items-center gap-2"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>{order.status==='received'?'Controle simulado aprovado':'Revisão simulada sem pendência crítica'}</label>}
-      {NEXT[order.status] ? <button className={buttonClass} onClick={advance} disabled={Boolean(labBlocked||imageBlocked||(needsConfirm&&!confirmed))}>Avançar para {LABELS[NEXT[order.status]]} · {ROLES[NEXT[order.status]]}</button> : <p className="rounded bg-amber-50 p-3 font-medium text-amber-900">Fim da simulação. Assinatura, liberação clínica, faturamento real e transmissão bloqueados.</p>}
+      {NEXT[order.status] ? <button className={buttonClass} onClick={advance} disabled={Boolean(docsBlocked||labBlocked||imageBlocked||(needsConfirm&&!confirmed))}>Avançar para {LABELS[NEXT[order.status]]} · {ROLES[NEXT[order.status]]}</button> : <p className="rounded bg-amber-50 p-3 font-medium text-amber-900">Fim da simulação. Assinatura, liberação clínica, faturamento real e transmissão bloqueados.</p>}
       <h3 className="font-semibold">Rastreabilidade</h3><ul className="space-y-1 text-sm">{order.events.map((e,i)=><li className="border-b py-2" key={i}>{LABELS[e.from]} → {LABELS[e.to]} · {e.actor} · {e.at}</li>)}</ul>
-    </section>}</>}
+    </section>}</>:null}
+    </div>
   </div>
 }
