@@ -86,5 +86,53 @@ do $$begin
  if not exists(select 1 from public.clinica_guia_eventos where created_by='00000000-0000-0000-0000-000000000002' and dados->>'situacao'='revisado') then raise exception 'autor não registrado';end if;
  if has_function_privilege('anon','public.clinica_registrar_tratamento_auditoria(uuid,uuid,uuid,text,uuid,text)','EXECUTE') then raise exception 'anon tem acesso';end if;
 end$$;
+-- Upgrade on a populated synthetic trail, exercising both API versions.
+\ir ../../supabase/migrations/20261221141500_clinica_auditoria_prazo_interno.sql
+create function public.test_auditoria_prazo(p_esperado uuid,p_prazo date,p_situacao text default 'em_tratamento')
+returns uuid language sql security invoker as $$
+ select public.clinica_registrar_tratamento_auditoria_v2('00000000-0000-0000-0000-000000000011','00000000-0000-0000-0000-000000000031',p_esperado,p_situacao,'00000000-0000-0000-0000-000000000002','Prazo teste',p_prazo)
+$$;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+do $$declare v uuid;c jsonb;begin
+ v:=(public.test_auditoria_contexto()#>>'{atual,id}')::uuid;
+ begin perform public.test_auditoria_prazo(v,date '2200-01-01');raise exception 'aceitou data inválida';exception when others then if sqlerrm<>'PRAZO_AUDITORIA_INVALIDO' then raise;end if;end;
+ v:=public.test_auditoria_prazo(v,date '2026-12-30');
+ c:=public.test_auditoria_contexto();
+ if c#>>'{atual,dados,prazo_ate}' is distinct from '2026-12-30' then raise exception 'prazo não registrado';end if;
+ if (select prazo_ate from public.clinica_auditoria_tratamentos_resumo_v2('00000000-0000-0000-0000-000000000011',array['00000000-0000-0000-0000-000000000031']::uuid[])) is distinct from '2026-12-30' then raise exception 'resumo v2 incorreto';end if;
+ begin perform public.test_auditoria_prazo(null,date '2026-12-31');raise exception 'aceitou concorrência';exception when serialization_failure then null;end;
+end$$;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);
+do $$declare v uuid;c jsonb;begin
+ v:=(public.test_auditoria_contexto()#>>'{atual,id}')::uuid;
+ begin perform public.test_auditoria_prazo(v,date '2027-01-01');raise exception 'responsável mudou prazo';exception when insufficient_privilege then null;end;
+ begin perform public.test_auditoria_prazo(v,null);raise exception 'responsável removeu prazo';exception when insufficient_privilege then null;end;
+ -- Cliente anterior à migração mantém a data.
+ v:=public.test_auditoria_salvar(v,'aguardando','00000000-0000-0000-0000-000000000002');
+ if public.test_auditoria_contexto()#>>'{atual,dados,prazo_ate}' is distinct from '2026-12-30' then raise exception 'legado apagou prazo';end if;
+ v:=public.test_auditoria_prazo(v,date '2026-12-30','revisado');
+ if public.test_auditoria_contexto()#>>'{atual,dados,prazo_ate}' is distinct from '2026-12-30' then raise exception 'revisão apagou prazo';end if;
+end$$;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000004',true);
+do $$begin
+ begin perform public.test_auditoria_prazo(null,date '2026-12-30');raise exception 'outro tenant escreveu prazo';exception when insufficient_privilege then null;end;
+ begin perform public.clinica_auditoria_tratamentos_resumo_v2('00000000-0000-0000-0000-000000000011',array['00000000-0000-0000-0000-000000000031']::uuid[]);raise exception 'outro tenant consultou prazo';exception when insufficient_privilege then null;end;
+end$$;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+do $$declare v uuid;c jsonb;begin
+ v:=(public.test_auditoria_contexto()#>>'{atual,id}')::uuid;
+ v:=public.test_auditoria_prazo(v,null,'pendente');
+ c:=public.test_auditoria_contexto();
+ if c#>>'{atual,dados,prazo_ate}' is not null or c#>>'{atual,dados,prazo_anterior}' is distinct from '2026-12-30' then raise exception 'remoção sem histórico';end if;
+ if jsonb_array_length(c->'historico')<>6 then raise exception 'histórico inesperado';end if;
+end$$;
+reset role;
+do $$begin
+ if has_function_privilege('anon','public.clinica_registrar_tratamento_auditoria_v2(uuid,uuid,uuid,text,uuid,text,date)','execute') or
+ has_function_privilege('anon','clinica_auditoria_privado.registrar_tratamento(uuid,uuid,uuid,text,uuid,text,date,boolean)','execute') then raise exception 'grants inseguros';end if;
+ if (select valor_total from public.clinica_guias_tiss where id='00000000-0000-0000-0000-000000000031')<>100 or
+ (select count(*) from public.clinica_guia_eventos)<>6 then raise exception 'guias ou histórico alterados';end if;
+end$$;
 rollback;
 select 'OK: tratamento, histórico, isolamento, concorrência e guia preservada' as resultado;
