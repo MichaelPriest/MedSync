@@ -26,6 +26,7 @@ import { supabase } from '../../../lib/supabase/client'
 import { ClinicDrawer, ClinicModal, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
 import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
 import CentralAuditoriaPreFaturamento from '../../../components/clinica/CentralAuditoriaPreFaturamento'
+import CentralFechamentoClinica from '../../../components/clinica/CentralFechamentoClinica'
 import { TISS_OUTRAS_DESPESAS_CATEGORIAS, TISS_UNIDADES_MEDIDA } from '../../../data/clinicaTissCatalogs'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
@@ -939,6 +940,7 @@ export default function FaturamentoClinicaTiss() {
         items={[
           { value:'guias', label:'Guias para faturamento', icon:FileText, count:stats.total },
           { value:'auditoria', label:'Auditoria pré-faturamento', icon:ShieldCheck },
+          { value:'fechamento', label:'Fechamento de competência', icon:FileCheck2 },
           { value:'lotes', label:'Lotes TISS', icon:Layers3, count:lotes.length },
           { value:'historico', label:'Histórico de envios', icon:History },
           { value:'rejeicoes', label:'Rejeições e glosas', icon:XCircle },
@@ -953,6 +955,7 @@ export default function FaturamentoClinicaTiss() {
             tenantId={tenantAtual?.id} unidadeId={unidadeAtual?.id || null} pacienteId={pacienteQuery || null}
             onAbrirGuia={(g,aba)=>{setSelecionada(g);setEditorTab(aba);setBuscaLancamento('');setFiltroDespesa('todos');setTab('guias');setGuiaAberta(true)}}
           />}
+          {tab === 'fechamento' && <CentralFechamentoClinica key={[tenantAtual?.id,unidadeAtual?.id,pacienteQuery].join(':')} tenantId={tenantAtual?.id} unidadeId={unidadeAtual?.id || null} pacienteId={pacienteQuery || null}/>}
           {tab === 'lotes' && (
             <div>
               <div className="flex items-center justify-between border-b border-slate-100 p-4">
