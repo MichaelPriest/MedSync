@@ -1,8 +1,9 @@
+import { diagnosticsFieldClass, diagnosticsPrimaryButtonClass } from './DiagnosticsUI.jsx'
 import { useState } from 'react'
 import { syntheticManifest } from '../../../lib/diagnosticos/pacs.js'
 
-const css='rounded border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900'
-const button='rounded bg-blue-700 px-3 py-2 text-sm font-medium text-white disabled:opacity-40'
+const css=diagnosticsFieldClass
+const button=diagnosticsPrimaryButtonClass
 const labels={prepare_study:'Preparo e segurança',acquire_study:'Aquisição',attach_manifest:'Vínculo PACS simulado',check_study:'Verificação técnica'}
 export default function ImagingPanel({item,requestId,onAction}) {
   const [identity,setIdentity]=useState(false)
@@ -18,7 +19,7 @@ export default function ImagingPanel({item,requestId,onAction}) {
   const ref='DEMO-STUDY:'+encodeURIComponent(requestId)+':'+encodeURIComponent(item.id)
   const checkRef='DEMO-CHECK-'+((state?.checks?.length??0)+1)
   function act(action,role,evidence){onAction(action,role,{accession,...evidence});setIdentity(false);setPrep(false);setSafety(false);setPending(false);setCorrected(false)}
-  return <section className="space-y-3 rounded border border-sky-200 bg-sky-50 p-4 text-gray-900">
+  return <section className="space-y-3 rounded-2xl border border-sky-100 bg-sky-50 p-4 text-gray-900">
     <div className="flex flex-wrap justify-between gap-2"><h3 className="font-semibold">RIS · estudo de imagem</h3><span className="text-xs">Simulação sem imagens reais</span></div>
     <p className="text-sm">{slot?.modality} · {slot?.room} · {slot?.resource}</p>
     <div className="rounded border bg-white p-3"><p className="text-xs text-gray-500">Identificador demonstrativo do pedido de imagem</p><p className="break-all font-mono text-sm">{accession}</p><p className="text-xs">Não é accession clínico nem UID DICOM válido.</p></div>

@@ -19,3 +19,6 @@ Cada item possui rota interna navegável no histórico e seletor ativo. A sideba
 6. Garantir que builds de produção não habilitam as rotas. Sem pacientes, laudos ou transmissões reais.
 
 Pendentes antes da liberação: autorização granular por produto/setor no servidor e por unidade, seleção de unidade habilitada, banco isolado, bancadas e agenda especializada por setor, PACS/visualizador real homologado, portal e produção financeira. Não confundir a presença do menu com conclusão do setor.
+
+## Identidade visual MedSync
+Sidebar e cabeçalho próprios seguem os padrões existentes de Clínica/Conciliação: fundo branco, logo MedSync, azul/índigo, item ativo com faixa lateral, ícones MedSync, tema salvo, busca de áreas internas e unidade demonstrativa. O adaptador visual DiagnosticsUI reaproveita ClinicPage, ClinicPageHeader, ClinicMetricCard, ClinicPanel e classes de campos/botões do design existente. Não importa serviços clínicos nem AppHeader/AppSidebar; nenhuma operação de outro produto é carregada pelo layout. O dashboard concentra os KPIs na visão geral, e o formulário utiliza painéis comuns. A unidade mostrada é fictícia e não é um seletor de unidade de produção.

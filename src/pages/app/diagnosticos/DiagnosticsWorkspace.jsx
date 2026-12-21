@@ -1,10 +1,11 @@
+import { diagnosticsCardClass } from './DiagnosticsUI.jsx'
 import { ArrowRight, ClipboardList, CalendarDays, FileText } from 'lucide-react'
 import { diagnosticsWorkspaceRows } from '../../../lib/diagnosticos/navigation.js'
 import { DEMO_PATIENTS, PAYMENT_LABELS } from '../../../lib/diagnosticos/attendance.js'
 import { quoteRequest } from '../../../lib/diagnosticos/reception.js'
 
 const states={requested:'Pedido',scheduled:'Agendado',received:'Recepção / triagem',executed:'Executado',drafted:'Rascunho',reviewed:'Revisão simulada'}
-const card='rounded-xl border border-slate-200 bg-white p-5 shadow-sm'
+const card=diagnosticsCardClass
 const money=cents=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(cents/100)
 export function DiagnosticsOverview({requests,summary,onNavigate}){
   const statusCounts=Object.keys(states).map(id=>({id,label:states[id],count:requests.reduce((total,r)=>total+r.items.filter(i=>i.status===id).length,0)}))

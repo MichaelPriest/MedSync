@@ -1,4 +1,5 @@
-const control='w-full rounded border border-gray-300 bg-white p-2 text-gray-900'
+import { diagnosticsFieldClass } from './DiagnosticsUI.jsx'
+const control=diagnosticsFieldClass
 export default function ResultFields({fields,values,onChange}) {
   return <div className="space-y-3">{fields.map(f=><fieldset className="space-y-1" key={f.id}>
     <label className="block text-sm font-medium" htmlFor={'result-'+f.id}>{f.label}{f.required?' *':''}{f.unit?' ('+f.unit+')':''}</label>

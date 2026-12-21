@@ -1,11 +1,12 @@
+import { diagnosticsFieldClass, diagnosticsPrimaryButtonClass, diagnosticsSecondaryButtonClass } from './DiagnosticsUI.jsx'
 import { useState } from 'react'
 import { FIELD_TYPES, SPECIALTIES } from '../../../lib/diagnosticos/domain.js'
 import { approveCatalogDraft, listCatalog, saveCatalogDraft } from '../../../lib/diagnosticos/catalog.js'
 import ResultFields from './ResultFields.jsx'
 
-const fieldClass='w-full rounded border border-gray-300 bg-white p-2 text-gray-900'
-const button='rounded border border-gray-300 px-3 py-2 text-sm font-medium'
-const primary='rounded bg-blue-700 px-3 py-2 font-medium text-white'
+const fieldClass=diagnosticsFieldClass
+const button=diagnosticsSecondaryButtonClass
+const primary=diagnosticsPrimaryButtonClass
 const TYPES={text:'Texto curto',textarea:'Texto longo',number:'Número',choice:'Seleção única',multichoice:'Seleção múltipla',boolean:'Sim / Não'}
 const initial=()=>({id:'',name:'',specialty:'LIS',workflow:'sample',fields:[{id:'campo1',label:'',type:'text',required:true}],prices:{PARTICULAR:1000,CONVENIO:1000,SUS:1000}})
 export default function CatalogEditor({state,onChange,context}) {
@@ -34,7 +35,7 @@ export default function CatalogEditor({state,onChange,context}) {
   function updateField(index,values){patch({fields:draft.fields.map((f,i)=>i===index?{...f,...values}:f)})}
   function move(index,delta){const fields=[...draft.fields];const other=index+delta;if(other<0||other>=fields.length)return;[fields[index],fields[other]]=[fields[other],fields[index]];patch({fields})}
   function addField(){let n=1;while(draft.fields.some(f=>f.id==='campo'+n))n++;patch({fields:[...draft.fields,{id:'campo'+n,label:'',type:'text',required:true}]})}
-  return <section className="space-y-4 rounded-xl border border-gray-200 bg-white p-5 text-gray-900">
+  return <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 text-gray-900">
     <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-xl font-semibold">Catálogo e editor de modelos</h2><button className={button} onClick={reset}>Novo exame</button></div>
     <p className="text-sm text-gray-600">Somente configurações fictícias. Não cadastre parâmetros clínicos reais. A aprovação aqui é uma simulação, não assinatura profissional.</p>
     <div className="grid gap-5 lg:grid-cols-3">
@@ -58,7 +59,7 @@ export default function CatalogEditor({state,onChange,context}) {
         <button className={primary} onClick={save}>Salvar rascunho</button>
         {error&&<p role="alert" className="rounded bg-red-50 p-2 text-sm text-red-900">{error}</p>}
         {message&&<p role="status" className="rounded bg-blue-50 p-2 text-sm text-blue-900">{message}</p>}
-        <div className="space-y-3 rounded border border-blue-200 bg-blue-50 p-4"><h3 className="font-semibold">Prévia interativa do formulário</h3><ResultFields fields={draft.fields.filter((f,i,a)=>f.id&&a.findIndex(x=>x.id===f.id)===i)} values={preview} onChange={(id,v)=>setPreview(old=>({...old,[id]:v}))}/><p className="text-xs text-gray-600">Prévia sem laudo ou resultado persistido.</p></div>
+        <div className="space-y-3 rounded-2xl border border-blue-100 bg-blue-50 p-4"><h3 className="font-semibold">Prévia interativa do formulário</h3><ResultFields fields={draft.fields.filter((f,i,a)=>f.id&&a.findIndex(x=>x.id===f.id)===i)} values={preview} onChange={(id,v)=>setPreview(old=>({...old,[id]:v}))}/><p className="text-xs text-gray-600">Prévia sem laudo ou resultado persistido.</p></div>
       </div>
     </div>
   </section>

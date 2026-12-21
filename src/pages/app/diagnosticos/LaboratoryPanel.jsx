@@ -1,10 +1,11 @@
+import { diagnosticsFieldClass, diagnosticsPrimaryButtonClass } from './DiagnosticsUI.jsx'
 import { useState } from 'react'
 import { currentSpecimen, sampleLabel } from '../../../lib/diagnosticos/laboratory.js'
 
 const labels={collected:'Coletada',in_transit:'Em transporte',received:'Recebida',accepted:'Aceita',rejected:'Rejeitada'}
 const events={collect:'Coleta',dispatch:'Expedição',receive_sample:'Recebimento',accept_sample:'Aceite',reject_sample:'Rejeição',assign_bench:'Bancada',record_quality:'Controle de qualidade'}
-const control='rounded border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900'
-const button='rounded bg-blue-700 px-3 py-2 text-sm font-medium text-white disabled:opacity-40'
+const control=diagnosticsFieldClass
+const button=diagnosticsPrimaryButtonClass
 export default function LaboratoryPanel({item,onAction}) {
   const [material,setMaterial]=useState('Material demonstrativo A')
   const [container,setContainer]=useState('Recipiente demonstrativo A')
@@ -17,7 +18,7 @@ export default function LaboratoryPanel({item,onAction}) {
   function action(name,role,evidence){onAction(name,role,evidence);setChecked(false);setCorrective(false)}
   const sampleEvidence={sampleId:sample?.id}
   const qualityRef='DEMO-CQ-'+(sample?.attempt??0)+'-'+((sample?.quality.length??0)+1)
-  return <section className="space-y-4 rounded border border-blue-200 bg-blue-50 p-4 text-gray-900">
+  return <section className="space-y-4 rounded-2xl border border-blue-100 bg-blue-50 p-4 text-gray-900">
     <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Central laboratorial · coleta e bancada</h3><span className="rounded bg-white px-2 py-1 text-xs">{sample?labels[sample.state]:'Sem amostra'}</span></div>
     <p className="text-xs">Fluxo exclusivamente fictício: não define recipientes, condições de transporte ou critérios de aceite clínicos.</p>
     {item.status==='scheduled'&&(!sample||sample.state==='rejected')&&<div className="space-y-2 rounded bg-white p-3">
