@@ -1,0 +1,11 @@
+const control='w-full rounded border border-gray-300 bg-white p-2 text-gray-900'
+export default function ResultFields({fields,values,onChange}) {
+  return <div className="space-y-3">{fields.map(f=><fieldset className="space-y-1" key={f.id}>
+    <label className="block text-sm font-medium" htmlFor={'result-'+f.id}>{f.label}{f.required?' *':''}{f.unit?' ('+f.unit+')':''}</label>
+    {f.type==='textarea'?<textarea id={'result-'+f.id} className={control} rows={3} value={values[f.id]??''} onChange={e=>onChange(f.id,e.target.value)}/>
+      :f.type==='choice'?<select id={'result-'+f.id} className={control} value={values[f.id]??''} onChange={e=>onChange(f.id,e.target.value)}><option value="">Selecione</option>{f.options?.map((o,i)=><option key={i}>{o}</option>)}</select>
+      :f.type==='multichoice'?<div id={'result-'+f.id} className="space-y-1" role="group" aria-label={f.label}>{f.options?.map((o,i)=><label className="flex items-center gap-2 text-sm" key={i}><input type="checkbox" checked={(values[f.id]??[]).includes(o)} onChange={e=>onChange(f.id,e.target.checked?[...(values[f.id]??[]),o]:(values[f.id]??[]).filter(v=>v!==o))}/>{o}</label>)}</div>
+      :f.type==='boolean'?<select id={'result-'+f.id} className={control} value={values[f.id]===undefined?'':String(values[f.id])} onChange={e=>onChange(f.id,e.target.value===''?undefined:e.target.value==='true')}><option value="">Selecione</option><option value="true">Sim</option><option value="false">Não</option></select>
+      :<input id={'result-'+f.id} className={control} type={f.type==='number'?'number':'text'} step={f.type==='number'?'any':undefined} value={values[f.id]??''} onChange={e=>onChange(f.id,f.type==='number'&&e.target.value!==''?Number(e.target.value):e.target.value)}/>}
+  </fieldset>)}</div>
+}

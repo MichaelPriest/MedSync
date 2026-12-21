@@ -1,7 +1,7 @@
 // Experimental, pure domain. No storage, network, clinical release or billing side effects.
 export const SPECIALTIES = Object.freeze(['LIS', 'RIS', 'PATOLOGIA', 'CARDIOLOGIA', 'METODOS_GRAFICOS', 'ENDOSCOPIA', 'ESPECIALIZADOS'])
 export const PAYERS = Object.freeze(['PARTICULAR', 'CONVENIO', 'SUS'])
-const FIELD_TYPES = ['text', 'number', 'choice', 'boolean']
+export const FIELD_TYPES = Object.freeze(['text', 'textarea', 'number', 'choice', 'multichoice', 'boolean'])
 const INSTRUMENTS = ['BPA-I', 'BPA-C', 'APAC']
 const fail = (code) => { throw new Error(code) }
 const validText = (v) => typeof v === 'string' && v.trim().length > 0
@@ -16,7 +16,8 @@ export function validateTemplate(template) {
   const ids = new Set()
   for (const field of template.fields) {
     if (!field || !key(field.id) || ids.has(field.id) || !validText(field.label) || !FIELD_TYPES.includes(field.type) || (field.required !== undefined && typeof field.required !== 'boolean')) fail('CAMPO_INVALIDO')
-    if (field.type === 'choice' && (!Array.isArray(field.options) || !field.options.length || !field.options.every(validText) || new Set(field.options).size !== field.options.length)) fail('OPCOES_INVALIDAS')
+    if (['choice','multichoice'].includes(field.type) && (!Array.isArray(field.options) || !field.options.length || !field.options.every(validText) || new Set(field.options).size !== field.options.length)) fail('OPCOES_INVALIDAS')
+    if (field.unit !== undefined && (field.type !== 'number' || !validText(field.unit) || field.unit.length > 40)) fail('UNIDADE_INVALIDA')
     ids.add(field.id)
   }
   return template
@@ -30,13 +31,15 @@ export function validateResults(template, results) {
   }
   for (const field of template.fields) {
     const value = Object.hasOwn(results, field.id) ? results[field.id] : undefined
-    if (value === undefined || value === null || (typeof value === 'string' && !value.trim())) {
+    if (value === undefined || value === null || (typeof value === 'string' && !value.trim()) || (field.type === 'multichoice' && Array.isArray(value) && !value.length)) {
       if (field.required) errors.push({ id: field.id, code: 'OBRIGATORIO' })
       continue
     }
-    const valid = field.type === 'text' ? validText(value)
+    const valid = ['text','textarea'].includes(field.type) ? validText(value)
       : field.type === 'number' ? typeof value === 'number' && Number.isFinite(value)
-        : field.type === 'boolean' ? typeof value === 'boolean' : field.options.includes(value)
+        : field.type === 'boolean' ? typeof value === 'boolean'
+          : field.type === 'multichoice' ? Array.isArray(value) && new Set(value).size === value.length && value.every(v => field.options.includes(v))
+            : field.options.includes(value)
     if (!valid) errors.push({ id: field.id, code: 'TIPO_INVALIDO' })
   }
   return errors
@@ -57,7 +60,7 @@ export function resolveBilling(examId, payer, serviceDate, mappings) {
   if (!validText(m.code) || !Number.isSafeInteger(m.priceCents) || m.priceCents < 0 || !validText(m.version)) fail('MAPEAMENTO_INVALIDO')
   if (m.type === 'SUS' && (!/^\d{10}$/.test(m.code) || !INSTRUMENTS.includes(m.instrument))) fail('SIGTAP_INSTRUMENTO_INVALIDO')
   if (m.type === 'CONVENIO' && (!/^\d{8}$/.test(m.code) || !validText(m.contractId) || m.contractId !== payer.contractId)) fail('CONTRATO_INVALIDO')
-  return { ...m, simulated: true }
+  return { ...structuredClone(m), simulated: true }
 }
 const NEXT = Object.freeze({
   requested: 'scheduled', scheduled: 'received', received: 'executed', executed: 'drafted', drafted: 'reviewed',

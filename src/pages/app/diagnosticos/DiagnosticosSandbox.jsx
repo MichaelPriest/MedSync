@@ -1,7 +1,10 @@
 import { useState } from 'react'
 import { validateResults } from '../../../lib/diagnosticos/domain.js'
 import { createRequest, advanceRequestItem, quoteRequest } from '../../../lib/diagnosticos/reception.js'
-import { DEMO_EXAMS, DEMO_MAPPINGS, DEMO_PAYERS } from '../../../lib/diagnosticos/demo.js'
+import { DEMO_EXAMS, DEMO_PAYERS } from '../../../lib/diagnosticos/demo.js'
+import { initializeCatalog, getReceptionCatalog } from '../../../lib/diagnosticos/catalog.js'
+import CatalogEditor from './CatalogEditor.jsx'
+import ResultFields from './ResultFields.jsx'
 
 const LABELS = { requested: 'Pedido', scheduled: 'Agendado', received: 'Recepção / triagem', executed: 'Executado', drafted: 'Rascunho', reviewed: 'Revisão simulada' }
 const NEXT = { requested: 'scheduled', scheduled: 'received', received: 'executed', executed: 'drafted', drafted: 'reviewed' }
@@ -12,6 +15,9 @@ const scope = { tenantId: 'sandbox-tenant', unitId: 'sandbox-unit' }
 const context = role => ({ tenantId:scope.tenantId, unitIds:[scope.unitId], actor:'sandbox-'+role, roles:[role], simulated:true, active:true, enabled:true })
 const money = cents => new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(cents/100)
 export default function DiagnosticosSandbox() {
+  const [catalogState,setCatalogState]=useState(()=>initializeCatalog(scope))
+  const [tab,setTab]=useState('recepcao')
+  const {catalog,mappings}=getReceptionCatalog(catalogState,context('RECEPCAO'))
   const [examId, setExamId] = useState(DEMO_EXAMS[0].id)
   const [payer, setPayer] = useState('PARTICULAR')
   const [cart, setCart] = useState([])
@@ -28,7 +34,7 @@ export default function DiagnosticosSandbox() {
   }
   function start() {
     try {
-      const r=createRequest({...scope,id:'sandbox-order',patientRef:'sandbox-patient',requesterRef:'sandbox-requester',serviceDate:'2026-12-21',at:new Date().toISOString(),items:cart},context('RECEPCAO'),DEMO_EXAMS,DEMO_MAPPINGS)
+      const r=createRequest({...scope,id:'sandbox-order',patientRef:'sandbox-patient',requesterRef:'sandbox-requester',serviceDate:'2026-12-21',at:new Date().toISOString(),items:cart},context('RECEPCAO'),catalog,mappings)
       setRequest(r); setSelectedId(r.items[0].id); setResults({}); setError(''); setConfirmed(false)
     } catch(e) { setError(e.message) }
   }
@@ -52,14 +58,16 @@ export default function DiagnosticosSandbox() {
   const fieldValue=(id,v)=>setResults(old=>({...old,[id]:v}))
   return <div className="mx-auto max-w-6xl space-y-5 p-6">
     <header><p className="text-sm font-semibold text-blue-700">Ambiente de desenvolvimento · dados sintéticos</p><h1 className="text-3xl font-bold">MedSync Diagnósticos</h1><p className="mt-2 text-sm">Monte um pedido com exames e pagadores distintos e simule o fluxo individual até revisão. Sem dados reais, persistência ou emissão de laudo.</p></header>
+    <nav className="flex gap-2" aria-label="Áreas do sandbox"><button className={buttonClass} aria-pressed={tab==='recepcao'} onClick={()=>setTab('recepcao')}>Recepção e resultados</button><button className={buttonClass} aria-pressed={tab==='catalogo'} onClick={()=>setTab('catalogo')}>Catálogo e modelos</button></nav>
+    {tab==='catalogo'?<CatalogEditor state={catalogState} onChange={setCatalogState} context={context}/>:<>
     <section className="space-y-3 rounded-xl border border-gray-200 bg-white p-5 text-gray-900">
       <h2 className="text-lg font-semibold">Recepção e catálogo</h2>
       <div className="grid gap-3 md:grid-cols-2">
-        <label>Exame<select className={fieldClass} value={examId} onChange={e=>setExamId(e.target.value)}>{DEMO_EXAMS.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
+        <label>Exame<select className={fieldClass} value={examId} onChange={e=>setExamId(e.target.value)}>{catalog.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
         <label>Modalidade<select className={fieldClass} value={payer} onChange={e=>setPayer(e.target.value)}>{Object.keys(DEMO_PAYERS).map(p=><option key={p}>{p}</option>)}</select></label>
       </div>
       <button className={buttonClass} onClick={add}>Adicionar exame</button>
-      {cart.length>0 && <ul className="divide-y">{cart.map(i=><li key={i.id} className="flex justify-between gap-3 py-2 text-sm"><span>{DEMO_EXAMS.find(e=>e.id===i.examId)?.name} · {i.payer.type}</span><button type="button" className="text-red-700" onClick={()=>setCart(cart.filter(x=>x.id!==i.id))}>Remover</button></li>)}</ul>}
+      {cart.length>0 && <ul className="divide-y">{cart.map(i=><li key={i.id} className="flex justify-between gap-3 py-2 text-sm"><span>{catalog.find(e=>e.id===i.examId)?.name} · {i.payer.type}</span><button type="button" className="text-red-700" onClick={()=>setCart(cart.filter(x=>x.id!==i.id))}>Remover</button></li>)}</ul>}
       <button className={buttonClass} disabled={!cart.length} onClick={start}>Criar pedido simulado ({cart.length})</button>
     </section>
     {error && <p role="alert" className="rounded border border-red-300 bg-red-50 p-3 text-red-900">{error}</p>}
@@ -73,10 +81,10 @@ export default function DiagnosticosSandbox() {
       <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-semibold">{order.exam.name}</h2><span className="rounded bg-blue-100 px-3 py-1 text-blue-900">{LABELS[order.status]}</span></div>
       <p className="text-sm">{order.payer.type} · {order.exam.specialty} · Modelo v{order.exam.template.version}</p>
       <ol className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">{Object.entries(LABELS).map(([k,label],i)=><li className={'rounded border p-2 text-sm '+(i<=order.events.length?'border-blue-300 bg-blue-50':'border-gray-200')} key={k}>{label}</li>)}</ol>
-      {order.status==='executed' && <div className="space-y-3"><h3 className="font-semibold">Formulário dinâmico demonstrativo</h3>{order.exam.template.fields.map(f=><label className="block" key={f.id}>{f.label}{f.type==='choice'?<select className={fieldClass} value={results[f.id]??''} onChange={e=>fieldValue(f.id,e.target.value)}><option value="">Selecione</option>{f.options.map(o=><option key={o}>{o}</option>)}</select>:f.type==='boolean'?<select className={fieldClass} value={results[f.id]===undefined?'':String(results[f.id])} onChange={e=>fieldValue(f.id,e.target.value===''?undefined:e.target.value==='true')}><option value="">Selecione</option><option value="true">Sim</option><option value="false">Não</option></select>:<input className={fieldClass} type={f.type==='number'?'number':'text'} value={results[f.id]??''} onChange={e=>fieldValue(f.id,f.type==='number'&&e.target.value!==''?Number(e.target.value):e.target.value)}/>}</label>)}<p className="text-sm">{validateResults(order.exam.template,results).length} campo(s) pendente(s) ou inválido(s)</p></div>}
+      {order.status==='executed' && <div className="space-y-3"><h3 className="font-semibold">Formulário dinâmico demonstrativo</h3><ResultFields fields={order.exam.template.fields} values={results} onChange={fieldValue}/><p className="text-sm">{validateResults(order.exam.template,results).length} campo(s) pendente(s) ou inválido(s)</p></div>}
       {needsConfirm && <label className="flex items-center gap-2"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>{order.status==='scheduled'?'Amostra simulada aceita':order.status==='received'?'Controle simulado aprovado':'Revisão simulada sem pendência crítica'}</label>}
       {NEXT[order.status] ? <button className={buttonClass} onClick={advance} disabled={Boolean(needsConfirm&&!confirmed)}>Avançar para {LABELS[NEXT[order.status]]} · {ROLES[NEXT[order.status]]}</button> : <p className="rounded bg-amber-50 p-3 font-medium text-amber-900">Fim da simulação. Assinatura, liberação clínica, faturamento real e transmissão bloqueados.</p>}
       <h3 className="font-semibold">Rastreabilidade</h3><ul className="space-y-1 text-sm">{order.events.map((e,i)=><li className="border-b py-2" key={i}>{LABELS[e.from]} → {LABELS[e.to]} · {e.actor} · {e.at}</li>)}</ul>
-    </section>}
+    </section>}</>}
   </div>
 }

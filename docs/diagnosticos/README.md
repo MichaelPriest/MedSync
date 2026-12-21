@@ -24,7 +24,7 @@ Particular: orçamento, tabela, descontos com alçada, pagamento, estorno, caixa
 
 ## Formulários
 
-Separar formulário técnico de leiaute de impressão. Versão publicada imutável; resultado associa versão e método; sem valores de referência/defaults clínicos não aprovados. Tipos alvo: texto, número, unidade UCUM, escolha, booleano, tabela/repetição, imagem, medidas, campos condicionais, fórmulas de DSL segura (sem eval), referência estratificada, observações, narrativas e anexos. Cada template precisa de aprovação responsável, histórico, validação e teste do PDF. Retificação conserva versão anterior; autenticação, autorização e assinatura verificadas no servidor. Valores críticos demandam processo de comunicação e confirmação; não liberar por IA.
+Separar formulário técnico de leiaute de impressão. Versão publicada imutável; resultado associa versão e método; sem valores de referência/defaults clínicos não aprovados. Tipos alvo: texto, número, unidade UCUM, escolha, booleano, tabela/repetição, imagem, medidas, campos condicionais, fórmulas de DSL segura (sem eval), referência estratificada, observações, narrativas e anexos. O [editor visual experimental](CATALOGO_E_MODELOS.md) implementa seis tipos de campo, prévia e versões de catálogo com revisão simulada. Cada template real precisa de aprovação responsável, histórico, validação e teste do PDF. Retificação conserva versão anterior; autenticação, autorização e assinatura verificadas no servidor. Valores críticos demandam processo de comunicação e confirmação; não liberar por IA.
 
 ## Integrações
 
@@ -36,7 +36,7 @@ MedSync Connect local Windows/Linux, fila durável, identidade e autenticação 
 |---|---|---|
 | 0 | Snapshot e standby, índices de docs | iniciado |
 | 1 | Pesquisa e arquitetura; ADR de integração | inicial |
-| 2 | Núcleo de catálogo, pagador, modelo dinâmico, máquina de estados, sandbox sintético | implementado experimentalmente |
+| 2 | Núcleo de catálogo versionado, pagador, editor visual de modelo dinâmico, máquina de estados, sandbox sintético | implementado experimentalmente; revisão real pendente |
 | 3 | Banco isolado, RLS, entitlements, cadastros compartilhados, persistência, servidor | proposta SQL e RBAC simulado; validação real pendente |
 | 4 | Recepção real, agenda, pedidos multi-itens, orçamento, autorização/regulação | simulação multi-itens e estimativa por pagador; persistência e regulação pendentes |
 | 5 | LIS coleta, triagem, bancada, CQI/CEQ, estoque, laboratório de apoio | pendente |
