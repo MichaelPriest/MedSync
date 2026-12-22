@@ -1,3 +1,4 @@
+import { verifyRecoverableItem } from '../_shared/tissArchiveRecovery.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.102.1'
 import { digest, toBase64, encodeBundle, decodeBundle, eligible, kinds, isUuid, MAX_ITEMS, MAX_XML, type Bundle, type Kind, type Entry } from '../_shared/tissArchiveBundle.ts'
 
@@ -35,12 +36,20 @@ Deno.serve(async(req:Request)=>{
     const auth=await admin.rpc('verify_tiss_sync_key',{p_key:key})
     if(auth.error||auth.data!==true) return json({success:false,error:'unauthorized'},403)
     const body=await req.json().catch(()=>({}))
-    if(body.mode==='verify'){
+    if(body.mode==='verify'||body.mode==='check_restore'){
       if(!isUuid(body.batch_id))return json({success:false,error:'invalid_batch'},400)
       const {data:row,error}=await admin.from(manifestTable).select('*').eq('id',body.batch_id).maybeSingle()
       requireOk(!error,'manifest_read_failed')
       if(!row)return json({success:false,error:'batch_not_found'},404)
-      await checkStored(admin,row)
+      const recovered=await checkStored(admin,row)
+      if(body.mode==='check_restore'){
+        const states:Record<string,number>={}
+        for(let i=0;i<recovered.bundle.items.length;i+=4){
+          const result=await Promise.all(recovered.bundle.items.slice(i,i+4).map(item=>verifyRecoverableItem(admin,row.id,item)))
+          for(const state of result)states[state]=(states[state]||0)+1
+        }
+        return json({...publicMetrics(row),restore_checks:states})
+      }
       return json(publicMetrics(row))
     }
     if(body.mode!=='copy_pilot'||!kinds.includes(body.kind)) return json({success:false,error:'invalid_mode'},400)
