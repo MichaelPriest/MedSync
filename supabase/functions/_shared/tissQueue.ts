@@ -1,4 +1,5 @@
 import { detectTissMessageType, detectTissVersion, extractXmlTag, sha256Hex } from './tiss.ts'
+import { canonicalScheduledObservation, isScheduledObservationCandidate } from './tissObservationRetention.ts'
 
 const EXPECTED_DEMONSTRATIVE_TYPES = new Set([
   'DEMONSTRATIVO_ANALISE_CONTA',
@@ -197,6 +198,7 @@ export async function persistIncomingXml({
   xml,
   origem = 'webservice',
   metadataExtra = {},
+  observationScope = null,
 }: any) {
   // A coluna origem aceita apenas os valores canônicos do banco.
   // Preserve o canal específico no metadata, sem criar categorias incompatíveis.
@@ -235,6 +237,35 @@ export async function persistIncomingXml({
     demonstrative,
     metadataExtra,
   })
+
+  // Only a scheduled automatic observation may reuse the latest completed snapshot
+  // from the exact tenant/operator/unit/provider/request scope. An older equal
+  // snapshot never suppresses a subsequent business-state transition.
+  let observationMetadata: Record<string, string> = {}
+  if (isScheduledObservationCandidate({
+    scope: observationScope, origin: origemRegistrada, httpStatus, type: messageType,
+    classification: classification.code, expectedType, manualTest: metadataExtra?.registro_teste === true,
+  })) {
+    const canonical = canonicalScheduledObservation(xml)
+    if (canonical !== null) {
+      const scopeHash = await sha256Hex(JSON.stringify([tenantId, convenioId, endpoint, requestedVersion, version, messageType, observationScope]))
+      const semanticHash = await sha256Hex(canonical)
+      observationMetadata = { observacao_escopo_v1: scopeHash, observacao_hash_v1: semanticHash }
+      const { data: latest, error: latestError } = await admin.from('tiss_mensagens_recebidas')
+        .select('id, tenant_id, convenio_id, conciliacao_id, status_processamento, storage_path, tipo_mensagem, versao_tiss, numero_protocolo, numero_demonstrativo, hash_sha256, metadata')
+        .eq('tenant_id', tenantId)
+        .eq('convenio_id', convenioId)
+        .eq('metadata->>observacao_escopo_v1', scopeHash)
+        .order('recebido_em', { ascending: false }).order('id', { ascending: false })
+        .limit(1).maybeSingle()
+      // Fail open on lookup failure: the existing persistence path preserves the XML.
+      if (!latestError && latest?.storage_path && latest.metadata?.observacao_hash_v1 === semanticHash &&
+          ((classification.queueStatus === 'ignorado' && latest.status_processamento === 'ignorado') ||
+           (classification.queueStatus === 'pendente' && latest.status_processamento === 'processado'))) {
+        return { ...latest, duplicate: true, duplicate_semantic: true, observed_hash_sha256: hash }
+      }
+    }
+  }
 
   // O caminho contém o hash e o tenant. Reutilize somente conteúdo idêntico.
   const bucket = admin.storage.from('anexos')
@@ -297,6 +328,7 @@ export async function persistIncomingXml({
       protocolo_origem: responseProtocol ? 'resposta' : (requestProtocol ? 'solicitacao' : null),
       diagnostico_retorno: responseDiagnostics(xml),
       ...metadataExtra,
+      ...observationMetadata,
       origem_recebimento: origem,
     },
   }).select('id, tenant_id, convenio_id, conciliacao_id, status_processamento, storage_path, tipo_mensagem, versao_tiss, numero_protocolo, numero_demonstrativo, metadata').single()
