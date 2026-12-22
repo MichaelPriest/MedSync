@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { toBase64,digest } from '../supabase/functions/_shared/tissArchiveBundle.ts'
-import { emptyPaymentAllowed,moveEmptyPayment,validEmptyBatchIds,emptyPaymentRowsAllowed,moveEmptyPaymentBatch } from '../supabase/functions/_shared/tissArchiveMove.ts'
+import { emptyPaymentAllowed,moveEmptyPayment,validEmptyBatchIds,emptyPaymentRowsAllowed,moveEmptyPaymentBatch,zeroStatusAllowed,checkZeroStatusBatch } from '../supabase/functions/_shared/tissArchiveMove.ts'
 const tenant='00000000-0000-4000-8000-000000000001'
 const id='00000000-0000-4000-8000-000000000002'
 async function item(xml='<mensagemTISS><demonstrativoPagamento/></mensagemTISS>'){
@@ -87,4 +87,47 @@ test('batch removal occurs once only after transactional claim and all items fin
 test('batch cleanup failures preserve resumable claims',async()=>{
  const f=await batchFixture(),c=batchClient(f,{removeError:true});assert.deepEqual(await moveEmptyPaymentBatch(c.admin,id,f,false),{state:'cleanup_pending',item_count:2,archived:0,pending:2})
  const b=batchClient(f,{finishFailure:true});assert.deepEqual(await moveEmptyPaymentBatch(b.admin,id,f,false),{state:'cleanup_pending',item_count:2,archived:1,pending:1})
+})
+
+async function statusFixture(){
+ const f=await item('<mensagemTISS><statusProtocolo/></mensagemTISS>'),m=f.message
+ const a={id:tenant,tenant_id:tenant,categoria:'xml_tiss_webservice',storage_path:m.storage_path,tamanho:f.xml_bytes,url:'medsync-private://anexos/'+m.storage_path}
+ Object.assign(m,{convenio_id:id,tipo_mensagem:'STATUS_PROTOCOLO',status_processamento:'processado',
+  recebido_em:'2026-01-01T00:00:00Z',numero_protocolo:'12345',numero_demonstrativo:null})
+ m.metadata={classificacao_retorno:'financeiro_valido',coleta_automatica:true,requer_acao_humana:false,
+  anexo_id:a.id,unidade_id:tenant,endpoint:'https://example.test/status',protocolo_origem:'12345',
+  versao_solicitada:'4.02.00',tipo_esperado:'STATUS_PROTOCOLO',http_status:200,
+  aplicacao:{tipo:'status_protocolo',conciliacoes:[id],aplicacoes:[{tipo:'status_protocolo',conciliacoes:[id],
+    guias_inseridas:0,glosas_inseridas:0,guias_pagamento_status_atualizadas:0,pagamento_confirmado_status_protocolo:false,
+    valor_pago_status_protocolo:0,valor_glosa:0,valor_liberado:0,demonstrativo_importado_id:null}]}}
+ f.attachment=a
+ return f
+}
+test('status preflight has separate strict policy, blocks all nonzero amounts, changes and unknown keys',async()=>{
+ const f=await statusFixture();assert.equal(zeroStatusAllowed(f),true);assert.equal(emptyPaymentAllowed(f),false)
+ for(const k of ['guias_inseridas','glosas_inseridas','guias_pagamento_status_atualizadas','valor_pago_status_protocolo','valor_glosa','valor_liberado','new_field']){
+  const g=structuredClone(f);g.message.metadata.aplicacao.aplicacoes[0][k]=1;assert.equal(zeroStatusAllowed(g),false,k)
+ }
+ for(const [k,v] of [['pagamento_confirmado_status_protocolo',true],['demonstrativo_importado_id',id]]){
+  const g=structuredClone(f);g.message.metadata.aplicacao.aplicacoes[0][k]=v;assert.equal(zeroStatusAllowed(g),false,k)
+ }
+ for(const k of ['unidade_id','endpoint','versao_solicitada','protocolo_origem']){
+  const g=structuredClone(f);delete g.message.metadata[k];assert.equal(zeroStatusAllowed(g),false,k)
+ }
+ const g=structuredClone(f);g.message.metadata.clinica_lote_id=null;assert.equal(zeroStatusAllowed(g),false)
+})
+test('status preflight reads source and checks witness without supporting deletion',async()=>{
+ const f=await statusFixture(),calls=[]
+ const admin={storage:{from(bucket){assert.equal(bucket,'anexos');return {async download(path){assert.equal(path,f.message.storage_path);calls.push('download');return {data:new Blob([Uint8Array.from(atob(f.xml_base64),v=>v.charCodeAt(0))])}}}}},
+ async rpc(name,args){calls.push(name);assert.equal(name,'medsync_tiss_archive_check_zero_status_batch');assert.equal(args.p_items.length,1);return {data:{state:'recent_witness_missing'}}}}
+ assert.equal((await checkZeroStatusBatch(admin,id,[f])).state,'recent_witness_missing')
+ assert.deepEqual(calls,['download','medsync_tiss_archive_check_zero_status_batch'])
+})
+test('status preflight SQL contains neither operation to delete originals nor a move toggle',async()=>{
+ const {readFileSync}=await import('node:fs')
+ const sql=readFileSync(new URL('../supabase/migrations/20261222220000_medsync_tiss_archive_zero_status_pilot.sql',import.meta.url),'utf8')
+ assert.doesNotMatch(sql,/\bdelete\s+from\b|\binsert\s+into\b|\bupdate\s+public\.|p_dry_run/i)
+ assert.match(sql,/recent_witness_missing/)
+ assert.match(sql,/linked_metadata/)
+ assert.match(sql,/from public,anon,authenticated/)
 })

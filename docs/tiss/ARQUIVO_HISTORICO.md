@@ -44,3 +44,16 @@ Os modos internos `check_empty_batch_move` e `move_empty_batch` recebem o manife
 ## Consultas históricas integradas
 
 A Atualização TISS usa uma página consistente (`medsync_tiss_monitor_history`, security invoker com as políticas RLS existentes) para datas elegíveis ao arquivo: mescla a fila ativa e os IDs efetivamente movimentados, ordena e limita antes de buscar metadados. O modo autenticado `messages` de `tiss-archive-read` recebe até 40 IDs explícitos, exige que todos sejam visíveis pela RLS do tenant, verifica cada manifesto/hash e lê cada gzip uma única vez. Não devolve XML nesse modo e falha diante de qualquer registro ausente/divergente, evitando indicadores e exportações financeiros incompletos. A rotina automática de 15 segundos só funciona para o dia corrente; dias anteriores são atualizados manualmente. Os detalhes abrem a versão somente leitura. O diagnóstico interno também pode ler a resposta original arquivada, depois da autenticação existente, sem restaurar ou reprocessar. Notificações e recursos de glosa continuam protegidos pelas FKs e vínculos de movimentação; nenhuma regra financeira é alterada.
+
+### Pré-validação restrita de status processados antigos
+
+A modalidade interna `check_zero_status_batch_move` aceita até 10 IDs já
+copiados e verificados no mesmo manifesto de status. Reconfere os bytes
+originais e exige status automático com mais de 30 dias, valores monetários
+e inserções/atualizações de pagamento zerados na aplicação, nenhuma
+demonstração aplicada e nenhuma chave de aplicação desconhecida. Confirma
+uma observação recente do mesmo tenant, convênio, unidade, protocolo,
+endpoint e versão, as conciliações de saída e as referências de entrada.
+Uma falha mantém todo o lote intacto. Esta pré-validação não contém caminho
+de movimentação, exclusão de XML ou alteração de estado. Resultado `ready`
+é somente evidência para planejar o próximo piloto; não autoriza descarte.
