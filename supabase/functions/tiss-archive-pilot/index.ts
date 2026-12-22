@@ -19,6 +19,12 @@ async function checkStored(admin:any,row:any){
     && recovered.sourceXmlBytes===Number(row.source_xml_bytes)
     && recovered.uncompressedBytes===Number(row.uncompressed_bytes)
     && recovered.bundle.items.length===row.item_count,'manifest_mismatch')
+  return recovered
+}
+async function indexCopy(admin:any,row:any,recovered:any){
+  const items=recovered.bundle.items.map((i:any)=>({message_id:i.message.id,tenant_id:i.message.tenant_id,batch_id:row.id,attachment_id:i.attachment.id,convenio_id:i.message.convenio_id,tipo_mensagem:i.message.tipo_mensagem,status_processamento:i.message.status_processamento,versao_tiss:i.message.versao_tiss,numero_protocolo:i.message.numero_protocolo,numero_demonstrativo:i.message.numero_demonstrativo,hash_sha256:i.message.hash_sha256,recebido_em:i.message.recebido_em,processado_em:i.message.processado_em,classificacao_retorno:i.message.metadata.classificacao_retorno}))
+  const result=await admin.from('medsync_tiss_archive_items').upsert(items,{onConflict:'message_id',ignoreDuplicates:true})
+  requireOk(!result.error,'archive_index_write_failed')
 }
 Deno.serve(async(req:Request)=>{
   if(req.method!=='POST') return json({success:false,error:'method_not_allowed'},405)
@@ -42,7 +48,7 @@ Deno.serve(async(req:Request)=>{
     // Deliberately one pilot per kind. No purge/restore/write to source tables.
     const existing=await admin.from(manifestTable).select('*').eq('kind',kind).limit(1).maybeSingle()
     requireOk(!existing.error,'manifest_read_failed')
-    if(existing.data){await checkStored(admin,existing.data);return json({...publicMetrics(existing.data),existing:true})}
+    if(existing.data){const recovered=await checkStored(admin,existing.data);await indexCopy(admin,existing.data,recovered);return json({...publicMetrics(existing.data),existing:true})}
     const cutoff=new Date(Date.now()-30*86400000).toISOString()
     let query=admin.from('tiss_mensagens_recebidas').select('*').eq('metadata->>coleta_automatica','true')
       .eq('metadata->>requer_acao_humana','false').is('conciliacao_id',null).is('erro_processamento',null).lt('recebido_em',cutoff)
@@ -90,9 +96,10 @@ Deno.serve(async(req:Request)=>{
       message_ids:encoded.messageIds,attachment_ids:encoded.attachmentIds,item_count:items.length,source_xml_bytes:encoded.sourceXmlBytes,
       uncompressed_bytes:encoded.uncompressedBytes,compressed_bytes:encoded.compressed.length,verified_at:new Date().toISOString()}
     // Re-download the persisted object and verify each original XML hash, both container hashes, and manifest.
-    await checkStored(admin,row)
+    const recovered=await checkStored(admin,row)
     const saved=await admin.from(manifestTable).insert(row)
     requireOk(!saved.error,'manifest_write_failed')
+    await indexCopy(admin,row,recovered)
     return json(publicMetrics(row))
   }catch(error){
     // Never expose XML, credentials, tenant identifiers, path, or upstream error details in logs.

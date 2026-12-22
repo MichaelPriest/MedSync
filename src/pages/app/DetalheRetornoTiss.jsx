@@ -1,6 +1,6 @@
 import { swalConfirmText } from '../../lib/swal'
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, ArrowLeft, Ban, Clipboard, Clock3, Download, ExternalLink, Hash, Link2, Loader2, PlayCircle, RefreshCw, Server } from 'lucide-react'
 import { HistoricoGuiasIcon as History } from '../../components/layout/MedSyncCoreIcons'
 import { RetornoTissIcon as FileCode2, GuiaAutorizadaIcon as ShieldCheck, RetornoTissIcon } from '../../components/layout/MedSyncTissIcons'
@@ -60,6 +60,8 @@ const Section = ({ title, icon: Icon, children, action }) => (
 
 export default function DetalheRetornoTiss() {
   const { id } = useParams()
+  const [searchParams] = useSearchParams()
+  const arquivo = searchParams.get('arquivo') === '1'
   const navigate = useNavigate()
   const { tenantAtual } = useTenant()
   const [mensagem, setMensagem] = useState(null)
@@ -70,7 +72,7 @@ export default function DetalheRetornoTiss() {
     if (!tenantAtual?.id || !id) return
     setLoading(true)
     try {
-      setMensagem(await obterMensagemTiss(id, tenantAtual.id))
+      setMensagem(await obterMensagemTiss(id, tenantAtual.id, { arquivo }))
     } catch (error) {
       console.error('Erro ao carregar retorno TISS:', error)
       notify.error(error?.message || 'Não foi possível carregar o retorno TISS.')
@@ -82,7 +84,7 @@ export default function DetalheRetornoTiss() {
   useEffect(() => {
     carregar()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tenantAtual?.id, id])
+  }, [tenantAtual?.id, id, arquivo])
 
   const metadata = mensagem?.metadata && typeof mensagem.metadata === 'object' ? mensagem.metadata : {}
   const leitura = useMemo(() => obterLeituraHumanaTiss(mensagem || {}), [mensagem])
@@ -120,6 +122,7 @@ export default function DetalheRetornoTiss() {
   }
 
   const processar = async () => {
+    if (mensagem?.arquivo_historico) return
     if (!await swalConfirmText('Processar este retorno TISS agora? O motor só aplicará valores quando encontrar uma vinculação única e válida.')) return
     try {
       setActionLoading('processar')
@@ -135,6 +138,7 @@ export default function DetalheRetornoTiss() {
   }
 
   const reativarEProcessar = async () => {
+    if (mensagem?.arquivo_historico) return
     if (!await swalConfirmText('Reativar esta mensagem ignorada e processá-la agora? O XML original será preservado.')) return
     try {
       setActionLoading('reativar')
@@ -150,6 +154,7 @@ export default function DetalheRetornoTiss() {
   }
 
   const ignorar = async () => {
+    if (mensagem?.arquivo_historico) return
     if (!await swalConfirmText('Marcar esta mensagem como ignorada? O XML continuará preservado para auditoria.')) return
     try {
       setActionLoading('ignorar')
@@ -178,7 +183,7 @@ export default function DetalheRetornoTiss() {
   }
 
   const statusStyle = STATUS_STYLES[mensagem.status_processamento] || STATUS_STYLES.ignorado
-  const podeProcessar = ['pendente', 'erro'].includes(mensagem.status_processamento)
+  const podeProcessar = !mensagem.arquivo_historico && ['pendente', 'erro'].includes(mensagem.status_processamento)
 
   return (
     <div className="space-y-6 p-4 sm:p-6">
@@ -194,11 +199,12 @@ export default function DetalheRetornoTiss() {
 
         <div className="flex flex-wrap gap-2">
           {podeProcessar && <button type="button" onClick={processar} disabled={Boolean(actionLoading)} className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">{actionLoading === 'processar' ? <Loader2 className="h-4 w-4 animate-spin" /> : <PlayCircle className="h-4 w-4" />}Processar agora</button>}
-          {mensagem.status_processamento === 'ignorado' && <button type="button" onClick={reativarEProcessar} disabled={Boolean(actionLoading)} className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">{actionLoading === 'reativar' ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}Reativar e processar</button>}
+          {!mensagem.arquivo_historico && mensagem.status_processamento === 'ignorado' && <button type="button" onClick={reativarEProcessar} disabled={Boolean(actionLoading)} className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">{actionLoading === 'reativar' ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}Reativar e processar</button>}
           {podeProcessar && <button type="button" onClick={ignorar} disabled={Boolean(actionLoading)} className="inline-flex items-center gap-2 rounded-xl border border-red-200 bg-white px-4 py-2.5 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50">{actionLoading === 'ignorar' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Ban className="h-4 w-4" />}Ignorar</button>}
         </div>
       </div>
 
+      {mensagem.arquivo_historico && <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">Arquivo histórico verificado. Consulta e download somente; nenhuma ação operacional é realizada nesta cópia. {mensagem.arquivo_estado === 'copiado' ? 'O original ainda está preservado na fila ativa.' : ''}</div>}
       <div className={`rounded-2xl border p-5 ${READING_STYLES[leitura.tone] || READING_STYLES.neutral}`}>
         <div className="flex items-start gap-3">
           {leitura.tone === 'success' ? <ShieldCheck className="mt-0.5 h-5 w-5 flex-none text-emerald-600" /> : <AlertTriangle className="mt-0.5 h-5 w-5 flex-none" />}
@@ -239,7 +245,7 @@ export default function DetalheRetornoTiss() {
       <details className="rounded-2xl border border-gray-200 bg-white p-5">
         <summary className="cursor-pointer font-semibold text-gray-700">Informações técnicas e arquivo original (suporte)</summary>
         <div className="mt-4 flex flex-wrap gap-2">
-          <button type="button" onClick={abrirXml} disabled={Boolean(actionLoading)} className="rounded-xl border px-4 py-2 text-sm">Abrir arquivo XML</button>
+          {!mensagem.arquivo_historico && <button type="button" onClick={abrirXml} disabled={Boolean(actionLoading)} className="rounded-xl border px-4 py-2 text-sm">Abrir arquivo XML</button>}
           <button type="button" onClick={baixarXml} disabled={Boolean(actionLoading)} className="rounded-xl border px-4 py-2 text-sm">Baixar arquivo XML</button>
         </div>
         {leitura.technicalDetail && <p className="my-4 whitespace-pre-wrap break-words font-mono text-xs">{leitura.technicalDetail}</p>}
