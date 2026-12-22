@@ -1,6 +1,7 @@
 // Read-only archived TISS documents. User JWT + original tenant RLS are required.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.102.1'
-import { decodeBundle, isUuid } from '../_shared/tissArchiveBundle.ts'
+import { decodeBundle, isUuid, MAX_ITEMS } from '../_shared/tissArchiveBundle.ts'
+import { readVerifiedArchiveMessages } from '../_shared/tissArchiveHistory.ts'
 const BUCKET='medsync-tiss-archive'
 const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type','Access-Control-Allow-Methods':'POST, OPTIONS'}
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...cors,'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Authorization'}})
@@ -15,6 +16,7 @@ Deno.serve(async(req:Request)=>{
     const validation=await user.auth.getUser(authorization.slice(7))
     if(validation.error||!validation.data.user)return json({success:false,error:'Autenticação inválida.'},401)
     const body=await req.json().catch(()=>({}))
+    if(body.mode==='messages')return await readMessages(user,url,body)
     if(!isUuid(body.tenant_id)||!isUuid(body.message_id)||!['message','xml'].includes(body.mode))return json({success:false,error:'Solicitação inválida.'},400)
     // This read uses the user's JWT, not service role. RLS is the access gate.
     const lookup=await user.from('medsync_tiss_archive_items').select('*').eq('tenant_id',body.tenant_id).eq('message_id',body.message_id).maybeSingle()
@@ -46,3 +48,19 @@ Deno.serve(async(req:Request)=>{
     return json({success:false,error:'Não foi possível verificar o arquivo.'},503)
   }
 })
+
+// Explicit message IDs only. All rows must be visible to the user's RLS before
+// creating a privileged client. Grouping prevents repeated downloads of one gzip.
+async function readMessages(user:any,url:string,body:any){
+ if(!isUuid(body.tenant_id)||!Array.isArray(body.message_ids)||body.message_ids.length<1||
+  body.message_ids.length>MAX_ITEMS||!body.message_ids.every(isUuid)||
+  new Set(body.message_ids.map((id:string)=>id.toLowerCase())).size!==body.message_ids.length)
+  return json({success:false,error:'Solicitação inválida.'},400)
+ const ids=body.message_ids.map((id:string)=>id.toLowerCase())
+ const lookup=await user.from('medsync_tiss_archive_items').select('*').eq('tenant_id',body.tenant_id).in('message_id',ids)
+ if(lookup.error)return json({success:false,error:'Não foi possível consultar o arquivo.'},503)
+ if(lookup.data?.length!==ids.length)return json({success:false,error:'Retorno arquivado não encontrado.'},404)
+ const admin=createClient(url,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')||'',{auth:{persistSession:false,autoRefreshToken:false}})
+ const messages=await readVerifiedArchiveMessages(admin,body.tenant_id,ids,lookup.data)
+ return json({success:true,mensagens:messages})
+}
