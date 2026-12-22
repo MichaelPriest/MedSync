@@ -1,4 +1,4 @@
-import { moveEmptyPayment } from '../_shared/tissArchiveMove.ts'
+import { moveEmptyPayment, emptyPaymentAllowed, emptyPaymentRowsAllowed, validEmptyBatchIds } from '../_shared/tissArchiveMove.ts'
 import { restoreArchivedTissByHash, verifyRecoverableItem } from '../_shared/tissArchiveRecovery.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.102.1'
 import { digest, toBase64, encodeBundle, decodeBundle, eligible, kinds, isUuid, MAX_ITEMS, MAX_XML, type Bundle, type Kind, type Entry } from '../_shared/tissArchiveBundle.ts'
@@ -72,19 +72,29 @@ Deno.serve(async(req:Request)=>{
       }
       return json(publicMetrics(row))
     }
-    if(body.mode!=='copy_pilot'||!kinds.includes(body.kind)) return json({success:false,error:'invalid_mode'},400)
-    const kind=body.kind as Kind
+    const explicit=body.mode==='copy_empty_batch'
+    if(!explicit&&(body.mode!=='copy_pilot'||!kinds.includes(body.kind))) return json({success:false,error:'invalid_mode'},400)
+    if(explicit&&!validEmptyBatchIds(body.message_ids))return json({success:false,error:'invalid_batch_ids'},400)
+    const kind=(explicit?'demonstrativo_sem_dados':body.kind) as Kind
     // Deliberately one pilot per kind. No purge/restore/write to source tables.
-    const existing=await admin.from(manifestTable).select('*').eq('kind',kind).limit(1).maybeSingle()
-    requireOk(!existing.error,'manifest_read_failed')
-    if(existing.data){const recovered=await checkStored(admin,existing.data);await indexCopy(admin,existing.data,recovered);return json({...publicMetrics(existing.data),existing:true})}
+    if(!explicit){
+      const existing=await admin.from(manifestTable).select('*').eq('kind',kind).limit(1).maybeSingle()
+      requireOk(!existing.error,'manifest_read_failed')
+      if(existing.data){const recovered=await checkStored(admin,existing.data);await indexCopy(admin,existing.data,recovered);return json({...publicMetrics(existing.data),existing:true})}
+    }else{
+      const indexed=await admin.from('medsync_tiss_archive_items').select('message_id').in('message_id',body.message_ids)
+      requireOk(!indexed.error,'archive_index_read_failed')
+      if(indexed.data?.length)return json({success:false,error:'already_indexed'},409)
+    }
     const cutoff=new Date(Date.now()-30*86400000).toISOString()
     let query=admin.from('tiss_mensagens_recebidas').select('*').eq('metadata->>coleta_automatica','true')
       .eq('metadata->>requer_acao_humana','false').is('conciliacao_id',null).is('erro_processamento',null).lt('recebido_em',cutoff)
     query=kind==='status_processado'?query.eq('tipo_mensagem','STATUS_PROTOCOLO').eq('status_processamento','processado')
       :query.in('tipo_mensagem',['DEMONSTRATIVO_ANALISE_CONTA','DEMONSTRATIVO_PAGAMENTO']).eq('status_processamento','ignorado').eq('metadata->>classificacao_retorno','sem_dados')
+    if(explicit)query=query.in('id',body.message_ids).eq('tipo_mensagem','DEMONSTRATIVO_PAGAMENTO').eq('origem','webservice').is('numero_protocolo',null).is('numero_demonstrativo',null)
     const {data:candidates,error:readError}=await query.limit(MAX_ITEMS)
     requireOk(!readError,'candidate_read_failed')
+    if(explicit)requireOk(candidates?.length===body.message_ids.length,'candidate_mismatch')
     if(!candidates?.length) return json({success:true,item_count:0,originals_retained:true})
     const tenant=candidates[0].tenant_id
     const messages=candidates.filter((m:any)=>m.tenant_id===tenant && isUuid(m.metadata?.anexo_id))
@@ -94,6 +104,7 @@ Deno.serve(async(req:Request)=>{
     const byId=new Map((attachments.data||[]).map((a:any)=>[a.id,a]))
     const eligibleMessages=messages.filter((m:any)=>{const a=byId.get(m.metadata.anexo_id);return a&&eligible(m,a,tenant,kind)&&Number(a.tamanho)>0&&Number(a.tamanho)<=MAX_XML})
     requireOk(eligibleMessages.length>0,'no_eligible_candidates')
+    if(explicit)requireOk(eligibleMessages.length===body.message_ids.length&&eligibleMessages.every((m:any)=>emptyPaymentRowsAllowed(m,byId.get(m.metadata.anexo_id),cutoff)),'ineligible_batch_item')
     const items:Entry[]=[]
     for(let i=0;i<eligibleMessages.length;i+=4){
       const page=await Promise.all(eligibleMessages.slice(i,i+4).map(async(m:any)=>{
@@ -103,7 +114,9 @@ Deno.serve(async(req:Request)=>{
         requireOk(xml.data.size<=MAX_XML,'xml_size_limit')
         const bytes=new Uint8Array(await xml.data.arrayBuffer())
         requireOk(await digest(bytes)===m.hash_sha256,'source_hash_mismatch')
-        return {message:m,attachment:a,xml_base64:toBase64(bytes),xml_bytes:bytes.length,content_type:xml.data.type||'application/xml'}
+        const item={message:m,attachment:a,xml_base64:toBase64(bytes),xml_bytes:bytes.length,content_type:xml.data.type||'application/xml'}
+        if(explicit)requireOk(emptyPaymentAllowed(item),'xml_contains_business_data')
+        return item
       }))
       items.push(...page)
     }
@@ -126,9 +139,19 @@ Deno.serve(async(req:Request)=>{
       uncompressed_bytes:encoded.uncompressedBytes,compressed_bytes:encoded.compressed.length,verified_at:new Date().toISOString()}
     // Re-download the persisted object and verify each original XML hash, both container hashes, and manifest.
     const recovered=await checkStored(admin,row)
-    const saved=await admin.from(manifestTable).insert(row)
-    requireOk(!saved.error,'manifest_write_failed')
-    await indexCopy(admin,row,recovered)
+    if(explicit){
+      const registered=await admin.rpc('medsync_tiss_archive_register_empty_copy',{p_manifest:row,p_items:recovered.bundle.items.map(i=>({message:i.message,attachment:i.attachment}))})
+      if(registered.error&&['23505','P0001'].includes(registered.error.code)){
+        // A definite transaction rollback leaves only our newly uploaded random path.
+        // If commit status is uncertain, retain the verified copy for reconciliation.
+        await admin.storage.from(BUCKET).remove([path])
+      }
+      requireOk(!registered.error&&registered.data?.state==='registered','archive_register_failed')
+    }else{
+      const saved=await admin.from(manifestTable).insert(row)
+      requireOk(!saved.error,'manifest_write_failed')
+      await indexCopy(admin,row,recovered)
+    }
     return json(publicMetrics(row))
   }catch(error){
     // Never expose XML, credentials, tenant identifiers, path, or upstream error details in logs.
