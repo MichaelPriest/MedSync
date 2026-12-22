@@ -54,3 +54,38 @@ export async function moveEmptyPayment(admin:any,batchId:string,item:Entry,state
  if(finish.error||finish.data?.state!=='archived')return 'cleanup_pending'
  return 'archived'
 }
+
+// A verified bundle is passed by the authenticated internal handler. Check ALL source
+// bytes before claiming anything. SQL then locks, checks links and moves rows atomically.
+export async function moveEmptyPaymentBatch(admin:any,batchId:string,items:Entry[],dryRun:boolean){
+ if(!validEmptyBatchIds(items.map(i=>i.message.id))||!items.every(emptyPaymentAllowed))return {state:'ineligible',item_count:0}
+ const paths=items.map(i=>i.message.storage_path)
+ if(new Set(paths).size!==items.length)return {state:'duplicate_item',item_count:0}
+ for(let i=0;i<items.length;i+=4){
+  const checked=await Promise.all(items.slice(i,i+4).map(async item=>{
+   const source=await admin.storage.from('anexos').download(item.message.storage_path)
+   if(source.error||!source.data||source.data.size!==item.xml_bytes)return 'source_unavailable'
+   return await digest(new Uint8Array(await source.data.arrayBuffer()))===item.message.hash_sha256?'ok':'source_changed'
+  }))
+  const failure=checked.find(x=>x!=='ok')
+  if(failure)return {state:failure,item_count:0}
+ }
+ const token=crypto.randomUUID()
+ const begin=await admin.rpc('medsync_tiss_archive_begin_empty_batch',{p_batch_id:batchId,
+  p_items:items.map(i=>({message:i.message,attachment:i.attachment})),p_claim:token,p_dry_run:dryRun})
+ if(begin.error)return {state:begin.error.code==='57014'?'db_timeout':begin.error.code==='55P03'?'busy':'db_rpc_error',item_count:0}
+ const state=begin.data?.state
+ if(typeof state!=='string')fail('batch_begin_failed')
+ if(state!=='claimed')return {state,item_count:state==='ready'?Number(begin.data.item_count):0,relation:begin.data.relation}
+ if(dryRun||Number(begin.data.item_count)!==items.length)fail('unexpected_batch_claim')
+ // Single bounded Storage API call; never touch archive bucket or use Storage SQL writes.
+ const removed=await admin.storage.from('anexos').remove(paths)
+ if(removed.error)return {state:'cleanup_pending',item_count:items.length,archived:0,pending:items.length}
+ let archived=0
+ for(let i=0;i<items.length;i+=4){
+  const results=await Promise.all(items.slice(i,i+4).map(item=>admin.rpc('medsync_tiss_archive_finish_empty_move',
+   {p_batch_id:batchId,p_message_id:item.message.id,p_claim:token,p_path:item.message.storage_path})))
+  archived+=results.filter(r=>!r.error&&r.data?.state==='archived').length
+ }
+ return {state:archived===items.length?'archived':'cleanup_pending',item_count:items.length,archived,pending:items.length-archived}
+}
