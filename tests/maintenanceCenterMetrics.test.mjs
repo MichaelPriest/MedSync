@@ -25,3 +25,11 @@ test('maintenance API exposes only guarded invoker wrappers and a single retry',
   assert.doesNotMatch(sql,/delete from public\.|delete from storage\.|truncate\s|vacuum full/i)
   assert.match(sql,/where state<>'complete'/)
 })
+
+test('maintenance screen uses in-app confirmation and a registered custom navigation icon', () => {
+  const page = readFileSync(new URL('../src/pages/saas/Manutencao.jsx',import.meta.url),'utf8')
+  const icons = readFileSync(new URL('../src/components/layout/MedSyncSidebarIcons.jsx',import.meta.url),'utf8')
+  assert.doesNotMatch(page,/window\.(confirm|alert|prompt)\(/)
+  assert.match(page,/Confirmar nova tentativa/)
+  assert.match(icons,/'\/saas\/manutencao':/)
+})

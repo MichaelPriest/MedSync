@@ -45,6 +45,7 @@ export default function ManutencaoSaaS() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
   const [action, setAction] = useState(false)
+  const [confirmation, setConfirmation] = useState(null)
   const inFlight = useRef(false)
   const load = useCallback(async (showLoading = false) => {
     if (inFlight.current) return
@@ -68,8 +69,10 @@ export default function ManutencaoSaaS() {
     return () => window.clearInterval(id)
   }, [data?.maintenance_active, load])
 
-  async function retry(batch) {
-    if (!data?.run_id || !batch.retry_allowed || action || !window.confirm('Repetir uma única vez este lote verificado? O sistema revalidará todas as cópias e referências antes de mover os registros.')) return
+  async function retry(batch, confirmed = false) {
+    if (!data?.run_id || !batch.retry_allowed || action) return
+    if (!confirmed) { setConfirmation({ type: 'retry', ordinal: batch.ordinal }); return }
+    setConfirmation(null)
     setAction(true)
     try {
       const result = await maintenanceCenterService.retry(data.run_id, batch.ordinal)
@@ -78,10 +81,11 @@ export default function ManutencaoSaaS() {
     } catch { toast.error('Não foi possível solicitar a nova tentativa.') }
     finally { setAction(false); await load() }
   }
-  async function toggleAutomatic() {
+  async function toggleAutomatic(confirmed = false) {
     if (!data || action) return
     const enabled = !data.automatic_archive
-    if (enabled && !window.confirm('Ativar uma janela diária de até 400 demonstrativos automáticos vazios e antigos? A execução para se houver lote pendente, falha ou vínculo financeiro. Nenhum status processado será removido por essa rotina.')) return
+    if (enabled && !confirmed) { setConfirmation({ type: 'enable' }); return }
+    setConfirmation(null)
     setAction(true)
     try {
       await maintenanceCenterService.setAutomatic(enabled)
@@ -144,13 +148,14 @@ export default function ManutencaoSaaS() {
     <section className="rounded-2xl border bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-semibold text-gray-900">Janela de arquivamento</h2><p className="mt-1 text-xs text-gray-500">Demonstrativos vazios verificados, sem dados financeiros ou clínicos.</p></div><span className={'rounded-full px-3 py-1 text-xs font-semibold ' + (totals.blocked ? 'bg-red-100 text-red-700' : data.maintenance_active ? 'bg-blue-100 text-blue-700' : 'bg-emerald-100 text-emerald-700')}>{totals.blocked ? 'Interrompida' : data.maintenance_active ? 'Em execução' : 'Sem execução ativa'}</span></div>
       {totals.total ? <><div className="mt-4 flex justify-between text-sm"><span>{number(totals.complete)} de {number(totals.total)} concluídos</span><strong>{Math.round(progress)}%</strong></div><div className="mt-2 h-2 overflow-hidden rounded-full bg-gray-100"><div className="h-full rounded-full bg-emerald-500" style={{ width: progress + '%' }} /></div>
-        <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[600px] text-left text-sm"><thead className="border-b text-xs text-gray-500"><tr><th className="py-2">Lote</th><th>Registros</th><th>Situação</th><th>Última atualização</th><th>Ação</th></tr></thead><tbody className="divide-y">{batches.map(batch => { const [label, style] = batchState[batch.state] || ['Desconhecido', 'bg-gray-100 text-gray-600']; return <tr key={batch.ordinal}><td className="py-3 font-medium">{batch.ordinal}</td><td>{number(batch.count)}</td><td><span className={'rounded-full px-2 py-1 text-xs font-medium ' + style}>{label}</span>{batch.failure_code && <p className="mt-1 text-xs text-gray-500">{failureLabel[batch.failure_code] || 'Revisão técnica necessária'}</p>}</td><td className="text-xs text-gray-500">{dateTime(batch.updated_at)}</td><td>{batch.retry_allowed ? <button type="button" disabled={action || loading || error} onClick={() => retry(batch)} className="rounded-lg border px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-50 disabled:opacity-50">Repetir uma vez</button> : batch.state === 'blocked' ? <span className="text-xs text-gray-500">Revisão técnica</span> : '—'}</td></tr> })}</tbody></table></div></> : <p className="mt-4 text-sm text-gray-500">Nenhuma janela de arquivamento registrada.</p>}
+        <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[600px] text-left text-sm"><thead className="border-b text-xs text-gray-500"><tr><th className="py-2">Lote</th><th>Registros</th><th>Situação</th><th>Última atualização</th><th>Ação</th></tr></thead><tbody className="divide-y">{batches.map(batch => { const [label, style] = batchState[batch.state] || ['Desconhecido', 'bg-gray-100 text-gray-600']; return <tr key={batch.ordinal}><td className="py-3 font-medium">{batch.ordinal}</td><td>{number(batch.count)}</td><td><span className={'rounded-full px-2 py-1 text-xs font-medium ' + style}>{label}</span>{batch.failure_code && <p className="mt-1 text-xs text-gray-500">{failureLabel[batch.failure_code] || 'Revisão técnica necessária'}</p>}</td><td className="text-xs text-gray-500">{dateTime(batch.updated_at)}</td><td>{batch.retry_allowed ? confirmation?.type === 'retry' && confirmation.ordinal === batch.ordinal ? <div className="my-2 max-w-xs rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900" role="group" aria-label="Confirmar nova tentativa"><p>Revalidar as cópias e referências e repetir este lote uma única vez?</p><div className="mt-2 flex flex-wrap gap-2"><button type="button" disabled={action || loading || error} onClick={() => retry(batch, true)} className="rounded-lg bg-blue-600 px-2 py-1.5 text-white disabled:opacity-50">Confirmar</button><button type="button" onClick={() => setConfirmation(null)} className="rounded-lg border px-2 py-1.5">Cancelar</button></div></div> : <button type="button" disabled={action || loading || error} onClick={() => retry(batch)} className="rounded-lg border px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-50 disabled:opacity-50">Repetir uma vez</button> : batch.state === 'blocked' ? <span className="text-xs text-gray-500">Revisão técnica</span> : '—'}</td></tr> })}</tbody></table></div></> : <p className="mt-4 text-sm text-gray-500">Nenhuma janela de arquivamento registrada.</p>}
       {Number(data.blocked_runs) > 0 && <div className="mt-4 flex gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-800"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0"/>Uma janela interrompida bloqueia novos lotes automáticos. Não há repetição indefinida.</div>}
     </section>
     <section className="rounded-2xl border bg-white p-5 shadow-sm">
       <h2 className="font-semibold text-gray-900">Manutenção automática</h2>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-b pb-4"><div className="flex items-center gap-3"><CheckCircle2 className={'h-5 w-5 ' + (data.monitoring_active ? 'text-emerald-600' : 'text-gray-400')}/><div><p className="text-sm font-medium">Monitoramento diário</p><p className="text-xs text-gray-500">03h30 (São Paulo), retenção de 90 medições.</p></div></div><span className="text-xs font-semibold">{data.monitoring_active ? 'Ativo' : 'Inativo'}</span></div>
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-4"><div><p className="text-sm font-medium">Novas janelas de arquivamento</p><p className="mt-1 max-w-2xl text-xs text-gray-500">Até 400 demonstrativos por dia se o banco estiver acima de 400 MB e nenhuma janela estiver pendente. Desativar não interrompe uma janela já em execução.</p></div><button type="button" disabled={action || loading || error} onClick={toggleAutomatic} className={'rounded-xl px-4 py-2 text-sm font-medium disabled:opacity-50 ' + (data.automatic_archive ? 'border text-gray-700 hover:bg-gray-50' : 'bg-blue-600 text-white hover:bg-blue-700')}>{data.automatic_archive ? 'Desabilitar novas janelas' : 'Habilitar arquivamento'}</button></div>
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-4"><div><p className="text-sm font-medium">Novas janelas de arquivamento</p><p className="mt-1 max-w-2xl text-xs text-gray-500">Até 400 demonstrativos por dia se o banco estiver acima de 400 MB e nenhuma janela estiver pendente. Desativar não interrompe uma janela já em execução.</p></div><button type="button" disabled={action || loading || error} onClick={() => toggleAutomatic()} className={'rounded-xl px-4 py-2 text-sm font-medium disabled:opacity-50 ' + (data.automatic_archive ? 'border text-gray-700 hover:bg-gray-50' : 'bg-blue-600 text-white hover:bg-blue-700')}>{data.automatic_archive ? 'Desabilitar novas janelas' : 'Habilitar arquivamento'}</button></div>
+      {confirmation?.type === 'enable' && !data.automatic_archive && <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900" role="group" aria-label="Confirmar arquivamento automático"><p>Ativar até 400 demonstrativos automáticos vazios e antigos por dia, sem remover status processados? A execução para quando houver falha ou vínculo financeiro.</p><div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={action || loading || error} onClick={() => toggleAutomatic(true)} className="rounded-lg bg-blue-600 px-3 py-2 font-medium text-white disabled:opacity-50">Confirmar ativação</button><button type="button" onClick={() => setConfirmation(null)} className="rounded-lg border px-3 py-2 font-medium">Cancelar</button></div></div>}
       <p className="mt-4 rounded-lg bg-gray-50 p-3 text-xs text-gray-600">Compactação física (VACUUM FULL) exige janela técnica separada. O painel não realiza exclusão irrestrita nem aciona web services de operadoras. Os XMLs arquivados permanecem disponíveis no histórico TISS.</p>
     </section>
   </div>

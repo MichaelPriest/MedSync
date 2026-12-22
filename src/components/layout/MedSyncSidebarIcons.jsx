@@ -119,6 +119,7 @@ const routes = {
   '/planos': [PlanosIcon, 'amber'],
   '/saas/funcionalidades': [FuncionalidadesIcon, 'violet'],
   '/saas/uso': [LimitesIcon, 'cyan'],
+  '/saas/manutencao': [ConfiguracaoSistemaIcon, 'slate'],
   '/saas/leads': [LeadsIcon, 'blue'],
   '/saas/administradores': [AdministradoresIcon, 'slate'],
   '/relatorios-saas': [RelatoriosSaasIcon, 'blue'],
@@ -166,3 +167,4 @@ export default function MedSyncSidebarIcon({ href, section, fallback: Fallback =
     <Icon size={large ? 26 : compact ? 16 : 24} className={large ? 'h-[26px] w-[26px]' : compact ? 'h-4 w-4' : 'h-6 w-6'} strokeWidth={2.15} focusable="false" />
   </span>
 }
+
