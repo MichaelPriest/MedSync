@@ -141,11 +141,8 @@ Deno.serve(async(req:Request)=>{
     const recovered=await checkStored(admin,row)
     if(explicit){
       const registered=await admin.rpc('medsync_tiss_archive_register_empty_copy',{p_manifest:row,p_items:recovered.bundle.items.map(i=>({message:i.message,attachment:i.attachment}))})
-      if(registered.error&&['23505','P0001'].includes(registered.error.code)){
-        // A definite transaction rollback leaves only our newly uploaded random path.
-        // If commit status is uncertain, retain the verified copy for reconciliation.
-        await admin.storage.from(BUCKET).remove([path])
-      }
+      // Even if registration fails, preserve the verified copy for reconciliation.
+      // No object deletion is allowed in the copy route.
       requireOk(!registered.error&&registered.data?.state==='registered','archive_register_failed')
     }else{
       const saved=await admin.from(manifestTable).insert(row)
