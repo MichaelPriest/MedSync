@@ -16,7 +16,7 @@ async function fixture({state='arquivado',rowState='ready',present=false,corrupt
  const calls=[];let file=present?new Blob([corrupt?new Uint8Array(raw.length).fill(99):raw]):null;let status=rowState
  const admin={
   from(table){const filters={};const q={select(){return q},eq(k,v){filters[k]=v;return q},async maybeSingle(){return {data:records[table].find(x=>Object.entries(filters).every(([k,v])=>x[k]===v))||null,error:lookupError?Error('offline'):null}}};return q},
-  storage:{from(bucket){return {async download(p){calls.push(['download',bucket]);return bucket==='medsync-tiss-archive'?{data:new Blob([enc.compressed]),error:null}:{data:file,error:file?null:Error('missing')}},async upload(p,bytes,opts){calls.push(['upload',bucket,opts.upsert]);assert.equal(p,path);assert.deepEqual(bytes,raw);file=new Blob([bytes]);return {error:uploadRace?Error('exists'):null}}}}},
+  storage:{from(bucket){return {async download(p){assert.equal(p,bucket==='medsync-tiss-archive'?'private.gz':path);calls.push(['download',bucket]);return bucket==='medsync-tiss-archive'?{data:new Blob([enc.compressed]),error:null}:{data:file,error:file?null:Error('missing')}},async upload(p,bytes,opts){calls.push(['upload',bucket,opts.upsert]);assert.equal(p,path);assert.deepEqual(bytes,raw);file=new Blob([bytes]);return {error:uploadRace?Error('exists'):null}}}}},
   async rpc(name,args){assert.equal(name,'medsync_tiss_archive_restore_rows');assert.deepEqual(args.p_message,message);assert.deepEqual(args.p_attachment,attachment);calls.push(['rpc',args.p_dry_run]);if(!args.p_dry_run&&status==='ready')status='restored';return {data:{state:status,message_id:message.id},error:null}}
  }
  return {admin,index,manifest,raw,item,tenant,hash,batch,calls,records}
