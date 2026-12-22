@@ -175,3 +175,15 @@ test('somente demonstrativos vazios da rotina agendada são reutilizados; financ
   await persistIncomingXml({ ...scheduled, xml: financial(23) })
   assert.equal(uploads.length, 3)
 })
+
+test('snapshot processado marcado para revisão ainda preserva novo XML', async () => {
+  const { admin, messages, uploads } = mockAdmin()
+  await persistIncomingXml({ ...observation, admin, xml: statusXml(31) })
+  messages[0].status_processamento = 'processado'
+  messages[0].metadata.requer_acao_humana = true
+  await persistIncomingXml({ ...observation, admin, xml: statusXml(32) })
+  messages[1].status_processamento = 'processado'
+  messages[1].metadata.aplicacao = { requer_revisao: true }
+  await persistIncomingXml({ ...observation, admin, xml: statusXml(33) })
+  assert.equal(uploads.length, 3)
+})

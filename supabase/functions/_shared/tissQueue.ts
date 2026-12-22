@@ -259,7 +259,9 @@ export async function persistIncomingXml({
         .order('recebido_em', { ascending: false }).order('id', { ascending: false })
         .limit(1).maybeSingle()
       // Fail open on lookup failure: the existing persistence path preserves the XML.
-      if (!latestError && latest?.storage_path && latest.metadata?.observacao_hash_v1 === semanticHash &&
+      if (!latestError && latest?.storage_path && latest.tipo_mensagem === messageType &&
+          latest.metadata?.observacao_hash_v1 === semanticHash && latest.metadata?.requer_acao_humana !== true &&
+          latest.metadata?.aplicacao?.requer_revisao !== true &&
           ((classification.queueStatus === 'ignorado' && latest.status_processamento === 'ignorado') ||
            (classification.queueStatus === 'pendente' && latest.status_processamento === 'processado'))) {
         return { ...latest, duplicate: true, duplicate_semantic: true, observed_hash_sha256: hash }
