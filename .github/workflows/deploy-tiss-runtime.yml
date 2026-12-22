@@ -17,6 +17,7 @@ on:
       - 'supabase/functions/tiss-orizon-smoke/**'
       - 'supabase/functions/tiss-return-diagnostic/**'
       - 'supabase/functions/tiss-archive-pilot/**'
+      - 'supabase/functions/tiss-archive-read/**'
       - 'supabase/functions/tiss-email-notifier/**'
       - 'supabase/functions/tiss-email-authorize/**'
       - '.github/workflows/deploy-tiss-runtime.yml'
@@ -61,6 +62,7 @@ jobs:
           supabase functions deploy integracao-orizon --project-ref "$SUPABASE_PROJECT_REF" --use-api --yes
           supabase functions deploy processar-tiss-retorno --project-ref "$SUPABASE_PROJECT_REF" --use-api --yes
           supabase functions deploy tiss-conciliation-prefill --project-ref "$SUPABASE_PROJECT_REF" --use-api --yes
+          supabase functions deploy tiss-archive-read --project-ref "$SUPABASE_PROJECT_REF" --use-api --yes
 
       - name: Deploy internal TISS functions
         shell: bash

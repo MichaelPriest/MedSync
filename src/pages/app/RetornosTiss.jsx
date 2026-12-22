@@ -206,7 +206,7 @@ export default function RetornosTiss() {
       header: 'Ação',
       enableSorting: false,
       meta: { align: 'right' },
-      cell: ({ row }) => <Link to={`/integracoes/tiss/retornos/${row.original.id}`} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50"><Eye className="h-3.5 w-3.5" />Ver resultado</Link>,
+      cell: ({ row }) => <Link to={`/integracoes/tiss/retornos/${row.original.id}${row.original.arquivo_historico ? '?arquivo=1' : ''}`} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50"><Eye className="h-3.5 w-3.5" />Ver resultado</Link>,
     },
     { id: 'orientacao', header: 'O que fazer agora', enableSorting: false, cell: ({ row }) => <p className="max-w-xs text-sm text-gray-700">{obterLeituraHumanaTiss(row.original).nextAction}</p> },
   ], [])
@@ -232,7 +232,7 @@ export default function RetornosTiss() {
             <p className="mt-1 max-w-3xl text-sm text-gray-500">
               {modo === 'acao'
                 ? 'Pendências que realmente exigem intervenção humana. Retornos técnicos e sem dados ficam preservados na auditoria.'
-                : 'Auditoria completa de todos os XMLs e respostas recebidos das operadoras, inclusive retornos técnicos, vazios e erros remotos.'}
+                : modo === 'arquivo' ? 'Cópias compactadas, verificadas e disponíveis para conferência e download do XML original.' : 'Auditoria completa de todos os XMLs e respostas recebidos das operadoras, inclusive retornos técnicos, vazios e erros remotos.'}
             </p>
           </div>
         </div>
@@ -247,7 +247,7 @@ export default function RetornosTiss() {
       </header>
 
       <section className="rounded-2xl border border-gray-200 bg-white p-2 shadow-sm">
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid gap-2 sm:grid-cols-3">
           <button data-manual-id="retornos-modo-acao" type="button" onClick={() => { setPagina(0); setModo('acao') }} className={`rounded-xl px-4 py-3 text-left transition ${modo === 'acao' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-50'}`}>
             <div className="flex items-center gap-2 text-sm font-semibold"><AlertTriangle className="h-4 w-4" />Ação necessária</div>
             <p className={`mt-1 text-xs ${modo === 'acao' ? 'text-indigo-100' : 'text-gray-500'}`}>Veja os retornos que precisam da sua atenção.</p>
@@ -255,6 +255,10 @@ export default function RetornosTiss() {
           <button data-manual-id="retornos-modo-auditoria" type="button" onClick={() => { setPagina(0); setModo('auditoria') }} className={`rounded-xl px-4 py-3 text-left transition ${modo === 'auditoria' ? 'bg-slate-800 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-50'}`}>
             <div className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="h-4 w-4" />Todos os retornos</div>
             <p className={`mt-1 text-xs ${modo === 'auditoria' ? 'text-slate-200' : 'text-gray-500'}`}>Consulte respostas concluídas, pendentes, arquivadas e com problemas.</p>
+          </button>
+          <button data-manual-id="retornos-modo-arquivo" type="button" onClick={() => { setPagina(0); setModo('arquivo') }} className={`rounded-xl px-4 py-3 text-left transition ${modo === 'arquivo' ? 'bg-slate-800 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-50'}`}>
+            <div className="flex items-center gap-2 text-sm font-semibold"><Inbox className="h-4 w-4" />Arquivo histórico</div>
+            <p className={`mt-1 text-xs ${modo === 'arquivo' ? 'text-slate-200' : 'text-gray-500'}`}>Consulte cópias verificadas, sem reprocessamento.</p>
           </button>
         </div>
       </section>
@@ -320,7 +324,7 @@ export default function RetornosTiss() {
       />
       </div>}
       {!erroConsulta && <nav aria-label="Navegar retornos TISS" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-white p-3">
-        <span className="text-xs text-slate-600">Página {pagina + 1} · {mensagens.length} retorno(s) nesta página. Auditoria histórica disponível nas páginas seguintes.</span>
+        <span className="text-xs text-slate-600">Página {pagina + 1} · {mensagens.length} retorno(s) nesta página.</span>
         <div className="flex items-center gap-2">
           <button type="button" disabled={pagina === 0 || refreshing || loading} onClick={() => setPagina((atual) => Math.max(0, atual - 1))} className="rounded-lg border px-3 py-2 text-sm disabled:opacity-40">Anterior</button>
           <button type="button" disabled={!temProxima || refreshing || loading} onClick={() => setPagina((atual) => atual + 1)} className="rounded-lg border px-3 py-2 text-sm disabled:opacity-40">Próxima</button>

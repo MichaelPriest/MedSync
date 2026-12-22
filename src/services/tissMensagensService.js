@@ -73,6 +73,22 @@ export async function listarMensagensTiss({ tenantId, limit = 100, modo = 'acao'
   // escondia as pendências antigas e podia exceder o statement_timeout.
   const tamanho = Math.max(1, Math.min(100, Math.floor(Number(limit) || 100)))
   const indice = Math.max(0, Math.floor(Number(pagina) || 0))
+  if (modo === 'arquivo') {
+    const { data, error } = await supabase.from('medsync_tiss_archive_items')
+      .select('id:message_id,tenant_id,convenio_id,tipo_mensagem,status_processamento,versao_tiss,numero_protocolo,numero_demonstrativo,hash_sha256,recebido_em,processado_em,classificacao_retorno,arquivo_estado')
+      .eq('tenant_id', tenantId).order('recebido_em', { ascending: false })
+      .order('message_id', { ascending: false }).range(indice * tamanho, (indice + 1) * tamanho - 1)
+    if (error) throw error
+    const ids = [...new Set((data || []).map(item => item.convenio_id).filter(Boolean))]
+    const operadoras = ids.length ? await supabase.from('convenios').select('id,nome,registro_ans,codigo_ans').in('id', ids) : { data: [] }
+    const nomes = new Map((operadoras.data || []).map(item => [item.id, item]))
+    const registros = (data || []).map(item => ({
+      ...item, convenios: nomes.get(item.convenio_id) || null,
+      metadata: { classificacao_retorno: item.classificacao_retorno, requer_acao_humana: false },
+      arquivo_historico: true,
+    }))
+    return comPaginacao ? { registros, temProxima: registros.length === tamanho } : registros
+  }
   let query = supabase.from('tiss_mensagens_recebidas')
     .select(BASE_SELECT)
     .eq('tenant_id', tenantId)
@@ -92,9 +108,18 @@ export async function listarMensagensTiss({ tenantId, limit = 100, modo = 'acao'
   return comPaginacao ? { registros, temProxima: (data || []).length === tamanho } : registros
 }
 
-export async function obterMensagemTiss(id, tenantId) {
+async function consultarArquivoTiss(id, tenantId, mode) {
+  const { data, error } = await supabase.functions.invoke('tiss-archive-read', { body: { mode, message_id: id, tenant_id: tenantId } })
+  if (error) throw await tissFunctionError(error)
+  if (!data?.success) throw new Error(data?.error || 'Não foi possível acessar o arquivo histórico.')
+  return data
+}
+
+export async function obterMensagemTiss(id, tenantId, { arquivo = false } = {}) {
   if (!id || !tenantId) throw new Error('Mensagem TISS inválida.')
+  if (arquivo) return (await consultarArquivoTiss(id, tenantId, 'message')).mensagem
   const { data, error } = await supabase.from('tiss_mensagens_recebidas').select(BASE_SELECT).eq('id', id).eq('tenant_id', tenantId).single()
+  if (error?.code === 'PGRST116') return (await consultarArquivoTiss(id, tenantId, 'message')).mensagem
   if (error) throw error
   return data
 }
@@ -107,9 +132,18 @@ export async function abrirXmlMensagemTiss(mensagem) {
 }
 
 export async function baixarXmlMensagemTiss(mensagem) {
-  if (!mensagem?.storage_path) throw new Error('XML original não possui caminho de armazenamento.')
-  const { data, error } = await supabase.storage.from('anexos').download(mensagem.storage_path)
-  if (error) throw error
+  let data
+  if (mensagem?.arquivo_historico) {
+    const arquivo = await consultarArquivoTiss(mensagem.id, mensagem.tenant_id, 'xml')
+    const bytes = Uint8Array.from(atob(arquivo.xml_base64), value => value.charCodeAt(0))
+    if (bytes.length !== arquivo.xml_bytes) throw new Error('Tamanho do XML arquivado inválido.')
+    data = new Blob([bytes], { type: 'application/octet-stream' })
+  } else {
+    if (!mensagem?.storage_path) throw new Error('XML original não possui caminho de armazenamento.')
+    const original = await supabase.storage.from('anexos').download(mensagem.storage_path)
+    if (original.error) throw original.error
+    data = original.data
+  }
   const nome = `tiss_${String(mensagem.tipo_mensagem || 'retorno').toLowerCase()}_${String(mensagem.id).slice(0, 8)}.xml`
   const url = URL.createObjectURL(data)
   const link = document.createElement('a')
