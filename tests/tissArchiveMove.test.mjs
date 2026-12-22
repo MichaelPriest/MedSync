@@ -118,7 +118,7 @@ test('status preflight has separate strict policy, blocks all nonzero amounts, c
 })
 test('status preflight reads source and checks witness without supporting deletion',async()=>{
  const f=await statusFixture(),calls=[]
- const admin={storage:{from(bucket){assert.equal(bucket,'anexos');return {async download(path){calls.push('download');return {data:new Blob([Uint8Array.from(atob(f.xml_base64),v=>v.charCodeAt(0))])}}}}},
+ const admin={storage:{from(bucket){assert.equal(bucket,'anexos');return {async download(path){assert.equal(path,f.message.storage_path);calls.push('download');return {data:new Blob([Uint8Array.from(atob(f.xml_base64),v=>v.charCodeAt(0))])}}}}},
  async rpc(name,args){calls.push(name);assert.equal(name,'medsync_tiss_archive_check_zero_status_batch');assert.equal(args.p_items.length,1);return {data:{state:'recent_witness_missing'}}}}
  assert.equal((await checkZeroStatusBatch(admin,id,[f])).state,'recent_witness_missing')
  assert.deepEqual(calls,['download','medsync_tiss_archive_check_zero_status_batch'])
