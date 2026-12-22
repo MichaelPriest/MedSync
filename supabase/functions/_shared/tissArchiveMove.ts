@@ -89,3 +89,48 @@ export async function moveEmptyPaymentBatch(admin:any,batchId:string,items:Entry
  }
  return {state:archived===items.length?'archived':'cleanup_pending',item_count:items.length,archived,pending:items.length-archived}
 }
+
+// A conservative pilot: zero monetary application, not a claim that a status
+// has no business value. A recent live witness and reference checks are SQL-only.
+const ROOT_STATUS_KEYS=['tipo','conciliacoes','aplicacoes']
+const STATUS_KEYS=['conciliacoes','criterio_vinculo','demonstrativo_importado_id','fonte','glosas_inseridas','guias_atualizadas','guias_encontradas','guias_inseridas','guias_pagamento_status_atualizadas','pagamento_confirmado_status_protocolo','tipo','valor_glosa','valor_liberado','valor_pago_status_protocolo']
+const ZERO_STATUS_FIELDS=['guias_inseridas','glosas_inseridas','guias_pagamento_status_atualizadas','valor_pago_status_protocolo','valor_glosa','valor_liberado']
+const uuidArray=(v:unknown):v is string[]=>Array.isArray(v)&&v.every(isUuid)
+const object=(v:unknown):v is Record<string,any>=>!!v&&typeof v==='object'&&!Array.isArray(v)
+export function zeroStatusAllowed(item:Entry,cutoff=new Date(Date.now()-30*86400000).toISOString()){
+ const m=item.message,a=item.attachment,meta=m.metadata||{},app=meta.aplicacao
+ if(!eligible(m,a,m.tenant_id,'status_processado')||m.origem!=='webservice'||!isUuid(m.convenio_id)||
+   !Number.isFinite(Date.parse(m.recebido_em))||Date.parse(m.recebido_em)>=Date.parse(cutoff)||
+   !m.numero_protocolo||m.numero_demonstrativo!=null||meta.classificacao_retorno!=='financeiro_valido'||
+   meta.contexto==='clinica'||'clinica_lote_id'in meta||String(meta.registro_teste)==='true'||
+   meta.tipo_esperado!=='STATUS_PROTOCOLO'||String(meta.http_status)!=='200'||
+   !meta.unidade_id||!meta.endpoint||!meta.protocolo_origem||!meta.versao_solicitada||
+   a.url!=='medsync-private://anexos/'+m.storage_path||Number(a.tamanho)!==item.xml_bytes||
+   item.xml_bytes<1||item.xml_bytes>MAX_XML||!object(app)||app.tipo!=='status_protocolo'||
+   Object.keys(app).some(k=>!ROOT_STATUS_KEYS.includes(k))||!uuidArray(app.conciliacoes)||
+   !Array.isArray(app.aplicacoes)||!app.aplicacoes.length||
+   app.aplicacoes.some((ap:any)=>!object(ap)||Object.keys(ap).some(k=>!STATUS_KEYS.includes(k))||
+      ap.tipo!=='status_protocolo'||!uuidArray(ap.conciliacoes)||ZERO_STATUS_FIELDS.some(k=>ap[k]!==0)||
+      ap.pagamento_confirmado_status_protocolo!==false||ap.demonstrativo_importado_id!==null))return false
+ return !/<!(?:DOCTYPE|ENTITY)\b/i.test(new TextDecoder().decode(fromBase64(item.xml_base64)))
+}
+// No move or Storage deletion is possible from this pilot. Each exact source is
+// read and hashed before the read-only database reference/witness preflight.
+export async function checkZeroStatusBatch(admin:any,batchId:string,items:Entry[]){
+ if(!validEmptyBatchIds(items.map(i=>i.message.id))||items.length>10||!items.every(i=>zeroStatusAllowed(i)))
+  return {state:'ineligible',item_count:0}
+ for(let i=0;i<items.length;i+=4){
+  const checked=await Promise.all(items.slice(i,i+4).map(async item=>{
+   const source=await admin.storage.from('anexos').download(item.message.storage_path)
+   if(source.error||!source.data||source.data.size!==item.xml_bytes)return 'source_unavailable'
+   return await digest(new Uint8Array(await source.data.arrayBuffer()))===item.message.hash_sha256?'ok':'source_changed'
+  }))
+  const failure=checked.find(x=>x!=='ok')
+  if(failure)return {state:failure,item_count:0}
+ }
+ const result=await admin.rpc('medsync_tiss_archive_check_zero_status_batch',{p_batch_id:batchId,p_items:items.map(i=>({message:i.message,attachment:i.attachment}))})
+ if(result.error)return {state:result.error.code==='57014'?'db_timeout':result.error.code==='55P03'?'busy':'db_rpc_error',item_count:0}
+ const state=result.data?.state
+ if(typeof state!=='string')fail('status_preflight_failed')
+ return {state,item_count:state==='ready'?Number(result.data.item_count):0,relation:result.data.relation}
+}
