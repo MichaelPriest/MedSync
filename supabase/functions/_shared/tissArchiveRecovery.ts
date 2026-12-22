@@ -45,6 +45,7 @@ export async function restoreArchivedTissByHash(admin:any,tenantId:string,hash:s
   requireOk(!index.error,'archive_lookup_failed')
   if(!index.data)return null
   const record=index.data
+  requireOk(record.arquivo_estado!=='movendo','archive_move_pending')
   requireOk(record.tenant_id===tenantId&&record.hash_sha256===hash,'archive_index_mismatch')
   // A live copy disappearing during lookup or an inconsistent index is not
   // permission to create another message with the same source hash.
