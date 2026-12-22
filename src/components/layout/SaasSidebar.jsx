@@ -32,6 +32,7 @@ const platformItems = [
   { href: '/planos', label: 'Planos', icon: Crown },
   { href: '/saas/funcionalidades', label: 'Funcionalidades', icon: Layers3 },
   { href: '/saas/uso', label: 'Uso & Limites', icon: Gauge },
+  { href: '/saas/manutencao', label: 'Manutenção', icon: ServerCog },
   { href: '/saas/leads', label: 'Leads', icon: Users },
   { href: '/saas/administradores', label: 'Administradores', icon: ShieldCheck },
   { href: '/relatorios-saas', label: 'Relatórios', icon: BarChart3 }
@@ -142,3 +143,4 @@ export default function SaasSidebar() {
     </aside>
   )
 }
+
