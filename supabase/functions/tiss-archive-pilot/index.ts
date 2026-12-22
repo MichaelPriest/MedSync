@@ -1,4 +1,4 @@
-import { moveEmptyPayment, emptyPaymentAllowed, emptyPaymentRowsAllowed, validEmptyBatchIds } from '../_shared/tissArchiveMove.ts'
+import { moveEmptyPayment, moveEmptyPaymentBatch, emptyPaymentAllowed, emptyPaymentRowsAllowed, validEmptyBatchIds } from '../_shared/tissArchiveMove.ts'
 import { restoreArchivedTissByHash, verifyRecoverableItem } from '../_shared/tissArchiveRecovery.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.102.1'
 import { digest, toBase64, encodeBundle, decodeBundle, eligible, kinds, isUuid, MAX_ITEMS, MAX_XML, type Bundle, type Kind, type Entry } from '../_shared/tissArchiveBundle.ts'
@@ -37,6 +37,19 @@ Deno.serve(async(req:Request)=>{
     const auth=await admin.rpc('verify_tiss_sync_key',{p_key:key})
     if(auth.error||auth.data!==true) return json({success:false,error:'unauthorized'},403)
     const body=await req.json().catch(()=>({}))
+    if(['check_empty_batch_move','move_empty_batch'].includes(body.mode)){
+      if(!isUuid(body.batch_id)||!validEmptyBatchIds(body.message_ids))return json({success:false,error:'invalid_batch_ids'},400)
+      const found=await admin.from(manifestTable).select('*').eq('id',body.batch_id).maybeSingle()
+      requireOk(!found.error&&found.data?.kind==='demonstrativo_sem_dados','invalid_empty_batch')
+      const row=found.data
+      const recovered=await checkStored(admin,row)
+      const selected=recovered.bundle.items.filter(i=>body.message_ids.includes(i.message.id))
+      requireOk(selected.length===body.message_ids.length,'archive_item_missing')
+      const indexed=await admin.from('medsync_tiss_archive_items').select('message_id,arquivo_estado,batch_id').eq('batch_id',row.id).in('message_id',body.message_ids)
+      requireOk(!indexed.error&&indexed.data?.length===selected.length&&indexed.data.every((i:any)=>i.arquivo_estado==='copiado'),'archive_index_mismatch')
+      const result=await moveEmptyPaymentBatch(admin,row.id,selected,body.mode==='check_empty_batch_move')
+      return json({success:true,...result,batch_id:row.id})
+    }
     if(['check_empty_move','move_empty','restore_empty_pilot'].includes(body.mode)){
       if(!isUuid(body.batch_id)||!isUuid(body.message_id))return json({success:false,error:'invalid_item'},400)
       const found=await admin.from(manifestTable).select('*').eq('id',body.batch_id).maybeSingle()
