@@ -1,12 +1,24 @@
-import { digest, fromBase64, type Entry } from './tissArchiveBundle.ts'
+import { digest, fromBase64, eligible, isUuid, MAX_ITEMS, MAX_XML, type Entry } from './tissArchiveBundle.ts'
 
 const fail=(reason:string):never=>{throw Error(reason)}
-export function emptyPaymentAllowed(item:Entry){
- const m=item.message,a=item.attachment,meta=m.metadata||{},auto=meta.auto_conciliacao
+export function validEmptyBatchIds(ids:unknown):ids is string[]{
+ return Array.isArray(ids)&&ids.length>=1&&ids.length<=MAX_ITEMS&&ids.every(isUuid)&&new Set(ids.map(id=>id.toLowerCase())).size===ids.length
+}
+export function emptyPaymentRowsAllowed(m:any,a:any,cutoff:string){
+ return eligible(m,a,m.tenant_id,'demonstrativo_sem_dados')&&m.tipo_mensagem==='DEMONSTRATIVO_PAGAMENTO'&&m.origem==='webservice'&&
+  typeof m.recebido_em==='string'&&Number.isFinite(Date.parse(m.recebido_em))&&Date.parse(m.recebido_em)<Date.parse(cutoff)&&
+  Number(a.tamanho)>0&&Number(a.tamanho)<=MAX_XML&&a.url==='medsync-private://anexos/'+m.storage_path&&emptyPaymentMetadataAllowed(m,a)
+}
+function emptyPaymentMetadataAllowed(m:any,a:any){
+ const meta=m.metadata||{},auto=meta.auto_conciliacao
  if(m.tipo_mensagem!=='DEMONSTRATIVO_PAGAMENTO'||m.status_processamento!=='ignorado'||m.origem!=='webservice'||m.numero_protocolo||m.numero_demonstrativo||m.conciliacao_id||
-   meta.classificacao_retorno!=='sem_dados'||meta.coleta_automatica!==true||meta.requer_acao_humana!==false||meta.aplicacao!==undefined||meta.contexto==='clinica'||meta.clinica_lote_id||
+   meta.classificacao_retorno!=='sem_dados'||meta.coleta_automatica!==true||meta.requer_acao_humana!==false||meta.aplicacao!==undefined||meta.contexto==='clinica'||meta.clinica_lote_id!==undefined||
    a.conciliacao_id||a.guia_tiss_id||a.glosa_id||a.recurso_id||!auto||auto.criadas!==0||auto.existentes!==0||
    !Array.isArray(auto.conciliacoes)||auto.conciliacoes.length!==0||!Array.isArray(auto.revisao)||auto.revisao.some((r:any)=>!r||r.lote!==null||r.protocolo!==null||Object.keys(r).some(k=>!['lote','protocolo','motivo'].includes(k))))return false
+ return true
+}
+export function emptyPaymentAllowed(item:Entry){
+ if(!emptyPaymentMetadataAllowed(item.message,item.attachment))return false
  // Inspect structure only. Never log the XML. A real guide, lot, protocol,
  // beneficiary or financial amount tag requires preserving the active record.
  const xml=new TextDecoder().decode(fromBase64(item.xml_base64))

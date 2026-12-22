@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { toBase64,digest } from '../supabase/functions/_shared/tissArchiveBundle.ts'
-import { emptyPaymentAllowed,moveEmptyPayment } from '../supabase/functions/_shared/tissArchiveMove.ts'
+import { emptyPaymentAllowed,moveEmptyPayment,validEmptyBatchIds,emptyPaymentRowsAllowed } from '../supabase/functions/_shared/tissArchiveMove.ts'
 const tenant='00000000-0000-4000-8000-000000000001'
 const id='00000000-0000-4000-8000-000000000002'
 async function item(xml='<mensagemTISS><demonstrativoPagamento/></mensagemTISS>'){
@@ -40,4 +40,20 @@ test('failed remove leaves resumable moving state, never finalizes',async()=>{
 })
 test('already archived or restored stays untouched',async()=>{
  const f=await item(),c=client(f);assert.equal(await moveEmptyPayment(c.admin,id,f,'arquivado',false),'already_archived');assert.equal(await moveEmptyPayment(c.admin,id,f,'restaurado',false),'restored_retained');assert.equal(c.calls.length,0)
+})
+
+test('explicit batches reject duplicates, empty sets and oversized selections',()=>{
+ assert.equal(validEmptyBatchIds([id]),true)
+ for(const ids of [[],[id,id],[id,id.toUpperCase()],['invalid'],Array(41).fill(id)])assert.equal(validEmptyBatchIds(ids),false)
+})
+test('explicit empty-payment copy requires old, same-tenant rows and original private path',async()=>{
+ const f=await item(),m={...f.message,recebido_em:'2026-01-01T00:00:00Z'}
+ const a={id:tenant,tenant_id:tenant,categoria:'xml_tiss_webservice',storage_path:m.storage_path,tamanho:f.xml_bytes,url:'medsync-private://anexos/'+m.storage_path}
+ m.metadata.anexo_id=a.id
+ const cutoff='2026-11-01T00:00:00Z'
+ assert.equal(emptyPaymentRowsAllowed(m,a,cutoff),true)
+ assert.equal(emptyPaymentRowsAllowed({...m,recebido_em:'2026-12-01T00:00:00Z'},a,cutoff),false)
+ assert.equal(emptyPaymentRowsAllowed({...m,metadata:{...m.metadata,clinica_lote_id:null}},a,cutoff),false)
+ assert.equal(emptyPaymentRowsAllowed(m,{...a,tenant_id:id},cutoff),false)
+ assert.equal(emptyPaymentRowsAllowed(m,{...a,url:'https://other.example'},cutoff),false)
 })
