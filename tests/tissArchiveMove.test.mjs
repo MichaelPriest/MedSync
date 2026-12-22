@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { toBase64,digest } from '../supabase/functions/_shared/tissArchiveBundle.ts'
-import { emptyPaymentAllowed,moveEmptyPayment,validEmptyBatchIds,emptyPaymentRowsAllowed } from '../supabase/functions/_shared/tissArchiveMove.ts'
+import { emptyPaymentAllowed,moveEmptyPayment,validEmptyBatchIds,emptyPaymentRowsAllowed,moveEmptyPaymentBatch } from '../supabase/functions/_shared/tissArchiveMove.ts'
 const tenant='00000000-0000-4000-8000-000000000001'
 const id='00000000-0000-4000-8000-000000000002'
 async function item(xml='<mensagemTISS><demonstrativoPagamento/></mensagemTISS>'){
@@ -56,4 +56,35 @@ test('explicit empty-payment copy requires old, same-tenant rows and original pr
  assert.equal(emptyPaymentRowsAllowed({...m,metadata:{...m.metadata,clinica_lote_id:null}},a,cutoff),false)
  assert.equal(emptyPaymentRowsAllowed(m,{...a,tenant_id:id},cutoff),false)
  assert.equal(emptyPaymentRowsAllowed(m,{...a,url:'https://other.example'},cutoff),false)
+})
+
+async function batchFixture(){
+ const one=await item('<mensagemTISS><demonstrativoPagamento/></mensagemTISS>')
+ const two=await item('<mensagemTISS><demonstrativoPagamento>sem retorno</demonstrativoPagamento></mensagemTISS>')
+ two.message.id=tenant
+ return [one,two]
+}
+function batchClient(items,{state='claimed',corrupt=false,removeError=false,finishFailure=false}={}){
+ const calls=[]
+ const admin={storage:{from(bucket){assert.equal(bucket,'anexos');return {
+  async download(path){calls.push('download');const f=items.find(i=>i.message.storage_path===path);let b=Uint8Array.from(atob(f.xml_base64),v=>v.charCodeAt(0));if(corrupt&&f===items[1])b[0]^=1;return {data:new Blob([b]),error:null}},
+  async remove(paths){calls.push('remove');assert.deepEqual(paths,items.map(i=>i.message.storage_path));return {error:removeError?Error('failure'):null}}
+ }}},async rpc(name,args){calls.push(name);if(name.endsWith('begin_empty_batch')){assert.equal(args.p_items.length,items.length);return {data:{state:args.p_dry_run?'ready':state,item_count:items.length},error:null}}return {data:{state:finishFailure&&args.p_message_id===items[1].message.id?'source_conflict':'archived'},error:null}}}
+ return {admin,calls}
+}
+test('batch dry run validates all sources and never removes',async()=>{
+ const f=await batchFixture(),c=batchClient(f);assert.deepEqual((await moveEmptyPaymentBatch(c.admin,id,f,true)).state,'ready');assert.equal(c.calls.includes('remove'),false)
+})
+test('batch source corruption and linked rows prevent every removal',async()=>{
+ const f=await batchFixture(),c=batchClient(f,{corrupt:true});assert.equal((await moveEmptyPaymentBatch(c.admin,id,f,false)).state,'source_changed');assert.deepEqual(c.calls,['download','download'])
+ const b=batchClient(f,{state:'linked_metadata'});assert.equal((await moveEmptyPaymentBatch(b.admin,id,f,false)).state,'linked_metadata');assert.equal(b.calls.includes('remove'),false)
+})
+test('batch removal occurs once only after transactional claim and all items finalize',async()=>{
+ const f=await batchFixture(),c=batchClient(f);const r=await moveEmptyPaymentBatch(c.admin,id,f,false)
+ assert.deepEqual(r,{state:'archived',item_count:2,archived:2,pending:0})
+ assert.deepEqual(c.calls,['download','download','medsync_tiss_archive_begin_empty_batch','remove','medsync_tiss_archive_finish_empty_move','medsync_tiss_archive_finish_empty_move'])
+})
+test('batch cleanup failures preserve resumable claims',async()=>{
+ const f=await batchFixture(),c=batchClient(f,{removeError:true});assert.deepEqual(await moveEmptyPaymentBatch(c.admin,id,f,false),{state:'cleanup_pending',item_count:2,archived:0,pending:2})
+ const b=batchClient(f,{finishFailure:true});assert.deepEqual(await moveEmptyPaymentBatch(b.admin,id,f,false),{state:'cleanup_pending',item_count:2,archived:1,pending:1})
 })
