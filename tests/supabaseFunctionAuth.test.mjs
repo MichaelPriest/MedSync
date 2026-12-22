@@ -49,3 +49,12 @@ test('funções TISS internas sem JWT exigem autenticação própria', () => {
   assert.match(worker, /verify_tiss_sync_key/)
   assert.match(smoke, /verify_tiss_sync_key/)
 })
+
+test('piloto de arquivo TISS exige autenticação interna e mantém originais', () => {
+  assert.equal(auth('tiss-archive-pilot'), 'false')
+  const source = fs.readFileSync(new URL('../supabase/functions/tiss-archive-pilot/index.ts', import.meta.url), 'utf8')
+  assert.match(source, /verify_tiss_sync_key/)
+  assert.match(source, /createBucket\(BUCKET,\{public:false/)
+  assert.match(source, /await checkStored\(admin,row\)/)
+  assert.doesNotMatch(source, /\.delete\(|\.remove\(|\.update\(/)
+})

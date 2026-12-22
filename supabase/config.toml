@@ -43,3 +43,7 @@ verify_jwt = false
 
 [functions.billing-asaas-webhook]
 verify_jwt = false
+
+# Arquivamento interno: copy/verify somente, sync key validada no banco.
+[functions.tiss-archive-pilot]
+verify_jwt = false

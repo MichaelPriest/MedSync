@@ -1,0 +1,102 @@
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.102.1'
+import { digest, toBase64, encodeBundle, decodeBundle, eligible, kinds, isUuid, MAX_ITEMS, MAX_XML, type Bundle, type Kind, type Entry } from '../_shared/tissArchiveBundle.ts'
+
+const BUCKET='medsync-tiss-archive'
+const manifestTable='medsync_tiss_archive_batches'
+const json=(data: unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}})
+class SafeFailure extends Error {}
+const requireOk=(condition:unknown,stage:string)=>{if(!condition) throw new SafeFailure(stage)}
+const publicMetrics=(row:any)=>({success:true,batch_id:row.id,kind:row.kind,item_count:row.item_count,source_xml_bytes:row.source_xml_bytes,uncompressed_bytes:row.uncompressed_bytes,compressed_bytes:row.compressed_bytes,verified_at:row.verified_at,originals_retained:true})
+async function checkStored(admin:any,row:any){
+  const {data,error}=await admin.storage.from(BUCKET).download(row.archive_path)
+  requireOk(!error && data,'archive_download_failed')
+  const bytes=new Uint8Array(await data.arrayBuffer())
+  requireOk(bytes.length===Number(row.compressed_bytes),'archive_size_mismatch')
+  const recovered=await decodeBundle(bytes,row.archive_sha256,row.payload_sha256)
+  requireOk(recovered.bundle.batch_id===row.id && recovered.bundle.tenant_id===row.tenant_id && recovered.bundle.kind===row.kind
+    && JSON.stringify(recovered.messageIds)===JSON.stringify(row.message_ids)
+    && JSON.stringify(recovered.attachmentIds)===JSON.stringify(row.attachment_ids)
+    && recovered.sourceXmlBytes===Number(row.source_xml_bytes)
+    && recovered.uncompressedBytes===Number(row.uncompressed_bytes)
+    && recovered.bundle.items.length===row.item_count,'manifest_mismatch')
+}
+Deno.serve(async(req:Request)=>{
+  if(req.method!=='POST') return json({success:false,error:'method_not_allowed'},405)
+  const key=(req.headers.get('x-medsync-sync-key')||'').trim()
+  if(key.length<32) return json({success:false,error:'unauthorized'},401)
+  try{
+    const admin=createClient(Deno.env.get('SUPABASE_URL')||'',Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')||'',{auth:{persistSession:false,autoRefreshToken:false}})
+    const auth=await admin.rpc('verify_tiss_sync_key',{p_key:key})
+    if(auth.error||auth.data!==true) return json({success:false,error:'unauthorized'},403)
+    const body=await req.json().catch(()=>({}))
+    if(body.mode==='verify'){
+      if(!isUuid(body.batch_id))return json({success:false,error:'invalid_batch'},400)
+      const {data:row,error}=await admin.from(manifestTable).select('*').eq('id',body.batch_id).maybeSingle()
+      requireOk(!error,'manifest_read_failed')
+      if(!row)return json({success:false,error:'batch_not_found'},404)
+      await checkStored(admin,row)
+      return json(publicMetrics(row))
+    }
+    if(body.mode!=='copy_pilot'||!kinds.includes(body.kind)) return json({success:false,error:'invalid_mode'},400)
+    const kind=body.kind as Kind
+    // Deliberately one pilot per kind. No purge/restore/write to source tables.
+    const existing=await admin.from(manifestTable).select('*').eq('kind',kind).limit(1).maybeSingle()
+    requireOk(!existing.error,'manifest_read_failed')
+    if(existing.data){await checkStored(admin,existing.data);return json({...publicMetrics(existing.data),existing:true})}
+    const cutoff=new Date(Date.now()-30*86400000).toISOString()
+    let query=admin.from('tiss_mensagens_recebidas').select('*').eq('metadata->>coleta_automatica','true')
+      .eq('metadata->>requer_acao_humana','false').is('conciliacao_id',null).is('erro_processamento',null).lt('recebido_em',cutoff)
+    query=kind==='status_processado'?query.eq('tipo_mensagem','STATUS_PROTOCOLO').eq('status_processamento','processado')
+      :query.in('tipo_mensagem',['DEMONSTRATIVO_ANALISE_CONTA','DEMONSTRATIVO_PAGAMENTO']).eq('status_processamento','ignorado').eq('metadata->>classificacao_retorno','sem_dados')
+    const {data:candidates,error:readError}=await query.limit(MAX_ITEMS)
+    requireOk(!readError,'candidate_read_failed')
+    if(!candidates?.length) return json({success:true,item_count:0,originals_retained:true})
+    const tenant=candidates[0].tenant_id
+    const messages=candidates.filter((m:any)=>m.tenant_id===tenant && isUuid(m.metadata?.anexo_id))
+    requireOk(messages.length>0,'no_valid_candidates')
+    const attachments=await admin.from('anexos').select('*').eq('tenant_id',tenant).in('id',messages.map((m:any)=>m.metadata.anexo_id))
+    requireOk(!attachments.error,'attachment_read_failed')
+    const byId=new Map((attachments.data||[]).map((a:any)=>[a.id,a]))
+    const eligibleMessages=messages.filter((m:any)=>{const a=byId.get(m.metadata.anexo_id);return a&&eligible(m,a,tenant,kind)&&Number(a.tamanho)>0&&Number(a.tamanho)<=MAX_XML})
+    requireOk(eligibleMessages.length>0,'no_eligible_candidates')
+    const items:Entry[]=[]
+    for(let i=0;i<eligibleMessages.length;i+=4){
+      const page=await Promise.all(eligibleMessages.slice(i,i+4).map(async(m:any)=>{
+        const a=byId.get(m.metadata.anexo_id) as any
+        const xml=await admin.storage.from('anexos').download(m.storage_path)
+        requireOk(!xml.error&&xml.data,'source_download_failed')
+        requireOk(xml.data.size<=MAX_XML,'xml_size_limit')
+        const bytes=new Uint8Array(await xml.data.arrayBuffer())
+        requireOk(await digest(bytes)===m.hash_sha256,'source_hash_mismatch')
+        return {message:m,attachment:a,xml_base64:toBase64(bytes),xml_bytes:bytes.length,content_type:xml.data.type||'application/xml'}
+      }))
+      items.push(...page)
+    }
+    const batchId=crypto.randomUUID()
+    const bundle:Bundle={format:'medsync-tiss-archive-v1',batch_id:batchId,tenant_id:tenant,kind,items}
+    const encoded=await encodeBundle(bundle)
+    const buckets=await admin.storage.listBuckets()
+    requireOk(!buckets.error,'bucket_check_failed')
+    const bucket=buckets.data?.find((b:any)=>b.id===BUCKET)
+    if(bucket)requireOk(bucket.public===false,'archive_bucket_not_private')
+    else{
+      const created=await admin.storage.createBucket(BUCKET,{public:false,fileSizeLimit:24*1024*1024,allowedMimeTypes:['application/gzip']})
+      requireOk(!created.error,'bucket_create_failed')
+    }
+    const path=tenant+'/'+kind+'/'+batchId+'.json.gz'
+    const uploaded=await admin.storage.from(BUCKET).upload(path,encoded.compressed,{contentType:'application/gzip',upsert:false})
+    requireOk(!uploaded.error,'archive_upload_failed')
+    const row={id:batchId,tenant_id:tenant,kind,archive_path:path,archive_sha256:encoded.archiveSha256,payload_sha256:encoded.payloadSha256,
+      message_ids:encoded.messageIds,attachment_ids:encoded.attachmentIds,item_count:items.length,source_xml_bytes:encoded.sourceXmlBytes,
+      uncompressed_bytes:encoded.uncompressedBytes,compressed_bytes:encoded.compressed.length,verified_at:new Date().toISOString()}
+    // Re-download the persisted object and verify each original XML hash, both container hashes, and manifest.
+    await checkStored(admin,row)
+    const saved=await admin.from(manifestTable).insert(row)
+    requireOk(!saved.error,'manifest_write_failed')
+    return json(publicMetrics(row))
+  }catch(error){
+    // Never expose XML, credentials, tenant identifiers, path, or upstream error details in logs.
+    const stage=error instanceof SafeFailure?error.message:'archive_verification_failed'
+    return json({success:false,error:stage,originals_retained:true},500)
+  }
+})
