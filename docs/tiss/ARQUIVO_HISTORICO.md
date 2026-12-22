@@ -1,0 +1,13 @@
+# Cópias compactadas do histórico TISS (piloto)
+
+O objetivo é medir a viabilidade de arquivar respostas técnicas antigas mantendo os XMLs originais, os registros da fila e os registros dos anexos. A função interna `tiss-archive-pilot` aceita somente `copy_pilot` e `verify` e valida a chave interna de sincronização pelo RPC existente. Não recebe IDs de tenant para exportação arbitrária, não transmite TISS e não altera documentos de origem.
+
+- Até 40 itens por tipo de piloto, todos do mesmo tenant, anteriores a 30 dias, coletados automaticamente sem ação humana pendente; somente status processado ou demonstrativo ignorado classificado sem dados.
+- O anexo precisa ser do mesmo tenant e caminho automático, sem vínculos clínicos/financeiros diretos, com hash SHA-256 e tamanho idênticos aos bytes originais.
+- Arquivo JSON gzip v1 com registro completo de mensagem, registro completo do anexo, tipo do objeto e bytes XML base64. Bucket `medsync-tiss-archive` privado, não abrangido pelas políticas do bucket de anexos original.
+- Após upload, a função baixa o objeto persistido, valida os hashes do contêiner e payload, descompacta e verifica o hash de cada XML. Só então grava manifesto com IDs, contagens e tamanhos em `medsync_tiss_archive_batches`, protegida por RLS e ACL de service role.
+- As respostas da função contêm somente métricas e o identificador do lote. Uma segunda chamada por tipo revalida o piloto existente. Não há rotina automática ou modo de expurgo.
+
+**Ainda não é arquivamento destrutivo.** Antes de retirar originais, implementar índice de localização e recuperação por mensagem, verificação integral dos vínculos (inclusive metadados e chaves estrangeiras), consulta histórica autorizada, restauração idempotente com verificação, processamento em lotes e teste operacional isolado. Não remover objetos por SQL em `storage.objects`: utilizar API do Storage apenas após as salvaguardas.
+
+Testes locais: `node --test tests/tissArchiveBundle.test.mjs`. Nenhum dado ou segredo real é incluído neste repositório.

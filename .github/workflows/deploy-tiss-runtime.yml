@@ -16,6 +16,7 @@ on:
       - 'supabase/functions/tiss-sync-worker/**'
       - 'supabase/functions/tiss-orizon-smoke/**'
       - 'supabase/functions/tiss-return-diagnostic/**'
+      - 'supabase/functions/tiss-archive-pilot/**'
       - 'supabase/functions/tiss-email-notifier/**'
       - 'supabase/functions/tiss-email-authorize/**'
       - '.github/workflows/deploy-tiss-runtime.yml'
@@ -68,5 +69,6 @@ jobs:
           supabase functions deploy tiss-sync-worker --project-ref "$SUPABASE_PROJECT_REF" --use-api --no-verify-jwt --yes
           supabase functions deploy tiss-orizon-smoke --project-ref "$SUPABASE_PROJECT_REF" --use-api --no-verify-jwt --yes
           supabase functions deploy tiss-return-diagnostic --project-ref "$SUPABASE_PROJECT_REF" --use-api --no-verify-jwt --yes
+          supabase functions deploy tiss-archive-pilot --project-ref "$SUPABASE_PROJECT_REF" --use-api --no-verify-jwt --yes
           supabase functions deploy tiss-email-notifier --project-ref "$SUPABASE_PROJECT_REF" --use-api --no-verify-jwt --yes
           supabase functions deploy tiss-email-authorize --project-ref "$SUPABASE_PROJECT_REF" --use-api --no-verify-jwt --yes
