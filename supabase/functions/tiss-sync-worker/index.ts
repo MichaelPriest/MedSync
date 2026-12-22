@@ -84,6 +84,10 @@ async function processQueuedReturn(
 }
 
 const configForCode = (config: any, code: string) => code ? withProviderCode(config, code) : config
+const scheduledObservationScope = (config: any, unidadeId: string, operation: string, ...target: string[]) =>
+  config?._storage_observation_dedupe === true
+    ? [unidadeId, trim(config?._codigo_prestador_resolvido || config?.codigo_prestador_operadora || config?.codigo_prestador_corpo), operation, ...target]
+    : null
 const paymentEvidence = (row: any) => {
   const provisional = Boolean(row?.metadata?.pagamento_confirmado_usuario?.aguardando_demonstrativo)
   if (provisional) return false
@@ -278,6 +282,7 @@ async function syncAnalysis(admin: any, config: any, convenio: any, unidadeId: s
         admin, tenantId: convenio.tenant_id, convenioId: convenio.id, conciliacaoId: linkedId,
         requestProtocol: request.requestProtocol, expectedType: request.expectedType, endpoint, httpStatus: response.status,
         requestedVersion: scopedConfig.versao_padrao || TISS_DEFAULT_VERSION, xml: text, origem: 'webservice', metadataExtra: autoMetadata(auto, unidadeId),
+        observationScope: scheduledObservationScope(scopedConfig, unidadeId, 'analise_conta', ...[...batch].sort()),
       })
       const processing = await processQueuedReturn(queued, runtime, { allow: effectiveReviewCount === 0 })
       requests += 1; created += Number(auto.criadas || 0); review += effectiveReviewCount
@@ -305,6 +310,7 @@ async function syncAnalysis(admin: any, config: any, convenio: any, unidadeId: s
               requestedVersion: scopedConfig.versao_padrao || TISS_DEFAULT_VERSION,
               xml: statusText,
               origem: 'webservice',
+              observationScope: scheduledObservationScope(scopedConfig, unidadeId, 'status_protocolo', protocol),
               metadataExtra: {
                 coleta_automatica: true,
                 unidade_id: unidadeId,
@@ -432,6 +438,7 @@ async function syncPayments(admin: any, config: any, convenio: any, unidadeId: s
         admin, tenantId: convenio.tenant_id, convenioId: convenio.id, conciliacaoId: linkedId,
         expectedType: request.expectedType, endpoint, httpStatus: response.status,
         requestedVersion: scopedConfig.versao_padrao || TISS_DEFAULT_VERSION, xml: text, origem: 'webservice',
+        observationScope: scheduledObservationScope(scopedConfig, unidadeId, 'pagamento', paymentKind, period),
         metadataExtra: {
           ...autoMetadata(auto, unidadeId),
           ...(paymentDate ? { data_pagamento_solicitada: paymentDate } : { competencia_solicitada: competence }),
@@ -648,7 +655,11 @@ Deno.serve(async (req: Request) => {
               ...(requestedPaymentCompetencies.length ? { _requested_payment_competencies: requestedPaymentCompetencies } : {}),
               ...(requestedPaymentDates.length ? { _requested_payment_dates: requestedPaymentDates } : {}),
             }
-          : effective
+          : { ...effective, _storage_observation_dedupe: body?.source === 'pg_cron' && body?.force !== true &&
+              !requestedConvenios.length && !requestedUnidades.length && !requestedProtocols.length &&
+              !requestedMessageIds.length && !requestedTypes.length && !requestedPaymentConciliations.length &&
+              !requestedPaymentCompetencies.length && !requestedPaymentDates.length && !requestedContractProviderCode &&
+              !requestedPaymentType && !protocolStatusDiagnostic && !demonstrativeStatusEndpointDiagnostic }
         if (!scopedForce && !shouldRun(config)) continue
         candidates.push({ convenio, unidadeId, config })
       }
