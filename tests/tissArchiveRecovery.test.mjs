@@ -47,3 +47,8 @@ test('existing corrupt object is never overwritten or accepted',async()=>{
 test('concurrent upload is acceptable only after bytes are independently verified',async()=>{
  const f=await fixture({uploadRace:true});assert.equal((await restoreArchivedTissByHash(f.admin,f.tenant,f.hash)).duplicate,true)
 })
+test('moving archive is never restored until original Storage cleanup is finalized',async()=>{
+ const f=await fixture({state:'movendo'})
+ await assert.rejects(()=>restoreArchivedTissByHash(f.admin,f.tenant,f.hash),/archive_move_pending/)
+ assert.equal(f.calls.length,0)
+})

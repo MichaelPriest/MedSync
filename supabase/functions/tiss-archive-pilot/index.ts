@@ -1,4 +1,5 @@
-import { verifyRecoverableItem } from '../_shared/tissArchiveRecovery.ts'
+import { moveEmptyPayment } from '../_shared/tissArchiveMove.ts'
+import { restoreArchivedTissByHash, verifyRecoverableItem } from '../_shared/tissArchiveRecovery.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.102.1'
 import { digest, toBase64, encodeBundle, decodeBundle, eligible, kinds, isUuid, MAX_ITEMS, MAX_XML, type Bundle, type Kind, type Entry } from '../_shared/tissArchiveBundle.ts'
 
@@ -7,7 +8,7 @@ const manifestTable='medsync_tiss_archive_batches'
 const json=(data: unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}})
 class SafeFailure extends Error {}
 const requireOk=(condition:unknown,stage:string)=>{if(!condition) throw new SafeFailure(stage)}
-const publicMetrics=(row:any)=>({success:true,batch_id:row.id,kind:row.kind,item_count:row.item_count,source_xml_bytes:row.source_xml_bytes,uncompressed_bytes:row.uncompressed_bytes,compressed_bytes:row.compressed_bytes,verified_at:row.verified_at,originals_retained:true})
+const publicMetrics=(row:any)=>({success:true,batch_id:row.id,kind:row.kind,item_count:row.item_count,source_xml_bytes:row.source_xml_bytes,uncompressed_bytes:row.uncompressed_bytes,compressed_bytes:row.compressed_bytes,verified_at:row.verified_at})
 async function checkStored(admin:any,row:any){
   const {data,error}=await admin.storage.from(BUCKET).download(row.archive_path)
   requireOk(!error && data,'archive_download_failed')
@@ -36,6 +37,25 @@ Deno.serve(async(req:Request)=>{
     const auth=await admin.rpc('verify_tiss_sync_key',{p_key:key})
     if(auth.error||auth.data!==true) return json({success:false,error:'unauthorized'},403)
     const body=await req.json().catch(()=>({}))
+    if(['check_empty_move','move_empty','restore_empty_pilot'].includes(body.mode)){
+      if(!isUuid(body.batch_id)||!isUuid(body.message_id))return json({success:false,error:'invalid_item'},400)
+      const found=await admin.from(manifestTable).select('*').eq('id',body.batch_id).maybeSingle()
+      requireOk(!found.error&&found.data,'manifest_read_failed')
+      const row=found.data
+      const recovered=await checkStored(admin,row)
+      const item=recovered.bundle.items.find(i=>i.message.id===body.message_id)
+      requireOk(item&&item.message.tipo_mensagem==='DEMONSTRATIVO_PAGAMENTO','invalid_empty_payment')
+      const indexed=await admin.from('medsync_tiss_archive_items').select('arquivo_estado,batch_id').eq('message_id',body.message_id).eq('tenant_id',row.tenant_id).maybeSingle()
+      requireOk(!indexed.error&&indexed.data?.batch_id===row.id,'archive_index_mismatch')
+      if(body.mode==='restore_empty_pilot'){
+        requireOk(indexed.data.arquivo_estado==='arquivado','not_archived')
+        const restored=await restoreArchivedTissByHash(admin,row.tenant_id,item!.message.hash_sha256)
+        requireOk(restored?.id===item!.message.id,'restore_failed')
+        return json({success:true,state:'restored',message_id:item!.message.id})
+      }
+      const state=await moveEmptyPayment(admin,row.id,item!,indexed.data.arquivo_estado,body.mode==='check_empty_move')
+      return json({success:true,state,message_id:item!.message.id})
+    }
     if(body.mode==='verify'||body.mode==='check_restore'){
       if(!isUuid(body.batch_id))return json({success:false,error:'invalid_batch'},400)
       const {data:row,error}=await admin.from(manifestTable).select('*').eq('id',body.batch_id).maybeSingle()
@@ -113,6 +133,6 @@ Deno.serve(async(req:Request)=>{
   }catch(error){
     // Never expose XML, credentials, tenant identifiers, path, or upstream error details in logs.
     const stage=error instanceof SafeFailure?error.message:'archive_verification_failed'
-    return json({success:false,error:stage,originals_retained:true},500)
+    return json({success:false,error:stage},500)
   }
 })
