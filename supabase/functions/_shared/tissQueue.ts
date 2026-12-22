@@ -255,6 +255,10 @@ export async function persistIncomingXml({
         .select('id, tenant_id, convenio_id, conciliacao_id, status_processamento, storage_path, tipo_mensagem, versao_tiss, numero_protocolo, numero_demonstrativo, hash_sha256, metadata')
         .eq('tenant_id', tenantId)
         .eq('convenio_id', convenioId)
+        .eq('tipo_mensagem', messageType)
+        // Bound the lookup to the existing (tenant_id, convenio_id, recebido_em) index.
+        // A new daily snapshot is intentionally retained even without a state change.
+        .gte('recebido_em', new Date(Date.now() - 24 * 60 * 60_000).toISOString())
         .eq('metadata->>observacao_escopo_v1', scopeHash)
         .order('recebido_em', { ascending: false }).order('id', { ascending: false })
         .limit(1).maybeSingle()

@@ -30,14 +30,16 @@ function mockAdmin() {
       return {
         select() {
           const filters = {}
+          const minValues = {}
           let latestFirst = false
           const query = {
             eq(key, value) { filters[key] = value; return query },
             limit(count) { assert.equal(count, 1); return query },
             order() { latestFirst = true; return query },
+            gte(key, value) { minValues[key] = value; return query },
             async maybeSingle() {
               const ordered = latestFirst ? [...records].reverse() : records
-              return { data: ordered.find(row => Object.entries(filters).every(([key, value]) => key.startsWith('metadata->>') ? row.metadata?.[key.slice(11)] === value : row[key] === value)) || null, error: null }
+              return { data: ordered.find(row => Object.entries(filters).every(([key, value]) => key.startsWith('metadata->>') ? row.metadata?.[key.slice(11)] === value : row[key] === value) && Object.entries(minValues).every(([key,value]) => row[key] >= value)) || null, error: null }
             },
           }
           return query
@@ -47,7 +49,7 @@ function mockAdmin() {
             if (table === 'tiss_mensagens_recebidas' && !allowed.includes(row.origem)) {
               return { data: null, error: new Error('tiss_mensagens_recebidas_origem_check') }
             }
-            const data = { ...row, id: String(records.length + 1) }
+            const data = { recebido_em: new Date().toISOString(), ...row, id: String(records.length + 1) }
             records.push(data)
             return { data, error: null }
           } } } }
@@ -186,4 +188,14 @@ test('snapshot processado marcado para revisão ainda preserva novo XML', async 
   messages[1].metadata.aplicacao = { requer_revisao: true }
   await persistIncomingXml({ ...observation, admin, xml: statusXml(33) })
   assert.equal(uploads.length, 3)
+})
+
+test('a janela de 24h preserva uma nova fotografia de auditoria diária', async () => {
+  const { admin, messages, uploads } = mockAdmin()
+  await persistIncomingXml({ ...observation, admin, xml: statusXml(41) })
+  messages[0].status_processamento = 'processado'
+  messages[0].recebido_em = new Date(Date.now() - 25 * 60 * 60_000).toISOString()
+  const next = await persistIncomingXml({ ...observation, admin, xml: statusXml(42) })
+  assert.equal(next.duplicate, false)
+  assert.equal(uploads.length, 2)
 })

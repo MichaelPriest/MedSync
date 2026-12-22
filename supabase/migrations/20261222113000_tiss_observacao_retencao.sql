@@ -1,9 +1,5 @@
--- Reusable snapshot lookup for scheduled informational TISS returns.
--- Existing rows have no observation scope; the index contains only new snapshots.
-create index if not exists tiss_mensagens_observacao_escopo_v1_idx
-on public.tiss_mensagens_recebidas (tenant_id, convenio_id, (metadata->>'observacao_escopo_v1'), recebido_em desc, id desc)
-where metadata->>'observacao_escopo_v1' is not null;
-
+-- Reuse existing tiss_mensagens_recebidas_convenio_idx for bounded 24h observation lookups.
+-- Do not build a new index on the large inbox table during production operation.
 -- Keep all failures and the most recent successful technical executions.
 -- Scheduling by name is idempotent; delete at most 5,000 expired successes daily.
 select cron.schedule(
