@@ -1,3 +1,4 @@
+import { restoreArchivedTissByHash } from './tissArchiveRecovery.ts'
 import { detectTissMessageType, detectTissVersion, extractXmlTag, sha256Hex } from './tiss.ts'
 import { canonicalScheduledObservation, isScheduledObservationCandidate } from './tissObservationRetention.ts'
 
@@ -216,6 +217,8 @@ export async function persistIncomingXml({
     .maybeSingle()
   if (existingError) throw existingError
   if (existing) return { ...existing, duplicate: true, hash_sha256: hash }
+  const historical = await restoreArchivedTissByHash(admin, tenantId, hash)
+  if (historical) return historical
 
   const dateFolder = new Date().toISOString().slice(0, 10)
   const storageFolder = importacaoManual ? 'tiss-manual' : 'tiss-auto'

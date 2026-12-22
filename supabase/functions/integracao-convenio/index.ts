@@ -1,3 +1,4 @@
+import { restoreArchivedTissByHash } from '../_shared/tissArchiveRecovery.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import {
   assertAllowedOrigin,
@@ -275,6 +276,8 @@ const persistIncomingXml = async ({
     .maybeSingle()
   if (existingError) throw existingError
   if (existing) return { ...existing, duplicate: true, hash_sha256: hash }
+  const historical = await restoreArchivedTissByHash(admin, tenantId, hash)
+  if (historical) return historical
 
   const dateFolder = new Date().toISOString().slice(0, 10)
   const storagePath = `${tenantId}/tiss-auto/${dateFolder}/${hash}.xml`
@@ -630,3 +633,4 @@ Deno.serve(async (req: Request) => {
     return errorResponse(error, req)
   }
 })
+
