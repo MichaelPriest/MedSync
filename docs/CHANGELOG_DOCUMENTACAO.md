@@ -1,5 +1,11 @@
 # Histórico das documentações
 
+## 21/12/2026 — Checkpoint e MedSync Diagnósticos
+
+- Registrada a baseline #243 e o PR #244 aberto, com fila de retomada em [standby](STANDBY_20261221.md).
+- Atualizados índice, status e guias centrais sem sobrescrever evidências históricas.
+- Registrados arquitetura, fases, requisitos regulatórios iniciais, avaliação de PACS e limites do sandbox em [Diagnósticos](diagnosticos/README.md).
+
 ## 16/12/2026 — Importação em massa e desempenho TISS
 
 - PR #220: importação de vários XMLs com persistência atômica por lote e validação de totais; CI aprovado.

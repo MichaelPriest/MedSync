@@ -1,5 +1,9 @@
 # Status de implementação, homologação e validação
 
+## Evidências — 21/12/2026
+
+A main consultada está no merge #243; #244 aberto. Veja o [checkpoint de standby](STANDBY_20261221.md) com escopo das PRs #228–243. A fundação Diagnósticos é experimental e local, sem banco, emissão clínica ou integração real. [Roadmap e gates](diagnosticos/README.md). Não foi confirmado deploy, estado atual do Supabase, suíte global nem acesso autenticado.
+
 ## Evidências adicionais — 16/12/2026
 
 PRs #220 e #221 integradas à main com quatro workflows aprovados em cada PR. Índice clínico validado no banco de produção (26,875 s para 3,115 ms na consulta medida). Deploy Vercel e teste autenticado da interface não confirmados. Ver [registro detalhado](ATUALIZACOES_20261216.md). A matriz histórica abaixo mantém sua data original.
