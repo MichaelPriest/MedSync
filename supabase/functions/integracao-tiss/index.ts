@@ -44,6 +44,7 @@ import { publicTissSchemaCatalog, schemaDefinitionForVersion } from '../_shared/
 import { assertTissPayloadBeforeTransport } from '../_shared/tissSchemaValidation.ts'
 import { publicTissWebserviceCatalog, TISS_PACKAGED_XSD_VERSIONS } from '../_shared/tissCapabilities.ts'
 import { tissServiceMetadata } from '../_shared/tissWebserviceCatalog.mjs'
+import { avaliarLoteMonitoramento, avaliarReciboMonitoramento, avaliarConfiguracaoMonitoramento, resultadoDiagnosticoMonitoramento } from '../_shared/tissClinicalProtocolMonitor.mjs'
 import { simulateClinicalWebservice } from '../_shared/tissClinicalServicePreview.ts'
 import { parseClinicalAuthorization, parseClinicalEligibility, parseClinicalProtocol, parseClinicalLotReceipt, assertClinicalLotRequest, parseClinicalCancellationReceipt, parseClinicalDocumentReceipt } from '../_shared/tissClinicalResponse.ts'
 import { priorAuthEndpoint, validatePriorAuthItems, validatePriorAuthResponse } from '../_shared/tissClinicalPriorAuthorization.mjs'
@@ -1925,6 +1926,74 @@ Deno.serve(async (req: Request) => {
       await admin.from('conciliacoes').update({ protocolo: protocolo || conciliacao.protocolo || null, status: protocolo ? 'aguardando_processamento' : conciliacao.status, updated_at: nowIso() }).eq('id', conciliacaoId).eq('tenant_id', profile.tenant_id)
       await logIntegration(admin, profile.tenant_id, convenioId, 'ENVIO_LOTE_GUIAS', endpoint, response.status, response.ok, xml.length, '', configUnitId(config))
       return jsonResponse({ success: true, data: { protocolo, http_status: response.status, enviado: response.ok, versao_tiss: compatibility.version, schema: compatibility.schema, validacao_xsd: 'compatibilidade_de_schema', ...unitMetadata(config) } }, 200, req)
+    }
+
+    // Read-only preflight for future opt-in protocol monitoring. No operator calls.
+    if (action === 'diagnosticar_monitoramento_lote_clinica') {
+      requireRole(profile, ADMIN_ROLES)
+      const loteId = trim(body?.clinica_lote_id)
+      if (!loteId || !unidadeId) throw new HttpError(400, 'Informe lote e unidade.')
+      const { data: lote, error: lotError } = await admin.from('clinica_lotes_tiss')
+        .select('id,tenant_id,convenio_id,unidade_id,status,numero_lote,versao_tiss,protocolo,resposta_tiss,metadata,updated_at')
+        .eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('unidade_id',unidadeId).eq('id',loteId).maybeSingle()
+      if(lotError) throw lotError
+      if(!lote) throw new HttpError(404,'Lote não encontrado no escopo informado.')
+      const result=(codigo:string|null=null)=>jsonResponse({success:true,data:resultadoDiagnosticoMonitoramento(codigo)},200,req)
+      const lotCheck=avaliarLoteMonitoramento(lote,{tenant_id:profile.tenant_id,convenio_id:convenioId,unidade_id:unidadeId})
+      if(lotCheck)return result(lotCheck)
+      try {
+        const {data:recibo,error:receiptError}=await admin.from('tiss_mensagens_recebidas')
+          .select('id,tenant_id,convenio_id,numero_protocolo,versao_tiss,tipo_mensagem,metadata,storage_path,hash_sha256')
+          .eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('id',lote.resposta_tiss.recibo_lote.mensagem_tiss_id).maybeSingle()
+        if(receiptError)return result('CONSULTA_INDISPONIVEL')
+        const receiptCheck=avaliarReciboMonitoramento(lote,recibo)
+        if(receiptCheck)return result(receiptCheck)
+        const {data:channel,error:channelError}=await admin.from('clinica_convenio_configuracoes').select('tiss_modo_envio')
+          .eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).maybeSingle()
+        if(channelError)return result('CONSULTA_INDISPONIVEL')
+        let config:any
+        try {config=await configForProtocol(admin,profile.tenant_id,convenioId,lote.protocolo,{unidade_id:unidadeId})}
+        catch{return result('INTEGRACAO_INATIVA')}
+        let endpoint:string,identity:string
+        try {identity=await sha256Hex(JSON.stringify([providerIdentityXml(config),providerContractXml(config).xml]))}
+        catch{return result('PRESTADOR_DIVERGENTE')}
+        try {endpoint=endpointFor(config,'status_protocolo')}
+        catch{return result('ENDPOINT_INCOMPATIVEL')}
+        const configCheck=avaliarConfiguracaoMonitoramento({lote,recibo,config,canal:channel?.tiss_modo_envio,identidade:identity,endpoint})
+        if(configCheck)return result(configCheck)
+        if(!TISS_PACKAGED_XSD_VERSIONS.includes(lote.versao_tiss))return result('VERSAO_INDISPONIVEL')
+        const {data:links,error:linksError}=await admin.from('clinica_lote_guias').select('guia_id').eq('tenant_id',profile.tenant_id).eq('lote_id',loteId).limit(101)
+        const ids=(links||[]).map((r:any)=>r.guia_id)
+        if(linksError||ids.length!==lote.resposta_tiss.recibo_lote.quantidade_guias||new Set(ids).size!==ids.length)return result('COMPOSICAO_DIVERGENTE')
+        const {data:guides,error:guideError}=await admin.from('clinica_guias_tiss').select('id,numero_guia_prestador')
+          .eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('unidade_id',unidadeId).in('id',ids)
+        if(guideError||guides?.length!==ids.length)return result('COMPOSICAO_DIVERGENTE')
+        try {
+          const linked=await resolveClinicalLotConciliation(admin,profile.tenant_id,loteId)
+          if(linked) {
+            const {data:conc,error:concError}=await admin.from('conciliacoes').select('id').eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('unidade_id',unidadeId).eq('protocolo',lote.protocolo).eq('id',linked).maybeSingle()
+            if(concError||!conc)return result('COMPOSICAO_DIVERGENTE')
+          }
+        }catch{return result('COMPOSICAO_DIVERGENTE')}
+        try {
+          const path=trim(recibo.storage_path)
+          if(!path.startsWith(profile.tenant_id+'/')||path.includes('..')||!recibo.hash_sha256)return result('ARQUIVO_INCOMPATIVEL')
+          const {data:blob,error:downloadError}=await admin.storage.from('anexos').download(path)
+          if(downloadError||!blob||blob.size>25*1024*1024)return result('ARQUIVO_INCOMPATIVEL')
+          const xml=await blob.text()
+          if(await sha256Hex(xml)!==recibo.hash_sha256)return result('ARQUIVO_INCOMPATIVEL')
+          const parsed=parseClinicalLotReceipt(xml,lote.versao_tiss,{lot:lote.numero_lote,ans:operatorAns,guides:(guides||[]).map((g:any)=>trim(g.numero_guia_prestador))})
+          if(parsed.protocolo!==lote.protocolo)return result('ARQUIVO_INCOMPATIVEL')
+        }catch{return result('ARQUIVO_INCOMPATIVEL')}
+        try {
+          const request=requestStatusProtocol(config,operatorAns,lote.protocolo)
+          if(!assertTissPayloadBeforeTransport(config,request).validated)return result('XSD_INCOMPATIVEL')
+        }catch{return result('XSD_INCOMPATIVEL')}
+        // Detect an intervening mutation, without taking locks or writing anything.
+        const {data:current,error:currentError}=await admin.from('clinica_lotes_tiss').select('id').eq('tenant_id',profile.tenant_id).eq('convenio_id',convenioId).eq('unidade_id',unidadeId).eq('id',loteId).eq('updated_at',lote.updated_at).maybeSingle()
+        if(currentError||!current)return result('CONSULTA_INDISPONIVEL')
+        return result()
+      }catch{return result('CONSULTA_INDISPONIVEL')}
     }
 
     if (action === 'consultar_status_protocolo') {
