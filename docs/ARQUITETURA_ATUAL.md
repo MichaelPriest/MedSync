@@ -1,5 +1,9 @@
 # Arquitetura atual do MedSync
 
+## Evolução planejada — Diagnósticos (21/12/2026)
+
+O terceiro produto está isolado em branch, com núcleo de domínio e sandbox de desenvolvimento; os dois produtos existentes permanecem inalterados. LIS, RIS/PACS e especialidades compartilharão infra existente mediante autorização por tenant/unidade e produto; detalhes e fronteiras em [Diagnósticos](diagnosticos/README.md). Não há alteração no schema, entitlements ou runtime TISS nesta fase.
+
 ## Complemento arquitetural — 16/12/2026
 
 A Nova Conciliação utiliza RPC `medsync_import_xml_tiss_conciliacao` para persistência atômica por lote. O serviço `clinicaTissRuntimeService.js` filtra guias prontas antes da paginação e pesquisa o histórico por `metadata->>clinica_lote_id`; a página Lotes TISS usa `Promise.allSettled`. O índice parcial correspondente foi aplicado diretamente no banco; migration de rastreabilidade ainda pendente. [Evidências](ATUALIZACOES_20261216.md).

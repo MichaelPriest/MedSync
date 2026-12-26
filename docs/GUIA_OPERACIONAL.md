@@ -1,5 +1,9 @@
 # Guia operacional — Conciliação e Clínica
 
+## Checkpoint — 21/12/2026
+
+Novas evoluções da Clínica e Conciliação estão em [standby](STANDBY_20261221.md); fluxos existentes não são desativados. Diagnósticos é experimental, sem uso assistencial/financeiro. [Escopo futuro](diagnosticos/README.md).
+
 ## Complemento operacional — 16/12/2026
 
 Na Nova Conciliação, selecione múltiplos XMLs de faturamento, confira os dados e totais de cada lote e acompanhe o resultado individual. Reimporte somente arquivos com falha após conferir o registro existente. Em Lotes TISS, falhas na listagem de guias não impedem a exibição dos lotes quando a consulta destes termina com sucesso. Consulte [notas e limites](ATUALIZACOES_20261216.md).

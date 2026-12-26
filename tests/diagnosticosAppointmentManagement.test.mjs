@@ -1,0 +1,100 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {createAttendance,summarizeAttendance} from '../src/lib/diagnosticos/attendance.js'
+import {createRequest,advanceRequestItem,manageRequestAppointment,quoteRequest,recordLabAction,recordImagingAction,confirmAttendanceDocuments} from '../src/lib/diagnosticos/reception.js'
+import {DEMO_PAYERS,DEMO_EXAMS,DEMO_MAPPINGS} from '../src/lib/diagnosticos/demo.js'
+import {activeAppointment,latestAppointment,appointmentActionsAvailable} from '../src/lib/diagnosticos/appointment.js'
+import {localSlotEvidence,universalAgendaOverview,filterAgendaRows} from '../src/lib/diagnosticos/scheduling.js'
+import {imagingOverview} from '../src/lib/diagnosticos/imaging.js'
+const at='2026-12-21T12:00:00Z', later='2026-12-21T12:01:00Z'
+const context=role=>({tenantId:'t',unitIds:['u'],actor:'demo-'+role,roles:[role],simulated:true,active:true,enabled:true})
+const ctx=context('RECEPCAO')
+const create=(examId,id='a',patientRef='p',payer=DEMO_PAYERS.PARTICULAR)=>createRequest({tenantId:'t',unitId:'u',patientRef,requesterRef:'q',id,serviceDate:'2026-12-21',at,items:[{id:'i',examId,payer}]},ctx,DEMO_EXAMS,DEMO_MAPPINGS)
+const slot=localSlotEvidence('2026-12-21','09:00',30,'demo-lab-a')
+const nextSlot=localSlotEvidence('2026-12-22','10:00',45,'demo-lab-b')
+const book=(r,e=slot,others=[],date)=>advanceRequestItem(r,{itemId:'i',next:'scheduled',at,expectedRevision:r.revision,evidence:e,appointmentDate:date},ctx,others)
+const change=(r,action,overrides={},others=[],c=ctx)=>manageRequestAppointment(r,{action,itemId:'i',expectedRevision:r.revision,at:later,reason:'PATIENT_REQUEST',confirmed:true,...overrides},c,others)
+const reschedule=(r,overrides={},others=[])=>change(r,'reschedule',{evidence:nextSlot,appointmentDate:'2026-12-22',...overrides},others)
+test('rescheduling retains old history and price snapshot, projects new slot and releases previous interval',()=>{
+ const r=book(create('lab')),moved=reschedule(r)
+ assert.equal(moved.revision,r.revision+1)
+ assert.equal(moved.items[0].status,'scheduled')
+ assert.equal(moved.items[0].events.length,2)
+ assert.equal(moved.items[0].events[1].evidence.previous.startsAt,slot.startsAt)
+ assert.equal(moved.items[0].events[1].evidence.reason,'PATIENT_REQUEST')
+ assert.equal(moved.items[0].events[1].actor,ctx.actor)
+ assert.equal(activeAppointment(moved.items[0]).startsAt,nextSlot.startsAt)
+ assert.equal(activeAppointment(r.items[0]).startsAt,slot.startsAt)
+ assert.deepEqual(moved.items[0].billing,r.items[0].billing)
+ assert.equal(moved.serviceDate,r.serviceDate)
+ assert.equal(universalAgendaOverview([moved],ctx)[0].serviceDate,'2026-12-22')
+ assert.doesNotThrow(()=>book(create('lab','b','p2'),slot,[moved]))
+ assert.throws(()=>book(create('lab','b','p2'),nextSlot,[moved],'2026-12-22'),/CONFLITO/)
+ assert.throws(()=>reschedule(moved),/INVALIDA/)
+})
+test('cancellation releases reservation, excludes estimates, preserves history and blocks progression',()=>{
+ for(const payer of Object.values(DEMO_PAYERS)){
+  const r=book(create('lab','a','p',payer)),cancel=change(r,'cancel')
+  assert.equal(cancel.items[0].status,'cancelled');assert.equal(activeAppointment(cancel.items[0]),null)
+  assert.equal(latestAppointment(cancel.items[0]).startsAt,slot.startsAt)
+  assert.equal(quoteRequest(cancel,context('FATURAMENTO'))[payer.type].quantity,0)
+  assert.equal(filterAgendaRows(universalAgendaOverview([cancel],ctx),{status:'pending'}).length,0)
+  assert.equal(filterAgendaRows(universalAgendaOverview([cancel],ctx),{status:'cancelled'}).length,1)
+  assert.doesNotThrow(()=>book(create('lab','b','p2'),slot,[cancel]))
+  assert.throws(()=>book(cancel),/TRANSICAO/)
+  assert.throws(()=>change(cancel,'cancel'),/BLOQUEADA/)
+  assert.throws(()=>reschedule(cancel),/BLOQUEADA/)
+ }
+ assert.equal(change(create('lab'),'cancel').items[0].status,'cancelled')
+})
+test('rejects no confirmation, arbitrary reason, stale revision, wrong role, scope, dates and overlaps',()=>{
+ const r=book(create('lab'))
+ for(const override of [{confirmed:false},{reason:'free form'},{expectedRevision:1},{at:'2026-12-20T00:00:00Z'}])assert.throws(()=>change(r,'cancel',override))
+ assert.throws(()=>change(r,'cancel',{},[],context('TECNICO')),/ACESSO/)
+ assert.throws(()=>change(r,'cancel',{},[],{...ctx,unitIds:['other']}),/ACESSO/)
+ assert.throws(()=>reschedule(r,{appointmentDate:'2026-12-23'}),/DATA_AGENDA/)
+ const b=book(create('lab','b','p2'),nextSlot,[],'2026-12-22')
+ assert.throws(()=>reschedule(r,{},[b]),/CONFLITO/)
+ assert.throws(()=>reschedule(r,{},[{...b,tenantId:'other'}]),/ESCOPO/)
+ assert.equal(activeAppointment(r.items[0]).startsAt,slot.startsAt)
+})
+test('RIS uses latest reservation and blocks remarca/cancel after preparation',()=>{
+ const r=book(create('ris'),localSlotEvidence('2026-12-21','09:00',30,'demo-ct'))
+ const moved=reschedule(r,{evidence:localSlotEvidence('2026-12-22','10:00',30,'demo-mr')})
+ assert.equal(imagingOverview([moved],ctx)[0].modality,'MR')
+ assert.equal(imagingOverview([moved],ctx)[0].resource,'demo-mr')
+ const cancelled=change(moved,'cancel')
+ assert.equal(imagingOverview([cancelled],ctx)[0].startsAt,null)
+ assert.equal(imagingOverview([cancelled],ctx)[0].worklistReady,false)
+ const prepared=recordImagingAction(moved,{action:'prepare_study',itemId:'i',expectedRevision:moved.revision,at:later,evidence:{accession:'DEMO-IMG:a:i',identityConfirmed:true,preparationReviewed:true,safetyReviewed:true,pending:false}},context('TRIAGEM'))
+ assert.equal(appointmentActionsAvailable(prepared.items[0]).reschedule,false)
+ assert.throws(()=>change(prepared,'cancel'),/BLOQUEADA/)
+ assert.throws(()=>reschedule(prepared),/BLOQUEADA/)
+})
+test('collected specimens block administrative cancellation even before reception',()=>{
+ const r=book(create('lab'))
+ const collected=recordLabAction(r,{action:'collect',itemId:'i',expectedRevision:r.revision,at:later,evidence:{material:'A',container:'B',identityConfirmed:true}},context('COLETA'))
+ assert.throws(()=>change(collected,'cancel'),/BLOQUEADA/)
+ assert.throws(()=>reschedule(collected),/BLOQUEADA/)
+})
+test('changed appointment date invalidates document check, cancellation removes pending count',()=>{
+ const input={id:'a',tenantId:'t',unitId:'u',patientRef:'demo-patient-001',requesterRef:'demo-requester-1',serviceDate:'2026-12-21',origin:'Ambulatório',priority:'Rotina',identityConfirmed:true,at,items:[{id:'i',examId:'card',payerType:'CONVENIO',documents:'CONFERIDO_DEMO'}]}
+ const r=createAttendance(input,ctx,DEMO_EXAMS,DEMO_MAPPINGS)
+ const booked=book(r,localSlotEvidence('2026-12-22','09:00',30,'demo-card'),[],'2026-12-22')
+ assert.equal(booked.items[0].reception.documents,'PENDENTE')
+ assert.equal(booked.items[0].events[0].evidence.previousDocuments.documents,'CONFERIDO_DEMO')
+ const checked=confirmAttendanceDocuments(booked,{itemId:'i',expectedRevision:booked.revision,at:later,confirmed:true},ctx)
+ const moved=reschedule(checked,{evidence:localSlotEvidence('2026-12-22','10:00',30,'demo-card')})
+ assert.equal(moved.items[0].reception.documents,'PENDENTE')
+ assert.equal(moved.items[0].reception.documentCheck,undefined)
+ assert.equal(moved.items[0].events.at(-1).evidence.previousDocuments.documentCheck.actor,ctx.actor)
+ assert.equal(summarizeAttendance([moved]).pending,1)
+ assert.equal(summarizeAttendance([change(moved,'cancel')]).pending,0)
+})
+test('cancelling one item frees same-patient time without altering sibling items',()=>{
+ const r=createRequest({tenantId:'t',unitId:'u',patientRef:'p',requesterRef:'q',id:'r',serviceDate:'2026-12-21',at,items:[{id:'i',examId:'lab',payer:DEMO_PAYERS.PARTICULAR},{id:'j',examId:'card',payer:DEMO_PAYERS.SUS}]},ctx,DEMO_EXAMS,DEMO_MAPPINGS)
+ const first=book(r)
+ const cancel=change(first,'cancel')
+ const second=advanceRequestItem(cancel,{itemId:'j',next:'scheduled',expectedRevision:cancel.revision,at:later,evidence:{...slot,resource:'demo-card'}},ctx)
+ assert.equal(second.items[0].status,'cancelled');assert.equal(second.items[1].status,'scheduled')
+})

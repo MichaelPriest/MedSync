@@ -1,5 +1,9 @@
 # MedSync — Integração TISS pós-faturamento
 
+## Checkpoint — 21/12/2026
+
+A matriz offline de pré-homologação clínica (#243) está na main; pré-requisitos de monitoramento (#244) ainda em PR aberta. Consulte [standby](../STANDBY_20261221.md). O novo Diagnósticos deverá reutilizar o motor TISS para convênios; particular e SUS manterão fluxos próprios, sem transmissão nesta fase.
+
 Este diretório documenta a camada TISS da **Conciliação pós-faturamento**. Nesse domínio, o ciclo começa depois que o faturamento externo apresentou lote e protocolo. O mesmo repositório também contém o produto **Clínica Ambulatorial**, que organiza guias e lotes TISS assistenciais próprios. Os dois fluxos não devem ser confundidos nem duplicar efeitos financeiros.
 
 ## Fluxos suportados

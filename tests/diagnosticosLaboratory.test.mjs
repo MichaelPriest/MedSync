@@ -1,0 +1,29 @@
+import {syntheticManifest} from '../src/lib/diagnosticos/pacs.js'
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {createRequest,advanceRequestItem,recordLabAction,recordImagingAction} from '../src/lib/diagnosticos/reception.js'
+import {currentSpecimen,sampleLabel} from '../src/lib/diagnosticos/laboratory.js'
+import {DEMO_EXAMS,DEMO_MAPPINGS,DEMO_PAYERS} from '../src/lib/diagnosticos/demo.js'
+const at='2026-12-21T12:00:00Z'
+const ctx=(role,actor=role)=>({tenantId:'t',unitIds:['u'],roles:[role],actor,active:true,enabled:true,simulated:true})
+const create=(id='r')=>createRequest({id,tenantId:'t',unitId:'u',patientRef:'p',requesterRef:'q',serviceDate:'2026-12-21',at,items:[{id:'lab',examId:'lab',payer:DEMO_PAYERS.SUS},{id:'ris',examId:'ris',payer:DEMO_PAYERS.CONVENIO}]},ctx('RECEPCAO'),DEMO_EXAMS,DEMO_MAPPINGS)
+const step=(r,next,role,evidence={},itemId='lab')=>advanceRequestItem(r,{itemId,next,expectedRevision:r.revision,at,evidence},ctx(role))
+const cmd=(r,action,role,evidence={},actor=role)=>recordLabAction(r,{itemId:'lab',action,expectedRevision:r.revision,at,evidence},ctx(role,actor))
+const schedule=r=>step(r,'scheduled','RECEPCAO',{resource:'demo-lab-a',startsAt:at,endsAt:'2026-12-21T13:00:00Z'})
+const collect=r=>cmd(r,'collect','COLETA',{material:'A',container:'B',identityConfirmed:true})
+const sample=r=>currentSpecimen(r.items[0])
+const event=(r,action,role,evidence={})=>cmd(r,action,role,{sampleId:sample(r).id,...evidence})
+function triage(r){r=collect(r);r=event(r,'dispatch','COLETA',{transportRef:'t'});return event(r,'receive_sample','TRIAGEM',{identityConfirmed:true})}
+function accepted(){return step(event(triage(schedule(create())),'accept_sample','TRIAGEM',{integrityConfirmed:true}),'received','TRIAGEM')}
+test('cannot bypass collection using supplied accepted flag',()=>{const r=schedule(create());assert.throws(()=>step(r,'received','TRIAGEM',{sampleId:'fake',accepted:true}),/AMOSTRA_NAO_ACEITA/);assert.throws(()=>collect(create()),/COLETA_BLOQUEADA/)})
+test('identity and custody steps are mandatory',()=>{let r=schedule(create());assert.throws(()=>cmd(r,'collect','COLETA',{material:'A',container:'B'}),/IDENTIFICACAO/);r=collect(r);assert.throws(()=>event(r,'receive_sample','TRIAGEM',{identityConfirmed:true}),/RECEBIMENTO/);assert.throws(()=>event(r,'dispatch','COLETA',{sampleId:'wrong',transportRef:'t'}),/DIVERGENTE/);r=event(r,'dispatch','COLETA',{transportRef:'t'});assert.throws(()=>event(r,'receive_sample','TRIAGEM'),/RECEBIMENTO/)})
+test('rejection requires reason, recollection creates distinct label and historical trace',()=>{let r=triage(schedule(create()));const first=sample(r).id;assert.throws(()=>event(r,'reject_sample','TRIAGEM'),/MOTIVO/);r=event(r,'reject_sample','TRIAGEM',{reason:'demo'});assert.throws(()=>step(r,'received','TRIAGEM'),/AMOSTRA_NAO_ACEITA/);r=collect(r);assert.notEqual(sample(r).id,first);assert.equal(sampleLabel(r.items[0]).attempt,2);assert.equal(r.items[0].lab.specimens[0].state,'rejected');assert.equal(r.items[0].lab.events.length,5);assert.notEqual(sample(collect(schedule(create('r2')))).id,first)})
+test('bench and quality failure block execution; pass after correction only',()=>{let r=accepted();assert.throws(()=>step(r,'executed','TECNICO',{qualityPassed:true,executionRef:'e'}),/QUALIDADE_PENDENTE/);r=event(r,'assign_bench','TECNICO',{benchRef:'b'});r=event(r,'record_quality','QUALIDADE',{controlRef:'q1',passed:false,reason:'demo'});assert.throws(()=>step(r,'executed','TECNICO',{qualityPassed:true,executionRef:'e'}),/QUALIDADE_PENDENTE/);assert.throws(()=>event(r,'record_quality','QUALIDADE',{controlRef:'q2',passed:true}),/CORRETIVA/);r=event(r,'record_quality','QUALIDADE',{controlRef:'q2',passed:true,correctiveRef:'fix'});r=step(r,'executed','TECNICO',{executionRef:'e',sampleId:'fake'});assert.equal(r.items[0].events.at(-1).evidence.controlRef,'q2');assert.equal(r.items[0].events.at(-1).evidence.sampleId,sample(r).id);assert.equal(r.items[0].lab.specimens[0].quality.length,2)})
+test('role, stale revision, scope and time rejected',()=>{let r=schedule(create());const command={itemId:'lab',action:'collect',expectedRevision:r.revision,at,evidence:{material:'A',container:'B',identityConfirmed:true}};assert.throws(()=>recordLabAction(r,command,ctx('TECNICO')),/ACESSO/);assert.throws(()=>recordLabAction(r,command,{...ctx('COLETA'),unitIds:['x']}),/ACESSO/);assert.throws(()=>recordLabAction(r,{...command,expectedRevision:0},ctx('COLETA')),/REVISAO/);assert.throws(()=>recordLabAction(r,{...command,at:'2026-12-21T11:00:00Z'},ctx('COLETA')),/ORDEM/);r=collect(r);assert.throws(()=>collect(r),/COLETA_BLOQUEADA/)})
+test('independent actor quality; non-sample flow unaffected',()=>{let r=accepted();r=event(r,'assign_bench','TECNICO',{benchRef:'b'});assert.throws(()=>cmd(r,'record_quality','QUALIDADE',{sampleId:sample(r).id,controlRef:'q',passed:true},'TECNICO'),/OUTRO_ATOR/);let x=create();x=step(x,'scheduled','RECEPCAO',{resource:'demo-ct',startsAt:at,endsAt:'2026-12-21T13:00:00Z'},'ris');assert.throws(()=>recordLabAction(x,{itemId:'ris',action:'collect',at,expectedRevision:x.revision,evidence:{}},ctx('COLETA')),/FLUXO_LAB/);const img=(action,role,evidence)=>{x=recordImagingAction(x,{itemId:'ris',action,at,expectedRevision:x.revision,evidence:{accession:'DEMO-IMG:r:ris',...evidence}},ctx(role))}
+  img('prepare_study','TRIAGEM',{identityConfirmed:true,preparationReviewed:true,safetyReviewed:true,pending:false})
+  x=step(x,'received','TRIAGEM',{},'ris')
+  img('acquire_study','TECNICO',{studyRef:'DEMO-study',resource:'demo-ct',identityConfirmed:true})
+  img('attach_manifest','TECNICO',{manifest:syntheticManifest(x.items[1].imaging.study,x.items[1].imaging.accession)})
+  img('check_study','QUALIDADE',{studyRef:'DEMO-study',checkRef:'q',passed:true})
+  x=step(x,'executed','TECNICO',{},'ris');assert.equal(x.items[1].status,'executed')})

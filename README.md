@@ -1,5 +1,9 @@
 # MedSync — Conciliação Hospitalar e Clínica Ambulatorial
 
+## Checkpoint — 21/12/2026
+
+Clínica e Conciliação entram em standby de novas evoluções após a integração do PR #243. O PR #244 permanece aberto. Consulte [checkpoint e fila de retomada](docs/STANDBY_20261221.md). O novo produto **MedSync Diagnósticos** (LIS, RIS/PACS e exames especializados, Particular/Convênio/SUS) está em fundação experimental; não está liberado em produção. [Arquitetura e roadmap](docs/diagnosticos/README.md) · [Levantamento regulatório e interoperabilidade](docs/diagnosticos/REGULATORIO_E_INTEROPERABILIDADE.md). As descrições históricas abaixo preservam o estado documentado de cada período.
+
 ## Atualizações de 16/12/2026
 
 Importação de múltiplos XMLs na Nova Conciliação e otimização de Lotes TISS integradas à main nas PRs #220 e #221. Consulte [notas técnicas e evidências](docs/ATUALIZACOES_20261216.md).

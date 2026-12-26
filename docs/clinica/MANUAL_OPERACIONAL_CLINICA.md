@@ -1,5 +1,9 @@
 # Manual operacional — MedSync Clínica
 
+## Checkpoint — 21/12/2026
+
+As PRs recentes até #243 incluem conferência contratual, fechamento, auditoria de prazo, dashboard gerencial e matriz offline TISS. Consulte [standby e evidências](../STANDBY_20261221.md). A existência das PRs não confirma ativação ou homologação. As rotinas atuais permanecem disponíveis conforme permissões e implantação; novas evoluções congeladas, exceto correções críticas.
+
 ## Complemento — Lotes TISS (16/12/2026)
 
 A elaboração lista guias prontas para envio e exclui vínculos com lotes ativos. A listagem dos lotes e das guias possui tratamento independente de falhas. Se houver erro, confira a mensagem e atualize antes de criar outro lote; não duplique guias. [Desempenho e validação](../ATUALIZACOES_20261216.md).
