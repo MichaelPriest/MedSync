@@ -185,3 +185,11 @@ export async function ignorarMensagemTiss({ mensagemId, convenioId }) {
   if (!data?.success) throw new Error(data?.error || 'Não foi possível ignorar a mensagem.')
   return data.data
 }
+
+export async function consultarResumoArquivoTiss(tenantId) {
+  const { data, error } = await supabase.functions.invoke('tiss-archive-read', {
+    body: { mode: 'summary', tenant_id: tenantId },
+  })
+  if (error || !data?.success || !data.summary) throw new Error('Resumo indisponível.')
+  return data.summary
+}

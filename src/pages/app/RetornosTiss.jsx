@@ -7,6 +7,7 @@ import { useTenant } from '../../contexts/TenantContext'
 import { notify } from '../../lib/notify'
 import {
   listarMensagensTiss,
+  consultarResumoArquivoTiss,
   TISS_CLASSIFICACAO_LABELS,
   TISS_STATUS_LABELS,
   TISS_TIPO_LABELS,
@@ -263,6 +264,8 @@ export default function RetornosTiss() {
         </div>
       </section>
 
+      {modo === "arquivo" && tenantAtual?.id && <ResumoArquivo key={tenantAtual.id} tenantId={tenantAtual.id} />}
+
       <div className="rounded-2xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
         <div className="flex items-start gap-3">
           <ShieldCheck className="mt-0.5 h-5 w-5 flex-none text-blue-700" />
@@ -331,5 +334,55 @@ export default function RetornosTiss() {
         </div>
       </nav>}
     </div>
+  )
+}
+
+function ResumoArquivo({ tenantId }) {
+  const [resumo, setResumo] = useState(null)
+  const [tentativa, setTentativa] = useState(0)
+  useEffect(() => {
+    let ativo = true
+    setResumo(null)
+    consultarResumoArquivoTiss(tenantId).then(
+      dados => { if (ativo) setResumo(dados) },
+      () => { if (ativo) setResumo(false) },
+    )
+    return () => { ativo = false }
+  }, [tenantId, tentativa])
+
+  const numero = valor => valor.toLocaleString('pt-BR')
+  const tamanho = bytes => bytes < 1048576
+    ? numero(Math.round(bytes / 102.4) / 10) + ' KiB'
+    : numero(Math.round(bytes / 10485.76) / 100) + ' MiB'
+  const taxa = resumo?.raw ? (1 - resumo.gzip / resumo.raw) * 100 : 0
+  return (
+    <section aria-label="Armazenamento TISS" className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-700">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="font-semibold text-slate-900">Armazenamento TISS · empresa atual</h2>
+        <button type="button" disabled={resumo === null} onClick={() => setTentativa(t => t + 1)}
+          className="font-semibold text-indigo-700 disabled:opacity-50">Atualizar resumo</button>
+      </div>
+      <div aria-live="polite" className="mt-3">
+        {resumo === null ? 'Consultando pacotes…' : !resumo ? 'Resumo indisponível. Tente atualizar em instantes.'
+          : !resumo.total ? 'Nenhum pacote verificado para esta empresa.' : (
+          <>
+            <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+              {[
+                ['Mensagens no índice', numero(resumo.total)],
+                ['Antes da compactação', tamanho(resumo.raw)],
+                ['Pacotes GZIP', tamanho(resumo.gzip)],
+                [taxa >= 0 ? 'Redução do pacote' : 'Aumento do pacote', numero(Math.round(Math.abs(taxa) * 10) / 10) + '%'],
+              ].map(([nome, valor]) => (
+                <div key={nome}><dt className="text-xs text-slate-500">{nome}</dt>
+                  <dd className="mt-1 text-xl font-semibold tabular-nums text-slate-900">{valor}</dd></div>
+              ))}
+            </dl>
+            <p className="mt-4">{numero(resumo.archived)} arquivadas · {numero(resumo.copied)} apenas copiadas · {numero(resumo.restored)} restauradas · {numero(resumo.pending)} em transição</p>
+            <p className="mt-1 text-xs text-slate-600">{numero(resumo.batches)} pacotes. Última verificação registrada em {new Date(resumo.latest).toLocaleString('pt-BR')}.</p>
+            <p className="mt-2 text-xs text-slate-600">A comparação inclui XMLs e metadados de toda a empresa, sem os filtros da lista. Cópias mantêm os originais e ocupam espaço adicional. A taxa não mede espaço liberado no banco.</p>
+          </>
+        )}
+      </div>
+    </section>
   )
 }

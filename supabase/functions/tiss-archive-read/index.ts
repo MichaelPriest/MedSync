@@ -1,3 +1,4 @@
+import { archiveSummary } from '../_shared/tissArchiveSummary.ts'
 // Read-only archived TISS documents. User JWT + original tenant RLS are required.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.102.1'
 import { decodeBundle, isUuid, MAX_ITEMS } from '../_shared/tissArchiveBundle.ts'
@@ -16,6 +17,11 @@ Deno.serve(async(req:Request)=>{
     const validation=await user.auth.getUser(authorization.slice(7))
     if(validation.error||!validation.data.user)return json({success:false,error:'Autenticação inválida.'},401)
     const body=await req.json().catch(()=>({}))
+    if(body.mode==='summary'){
+      if(!isUuid(body.tenant_id))return json({success:false,error:'Empresa inválida.'},400)
+      const summary=await archiveSummary(user,()=>archiveAdmin(url),body.tenant_id)
+      return json({success:true,summary})
+    }
     if(body.mode==='messages')return await readMessages(user,url,body)
     if(!isUuid(body.tenant_id)||!isUuid(body.message_id)||!['message','xml'].includes(body.mode))return json({success:false,error:'Solicitação inválida.'},400)
     // This read uses the user's JWT, not service role. RLS is the access gate.
@@ -23,7 +29,7 @@ Deno.serve(async(req:Request)=>{
     if(lookup.error)return json({success:false,error:'Não foi possível consultar o arquivo.'},503)
     if(!lookup.data)return json({success:false,error:'Retorno arquivado não encontrado.'},404)
     const record=lookup.data
-    const admin=createClient(url,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')||'',{auth:{persistSession:false,autoRefreshToken:false}})
+    const admin=archiveAdmin(url)
     const manifest=await admin.from('medsync_tiss_archive_batches').select('*').eq('id',record.batch_id).eq('tenant_id',record.tenant_id).maybeSingle()
     if(manifest.error||!manifest.data)return json({success:false,error:'Manifesto indisponível.'},503)
     const row=manifest.data
@@ -60,7 +66,11 @@ async function readMessages(user:any,url:string,body:any){
  const lookup=await user.from('medsync_tiss_archive_items').select('*').eq('tenant_id',body.tenant_id).in('message_id',ids)
  if(lookup.error)return json({success:false,error:'Não foi possível consultar o arquivo.'},503)
  if(lookup.data?.length!==ids.length)return json({success:false,error:'Retorno arquivado não encontrado.'},404)
- const admin=createClient(url,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')||'',{auth:{persistSession:false,autoRefreshToken:false}})
+ const admin=archiveAdmin(url)
  const messages=await readVerifiedArchiveMessages(admin,body.tenant_id,ids,lookup.data)
  return json({success:true,mensagens:messages})
+}
+
+function archiveAdmin(url:string){
+  return createClient(url,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')||'',{auth:{persistSession:false,autoRefreshToken:false}})
 }
