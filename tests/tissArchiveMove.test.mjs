@@ -131,3 +131,50 @@ test('status preflight SQL contains neither operation to delete originals nor a 
  assert.match(sql,/linked_metadata/)
  assert.match(sql,/from public,anon,authenticated/)
 })
+
+test('internal status preview and copy round-trip with original XML, no source writes',async t=>{
+ const {registerHooks}=await import('node:module')
+ const hooks=registerHooks({resolve(name,context,next){
+  if(name.startsWith('https://esm.sh/@supabase/'))return {shortCircuit:true,url:'data:text/javascript,export const createClient=()=>globalThis.fakeArchiveClient'}
+  return next(name,context)
+ }})
+ t.after(()=>{hooks.deregister();delete globalThis.Deno;delete globalThis.fakeArchiveClient})
+ let handler,stored,manifest,indexed=[]
+ globalThis.Deno={serve(fn){handler=fn},env:{get(){return 'test'}}}
+ const f=await statusFixture()
+ const writes=[]
+ globalThis.fakeArchiveClient={
+  rpc:async name=>({data:name==='verify_tiss_sync_key'}),
+  from(table){
+   const rows={anexos:[f.attachment],tiss_mensagens_recebidas:[f.message],medsync_tiss_archive_items:indexed}
+   return {select(){return this},eq(){return this},is(){return this},lt(){return this},in(){return this},
+    get data(){return rows[table]},limit(){return {data:rows[table]}},
+    insert(row){writes.push(table);manifest=row;return {}},
+    upsert(items){writes.push(table);indexed=items;return {}}}
+  },
+  storage:{listBuckets:async()=>({data:[{id:'medsync-tiss-archive',public:false}]}),
+   from(bucket){return {
+    async download(){return {data:bucket==='anexos'?new Blob([Buffer.from(f.xml_base64,'base64')]):stored}},
+    async upload(path,bytes){writes.push(bucket);stored=new Blob([bytes]);return {}}
+   }}}
+ }
+ await import('../supabase/functions/tiss-archive-pilot/index.ts')
+ async function run(mode,ids=[id]){
+  const response=await handler(new Request('https://example.test',{method:'POST',headers:{'x-medsync-sync-key':'a'.repeat(32)},body:JSON.stringify({mode,message_ids:ids})}))
+  return response.json()
+ }
+ const preview=await run('preview_zero_status_batch')
+ assert.equal(preview.preview,true,JSON.stringify(preview))
+ assert.ok(preview.compressed_bytes<preview.uncompressed_bytes)
+ assert.equal((await run('copy_zero_status_batch',[id,id])).success,false)
+ const app=f.message.metadata.aplicacao.aplicacoes[0]
+ app.valor_glosa=1
+ assert.equal((await run('copy_zero_status_batch')).error,'ineligible_status')
+ app.valor_glosa=0
+ assert.deepEqual(writes,[])
+ const copied=await run('copy_zero_status_batch')
+ assert.equal(copied.originals_retained,true,JSON.stringify(copied))
+ assert.equal(indexed[0].batch_id,manifest.id)
+ assert.equal((await run('copy_zero_status_batch')).error,'already_indexed')
+ assert.deepEqual(writes,['medsync-tiss-archive','medsync_tiss_archive_batches','medsync_tiss_archive_items'])
+})

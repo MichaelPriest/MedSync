@@ -1,4 +1,4 @@
-import { moveEmptyPayment, moveEmptyPaymentBatch, emptyPaymentAllowed, emptyPaymentRowsAllowed, validEmptyBatchIds, checkZeroStatusBatch } from '../_shared/tissArchiveMove.ts'
+import { zeroStatusAllowed, moveEmptyPayment, moveEmptyPaymentBatch, emptyPaymentAllowed, emptyPaymentRowsAllowed, validEmptyBatchIds, checkZeroStatusBatch } from '../_shared/tissArchiveMove.ts'
 import { restoreArchivedTissByHash, verifyRecoverableItem } from '../_shared/tissArchiveRecovery.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.102.1'
 import { digest, toBase64, encodeBundle, decodeBundle, eligible, kinds, isUuid, MAX_ITEMS, MAX_XML, type Bundle, type Kind, type Entry } from '../_shared/tissArchiveBundle.ts'
@@ -86,10 +86,14 @@ Deno.serve(async(req:Request)=>{
       }
       return json(publicMetrics(row))
     }
-    const explicit=body.mode==='copy_empty_batch'
+    const statusCopy=body.mode==='copy_zero_status_batch'||body.mode==='preview_zero_status_batch'
+    const emptyCopy=body.mode==='copy_empty_batch'
+    const explicit=emptyCopy||statusCopy
+    if(statusCopy&&(!validEmptyBatchIds(body.message_ids)||body.message_ids.length>10))
+      return json({success:false,error:'invalid_status_ids'},400)
     if(!explicit&&(body.mode!=='copy_pilot'||!kinds.includes(body.kind))) return json({success:false,error:'invalid_mode'},400)
     if(explicit&&!validEmptyBatchIds(body.message_ids))return json({success:false,error:'invalid_batch_ids'},400)
-    const kind=(explicit?'demonstrativo_sem_dados':body.kind) as Kind
+    const kind=(statusCopy?'status_processado':emptyCopy?'demonstrativo_sem_dados':body.kind) as Kind
     // Deliberately one pilot per kind. No purge/restore/write to source tables.
     if(!explicit){
       const existing=await admin.from(manifestTable).select('*').eq('kind',kind).limit(1).maybeSingle()
@@ -105,7 +109,8 @@ Deno.serve(async(req:Request)=>{
       .eq('metadata->>requer_acao_humana','false').is('conciliacao_id',null).is('erro_processamento',null).lt('recebido_em',cutoff)
     query=kind==='status_processado'?query.eq('tipo_mensagem','STATUS_PROTOCOLO').eq('status_processamento','processado')
       :query.in('tipo_mensagem',['DEMONSTRATIVO_ANALISE_CONTA','DEMONSTRATIVO_PAGAMENTO']).eq('status_processamento','ignorado').eq('metadata->>classificacao_retorno','sem_dados')
-    if(explicit)query=query.in('id',body.message_ids).eq('tipo_mensagem','DEMONSTRATIVO_PAGAMENTO').eq('origem','webservice').is('numero_protocolo',null).is('numero_demonstrativo',null)
+    if(explicit)query=query.in('id',body.message_ids)
+    if(emptyCopy)query=query.eq('tipo_mensagem','DEMONSTRATIVO_PAGAMENTO').eq('origem','webservice').is('numero_protocolo',null).is('numero_demonstrativo',null)
     const {data:candidates,error:readError}=await query.limit(MAX_ITEMS)
     requireOk(!readError,'candidate_read_failed')
     if(explicit)requireOk(candidates?.length===body.message_ids.length,'candidate_mismatch')
@@ -118,7 +123,8 @@ Deno.serve(async(req:Request)=>{
     const byId=new Map((attachments.data||[]).map((a:any)=>[a.id,a]))
     const eligibleMessages=messages.filter((m:any)=>{const a=byId.get(m.metadata.anexo_id);return a&&eligible(m,a,tenant,kind)&&Number(a.tamanho)>0&&Number(a.tamanho)<=MAX_XML})
     requireOk(eligibleMessages.length>0,'no_eligible_candidates')
-    if(explicit)requireOk(eligibleMessages.length===body.message_ids.length&&eligibleMessages.every((m:any)=>emptyPaymentRowsAllowed(m,byId.get(m.metadata.anexo_id),cutoff)),'ineligible_batch_item')
+    if(explicit)requireOk(eligibleMessages.length===body.message_ids.length,'ineligible_batch_item')
+    if(emptyCopy)requireOk(eligibleMessages.every((m:any)=>emptyPaymentRowsAllowed(m,byId.get(m.metadata.anexo_id),cutoff)),'ineligible_batch_item')
     const items:Entry[]=[]
     for(let i=0;i<eligibleMessages.length;i+=4){
       const page=await Promise.all(eligibleMessages.slice(i,i+4).map(async(m:any)=>{
@@ -129,7 +135,8 @@ Deno.serve(async(req:Request)=>{
         const bytes=new Uint8Array(await xml.data.arrayBuffer())
         requireOk(await digest(bytes)===m.hash_sha256,'source_hash_mismatch')
         const item={message:m,attachment:a,xml_base64:toBase64(bytes),xml_bytes:bytes.length,content_type:xml.data.type||'application/xml'}
-        if(explicit)requireOk(emptyPaymentAllowed(item),'xml_contains_business_data')
+        if(statusCopy)requireOk(zeroStatusAllowed(item,cutoff),'ineligible_status')
+        if(emptyCopy)requireOk(emptyPaymentAllowed(item),'xml_contains_business_data')
         return item
       }))
       items.push(...page)
@@ -137,6 +144,12 @@ Deno.serve(async(req:Request)=>{
     const batchId=crypto.randomUUID()
     const bundle:Bundle={format:'medsync-tiss-archive-v1',batch_id:batchId,tenant_id:tenant,kind,items}
     const encoded=await encodeBundle(bundle)
+    if(body.mode==='preview_zero_status_batch'){
+      const verified=await decodeBundle(encoded.compressed,encoded.archiveSha256,encoded.payloadSha256)
+      requireOk(verified.messageIds.length===items.length,'preview_mismatch')
+      return json({success:true,preview:true,originals_retained:true,item_count:items.length,
+        source_xml_bytes:encoded.sourceXmlBytes,uncompressed_bytes:encoded.uncompressedBytes,compressed_bytes:encoded.compressed.length})
+    }
     const buckets=await admin.storage.listBuckets()
     requireOk(!buckets.error,'bucket_check_failed')
     const bucket=buckets.data?.find((b:any)=>b.id===BUCKET)
@@ -153,7 +166,7 @@ Deno.serve(async(req:Request)=>{
       uncompressed_bytes:encoded.uncompressedBytes,compressed_bytes:encoded.compressed.length,verified_at:new Date().toISOString()}
     // Re-download the persisted object and verify each original XML hash, both container hashes, and manifest.
     const recovered=await checkStored(admin,row)
-    if(explicit){
+    if(emptyCopy){
       const registered=await admin.rpc('medsync_tiss_archive_register_empty_copy',{p_manifest:row,p_items:recovered.bundle.items.map(i=>({message:i.message,attachment:i.attachment}))})
       // Even if registration fails, preserve the verified copy for reconciliation.
       // No object deletion is allowed in the copy route.
@@ -162,6 +175,12 @@ Deno.serve(async(req:Request)=>{
       const saved=await admin.from(manifestTable).insert(row)
       requireOk(!saved.error,'manifest_write_failed')
       await indexCopy(admin,row,recovered)
+      if(statusCopy){
+        const indexed=await admin.from('medsync_tiss_archive_items').select('message_id')
+          .eq('tenant_id',tenant).eq('batch_id',batchId).in('message_id',encoded.messageIds)
+        requireOk(!indexed.error&&indexed.data?.length===items.length,'status_index_conflict')
+        return json({...publicMetrics(row),originals_retained:true})
+      }
     }
     return json(publicMetrics(row))
   }catch(error){

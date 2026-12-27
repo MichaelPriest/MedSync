@@ -57,3 +57,17 @@ endpoint e versão, as conciliações de saída e as referências de entrada.
 Uma falha mantém todo o lote intacto. Esta pré-validação não contém caminho
 de movimentação, exclusão de XML ou alteração de estado. Resultado `ready`
 é somente evidência para planejar o próximo piloto; não autoriza descarte.
+
+### Simulação e cópia adicional de status
+
+Na função interna tiss-archive-pilot, use preview_zero_status_batch com message_ids
+de 1 a 10 UUIDs distintos, ainda sem cópia, da mesma empresa. A simulação lê
+os XMLs, confere a aplicação financeira zerada e executa a compactação e a
+leitura em memória. Não grava arquivos. copy_zero_status_batch repete a validação
+e guarda a cópia privada, o manifesto e o índice. Em caso de falha parcial,
+conferir os objetos e os manifestos antes de repetir a operação. A publicação
+dessas rotas não agenda execuções. Nenhuma delas remove originais ou reaplica
+retornos. Os vínculos com conciliações são preservados dentro do pacote.
+Para avaliar referências e observação recente, use a pré-validação separada
+check_zero_status_batch_move. A redução do tamanho do pacote inclui JSON,
+anexo e XML em base64. A cópia adicional consome Storage e espaço para o índice.
