@@ -362,7 +362,20 @@ function ResumoArquivo({ tenantId }) {
         <button type="button" disabled={resumo === null} onClick={() => setTentativa(t => t + 1)}
           className="font-semibold text-indigo-700 disabled:opacity-50">Atualizar resumo</button>
       </div>
+      {resumo?.xml?.planned > 0 && (
+        <div className="mt-4 rounded-xl bg-indigo-50 p-4 text-indigo-950">
+          <div className="flex flex-wrap justify-between gap-2 font-semibold">
+            <h3>XMLs da fila ativa</h3>
+            <span>{numero(resumo.xml.verified)} de {numero(resumo.xml.planned)} verificados</span>
+          </div>
+          <progress className="my-3 h-2 w-full accent-indigo-600" aria-label="Compactação dos XMLs" max={resumo.xml.planned} value={resumo.xml.verified} />
+          <p>{tamanho(resumo.xml.source_bytes)} em XML · {tamanho(resumo.xml.gzip_bytes)} em GZIP · {tamanho(resumo.xml.backup_bytes)} em cópias de segurança</p>
+          <p className="mt-2 text-xs">{numero(resumo.xml.packed)} XMLs já substituídos por pacotes. Os demais mantêm o arquivo individual. Abra o XML nos detalhes do retorno.</p>
+          {resumo.xml.blocked > 0 && <p role="status" className="mt-2 text-amber-900">{numero(resumo.xml.blocked)} XMLs aguardam revisão.</p>}
+        </div>
+      )}
       <div aria-live="polite" className="mt-3">
+        <h3 className="mb-2 font-semibold">Arquivo histórico</h3>
         {resumo === null ? 'Consultando pacotes…' : !resumo ? 'Resumo indisponível. Tente atualizar em instantes.'
           : !resumo.total ? 'Nenhum pacote verificado para esta empresa.' : (
           <>

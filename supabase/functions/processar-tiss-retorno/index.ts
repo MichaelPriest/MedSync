@@ -1,3 +1,4 @@
+import { readTissXml, type XmlRef } from '../_shared/tissPackedXml.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.102.1'
 import {
   assertAllowedOrigin,
@@ -747,11 +748,9 @@ async function claimMessage(admin: any, tenantId: string, messageId: string) {
   return claimed
 }
 
-async function readPrivateXml(admin: any, storagePath: string) {
-  if (!storagePath) throw new Error('Mensagem TISS sem caminho do XML no Storage.')
-  const { data, error } = await admin.storage.from(STORAGE_BUCKET).download(storagePath)
-  if (error) throw error
-  const xml = await data.text()
+async function readPrivateXml(admin: any, queue: XmlRef) {
+  const { blob } = await readTissXml(admin,queue,()=>admin.storage.from(STORAGE_BUCKET).download(queue.storage_path))
+  const xml = await blob.text()
   if (!xml.trim()) throw new Error('XML armazenado está vazio.')
   return xml
 }
@@ -759,7 +758,7 @@ async function readPrivateXml(admin: any, storagePath: string) {
 async function processMessage(admin: any, tenantId: string, messageId: string, allowedConciliationIds: string[] = []) {
   const queue = await claimMessage(admin, tenantId, messageId)
   try {
-    const xml = await readPrivateXml(admin, queue.storage_path)
+    const xml = await readPrivateXml(admin, queue)
     const expectedType = String(asObject(queue.metadata).tipo_esperado || '').trim()
     const supported = Object.values(TISS_RETURN_TYPES)
     const queueType = supported.includes(queue.tipo_mensagem) ? queue.tipo_mensagem : supported.includes(expectedType) ? expectedType : undefined

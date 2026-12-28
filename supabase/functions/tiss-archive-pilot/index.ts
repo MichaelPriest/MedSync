@@ -1,4 +1,4 @@
-import { xmlPackJob } from '../_shared/tissXmlPackWorker.ts'
+import { xmlPackJob, probeXmlPack } from '../_shared/tissXmlPackWorker.ts'
 import { zeroStatusAllowed, moveEmptyPayment, moveEmptyPaymentBatch, emptyPaymentAllowed, emptyPaymentRowsAllowed, validEmptyBatchIds, checkZeroStatusBatch } from '../_shared/tissArchiveMove.ts'
 import { restoreArchivedTissByHash, verifyRecoverableItem } from '../_shared/tissArchiveRecovery.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.102.1'
@@ -38,13 +38,14 @@ Deno.serve(async(req:Request)=>{
     const auth=await admin.rpc('verify_tiss_sync_key',{p_key:key})
     if(auth.error||auth.data!==true) return json({success:false,error:'unauthorized'},403)
     const body=await req.json().catch(()=>({}))
+    if(body.mode==='probe_xml_pack')return json(await probeXmlPack(admin,body.pack_id))
     if(body.mode==='xml_pack'){
       try{return json(await xmlPackJob(admin,body))}
       catch(err){
         const stage=err instanceof Error?err.message:''
         const safe=['bad_lease','bucket_unsafe','source_snapshot','bad_entry','source_hash','source_download',
           'upload_failed','read_failed','gzip_hash','xml_hash','payload_limit','not_approved','live_message_changed',
-          'live_object_changed','cleanup_pending','bad_directory','bad_manifest','bad_size']
+          'live_object_changed','cleanup_pending','reader_failed','bad_directory','bad_manifest','bad_size']
         return json({success:false,error:safe.includes(stage)?stage:'pack_failed'})
       }
     }

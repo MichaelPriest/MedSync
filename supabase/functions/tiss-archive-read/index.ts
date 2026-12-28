@@ -1,7 +1,8 @@
+import { readTissXml } from '../_shared/tissPackedXml.ts'
 import { archiveSummary } from '../_shared/tissArchiveSummary.ts'
 // Read-only archived TISS documents. User JWT + original tenant RLS are required.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.102.1'
-import { decodeBundle, isUuid, MAX_ITEMS } from '../_shared/tissArchiveBundle.ts'
+import { decodeBundle, isUuid, MAX_ITEMS, toBase64 } from '../_shared/tissArchiveBundle.ts'
 import { readVerifiedArchiveMessages } from '../_shared/tissArchiveHistory.ts'
 const BUCKET='medsync-tiss-archive'
 const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type','Access-Control-Allow-Methods':'POST, OPTIONS'}
@@ -17,10 +18,14 @@ Deno.serve(async(req:Request)=>{
     const validation=await user.auth.getUser(authorization.slice(7))
     if(validation.error||!validation.data.user)return json({success:false,error:'Autenticação inválida.'},401)
     const body=await req.json().catch(()=>({}))
+    if(body.mode==='live_xml')return await liveXml(user,url,validation.data.user.id,body)
     if(body.mode==='summary'){
       if(!isUuid(body.tenant_id))return json({success:false,error:'Empresa inválida.'},400)
       const summary=await archiveSummary(user,()=>archiveAdmin(url),body.tenant_id)
-      return json({success:true,summary})
+      const visible=await user.from('tiss_mensagens_recebidas').select('id').eq('tenant_id',body.tenant_id).limit(1)
+      if(visible.error)throw Error('summary_access')
+      const xml=visible.data?.length?await archiveAdmin(url).rpc('medsync_tiss_xml_summary',{p_tenant:body.tenant_id}):null
+      return json({success:true,summary:{...summary,xml:xml?.data||null}})
     }
     if(body.mode==='messages')return await readMessages(user,url,body)
     if(!isUuid(body.tenant_id)||!isUuid(body.message_id)||!['message','xml'].includes(body.mode))return json({success:false,error:'Solicitação inválida.'},400)
@@ -73,4 +78,24 @@ async function readMessages(user:any,url:string,body:any){
 
 function archiveAdmin(url:string){
   return createClient(url,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')||'',{auth:{persistSession:false,autoRefreshToken:false}})
+}
+
+// Use JWT row-level security and the active Storage profile. Never accept a
+// supplied path, pack ID or list of neighbouring documents.
+async function liveXml(user:any,url:string,userId:string,body:any){
+  const tenant=body.tenant_id
+  const byId=isUuid(body.message_id)
+  if(!isUuid(tenant)||(!byId&&!/^[a-f0-9]{64}$/.test(body.sha256)))
+    return json({success:false,error:'Identificação inválida.'},400)
+  const lookup=await user.from('tiss_mensagens_recebidas').select('id,tenant_id,storage_path,hash_sha256')
+    .eq('tenant_id',tenant).eq(byId?'id':'hash_sha256',byId?body.message_id:body.sha256).maybeSingle()
+  if(lookup.error||!lookup.data||lookup.data.tenant_id!==tenant)
+    return json({success:false,error:'XML não encontrado.'},404)
+  const admin=archiveAdmin(url)
+  const profile=await admin.from('profiles').select('tenant_id,status').eq('id',userId).eq('tenant_id',tenant).maybeSingle()
+  if(profile.error||!profile.data||(profile.data.status??'ativo')!=='ativo')
+    return json({success:false,error:'Acesso negado.'},403)
+  const result=await readTissXml(admin,lookup.data)
+  return json({success:true,xml_base64:toBase64(new Uint8Array(await result.blob.arrayBuffer())),
+    xml_bytes:result.blob.size,sha256:lookup.data.hash_sha256,source:result.source})
 }

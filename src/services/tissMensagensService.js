@@ -1,5 +1,4 @@
 import { supabase } from '../lib/supabase/client'
-import { criarUrlAssinadaAnexo } from './anexosService'
 import { tissFunctionError } from '../utils/tissFunctionError.js'
 
 export const TISS_STATUS_LABELS = Object.freeze({
@@ -124,26 +123,26 @@ export async function obterMensagemTiss(id, tenantId, { arquivo = false } = {}) 
   return data
 }
 
+// Read just this XML, whether the message is live, in the historical index or
+// still being migrated. Never expose the pack or a signed URL for other XMLs.
 export async function abrirXmlMensagemTiss(mensagem) {
-  if (!mensagem?.storage_path) throw new Error('XML original não possui caminho de armazenamento.')
-  const url = await criarUrlAssinadaAnexo(mensagem.storage_path)
-  window.open(url, '_blank', 'noopener,noreferrer')
-  return url
+  if (!mensagem?.id || !mensagem.tenant_id) throw new Error('Mensagem TISS inválida.')
+  const arquivo = mensagem.arquivo_historico
+    ? await consultarArquivoTiss(mensagem.id, mensagem.tenant_id, 'xml')
+    : await consultarArquivoTiss(mensagem.id, mensagem.tenant_id, 'live_xml')
+  const bytes = Uint8Array.from(atob(arquivo.xml_base64), value => value.charCodeAt(0))
+  if (bytes.length !== arquivo.xml_bytes || arquivo.sha256 !== mensagem.hash_sha256) {
+    throw new Error('O XML não corresponde ao retorno selecionado.')
+  }
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+  const hash = Array.from(digest, value => value.toString(16).padStart(2, '0')).join('')
+  if (hash !== arquivo.sha256) throw new Error('Falha na verificação do XML.')
+  return { bytes, origem: arquivo.source || 'historico' }
 }
 
 export async function baixarXmlMensagemTiss(mensagem) {
-  let data
-  if (mensagem?.arquivo_historico) {
-    const arquivo = await consultarArquivoTiss(mensagem.id, mensagem.tenant_id, 'xml')
-    const bytes = Uint8Array.from(atob(arquivo.xml_base64), value => value.charCodeAt(0))
-    if (bytes.length !== arquivo.xml_bytes) throw new Error('Tamanho do XML arquivado inválido.')
-    data = new Blob([bytes], { type: 'application/octet-stream' })
-  } else {
-    if (!mensagem?.storage_path) throw new Error('XML original não possui caminho de armazenamento.')
-    const original = await supabase.storage.from('anexos').download(mensagem.storage_path)
-    if (original.error) throw original.error
-    data = original.data
-  }
+  const { bytes } = await abrirXmlMensagemTiss(mensagem)
+  const data = new Blob([bytes], { type: 'application/octet-stream' })
   const nome = `tiss_${String(mensagem.tipo_mensagem || 'retorno').toLowerCase()}_${String(mensagem.id).slice(0, 8)}.xml`
   const url = URL.createObjectURL(data)
   const link = document.createElement('a')

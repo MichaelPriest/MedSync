@@ -1,6 +1,6 @@
 import { isUuid } from './tissArchiveBundle.ts'
 import { XML_BUCKET, XML_TABLE, check, packPath, encodeXmlPack, loadPack,
-  sameXml, validateHeaders, type Header, type Pack } from './tissPackedXml.ts'
+  sameXml, validateHeaders, readTissXml, type Header, type Pack } from './tissPackedXml.ts'
 
 type Job=Pack & {state:string; approved:boolean; lease:string; verified_at:string|null}
 type Source=Header & { can_replace:boolean }
@@ -59,6 +59,8 @@ export function replacementPaths(p:Job,rows:Source[],headers:Header[]){
 async function consolidate(admin:any,p:Job){
   check(p.approved===true&&p.verified_at,'not_approved')
   const main=await loadPack(admin,p,'main')
+  // Exercise the same reader used by the application immediately before switching.
+  check((await readTissXml(admin,main.parts[0].header)).source==='main','reader_failed')
   const backup=await storeVerified(admin,p,main.gzip,'backup')
   // Compare the live Storage version AND logical identity after both full downloads.
   const paths=replacementPaths(p,await sources(admin,p),backup.parts.map(e=>e.header))
@@ -82,4 +84,18 @@ export async function xmlPackJob(admin:any,body:any){
   const manifest=copying?await makeCopy(admin,p):await consolidate(admin,p)
   return {success:true,pack_id:p.id,state:copying?'verified':'packed',item_count:p.message_ids.length,
     raw_bytes:manifest.raw_bytes,gzip_bytes:manifest.gzip_bytes,archive_sha256:manifest.archive_sha256}
+}
+
+// Internal smoke test. Only aggregated results leave this function.
+export async function probeXmlPack(admin:any,id:string){
+  check(isUuid(id),'bad_request')
+  const result=await admin.from(XML_TABLE).select('*').eq('id',id).not('verified_at','is',null).single()
+  const p:Job=result.data
+  check(!result.error&&p&&p.verified_at,'bad_pack')
+  const sample=[...new Set([p.message_ids[0],p.message_ids[Math.floor(p.message_ids.length/2)],p.message_ids[p.message_ids.length-1]])]
+  const rows=await admin.from('tiss_mensagens_recebidas').select('tenant_id,id,storage_path,hash_sha256')
+    .eq('tenant_id',p.tenant_id).in('id',sample)
+  check(!rows.error&&rows.data?.length===sample.length,'source_snapshot')
+  for(const row of rows.data)check((await readTissXml(admin,row)).source==='main','reader_failed')
+  return {success:true,checked:sample.length,source:'main'}
 }

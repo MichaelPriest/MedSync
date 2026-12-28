@@ -65,11 +65,14 @@ export default function DetalheRetornoTiss() {
   const navigate = useNavigate()
   const { tenantAtual } = useTenant()
   const [mensagem, setMensagem] = useState(null)
+  const [xml, setXml] = useState(null)
+  const exibindoXml = xml && xml.id === id && xml.tenant === tenantAtual?.id && xml.arquivo === arquivo && xml.hash === mensagem?.hash_sha256
   const [loading, setLoading] = useState(true)
   const [actionLoading, setActionLoading] = useState('')
 
   const carregar = async () => {
     if (!tenantAtual?.id || !id) return
+    setXml(null)
     setLoading(true)
     try {
       setMensagem(await obterMensagemTiss(id, tenantAtual.id, { arquivo }))
@@ -102,7 +105,9 @@ export default function DetalheRetornoTiss() {
   const abrirXml = async () => {
     try {
       setActionLoading('abrir')
-      await abrirXmlMensagemTiss(mensagem)
+      const { bytes, origem } = await abrirXmlMensagemTiss(mensagem)
+      setXml({ id: mensagem.id, tenant: mensagem.tenant_id, arquivo, hash: mensagem.hash_sha256,
+        origem, texto: new TextDecoder().decode(bytes) })
     } catch (error) {
       notify.error(error?.message || 'Não foi possível abrir o XML.')
     } finally {
@@ -242,12 +247,29 @@ export default function DetalheRetornoTiss() {
           </tbody></table></div>
         </Section>
       )}
-      <details className="rounded-2xl border border-gray-200 bg-white p-5">
-        <summary className="cursor-pointer font-semibold text-gray-700">Informações técnicas e arquivo original (suporte)</summary>
-        <div className="mt-4 flex flex-wrap gap-2">
-          {!mensagem.arquivo_historico && <button type="button" onClick={abrirXml} disabled={Boolean(actionLoading)} className="rounded-xl border px-4 py-2 text-sm">Abrir arquivo XML</button>}
-          <button type="button" onClick={baixarXml} disabled={Boolean(actionLoading)} className="rounded-xl border px-4 py-2 text-sm">Baixar arquivo XML</button>
+      <section className="min-w-0 rounded-2xl border border-gray-200 bg-white p-5" aria-label="XML do retorno">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-semibold text-slate-900">XML do retorno</h2>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={exibindoXml ? () => setXml(null) : abrirXml}
+              aria-expanded={Boolean(exibindoXml)} disabled={Boolean(actionLoading)}
+              className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+              {actionLoading === 'abrir' ? 'Verificando XML…' : exibindoXml ? 'Fechar XML' : 'Abrir XML'}
+            </button>
+            <button type="button" onClick={baixarXml} disabled={Boolean(actionLoading)} className="rounded-xl border px-4 py-2 text-sm">
+              {actionLoading === 'baixar' ? 'Baixando…' : 'Baixar XML original'}
+            </button>
+          </div>
         </div>
+        {exibindoXml && <>
+          <p role="status" className="my-3 text-xs font-medium text-emerald-800">
+            SHA-256 conferido · {xml.origem === 'original' ? 'Arquivo individual' : xml.origem === 'backup' ? 'Cópia de segurança GZIP' : 'Leitura do pacote GZIP'}
+          </p>
+          <pre tabIndex={0} aria-label="Conteúdo do XML" className="max-h-96 overflow-auto whitespace-pre-wrap break-all rounded-xl bg-slate-950 p-4 font-mono text-xs leading-5 text-slate-100">{xml.texto}</pre>
+        </>}
+      </section>
+      <details className="rounded-2xl border border-gray-200 bg-white p-5">
+        <summary className="cursor-pointer font-semibold text-gray-700">Informações técnicas (suporte)</summary>
         {leitura.technicalDetail && <p className="my-4 whitespace-pre-wrap break-words font-mono text-xs">{leitura.technicalDetail}</p>}
         <div className="mt-4">
       <div className="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">

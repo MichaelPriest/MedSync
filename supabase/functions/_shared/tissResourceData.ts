@@ -1,3 +1,4 @@
+import { readTissXml } from './tissPackedXml.ts'
 import { HttpError } from './auth.ts'
 import { normalizeTissReturnXml } from './tiss-return.ts'
 import { resolveResourceEvidence } from './tissResourceEvidence.mjs'
@@ -136,14 +137,15 @@ export const loadResourceGlosaInput = async ({
   const originals = new Map<string, any>()
   if (messageIds.length) {
     const { data: messages, error: messageError } = await admin.from('tiss_mensagens_recebidas')
-      .select('id, storage_path, tipo_mensagem, versao_tiss, numero_demonstrativo')
+      .select('id, tenant_id, hash_sha256, storage_path, tipo_mensagem, versao_tiss, numero_demonstrativo')
       .eq('tenant_id', tenantId).eq('convenio_id', convenioId)
       .eq('conciliacao_id', conciliation.id).in('id', messageIds)
     if (messageError) throw messageError
     for (const message of messages || []) {
       if (message.tipo_mensagem !== 'DEMONSTRATIVO_ANALISE_CONTA' || !message.storage_path) continue
-      const { data: blob, error: downloadError } = await admin.storage.from('anexos').download(message.storage_path)
-      if (downloadError) throw new HttpError(422, 'Não foi possível ler o demonstrativo original vinculado à glosa.')
+      const { blob } = await readTissXml(admin,message).catch(()=>{
+        throw new HttpError(422, 'Não foi possível verificar o demonstrativo original vinculado à glosa.')
+      })
       if (blob.size > 25 * 1024 * 1024) throw new HttpError(413, 'Demonstrativo original excede o limite de leitura.')
       // A Caixa de Retornos persiste a string XML em UTF-8 (Blob), inclusive quando a declaração original é Latin-1.
       const xml = await blob.text()

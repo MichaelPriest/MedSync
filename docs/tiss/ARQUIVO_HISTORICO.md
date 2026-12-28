@@ -71,3 +71,43 @@ retornos. Os vínculos com conciliações são preservados dentro do pacote.
 Para avaliar referências e observação recente, use a pré-validação separada
 check_zero_status_batch_move. A redução do tamanho do pacote inclui JSON,
 anexo e XML em base64. A cópia adicional consome Storage e espaço para o índice.
+
+## XMLs ativos em GZIP v2
+
+A fila ativa mantém mensagem, anexo, identificadores, caminho lógico, hash e vínculos.
+O arquivo histórico v1 continua atendendo os documentos já indexados. A tarefa v2
+agrupa no máximo 160 mensagens da mesma empresa em cada pacote privado. A lista
+de IDs não duplica o histórico financeiro. O formato inclui um tamanho de quatro
+bytes em big-endian, um diretório JSON UTF-8 e os XMLs originais concatenados.
+A compactação GZIP preserva os bytes, inclusive a codificação original.
+
+Em Caixa de Retornos, abra um resultado e use **Abrir XML** ou **Baixar XML
+original**. A leitura só entrega o XML solicitado. O servidor valida o usuário,
+a empresa, o perfil, a permissão sobre a mensagem e os hashes. O navegador
+confere o hash novamente e exibe texto. A seção Arquivo histórico mostra o
+andamento da fila ativa em separado. O processamento, o diagnóstico e a
+consulta de glosas usam a mesma leitura. Ao integrar outro consumidor,
+use readTissXml em vez de acessar o caminho lógico diretamente pelo Storage.
+
+### Operação controlada
+
+A migração não inicia tarefas. Apenas postgres pode criar o inventário em
+private.medsync_xml_plan e acionar private.medsync_xml_tick com o ID da execução
+e a URL conferida do próprio projeto. Uma agenda temporária, se usada, deve ter
+o nome xml-pack- seguido do UUID da execução. Ela se encerra ao finalizar os lotes
+ou atingir os limites de segurança. A tarefa ignora mensagens já inventariadas.
+Acompanhe state, failure, verified_at e packed_at em medsync_tiss_xml_packs.
+Para interromper novos envios, desative a agenda correspondente e deixe concluir
+as requisições em curso. Não modifique as linhas do Storage por SQL.
+
+A primeira fase mantém os objetos individuais. Antes de aprovar a substituição,
+verifique o leitor implantado, teste o modo interno probe_xml_pack, confirme
+as contagens e examine os eventuais bloqueios. Apenas uma aprovação explícita
+de approved no conjunto examinado permite consolidar. Cada lote consolidado tem
+dois objetos GZIP privados no mesmo bucket. Essa redundância não substitui
+backup externo. O processo relê as duas cópias completas, valida todos os hashes
+e compara as versões no Storage antes de remover as cópias individuais pela API.
+Um objeto alterado bloqueia o lote. As operações de consolidação são retomáveis
+após uma resposta parcial. Um XML pode ser extraído individualmente por
+Baixar XML original. A leitura não reaplica guias, glosas ou pagamentos.
+O tamanho dos pacotes não equivale à redução física do banco PostgreSQL.

@@ -1,3 +1,4 @@
+import { readTissXml } from '../_shared/tissPackedXml.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.102.1'
 import { normalizeTissReturnXml, TISS_RETURN_TYPES } from '../_shared/tiss-return.ts'
 import { normalizeResourceReturnGroups } from '../_shared/tissResourceReturn.ts'
@@ -86,15 +87,15 @@ Deno.serve(async (req: Request) => {
     if (!/^[0-9a-f-]{36}$/i.test(messageId)) return json({ success: false, error: 'mensagem_id inválido.' }, 400)
 
     const { data: activeQueue, error: queueError } = await admin.from('tiss_mensagens_recebidas')
-      .select('id, tenant_id, convenio_id, conciliacao_id, tipo_mensagem, versao_tiss, numero_protocolo, numero_demonstrativo, storage_path, metadata')
+      .select('id, tenant_id, convenio_id, conciliacao_id, tipo_mensagem, versao_tiss, numero_protocolo, numero_demonstrativo, storage_path, hash_sha256, metadata')
       .eq('id', messageId).maybeSingle()
     if (queueError) throw queueError
     let queue = activeQueue
     let xml = ''
     if (queue?.storage_path) {
-      const { data: file, error: downloadError } = await admin.storage.from(STORAGE_BUCKET).download(queue.storage_path)
-      if (downloadError) throw downloadError
-      xml = await file.text()
+      const row=queue
+      const {blob}=await readTissXml(admin,row,()=>admin.storage.from(STORAGE_BUCKET).download(row.storage_path))
+      xml = await blob.text()
     } else if (!queue) {
       const archived = await readArchivedDiagnostic(admin,messageId)
       if(!archived)return json({ success: false, error: 'Mensagem TISS/XML não encontrado.' }, 404)
@@ -138,4 +139,3 @@ Deno.serve(async (req: Request) => {
     return json({ success: false, error: error instanceof Error ? error.message : 'Falha no diagnóstico TISS.' }, 422)
   }
 })
-

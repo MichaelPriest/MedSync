@@ -96,3 +96,76 @@ test('retry after partial cutover reuses only byte-verified copies',async()=>{
   assert.equal((await run()).state,'packed')
   assert.equal(originals.size,0)
 })
+
+test('JWT, RLS and active profile are required, even when selecting by hash',async t=>{
+  const {registerHooks}=await import('node:module')
+  const hooks=registerHooks({resolve(name,context,next){
+    if(name.startsWith('https://esm.sh/@supabase/'))return {shortCircuit:true,url:'data:text/javascript,export const createClient=globalThis.fakeXmlClient'}
+    return next(name,context)
+  }})
+  t.after(()=>{hooks.deregister();delete globalThis.Deno;delete globalThis.fakeXmlClient})
+  const {admin,p,parts,copy,run}=await fixture()
+  await copy();await run()
+  const row=parts[1].header
+  const calls=[]
+  let handler,allowed=false,active=false,logged=false
+  globalThis.Deno={serve(fn){handler=fn},env:{get:k=>k}}
+  globalThis.fakeXmlClient=(url,key)=>{
+    if(key==='SUPABASE_SERVICE_ROLE_KEY'){
+      calls.push('admin')
+      return {...admin,from(name){
+        if(name!=='profiles')return admin.from(name)
+        return {select(){return this},eq(){return this},maybeSingle:async()=>({data:{tenant_id:p.tenant_id,status:active?'ativo':'bloqueado'}})}
+      }}
+    }
+    return {auth:{getUser:async()=>({data:{user:logged?{id:row.id}:null}})},from(name){
+      assert.equal(name,'tiss_mensagens_recebidas')
+      return {select(){return this},eq(k,v){this[k]=v;return this},async maybeSingle(){
+        return {data:allowed&&this.tenant_id===p.tenant_id&&(this.id===row.id||this.hash_sha256===row.hash_sha256)?row:null}
+      }}
+    }}
+  }
+  await import('../supabase/functions/tiss-archive-read/index.ts')
+  const call=(params={})=>handler(new Request('https://example.test',{method:'POST',
+    headers:{authorization:'Bearer test'},body:JSON.stringify({mode:'live_xml',tenant_id:p.tenant_id,sha256:row.hash_sha256,...params})}))
+  assert.equal((await call()).status,401)
+  logged=true
+  assert.equal((await call()).status,404)
+  allowed=true
+  assert.equal((await call({tenant_id:crypto.randomUUID()})).status,404)
+  assert.deepEqual(calls,[])
+  assert.equal((await call()).status,403)
+  active=true
+  for(const arg of [{},{message_id:row.id}]){
+    const response=await call(arg)
+    assert.equal(response.status,200)
+    assert.equal(response.headers.get('Cache-Control'),'no-store')
+    const data=await response.json()
+    assert.deepEqual(Object.keys(data).sort(),['sha256','source','success','xml_base64','xml_bytes'])
+    assert.equal(data.source,'main')
+    assert.deepEqual(Buffer.from(data.xml_base64,'base64'),parts[1].bytes)
+  }
+})
+test('the app displays a verified XML as text and retains the file bytes for download',async t=>{
+  const {registerHooks}=await import('node:module')
+  const {parts}=await fixture()
+  const {bytes,header}=parts[0]
+  let archive=false
+  globalThis.xmlInvoke=async(name,{body})=>{
+    assert.equal(name,'tiss-archive-read')
+    assert.equal(body.mode,archive?'xml':'live_xml')
+    return {data:{success:true,sha256:header.hash_sha256,xml_base64:bytes.toString('base64'),xml_bytes:bytes.length,source:archive?undefined:'main'}}
+  }
+  const hooks=registerHooks({resolve(name,context,next){
+    if(name.includes('lib/supabase/client'))return {shortCircuit:true,url:'data:text/javascript,export const supabase={functions:{invoke:globalThis.xmlInvoke}}'}
+    if(name.includes('tissFunctionError.js'))return {shortCircuit:true,url:'data:text/javascript,export const tissFunctionError=String'}
+    return next(name,context)
+  }})
+  t.after(()=>{hooks.deregister();delete globalThis.xmlInvoke})
+  const {abrirXmlMensagemTiss}=await import('../src/services/tissMensagensService.js')
+  assert.deepEqual(Buffer.from((await abrirXmlMensagemTiss(header)).bytes),bytes)
+  archive=true
+  const archived={...header,arquivo_historico:true}
+  assert.deepEqual(Buffer.from((await abrirXmlMensagemTiss(archived)).bytes),bytes)
+  await assert.rejects(abrirXmlMensagemTiss({...archived,hash_sha256:'0'.repeat(64)}))
+})
