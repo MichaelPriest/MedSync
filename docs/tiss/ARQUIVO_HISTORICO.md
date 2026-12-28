@@ -127,3 +127,14 @@ legíveis pelo caminho individual até serem incluídas em outro plano. Os dois
 tipos de pacote podem conter uma mesma mensagem durante a transição. Considere
 os identificadores distintos ao comparar totais e some os bytes das duas
 réplicas ao medir o espaço de Storage efetivamente ocupado.
+
+### Proteção da operação
+
+A tarefa processa no máximo dois pacotes simultâneos por execução e cede
+prioridade às consultas do aplicativo. Durante manutenção dos objetos,
+bloqueios ou consultas demoradas, o despachante aguarda outro ciclo.
+A conferência de tarefas em curso ocorre antes dessa pausa. Se uma resposta
+expirar, confira o manifesto, as duas réplicas e a existência dos objetos
+individuais. Quando o erro ocorrer depois da substituição, a nova verificação
+deve passar pelo leitor e pelo fluxo de consolidação sem sobrescrever os
+GZIP já verificados. Não marque um pacote como concluído manualmente.

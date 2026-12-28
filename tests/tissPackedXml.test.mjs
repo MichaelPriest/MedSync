@@ -203,3 +203,14 @@ test('job coordination reserves v2 messages and never schedules a second move fo
   assert.match(sql,/not exists\(select from storage.objects o where o.bucket_id='anexos'/)
   assert.doesNotMatch(sql,/delete from|truncate table|update storage\./i)
 })
+
+test('maintenance accounts for active requests and yields to interactive queries before dispatch',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const sql=readFileSync(new URL('../supabase/migrations/20261228120000_medsync_xml_load_guard.sql',import.meta.url),'utf8')
+  assert.match(sql,/pg_stat_progress_vacuum/)
+  assert.match(sql,/last_autovacuum/)
+  assert.match(sql,/wait_event_type='Lock'/)
+  assert.match(sql,/least\(p_parallel,2\)/)
+  assert.ok(sql.indexOf('net._http_response')<sql.indexOf("return 'yield_to_app'"))
+  assert.ok(sql.indexOf("return 'yield_to_app'")<sql.indexOf('net.http_post'))
+})
