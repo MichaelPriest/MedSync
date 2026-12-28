@@ -1,4 +1,5 @@
 import { readTissXml, type XmlRef } from '../_shared/tissPackedXml.ts'
+import { verifyPaymentReissues } from '../_shared/tissPaymentReissue.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.102.1'
 import {
   assertAllowedOrigin,
@@ -25,7 +26,7 @@ import { allocatePaymentFinance, consolidatePaymentTaxes, paymentFinanceFromDeta
 
 const ADMIN_ROLES = ['admin_grupo']
 const STORAGE_BUCKET = 'anexos'
-const PROCESSOR_VERSION = '2026-12-17.3'
+const PROCESSOR_VERSION = '2026-12-28.1'
 const nowIso = () => new Date().toISOString()
 const asNumber = (value: unknown) => Number.isFinite(Number(value)) ? Number(value) : 0
 const asObject = (value: unknown): Record<string, any> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, any> : {}
@@ -130,7 +131,7 @@ async function loadConciliationCandidates(admin: any, tenantId: string, convenio
   const pageSize = 500
   for (let offset = 0; ; offset += pageSize) {
     const { data, error } = await admin.from('conciliacoes')
-      .select('id, tenant_id, unidade_id, convenio_id, numero_lote, protocolo, codigo_prestador_operadora, data_pagamento, valor_cobrado, valor_pago, valor_glosa, valor_recurso, valor_recurso_deferido, valor_recurso_indeferido, valor_recurso_em_aberto, valor_glosa_original, valor_pago_sem_recurso, valor_tributos, valor_irrf, valor_iss, valor_inss, valor_pis, valor_cofins, valor_csll, status, metadata, historico_pagamentos')
+      .select('id, tenant_id, unidade_id, convenio_id, numero_lote, protocolo, codigo_prestador_operadora, data_pagamento, valor_cobrado, valor_pago, valor_glosa, valor_recurso, valor_recurso_deferido, valor_recurso_indeferido, valor_recurso_em_aberto, valor_glosa_original, valor_pago_sem_recurso, valor_tributos, valor_irrf, valor_iss, valor_inss, valor_pis, valor_cofins, valor_csll, status, metadata, historico_pagamentos, updated_at')
       .eq('tenant_id', tenantId).eq('convenio_id', convenioId)
       .order('id', { ascending: true }).range(offset, offset + pageSize - 1)
     if (error) throw error
@@ -465,7 +466,7 @@ async function applyPaymentGuides(
         ...guideTaxes, ...(guide.valor_liquido !== undefined ? { valor_liquido_pagamento: guide.valor_liquido } : {}),
         historico_pagamentos: [proof],
       } : {}),
-      data_pagamento: guidePaymentDate || undefined,
+      // The guide's forecast is independent of the date on the payment XML.
       data_pagamento_realizada: guidePaymentDate || undefined,
       metadata: {
         ...rowMetadata,
@@ -518,6 +519,30 @@ const paymentGroupPayload = (payload: Record<string, any>, movements: any[], pay
   }
 }
 
+function previousPaymentReader(admin: any, queue: any, type: string) {
+  // Cache only for this import. A single XML may contain many lots.
+  const cache = new Map<string, any[]>()
+  return async (item: Record<string, any>) => {
+    const key = JSON.stringify([item.tiss_mensagem_id, item.numero_demonstrativo, item.storage_path])
+    const hit = cache.get(key)
+    if (hit) return hit
+    const { data, error } = await admin.from('tiss_mensagens_recebidas')
+      .select('id,tenant_id,versao_tiss,storage_path,hash_sha256')
+      .eq('tenant_id', queue.tenant_id).eq('id', item.tiss_mensagem_id)
+      .eq('numero_demonstrativo', item.numero_demonstrativo).eq('tipo_mensagem', type)
+      .eq('status_processamento', 'processado').maybeSingle()
+    if (error || !data || data.tenant_id !== queue.tenant_id || (item.storage_path && item.storage_path !== data.storage_path)) {
+      throw new Error('Demonstrativo anterior indisponível.')
+    }
+    const xml = await readPrivateXml(admin, data)
+    const source = normalizeTissReturnXml(xml, { type, version: data.versao_tiss || undefined })
+    if (String(source.numero_demonstrativo) !== String(item.numero_demonstrativo)) throw new Error('Demonstrativo divergente.')
+    const movements = asArray(asObject(source.payload).movimentos)
+    cache.set(key, movements)
+    return movements
+  }
+}
+
 async function applyPaymentReturn(admin: any, queue: any, normalized: any, allowedConciliationIds: string[] = []) {
   const allowedSet = new Set(allowedConciliationIds.map((value) => String(value || '').trim()).filter(Boolean))
   const allCandidates = await loadConciliationCandidates(admin, queue.tenant_id, queue.convenio_id)
@@ -534,6 +559,7 @@ async function applyPaymentReturn(admin: any, queue: any, normalized: any, allow
   }]
   const { movements, unallocated } = allocatePaymentFinance(baseMovements, payload.debitos_creditos)
   const groups = new Map<string, { conciliation: any; criterion: string; movements: any[] }>()
+  const protocols: { external: string; id: string }[] = []
   let skippedOutsideScope = 0
   for (const movement of movements) {
     const movementProtocol = movement.numero_protocolo || normalized.numero_protocolo
@@ -572,13 +598,7 @@ async function applyPaymentReturn(admin: any, queue: any, normalized: any, allow
     if (String(movement.tipo_pagamento_tiss || payload.tipo_pagamento_tiss || '') === '2') {
       const external = String(movementProtocol || '').trim()
       if (/^\d{12}$/.test(external) && incomingLot.reference && lotMatchesConciliation(resolved.row, movement.numero_lote)) {
-        const internal = external.slice(-8)
-        const { error: protocolError } = await admin.from('recursos')
-          .update({ numero_protocolo: external, updated_at: nowIso() })
-          .eq('tenant_id', queue.tenant_id)
-          .eq('conciliacao_id', resolved.row.id)
-          .eq('numero_protocolo', internal)
-        if (protocolError) throw protocolError
+        protocols.push({ external, id: resolved.row.id })
       }
     }
     const current = groups.get(resolved.row.id) || { conciliation: resolved.row, criterion: resolved.criterion, movements: [] }
@@ -586,7 +606,9 @@ async function applyPaymentReturn(admin: any, queue: any, normalized: any, allow
     groups.set(resolved.row.id, current)
   }
 
-  const applied: any[] = []
+  // Resolve every ambiguous movement before changing any lot or resource.
+  const loadPrevious = previousPaymentReader(admin, queue, normalized.tipo_mensagem)
+  const prepared = []
   for (const group of groups.values()) {
     const conciliation = group.conciliation
     const metadata = asObject(conciliation.metadata)
@@ -606,11 +628,28 @@ async function applyPaymentReturn(admin: any, queue: any, normalized: any, allow
       } : {}),
     })).map((item) => ({ ...item, chave_movimento: semanticPaymentKey(item) }))
 
+    const documents = asArray(metadata.demonstrativos_pagamento)
+    const checked = await verifyPaymentReissues(
+      [...documents, ...asArray(conciliation.historico_pagamentos)], incoming,
+      group.movements, semanticPaymentKey, loadPrevious,
+    )
+    prepared.push({ group, incoming, previous: checked.previous, reissues: checked.reissues, boundary: documents.length })
+  }
+  for (const { external, id } of protocols) {
+    const { error: protocolError } = await admin.from('recursos')
+      .update({ numero_protocolo: external, updated_at: nowIso() })
+      .eq('tenant_id', queue.tenant_id).eq('conciliacao_id', id)
+      .eq('numero_protocolo', external.slice(-8))
+    if (protocolError) throw protocolError
+  }
+  const applied: any[] = []
+  for (const { group, incoming, previous, reissues, boundary } of prepared) {
+    const conciliation = group.conciliation
+    const metadata = asObject(conciliation.metadata)
     const provisionalPayment = Boolean(metadata?.pagamento_confirmado_usuario?.aguardando_demonstrativo)
-    const previous = [...asArray(metadata.demonstrativos_pagamento), ...asArray(conciliation.historico_pagamentos)]
     const trulyNew = mergePaymentHistory([], incoming).filter(item => !previous.some(old => samePaymentMovement(old, item)))
-    let demonstratives = mergePaymentHistory(asArray(metadata.demonstrativos_pagamento), incoming)
-    let history = mergePaymentHistory(asArray(conciliation.historico_pagamentos), incoming)
+    let demonstratives = mergePaymentHistory(previous.slice(0, boundary), incoming)
+    let history = mergePaymentHistory(previous.slice(boundary), incoming)
     const previousUnique = mergePaymentHistory([], previous)
     const completeHistory = mergePaymentHistory(demonstratives, history)
     const newPaid = trulyNew.reduce((sum, item) => sum + Math.max(0, asNumber(item.valor_pago)), 0)
@@ -622,8 +661,9 @@ async function applyPaymentReturn(admin: any, queue: any, normalized: any, allow
     const hasFinancialDetail = incoming.some((item) =>
       asNumber(item.valor_processado) > 0 || asNumber(item.valor_pago) > 0 || asNumber(item.valor_glosa) > 0
     )
-    const replaceProvisional = provisionalPayment && hasFinancialDetail
-    const productionEvidence = consolidateProductionEvidence(conciliation, previousUnique, completeHistory, incoming)
+    const reissueOnly = reissues.length > 0 && trulyNew.length === 0
+    const replaceProvisional = !reissueOnly && provisionalPayment && hasFinancialDetail
+    const productionEvidence = reissueOnly ? null : consolidateProductionEvidence(conciliation, previousUnique, completeHistory, incoming)
     const nextPaid = productionEvidence?.paid ?? (replaceProvisional ? incomingPaid : asNumber(conciliation.valor_pago) + newPaid)
     const nextProductionPaid = productionEvidence?.productionPaid ?? (replaceProvisional ? incomingProductionPaid : asNumber(conciliation.valor_pago_sem_recurso) + newProductionPaid)
     const initialGlosaFromHistory = completeHistory.filter(m => ['1', '3'].includes(String(m.tipo_pagamento_tiss || ''))).reduce((sum,m) => sum + Math.max(0, asNumber(m.valor_glosa)), 0)
@@ -638,18 +678,21 @@ async function applyPaymentReturn(admin: any, queue: any, normalized: any, allow
       demonstratives = productionEvidence.authoritative
       history = productionEvidence.authoritative
     }
-    const { error: updateError } = await admin.from('conciliacoes').update({
+    const { data: changed, error: updateError } = await admin.from('conciliacoes').update({
       ...taxUpdate,
       valor_pago: nextPaid,
       valor_pago_sem_recurso: nextProductionPaid,
-      valor_glosa: nextGlosa,
-      valor_glosa_original: productionEvidence?.complete ? nextGlosa : Math.max(asNumber(conciliation.valor_glosa_original), nextGlosa),
-      data_pagamento: paymentDate || conciliation.data_pagamento,
-      data_pagamento_realizada: paymentDate || undefined,
+      // data_pagamento belongs to the forecast. Only the actual date comes from XML.
+      ...(!reissueOnly ? {
+        valor_glosa: nextGlosa,
+        valor_glosa_original: productionEvidence?.complete ? nextGlosa : Math.max(asNumber(conciliation.valor_glosa_original), nextGlosa),
+        data_pagamento_realizada: paymentDate || undefined,
+        status: nextGlosa > 0 ? 'conciliada_com_glosa' : (nextPaid > 0 ? 'conciliada' : conciliation.status),
+      } : {}),
       historico_pagamentos: history,
-      status: nextGlosa > 0 ? 'conciliada_com_glosa' : (nextPaid > 0 ? 'conciliada' : conciliation.status),
       metadata: {
         ...metadata,
+        ...(reissues.length ? { reemissoes_pagamento_tiss: [...asArray(metadata.reemissoes_pagamento_tiss), ...reissues] } : {}),
         demonstrativos_pagamento: demonstratives,
         ...(productionEvidence?.complete && productionEvidence.legacy.length ? {
           historico_pagamentos_substituidos_tiss: [...asArray(metadata.historico_pagamentos_substituidos_tiss), ...productionEvidence.legacy],
@@ -670,8 +713,10 @@ async function applyPaymentReturn(admin: any, queue: any, normalized: any, allow
         ultimo_retorno_tiss_em: nowIso(), ultimo_demonstrativo_pagamento_tiss: normalized.numero_demonstrativo || null,
       },
       updated_at: nowIso(),
-    }).eq('id', conciliation.id).eq('tenant_id', queue.tenant_id)
+    }).eq('id', conciliation.id).eq('tenant_id', queue.tenant_id).eq('updated_at', conciliation.updated_at)
+      .select('id').maybeSingle()
     if (updateError) throw updateError
+    if (!changed) throw new Error('A conciliação foi alterada durante a importação. Confira o histórico antes de tentar novamente.')
 
     const scopedPayload = paymentGroupPayload(payload, group.movements, paymentDate)
     const guidePayment = await applyPaymentGuides(admin, queue, conciliation, scopedPayload, paymentDate, replaceProvisional)
@@ -681,6 +726,7 @@ async function applyPaymentReturn(admin: any, queue: any, normalized: any, allow
       conciliacao_id: conciliation.id,
       criterio_vinculo: group.criterion,
       movimentos_novos: trulyNew.length,
+      reemissoes_verificadas: reissues.length,
       pagamento_provisorio_substituido: replaceProvisional,
       valor_pago_adicionado: nextPaid - asNumber(conciliation.valor_pago),
       total_producao_reconciliado: productionEvidence?.complete === true,
