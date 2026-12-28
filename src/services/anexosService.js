@@ -1,3 +1,4 @@
+import { ehCaminhoRetornoTiss, urlTemporariaRetornoTiss } from '../lib/supabase/xmlTiss.js'
 import { supabase } from '../lib/supabase/client'
 
 export const ANEXOS_BUCKET = 'anexos'
@@ -37,19 +38,7 @@ export const criarUrlAssinadaAnexo = async (anexoOuPath, expiresIn = SIGNED_URL_
     if (urlLegada && !urlLegada.includes(`/storage/v1/object/public/${ANEXOS_BUCKET}/`) && !urlLegada.startsWith(PRIVATE_ANEXO_SCHEME)) return urlLegada
     throw new Error('Caminho do anexo não encontrado.')
   }
-  // Logical paths of TISS messages remain unchanged after consolidation.
-  const tiss = /^([a-f0-9-]{36})\/tiss-(?:auto|manual)\/\d{4}-\d{2}-\d{2}\/([a-f0-9]{64})\.xml$/.exec(path)
-  if (tiss) {
-    const { data: xml, error: falha } = await supabase.functions.invoke('tiss-archive-read', {
-      body: { mode: 'live_xml', tenant_id: tiss[1], sha256: tiss[2] },
-    })
-    if (falha || !xml?.success || xml.sha256 !== tiss[2]) throw new Error('Não foi possível verificar o XML TISS.')
-    const bytes = Uint8Array.from(atob(xml.xml_base64), value => value.charCodeAt(0))
-    if (bytes.length !== xml.xml_bytes) throw new Error('Tamanho inválido do XML TISS.')
-    const local = URL.createObjectURL(new Blob([bytes], { type: 'text/plain;charset=utf-8' }))
-    setTimeout(() => URL.revokeObjectURL(local), Math.max(1, expiresIn) * 1000)
-    return local
-  }
+  if (ehCaminhoRetornoTiss(path)) return urlTemporariaRetornoTiss(supabase, path, expiresIn)
   const { data, error } = await supabase.storage.from(ANEXOS_BUCKET).createSignedUrl(path, expiresIn)
   if (error) throw error
   if (!data?.signedUrl) throw new Error('Não foi possível gerar acesso temporário ao anexo.')

@@ -169,3 +169,25 @@ test('the app displays a verified XML as text and retains the file bytes for dow
   assert.deepEqual(Buffer.from((await abrirXmlMensagemTiss(archived)).bytes),bytes)
   await assert.rejects(abrirXmlMensagemTiss({...archived,hash_sha256:'0'.repeat(64)}))
 })
+
+test('clinic and legacy locators expose only the requested XML as inert text',async t=>{
+  const {ehCaminhoRetornoTiss,urlTemporariaRetornoTiss}=await import('../src/lib/supabase/xmlTiss.js')
+  const {parts}=await fixture()
+  const {header:h,bytes}=parts[0]
+  assert.equal(ehCaminhoRetornoTiss(h.storage_path),true)
+  assert.equal(ehCaminhoRetornoTiss(h.storage_path.replace('tiss-manual','tiss-clinica-lotes')),false)
+  const api={functions:{invoke:async(name,{body})=>{
+    assert.deepEqual(body,{mode:'live_xml',tenant_id:h.tenant_id,sha256:h.hash_sha256})
+    return {data:{success:true,xml_base64:bytes.toString('base64'),sha256:h.hash_sha256,xml_bytes:bytes.length}}
+  }}}
+  const clock=t.mock.method(globalThis,'setTimeout',()=>{})
+  const link=await urlTemporariaRetornoTiss(api,h.storage_path)
+  clock.mock.restore()
+  try{
+    const response=await fetch(link)
+    assert.match(response.headers.get('content-type'),/^text\/plain/)
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()),bytes)
+  }finally{URL.revokeObjectURL(link)}
+  bytes[0]^=1
+  await assert.rejects(urlTemporariaRetornoTiss(api,h.storage_path),/verificação/)
+})

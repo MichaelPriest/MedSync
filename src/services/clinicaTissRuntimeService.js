@@ -2091,11 +2091,10 @@ export async function listarArquivosHistoricoLoteClinica({ tenantId, loteId }) {
     if (error) throw clinicRuntimeError(error)
     return { ...item, signed_url: data?.signedUrl || null }
   }
-  const [versoesAssinadas, retornosAssinados] = await Promise.all([
-    Promise.all((versoes || []).map(assinar)),
-    Promise.all((mensagens || []).map(assinar)),
-  ])
-  return { versoes: versoesAssinadas, retornos: retornosAssinados }
+  // Open each return on demand. Eager signing cannot address compressed XMLs
+  // and would download the entire history when expanding a lot.
+  const versoesAssinadas = await Promise.all((versoes || []).map(assinar))
+  return { versoes: versoesAssinadas, retornos: mensagens || [] }
 }
 
 export async function listarGuiasVinculadasLoteClinica({ tenantId, loteId }) {

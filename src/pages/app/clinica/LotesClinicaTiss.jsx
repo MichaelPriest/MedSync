@@ -1,3 +1,4 @@
+import { abrirAnexoPrivado } from '../../../services/anexosService'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CheckCircle2, Download, ExternalLink, Loader2, PackagePlus, Plus, Printer, RefreshCw, Upload, Search, X } from 'lucide-react'
@@ -964,7 +965,10 @@ export default function LotesClinicaTiss() {
                                 <p className="mt-0.5 text-[10px] text-slate-500">TISS {arquivo.versao_tiss || '—'} · {arquivo.status_processamento || 'Recebido'} · {new Date(arquivo.created_at).toLocaleString('pt-BR')}</p>
                                 <p className="mt-0.5 text-[10px] text-slate-400">SHA-256: {String(arquivo.hash_sha256 || '').slice(0, 16)}…</p>
                               </div>
-                              {arquivo.signed_url ? <a href={arquivo.signed_url} target="_blank" rel="noreferrer" className={clinicSecondaryButtonClass}><Download className="h-3.5 w-3.5" />Abrir retorno</a> : <span className="text-[10px] text-slate-400">Arquivo indisponível</span>}
+                              {arquivo.storage_path ? <button type="button" className={clinicSecondaryButtonClass} onClick={() =>
+                                abrirAnexoPrivado({ storage_path: arquivo.storage_path, tipo: 'application/xml', nome: 'Retorno TISS.xml' })
+                                  .catch(error => notify.error(error.message || 'Não foi possível abrir o retorno.'))
+                              }><Download className="h-3.5 w-3.5" />Abrir retorno</button> : <span className="text-[10px] text-slate-400">Arquivo indisponível</span>}
                             </li>
                           ))}
                         </ul>

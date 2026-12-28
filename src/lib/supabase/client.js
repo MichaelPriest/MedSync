@@ -1,3 +1,4 @@
+import { ehCaminhoRetornoTiss, urlTemporariaRetornoTiss } from './xmlTiss.js'
 import { createClient } from '@supabase/supabase-js'
 import { notify } from '../notify'
 import { guardPaymentMutation, PAYMENT_EVIDENCE_MESSAGE } from '../../utils/paymentEvidenceGuard'
@@ -139,10 +140,13 @@ const abrirPathAnexoPrivado = (path, target = '_blank', features = 'noopener,nor
   const originalOpen = window.__medsyncOriginalWindowOpen || window.open.bind(window)
   const normalizedTarget = target || '_blank'
   const sameWindow = normalizedTarget === '_self'
-  const popup = sameWindow ? null : originalOpen('', normalizedTarget, features || 'noopener,noreferrer')
-
-  originalStorageFrom('anexos').createSignedUrl(path, SIGNED_URL_TTL_SECONDS)
-    .then(({ data, error }) => {
+  const xml = ehCaminhoRetornoTiss(path)
+  const popup = sameWindow ? null : xml ? originalOpen('', '_blank') : originalOpen('', normalizedTarget, features || 'noopener,noreferrer')
+  if (xml && popup) popup.opener = null
+  const pending = xml
+    ? urlTemporariaRetornoTiss(supabase, path, SIGNED_URL_TTL_SECONDS).then(signedUrl => ({ data: { signedUrl } }))
+    : originalStorageFrom('anexos').createSignedUrl(path, SIGNED_URL_TTL_SECONDS)
+  pending.then(({ data, error }) => {
       if (error || !data?.signedUrl) throw error || new Error('URL assinada não gerada')
       if (sameWindow) window.location.assign(data.signedUrl)
       else if (popup && !popup.closed) popup.location.replace(data.signedUrl)
