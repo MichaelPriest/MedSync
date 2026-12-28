@@ -11,7 +11,7 @@ export type Entry = { message: Row; attachment: Row; xml_base64: string; xml_byt
 export type Bundle = { format: 'medsync-tiss-archive-v1'; batch_id: string; tenant_id: string; kind: Kind; items: Entry[] }
 export const isUuid = (v: unknown): v is string => typeof v === 'string' && uuid.test(v)
 export async function digest(bytes: Uint8Array) {
-  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes.slice().buffer))).map(v => v.toString(16).padStart(2, '0')).join('')
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(bytes).buffer))).map(v => v.toString(16).padStart(2, '0')).join('')
 }
 export function toBase64(bytes: Uint8Array) {
   let s = ''
@@ -47,7 +47,7 @@ export async function verifyBundle(bundle: Bundle) {
   }
   return {sourceXmlBytes, messageIds:[...messageIds] as string[], attachmentIds:[...attachmentIds] as string[]}
 }
-async function transform(bytes: Uint8Array, operation: 'compress'|'decompress') {
+export async function transform(bytes: Uint8Array, operation: 'compress'|'decompress') {
   const transformer=operation==='compress' ? new CompressionStream('gzip') : new DecompressionStream('gzip')
   const reader=new Blob([bytes.slice().buffer]).stream().pipeThrough(transformer).getReader()
   const pieces: Uint8Array[]=[]; let length=0
