@@ -1,4 +1,5 @@
-import { digest, isUuid, transform } from './tissArchiveBundle.ts'
+import { digest, fromBase64, isUuid, transform } from './tissArchiveBundle.ts'
+import { loadVerifiedArchive } from './tissArchiveRecovery.ts'
 
 // XML-only layer. Business rows remain live; a package contains no database snapshots.
 export const XML_BUCKET = 'medsync-tiss-archive'
@@ -98,7 +99,17 @@ export async function readTissXml(admin:any,m:XmlRef,original?:()=>Promise<any>)
     const found=await admin.from(XML_TABLE).select('id,tenant_id,message_ids,archive_sha256,gzip_bytes,raw_bytes')
       .eq('tenant_id',m.tenant_id).contains('message_ids',[m.id]).not('verified_at','is',null).maybeSingle()
     check(!found.error,'lookup_failed')
-    if(!found.data)return null
+    if(!found.data){
+      // Some live returns already have a v1 snapshot, including restored messages.
+      // Use only its verified XML. Never replace current business fields with a snapshot.
+      const legacy=await admin.from('medsync_tiss_archive_items').select('batch_id,attachment_id')
+        .eq('tenant_id',m.tenant_id).eq('message_id',m.id).eq('hash_sha256',m.hash_sha256).maybeSingle()
+      if(legacy.error||!legacy.data)return null
+      const bundle=await loadVerifiedArchive(admin,legacy.data.batch_id,m.tenant_id)
+      const item=bundle.items.find(i=>i.attachment.id===legacy.data.attachment_id&&sameXml(m,i.message as XmlRef))
+      if(!item)return null
+      return {blob:new Blob([fromBase64(item.xml_base64).slice().buffer],{type:'application/xml'}),source:'historico' as const}
+    }
     for(const copy of ['main','backup'] as const){
       try{
         const {parts}=await loadPack(admin,found.data,copy,m)

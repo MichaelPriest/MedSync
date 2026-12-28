@@ -365,12 +365,18 @@ function ResumoArquivo({ tenantId }) {
       {resumo?.xml?.planned > 0 && (
         <div className="mt-4 rounded-xl bg-indigo-50 p-4 text-indigo-950">
           <div className="flex flex-wrap justify-between gap-2 font-semibold">
-            <h3>XMLs da fila ativa</h3>
+            <h3>Compactação dos XMLs</h3>
             <span>{numero(resumo.xml.verified)} de {numero(resumo.xml.planned)} verificados</span>
           </div>
           <progress className="my-3 h-2 w-full accent-indigo-600" aria-label="Compactação dos XMLs" max={resumo.xml.planned} value={resumo.xml.verified} />
-          <p>{tamanho(resumo.xml.source_bytes)} em XML · {tamanho(resumo.xml.gzip_bytes)} em GZIP · {tamanho(resumo.xml.backup_bytes)} em cópias de segurança</p>
-          <p className="mt-2 text-xs">{numero(resumo.xml.packed)} XMLs já substituídos por pacotes. Os demais mantêm o arquivo individual. Abra o XML nos detalhes do retorno.</p>
+          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div><dt className="text-xs">XMLs originais</dt><dd className="font-semibold">{tamanho(resumo.xml.source_bytes)}</dd></div>
+            <div><dt className="text-xs">GZIP principal</dt><dd className="font-semibold">{tamanho(resumo.xml.gzip_bytes)}</dd></div>
+            <div><dt className="text-xs">Segunda cópia</dt><dd className="font-semibold">{tamanho(resumo.xml.backup_bytes)}</dd></div>
+            <div><dt className="text-xs">Total em GZIP</dt><dd className="font-semibold">{tamanho(resumo.xml.gzip_bytes + resumo.xml.backup_bytes)}</dd></div>
+          </dl>
+          <p className="mt-3 text-xs">{numero(resumo.xml.packed)} XMLs com duas cópias verificadas. Abra ou baixe um XML nos detalhes do retorno.</p>
+          <p className="mt-1 text-xs">O histórico abaixo inclui metadados e pode conter mensagens destes pacotes. As contagens não devem ser somadas.</p>
           {resumo.xml.blocked > 0 && <p role="status" className="mt-2 text-amber-900">{numero(resumo.xml.blocked)} XMLs aguardam revisão.</p>}
         </div>
       )}

@@ -1,3 +1,4 @@
+import { readTissXml, XML_TABLE } from '../supabase/functions/_shared/tissPackedXml.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { digest,toBase64,encodeBundle } from '../supabase/functions/_shared/tissArchiveBundle.ts'
@@ -51,4 +52,18 @@ test('moving archive is never restored until original Storage cleanup is finaliz
  const f=await fixture({state:'movendo'})
  await assert.rejects(()=>restoreArchivedTissByHash(f.admin,f.tenant,f.hash),/archive_move_pending/)
  assert.equal(f.calls.length,0)
+})
+
+test('live returns already copied to v1 read from their verified gzip without restoring',async()=>{
+  const f=await fixture({state:'copiado',present:true})
+  const originalFrom=f.admin.from
+  f.admin.from=table=>table===XML_TABLE
+    ? {select(){return this},eq(){return this},contains(){return this},not(){return this},maybeSingle:async()=>({data:null})}
+    : originalFrom(table)
+  const result=await readTissXml(f.admin,f.item.message)
+  assert.equal(result.source,'historico')
+  assert.deepEqual(new Uint8Array(await result.blob.arrayBuffer()),f.raw)
+  assert.deepEqual(f.calls,[['download','medsync-tiss-archive']])
+  f.index.attachment_id=id(7)
+  assert.equal((await readTissXml(f.admin,f.item.message)).source,'original')
 })

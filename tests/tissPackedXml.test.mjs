@@ -191,3 +191,15 @@ test('clinic and legacy locators expose only the requested XML as inert text',as
   bytes[0]^=1
   await assert.rejects(urlTemporariaRetornoTiss(api,h.storage_path),/verificação/)
 })
+
+test('job coordination reserves v2 messages and never schedules a second move for v1 history',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const sql=readFileSync(new URL('../supabase/migrations/20261228113500_medsync_xml_archive_coordination.sql',import.meta.url),'utf8')
+  assert.equal((sql.match(/pg_(?:try_)?advisory_xact_lock\(hashtextextended\('medsync-tiss-archive-start'/g)||[]).length,2)
+  assert.match(sql,/not exists\(select 1 from reserved p where p.mid=m.id\)/)
+  assert.match(sql,/medsync_tiss_archive_maintenance where state<>'complete'/)
+  assert.match(sql,/c.finished_at is not null/)
+  assert.match(sql,/i.arquivo_estado='arquivado'/)
+  assert.match(sql,/not exists\(select from storage.objects o where o.bucket_id='anexos'/)
+  assert.doesNotMatch(sql,/delete from|truncate table|update storage\./i)
+})

@@ -111,3 +111,19 @@ Um objeto alterado bloqueia o lote. As operações de consolidação são retom�
 após uma resposta parcial. Um XML pode ser extraído individualmente por
 Baixar XML original. A leitura não reaplica guias, glosas ou pagamentos.
 O tamanho dos pacotes não equivale à redução física do banco PostgreSQL.
+
+### Compatibilidade das rotinas
+
+Os dois inventários compartilham o bloqueio de planejamento. Um lote já reservado
+para GZIP não volta a ser solicitado pela manutenção dos demonstrativos vazios.
+Quando um arquivo já estava em transição durante a implantação, só se reconhece
+a ausência do original com índice histórico arquivado, identificador da mesma
+empresa, manifesto e objeto privado verificados, movimentação finalizada, hash
+e caminho idênticos e ausência do XML individual. O leitor da fila também usa o
+GZIP v1 quando uma mensagem copiada ou restaurada já possui XML verificado.
+
+Cada plano representa uma fotografia da fila. Mensagens novas continuam
+legíveis pelo caminho individual até serem incluídas em outro plano. Os dois
+tipos de pacote podem conter uma mesma mensagem durante a transição. Considere
+os identificadores distintos ao comparar totais e some os bytes das duas
+réplicas ao medir o espaço de Storage efetivamente ocupado.

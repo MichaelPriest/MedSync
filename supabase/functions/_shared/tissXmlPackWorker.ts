@@ -92,10 +92,15 @@ export async function probeXmlPack(admin:any,id:string){
   const result=await admin.from(XML_TABLE).select('*').eq('id',id).not('verified_at','is',null).single()
   const p:Job=result.data
   check(!result.error&&p&&p.verified_at,'bad_pack')
-  const sample=[...new Set([p.message_ids[0],p.message_ids[Math.floor(p.message_ids.length/2)],p.message_ids[p.message_ids.length-1]])]
+  // The historical v1 worker may have already relocated some rows in a mixed pack.
+  // Verify both complete packages first and exercise the live reader on remaining rows.
+  await loadPack(admin,p,'main')
+  if(p.state==='packed')await loadPack(admin,p,'backup')
   const rows=await admin.from('tiss_mensagens_recebidas').select('tenant_id,id,storage_path,hash_sha256')
-    .eq('tenant_id',p.tenant_id).in('id',sample)
-  check(!rows.error&&rows.data?.length===sample.length,'source_snapshot')
-  for(const row of rows.data)check((await readTissXml(admin,row)).source==='main','reader_failed')
-  return {success:true,checked:sample.length,source:'main'}
+    .eq('tenant_id',p.tenant_id).in('id',p.message_ids).order('id')
+  check(!rows.error&&rows.data?.length>0,'source_snapshot')
+  const n=rows.data.length
+  const sample=[...new Set([0,Math.floor(n/2),n-1])]
+  for(const index of sample)check((await readTissXml(admin,rows.data[index])).source==='main','reader_failed')
+  return {success:true,checked:sample.length,live:n,entries:p.message_ids.length,replicas:p.state==='packed'?2:1,source:'main'}
 }
