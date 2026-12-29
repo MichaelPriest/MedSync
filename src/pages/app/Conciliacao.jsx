@@ -215,7 +215,7 @@ const QuickView = ({ conciliacao, onClose, onOpenDetails }) => {
   )
 }
 
-const ActionButtons = ({ conciliacao, onRefresh, profile, user }) => {
+export const ActionButtons = ({ conciliacao, onRefresh, profile, user, inDetails = false }) => {
   const [showQuickView, setShowQuickView] = useState(false)
   const [busy, setBusy] = useState(false)
   const navigate = useNavigate()
@@ -287,6 +287,7 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, user }) => {
       const { error } = await supabase.from('conciliacoes').delete().eq('id', id)
       if (error) throw error
       notify.success('Conciliação excluída.')
+      if (inDetails) return navigate('/conciliacao', { replace: true })
       await onRefresh()
     } catch (error) {
       console.error('Erro ao excluir conciliação:', error)
@@ -297,19 +298,29 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, user }) => {
   }
 
   const go = (path) => navigate(path)
-  const action = (content, icon, path, disabled = false, onClick = null, manualId = null) => (
+  const action = (content, icon, path, disabled = false, onClick = null, manualId = null) => inDetails ? (
+    <button
+      type="button"
+      data-manual-id={manualId || undefined}
+      disabled={busy || disabled}
+      onClick={onClick || (() => go(path))}
+      className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50 ${onClick === handleDelete ? 'border-red-200 text-red-700 hover:bg-red-50' : 'border-sky-200 text-sky-800 hover:bg-sky-50'}`}
+    >
+      {icon}{content}
+    </button>
+  ) : (
     <Tooltip content={content}>
       <button data-manual-id={manualId || undefined} disabled={busy || disabled} onClick={onClick || (() => go(path))} className={`${buttonBase} text-sky-700 hover:bg-sky-50`}>{icon}</button>
     </Tooltip>
   )
 
   return (
-    <div className="relative flex flex-wrap items-center justify-center gap-1">
-      {action('Detalhes', <Eye className="h-4 w-4" />, `/conciliacao/detalhes/${id}`)}
-      <div className="relative">
+    <div className={inDetails ? "flex flex-wrap items-center gap-2" : "relative flex flex-wrap items-center justify-center gap-1"}>
+      {!inDetails && action('Detalhes', <Eye className="h-4 w-4" />, `/conciliacao/detalhes/${id}`)}
+      {!inDetails && <div className="relative">
         <Tooltip content="Visualização rápida"><button onClick={() => setShowQuickView((v) => !v)} className={`${buttonBase} text-gray-600 hover:bg-gray-100`}><Info className="h-4 w-4" /></button></Tooltip>
         {showQuickView && <QuickView conciliacao={conciliacao} onClose={() => setShowQuickView(false)} onOpenDetails={(targetId) => go(`/conciliacao/detalhes/${targetId}`)} />}
-      </div>
+      </div>}
       {action(recebido ? 'Consultar recebimento' : 'Recebimento', <DollarSign className="h-4 w-4" />, `/conciliacao/recebimento/${id}`, false, null, 'conciliacao-acao-recebimento')}
       {action(hasGlosa ? 'Glosas' : 'Registrar/consultar glosas', <FileWarning className="h-4 w-4" />, `/conciliacao/glosas/${id}`, !recebido && !hasGlosa, null, 'conciliacao-acao-glosas')}
       {action(hasRecurso ? 'Recursos' : 'Recursos (requer glosa)', <RefreshCw className="h-4 w-4" />, `/conciliacao/recursos/${id}`, !hasGlosa && !hasRecurso, null, 'conciliacao-acao-recursos')}
@@ -320,7 +331,7 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, user }) => {
       {action('Conciliações associadas', <List className="h-4 w-4" />, `/conciliacao/listar/${id}`)}
       {action('Resumo estatístico', <PieChart className="h-4 w-4" />, `/conciliacao/resumo/${id}`)}
       {isAdmin && action(finalizada ? 'Já finalizada' : 'Finalizar', busy ? <Loader className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />, null, false, handleFinalizar)}
-      {isAdmin && action(finalizada ? 'Finalizada: somente leitura' : 'Editar', <Edit className="h-4 w-4" />, finalizada ? `/conciliacao/detalhes/${id}` : `/conciliacao/editar/${id}`)}
+      {isAdmin && action(finalizada ? 'Finalizada: somente leitura' : 'Editar', <Edit className="h-4 w-4" />, finalizada ? `/conciliacao/detalhes/${id}` : `/conciliacao/editar/${id}`, inDetails && finalizada)}
       {isAdmin && action(finalizada || recebido ? 'Exclusão bloqueada por integridade' : 'Excluir', <Trash2 className="h-4 w-4" />, null, false, handleDelete)}
     </div>
   )
