@@ -63,6 +63,18 @@ const nowIso = () => new Date().toISOString()
 const trim = (value: unknown) => String(value ?? '').trim()
 const digits = (value: unknown) => String(value || '').replace(/\D/g, '')
 
+const clinicalLotFilename = async (admin: any, tenantId: string, lote: any, timestamp: string) => {
+  const [convenio, unidade] = await Promise.all([
+    admin.from('convenios').select('nome').eq('tenant_id', tenantId).eq('id', lote.convenio_id).maybeSingle(),
+    admin.from('unidades').select('nome').eq('tenant_id', tenantId).eq('id', lote.unidade_id).maybeSingle(),
+  ])
+  if (convenio.error) throw convenio.error
+  if (unidade.error) throw unidade.error
+  const safe = (value: unknown) => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '')
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(timestamp)).map(p => [p.type, p.value]))
+  return [safe(lote.numero_lote), safe(convenio.data?.nome || 'CONVENIO'), safe(unidade.data?.nome || 'UNIDADE'), parts.day + parts.month + parts.year, parts.hour + parts.minute + parts.second].join('_') + '.xml'
+}
+
 const persistClinicalLotXmlVersion = async ({
   admin, tenantId, userId, lote, xml, versaoTiss, origem, validacaoXsd = false,
 }: {
@@ -85,8 +97,7 @@ const persistClinicalLotXmlVersion = async ({
   if (versionError) throw versionError
 
   const numeroVersao = Number(lastVersion?.numero_versao || 0) + 1
-  const safeLot = String(lote.numero_lote || lote.id).replace(/[^a-zA-Z0-9_-]/g, '_')
-  const nomeArquivo = 'TISS_' + safeLot + '_v' + versaoTiss + '_rev' + numeroVersao + '.xml'
+  const nomeArquivo = await clinicalLotFilename(admin, tenantId, lote, nowIso())
   const storagePath = tenantId + '/tiss-clinica-lotes/' + lote.id + '/' + hash + '.xml'
   const bytes = new TextEncoder().encode(xml).byteLength
   const { error: uploadError } = await admin.storage.from('anexos').upload(
@@ -1566,10 +1577,12 @@ Deno.serve(async (req: Request) => {
 
       const schema = schemaDefinitionForVersion(compatibility.version)
       const generatedAt = nowIso()
+      const nomeArquivo = await clinicalLotFilename(admin, profile.tenant_id, { ...lote, unidade_id: generationData.effectiveUnitId || lote.unidade_id }, generatedAt)
       const metadata = {
         ...(lote.metadata || {}),
         xml_tiss: {
           gerado_em: generatedAt,
+          nome_arquivo: nomeArquivo,
           formato: generated.format,
           tipo_guia: generated.type,
           quantidade_guias: generated.count,
