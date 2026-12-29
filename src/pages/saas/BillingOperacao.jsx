@@ -1,3 +1,4 @@
+import AsaasSandbox from './AsaasSandbox'
 import { useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
 import { AlertTriangle, CheckCircle2, RefreshCw, Webhook } from 'lucide-react'
@@ -44,6 +45,7 @@ export default function BillingOperacaoSaaS() {
         </div>
       </div>
 
+      <AsaasSandbox />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <div className="rounded-2xl border bg-white p-5"><div className="mb-3 flex items-center justify-between"><CreditCard className="h-6 w-6 text-emerald-600" /><span className={`rounded-full px-2 py-1 text-xs ${data.provider?.configured ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>{data.provider?.configured ? 'Configurado' : 'Pendente'}</span></div><p className="font-semibold text-gray-900">{String(data.provider?.provider || 'Asaas').toUpperCase()}</p><p className="text-xs text-gray-500">Ambiente: {data.provider?.environment || 'não configurado'}</p></div>
         <div className="rounded-2xl border bg-white p-5"><p className="text-2xl font-bold">{currency(metrics.mrr)}</p><p className="text-sm text-gray-500">MRR cadastrado</p></div>
