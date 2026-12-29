@@ -133,8 +133,10 @@ export const configuredProviderCodes = (config: any): PrestadorCodigoConfig[] =>
   const unique = new Map<string, PrestadorCodigoConfig>()
   for (const item of items) {
     const codigo = String(item?.codigo || '').trim()
-    const key = normalizeProviderCodeKey(codigo)
-    if (!codigo || !key || item?.ativo === false || unique.has(key)) continue
+    const codeKey = normalizeProviderCodeKey(codigo)
+    const scopeKey = String(item?.escopo || '').trim().toUpperCase()
+    const key = `${codeKey}:${scopeKey}`
+    if (!codigo || !codeKey || item?.ativo === false || unique.has(key)) continue
     unique.set(key, {
       codigo,
       escopo: String(item?.escopo || '').trim().toUpperCase(),
@@ -164,8 +166,9 @@ export const resolveProviderCode = (config: any, requested?: unknown) => {
     return mapped?.codigo || legacy
   }
 
-  if (mappings.length === 1) return mappings[0].codigo
-  if (mappings.length > 1) {
+  const identities = [...new Map(mappings.map((item) => [normalizeProviderCodeKey(item.codigo), item])).values()]
+  if (identities.length === 1) return identities[0].codigo
+  if (identities.length > 1) {
     throw Object.assign(new Error('Este convênio possui múltiplos códigos de prestador. Informe o código da guia/conciliação ou o escopo assistencial antes de gerar a mensagem TISS.'), { status: 400 })
   }
   return ''
