@@ -64,23 +64,28 @@ export function Requests({ manager = false }) {
 
   if (!allowed) return null
   return (
-    <section className={manager ? 'mx-auto max-w-5xl space-y-5 p-5' : 'space-y-4'}>
-      <h2 className="text-2xl font-bold">{manager ? 'Atendimento às empresas' : 'Solicitações da empresa'}</h2>
-      {!manager && <form className={card + ' space-y-3'} onSubmit={e => submit(e)}>
-        <label className="block">Assunto<select className={input} name="tipo">{types.map(t => <option key={t}>{t}</option>)}</select></label>
-        <label className="block">Descrição<textarea name="texto" required minLength={8} maxLength={1500} className={input} placeholder="Informe o produto e a alteração desejada. Não inclua dados de pacientes ou senhas." /></label>
+    <section className={manager ? 'mx-auto max-w-5xl space-y-5 p-5' : 'space-y-6 py-2'}>
+      {manager ? <h2 className="text-2xl font-bold">Atendimento às empresas</h2> : <div>
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Atendimento</h1>
+        <p className="mt-1 text-sm text-slate-600">Registre e acompanhe as solicitações da sua empresa.</p>
+      </div>}
+      {!manager && <form className={card + ' space-y-4 sm:p-6'} onSubmit={e => submit(e)}>
+        <div className="border-b border-slate-100 pb-4"><h2 className="font-semibold text-slate-900">Nova solicitação</h2><p className="mt-1 text-sm text-slate-500">Escolha o assunto e descreva o que precisa.</p></div>
+        <label className="block text-sm font-medium text-slate-700">Assunto<select className={input + " mt-2"} name="tipo">{types.map(t => <option key={t}>{t}</option>)}</select></label>
+        <label className="block text-sm font-medium text-slate-700">Descrição<textarea name="texto" required minLength={8} maxLength={1500} rows={4} className={input + " mt-2 resize-y"} placeholder="Informe o produto e a alteração desejada. Não inclua dados de pacientes ou senhas." /></label>
         <p className="text-sm text-slate-600">O envio abre um atendimento. Alterações de plano e cancelamentos dependem da análise da equipe.</p>
-        <button className={btn} disabled={busy}>Registrar solicitação</button>
+        <div className="flex justify-end"><button className={btn} disabled={busy}>Registrar solicitação</button></div>
       </form>}
       {manager && <div className="flex flex-wrap gap-4 text-sm font-semibold text-blue-700">{[['/assinaturas','Gerenciar assinaturas'],['/saas/vinculos','Vínculos'],['/saas/uso','Consumo'],['/faturamento','Faturamento']].map(([url,label])=><Link key={url} to={url}>{label}</Link>)}</div>}
-      <div className="flex gap-3">
-        <select aria-label="Filtrar solicitações" className={input} value={filter} onChange={e=>{setFilter(e.target.value);setPage(0)}}>
+      {!manager && <h2 className="text-lg font-semibold text-slate-900">Histórico de solicitações</h2>}
+      <div className={manager ? "flex gap-3" : card + " flex flex-wrap items-center gap-3"}>
+        <select aria-label="Filtrar solicitações" className={manager ? input : input + " sm:max-w-xs"} value={filter} onChange={e=>{setFilter(e.target.value);setPage(0)}}>
           {['Todas','Pendentes',...states].map(t => <option key={t}>{t}</option>)}
         </select>
         <button className={btn} disabled={loading || busy} onClick={()=>setReload(n=>n+1)}>Atualizar</button>
       </div>
-      <p role="status">{notice}</p>
-      {loading ? <p>Carregando…</p> : failure ? <p role="alert">{failure}</p> : !rows.length ? <p>Nenhuma solicitação neste filtro.</p> :
+      <p role="status" className={notice && !manager ? 'rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900' : ''}>{notice}</p>
+      {loading ? <p>Carregando…</p> : failure ? <p role="alert">{failure}</p> : !rows.length ? <p className={manager ? '' : card + ' py-10 text-center text-sm text-slate-500'}>Nenhuma solicitação neste filtro.</p> :
         rows.slice(0,10).map(row=><article key={row.id + row.atualizado_em} className={card + ' space-y-3'}>
           <div className="flex flex-wrap justify-between gap-2"><strong>{manager && (row.tenants?.nome || row.tenant_id) + ' · '}{row.tipo}</strong><span className="rounded-lg bg-sky-50 px-3 py-1 text-sm text-sky-900">{row.status}</span></div>
           <p className="text-xs text-slate-500">{date(row.criado_em)} · Protocolo {row.id.slice(0,8)}</p>
@@ -93,7 +98,7 @@ export function Requests({ manager = false }) {
             <button className={btn} disabled={busy}>Salvar resposta</button>
           </form>}
         </article>)}
-      <div className="flex justify-between"><button disabled={!page || loading} className="disabled:opacity-40" onClick={()=>setPage(p=>p-1)}>Anterior</button><span>{page+1}</span><button disabled={rows.length<=10 || loading} className="disabled:opacity-40" onClick={()=>setPage(p=>p+1)}>Próxima</button></div>
+      <div className={manager ? 'flex justify-between' : card + ' flex items-center justify-between text-sm font-medium text-slate-700'}><button disabled={!page || loading} className="disabled:opacity-40" onClick={()=>setPage(p=>p-1)}>Anterior</button><span>{page+1}</span><button disabled={rows.length<=10 || loading} className="disabled:opacity-40" onClick={()=>setPage(p=>p+1)}>Próxima</button></div>
     </section>
   )
 }
