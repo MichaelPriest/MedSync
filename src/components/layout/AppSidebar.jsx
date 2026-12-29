@@ -15,7 +15,6 @@ import {
   CreditCard,
   CircleDollarSign,
   Cast,
-  Crown,
   Landmark,
   Layers3,
   FileSpreadsheet,
@@ -55,10 +54,10 @@ import ProductSwitcher from './ProductSwitcher'
 import MedSyncSidebarIcon from './MedSyncSidebarIcons'
 
 export default function AppSidebar() {
-  const { tenantAtual } = useTenant()
+  const { tenantAtual, unidades, unidadeAtual, setUnidadeAtual } = useTenant()
   const { profile, signOut } = useAuth()
   const { naoLidas: notificacoesNaoLidas } = useNotifications()
-  const { hasFeature, planSlug } = useEntitlements()
+  const { hasFeature, planSlug, plan, loading: planLoading } = useEntitlements()
   const location = useLocation()
   const isClinicRoute = location.pathname === '/clinica' || location.pathname.startsWith('/clinica/')
 
@@ -392,22 +391,28 @@ export default function AppSidebar() {
             {!collapsed && <span>{isDarkMode ? "Modo claro" : "Modo escuro"}</span>}
           </button>
         </div>
-        {!collapsed && (
-          <div className="rounded-2xl border border-blue-100 bg-gradient-to-br from-[#edf4ff] via-[#eef5ff] to-[#e4edff] p-4 shadow-sm">
-            <div className="flex items-start gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-[#0b56e8] shadow-sm">
-                <Crown className="h-4 w-4" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-[12px] font-bold text-[#0b56e8]">Plano Profissional</p>
-                <p className="mt-0.5 text-[10px] leading-4 text-slate-600">Recursos completos para sua clínica.</p>
-              </div>
+        <div className="border-t border-slate-200 pt-2 dark:border-slate-700">
+          <div className={`flex items-center rounded-xl py-2 ${collapsed ? 'justify-center' : 'gap-2 px-2'}`} title={tenantAtual?.nome || 'Empresa'}>
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+              <Building2 className="h-4 w-4" />
             </div>
-            <NavLink to="/clinica/configuracoes" className="mt-3 flex h-8 items-center justify-center rounded-lg bg-white text-[11px] font-bold text-[#0b56e8] shadow-sm ring-1 ring-blue-100">
-              Ver plano
-            </NavLink>
+            {!collapsed && (
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs font-semibold text-slate-800 dark:text-slate-100">{tenantAtual?.nome || 'Empresa'}</p>
+                <select aria-label="Unidade ativa" value={unidadeAtual?.id ?? ''} onChange={(event) => setUnidadeAtual(event.target.value)} className="mt-0.5 w-full min-w-0 truncate rounded bg-transparent text-[11px] text-slate-600 focus-visible:outline focus-visible:outline-blue-500 dark:text-slate-300 dark:bg-slate-900">
+                  <option value="">Todas as unidades</option>
+                  {unidades.map((unidade) => <option key={unidade.id} value={unidade.id}>{unidade.nome}</option>)}
+                </select>
+              </div>
+            )}
           </div>
-        )}
+          {!planLoading && (plan?.nome || planSlug || tenantAtual?.plano) && (
+            <div className={`flex items-center text-slate-500 dark:text-slate-400 ${collapsed ? 'justify-center py-2' : 'gap-2 px-2 py-1'}`} title={`Plano: ${plan?.nome || planSlug || tenantAtual?.plano}`}>
+              <ShieldCheck className="h-4 w-4 shrink-0" />
+              {!collapsed && <span className="truncate text-[11px]">Plano: {plan?.nome || ({ pro: 'Profissional', basic: 'Básico', enterprise: 'Enterprise' }[String(planSlug || tenantAtual?.plano).toLowerCase()] || planSlug || tenantAtual?.plano)}</span>}
+            </div>
+          )}
+        </div>
         {collapsed && !isMobile && (
           <button type="button" onClick={toggleSidebar} className="mx-auto flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-sm">
             <ChevronRight className="h-4 w-4" />
