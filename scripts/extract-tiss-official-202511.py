@@ -43,3 +43,11 @@ with fitz.open(args.source) as doc:
             im.save(destination / f"{name}.png", optimize=True)
         else:
             pixmap.save(destination / f"{name}.png")
+            # Preserva os operadores gráficos e fontes originais, sem rasterizar.
+            if page.get_images():
+                raise RuntimeError(f"Página {number} contém imagem inesperada")
+            with fitz.open() as single:
+                single.insert_pdf(doc, from_page=number - 1, to_page=number - 1, links=False, annots=False)
+                single.set_metadata({"title": f"ANS TISS 2025-11 - {name}"})
+                single.subset_fonts()
+                single.save(destination / f"{name}.pdf", garbage=4, deflate=True)

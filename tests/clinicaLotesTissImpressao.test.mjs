@@ -46,6 +46,6 @@ test('impressão abre janela no clique, oferece PDF quando popup é bloqueado', 
   assert.match(page, /gerarGuiasLoteTissPdfClinica\(\{/)
   assert.match(page, /if \(janela && !janela\.closed\) janela\.close\(\)/)
   assert.match(batch, /doc\.autoPrint\(\)/)
-  assert.match(batch, /doc\.output\('bloburl'\)/)
-  assert.match(batch, /if \(!popup\) \{\s*doc\.save\(fileName\)/)
+  assert.match(batch, /const url = officialPdfUrl\(bytes\)/)
+  assert.match(batch, /if \(!popup\) \{[\s\S]*?downloadOfficialPdf\(bytes, fileName\)/)
 })

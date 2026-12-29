@@ -2,15 +2,20 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { jsPDF } from 'jspdf'
+import { PDFDocument, PDFName } from 'pdf-lib'
+import { composeOfficialPdf } from '../src/services/tiss/officialVectorPdf.js'
 import { OFFICIAL_FORMS, officialForm, renderOfficialForm, fitOfficialText, xmlLeaves } from '../src/services/tiss/officialFormCatalog.js'
 
 const pdf = form => new jsPDF({ orientation: form.portrait ? 'portrait' : 'landscape', unit: 'pt', format: [form.width, form.height] })
+const loadVector = async id => new Uint8Array(await readFile(new URL('../public/tiss/oficial-202511/' + id + '.pdf', import.meta.url)))
 const load = async f => new Uint8Array(await readFile(new URL('../public/tiss/oficial-202511/' + f.asset, import.meta.url)))
 test('18 official forms, 2 portrait and 4 automatic', async () => {
   assert.equal(OFFICIAL_FORMS.length, 18)
   assert.equal(new Set(OFFICIAL_FORMS.map(f => f.page)).size, 18)
   assert.equal(OFFICIAL_FORMS.filter(f => f.portrait).length, 2)
   assert.equal(OFFICIAL_FORMS.filter(f => f.automatic).length, 4)
+  assert.equal(OFFICIAL_FORMS.filter(f => f.vector).length, 14)
+  assert.ok(OFFICIAL_FORMS.filter(f => f.automatic).every(f => f.vector))
   for (const form of OFFICIAL_FORMS) {
     const bytes = await load(form)
     const view = new DataView(bytes.buffer, bytes.byteOffset)
@@ -22,6 +27,16 @@ test('18 official forms, 2 portrait and 4 automatic', async () => {
     assert.equal(doc.getNumberOfPages(), 2)
     assert.ok(Math.abs(doc.internal.pageSize.getWidth() - form.width) < .01)
     assert.match(doc.output(), /EXEMPLO/)
+    doc.autoPrint()
+    const final = await PDFDocument.load(await composeOfficialPdf(doc, loadVector))
+    assert.equal(final.getPageCount(), 2)
+    assert.ok(final.catalog.get(PDFName.of('OpenAction')))
+    const resources = final.getPages()[0].node.Resources().lookup(PDFName.of('XObject'))
+    assert.ok(resources)
+    const xobjects = resources.entries().map(([,ref]) => final.context.lookup(ref))
+    assert.ok(xobjects.some(obj => obj.dict.get(PDFName.of('Subtype')).toString() === (form.vector ? '/Form' : '/Image')))
+    if (form.vector) assert.ok(xobjects.every(obj => obj.dict.get(PDFName.of('Subtype')).toString() !== '/Image'))
+
   }
 })
 test('overflow blocks by default; explicit truncation does not change source', () => {

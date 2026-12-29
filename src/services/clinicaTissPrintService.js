@@ -1,5 +1,6 @@
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
+import { composeOfficialPdf, downloadOfficialPdf, officialPdfUrl } from './tiss/officialVectorPdf.js'
 import { supabase } from '../lib/supabase/client'
 import { renderOfficialConsulta, renderOfficialSadt, renderOfficialOutrasDespesas, renderOfficialHonorario } from './tiss/officialGuideRenderer.js'
 
@@ -216,13 +217,14 @@ export async function gerarGuiasLoteTissPdfClinica({
 
   const sanitized = (clean(numeroLote) || loteId).replace(/[^0-9A-Za-z_-]/g, '_')
   const fileName = `lote-tiss-${sanitized}-guias.pdf`
+  if (modo !== 'download') doc.autoPrint()
+  const bytes = await composeOfficialPdf(doc)
   if (modo === 'download') {
-    doc.save(fileName)
+    downloadOfficialPdf(bytes, fileName)
     return { fileName, quantidadeGuias: dadosGuias.length, paginas: totalPaginas }
   }
 
-  doc.autoPrint()
-  const url = doc.output('bloburl')
+  const url = officialPdfUrl(bytes)
   if (janela && !janela.closed) {
     janela.location.href = url
     try { janela.opener = null } catch { /* navegador pode impedir alteração */ }
@@ -231,7 +233,8 @@ export async function gerarGuiasLoteTissPdfClinica({
 
   const popup = window.open(url, '_blank')
   if (!popup) {
-    doc.save(fileName)
+    URL.revokeObjectURL(url)
+    downloadOfficialPdf(bytes, fileName)
     return { fileName, quantidadeGuias: dadosGuias.length, paginas: totalPaginas, popupBloqueado: true }
   }
   try { popup.opener = null } catch { /* navegador pode impedir alteração */ }
@@ -265,13 +268,14 @@ export async function gerarGuiaTissPdfClinica({ tenantId, guiaId, modo = 'imprim
   stampPageNumbers(doc, dados)
 
   const fileName = `guia-tiss-${clean(dados.guia.numero_guia_prestador) || dados.guia.id}.pdf`
+  if (modo !== 'download') doc.autoPrint()
+  const bytes = await composeOfficialPdf(doc)
   if (modo === 'download') {
-    doc.save(fileName)
+    downloadOfficialPdf(bytes, fileName)
     return { fileName, dados }
   }
 
-  doc.autoPrint()
-  const url = doc.output('bloburl')
+  const url = officialPdfUrl(bytes)
   if (janela && !janela.closed) {
     janela.location.href = url
     try { janela.opener = null } catch { /* navegador pode impedir alteração */ }
@@ -280,7 +284,8 @@ export async function gerarGuiaTissPdfClinica({ tenantId, guiaId, modo = 'imprim
 
   const popup = window.open(url, '_blank')
   if (!popup) {
-    doc.save(fileName)
+    URL.revokeObjectURL(url)
+    downloadOfficialPdf(bytes, fileName)
     return { fileName, dados, popupBloqueado: true }
   }
   try { popup.opener = null } catch { /* navegador pode impedir alteração */ }

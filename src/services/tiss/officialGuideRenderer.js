@@ -1,4 +1,5 @@
 import { OFFICIAL_GUIDE_LAYOUTS } from './officialGuideLayouts.js'
+import { markOfficialVectorPage } from './officialVectorPdf.js'
 
 // O desenho de fundo vem diretamente do formulário ANS; só os dados variáveis
 // são impressos por cima. Todas as posições são pontos PDF, não CSS.
@@ -43,24 +44,6 @@ const password = (d) => first(d.autorizacao?.senha_autorizacao, d.guia?.campos_t
 const observation = (d) => first(d.guia?.campos_tiss?.observacao, d.guia?.campos_tiss?.justificativa, d.atendimento?.indicacao_clinica)
 const procedureItems = (d) => (d.itens || []).filter((i) => i.tipo_lancamento !== 'outra_despesa')
   .sort((a, b) => Number(a.sequencia || 0) - Number(b.sequencia || 0))
-
-const templateCache = new Map()
-async function loadTemplate(asset) {
-  if (!templateCache.has(asset)) {
-    const root = import.meta.env?.BASE_URL || '/'
-    const pending = fetch(`${root}tiss/oficial-202511/${asset}`)
-      .then(async (response) => {
-        if (!response.ok) throw new Error('Modelo oficial TISS indisponível. Tente novamente.')
-        const bytes = new Uint8Array(await response.arrayBuffer())
-        if (bytes[0] !== 137 || bytes[1] !== 80 || bytes[2] !== 78 || bytes[3] !== 71) {
-          throw new Error('Modelo oficial TISS inválido.')
-        }
-        return bytes
-      }).catch((error) => { templateCache.delete(asset); throw error })
-    templateCache.set(asset, pending)
-  }
-  return templateCache.get(asset)
-}
 
 function fit(doc, text, width, maxSize = 7, minSize = 4.5) {
   let size = maxSize
@@ -118,10 +101,7 @@ function printObservation(doc, lines, value, size = 6.5) {
   }
 }
 async function background(doc, layout, d, options) {
-  const bytes = await (options.loadTemplate || loadTemplate)(layout.asset)
-  const width = doc.internal.pageSize.getWidth()
-  const height = doc.internal.pageSize.getHeight()
-  doc.addImage(bytes, 'PNG', 0, 0, width, height, `tiss-202511-${layout.asset}`, 'FAST')
+  markOfficialVectorPage(doc, layout.asset.replace(/\.png$/, ''))
   // Cabeçalho oficial: número e marca reais, nunca os exemplos do PDF.
   const [x, y, w, h] = layout.logo
   const logo = await options.loadLogo?.(d.convenio?.logo_url)

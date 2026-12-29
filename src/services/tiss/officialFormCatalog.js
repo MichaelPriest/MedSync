@@ -1,3 +1,4 @@
+import { hasOfficialVector, markOfficialVectorPage } from './officialVectorPdf.js'
 const entries = [
   ['consulta', 'Guia de consulta', 469, true],
   ['sp-sadt', 'Guia SP/SADT', 520, true],
@@ -21,7 +22,7 @@ const entries = [
 export const OFFICIAL_FORMS = Object.freeze(entries.map(([id, title, page, automatic = false, portrait = false]) => Object.freeze({
   id, title, page, automatic, portrait,
   width: portrait ? 595.32 : 841.92, height: portrait ? 841.92 : 595.32,
-  asset: id + '.png',
+  asset: id + '.png', vector: hasOfficialVector(id),
 })))
 export const officialForm = (id) => OFFICIAL_FORMS.find(form => form.id === id)
 export const officialAssetUrl = (form) => (import.meta.env?.BASE_URL || '/') + 'tiss/oficial-202511/' + form.asset
@@ -83,12 +84,13 @@ export async function renderOfficialForm(doc, form, pages, loadAsset = async (f)
   return new Uint8Array(await response.arrayBuffer())
 }) {
   if (!officialForm(form.id) || !pages.length) throw new Error('Modelo ou páginas inválidos.')
-  const bytes = await loadAsset(form)
-  if (bytes[0] !== 137 || bytes[1] !== 80 || bytes[2] !== 78 || bytes[3] !== 71) throw new Error('Modelo oficial inválido.')
+  const bytes = form.vector ? null : await loadAsset(form)
+  if (bytes && (bytes[0] !== 137 || bytes[1] !== 80 || bytes[2] !== 78 || bytes[3] !== 71)) throw new Error('Modelo oficial inválido.')
   const orientation = form.portrait ? 'portrait' : 'landscape'
   for (let index = 0; index < pages.length; index++) {
     if (index) doc.addPage([form.width, form.height], orientation)
-    doc.addImage(bytes, 'PNG', 0, 0, form.width, form.height, 'official-' + form.id, 'FAST')
+    if (form.vector) markOfficialVectorPage(doc, form.id)
+    else doc.addImage(bytes, 'PNG', 0, 0, form.width, form.height, 'official-' + form.id, 'FAST')
     doc.setTextColor(0)
     for (const field of pages[index]) {
       const fitted = fitOfficialText(doc, form, field)

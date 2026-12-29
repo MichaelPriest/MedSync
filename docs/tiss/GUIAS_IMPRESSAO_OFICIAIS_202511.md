@@ -7,8 +7,11 @@ páginas). SHA-256 do documento: `d96ab600aa82e936738b81d18381305bde79b0aa5ede28
 As matrizes foram extraídas diretamente das páginas indicadas, em A4, preservando a orientação de cada página,
 240 dpi, escala de cinza. Apenas o número ilustrativo (quando existente) e a
 legenda de logotipo foram removidos; o desenho, as bordas, as posições dos
-campos, a numeração e os textos da ANS são preservados. O PDF final usa a matriz
-como fundo e imprime os dados reais nas posições oficiais (texto vetorial).
+campos, a numeração e os textos da ANS são preservados. O PDF final incorpora os operadores gráficos e fontes originais das 14 páginas
+vetoriais como formulário PDF, por trás dos dados (também vetoriais). Não
+rasteriza as linhas ou textos oficiais. A matriz PNG permanece apenas na
+prévia do editor e no PDF dos quatro originais digitalizados. Logotipos reais
+continuam utilizando o arquivo cadastrado.
 Não se utiliza imagem de paciente nem se incorporam dados de produção no
 repositório.
 
@@ -80,3 +83,14 @@ TISS_SAMPLE_PDF=/tmp/guias-tiss-exemplo.pdf node --test tests/clinicaTissImpress
 O exemplo contém apenas dados fictícios. Antes da liberação, conferir campos
 com uma guia de homologação de cada tipo, inclusive código do prestador de
 cada modalidade de faturamento e autorização.
+
+## Qualidade vetorial
+
+As 14 páginas com conteúdo PDF nativo são extraídas individualmente com as
+fontes incorporadas e subconjuntos de glifos. O motor `officialVectorPdf.js`
+reutiliza cada formulário em lotes e preserva a ação de impressão e os dados
+gerados pelo jsPDF. Não há fallback silencioso de vetor para PNG. As páginas
+419 (quimioterapia), 466 (comprovante presencial), 481 (prorrogação) e 505
+(solicitação de internação) são digitalizações no original e precisam de
+redesenho e conferência manual para se tornarem vetoriais. A central informa
+claramente essa condição.

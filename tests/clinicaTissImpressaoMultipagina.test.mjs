@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { jsPDF } from 'jspdf'
+import { composeOfficialPdf } from '../src/services/tiss/officialVectorPdf.js'
 import { OFFICIAL_GUIDE_LAYOUTS as layouts } from '../src/services/tiss/officialGuideLayouts.js'
 import {
   paginateOfficialProcedures, renderOfficialConsulta, renderOfficialSadt,
@@ -10,16 +11,17 @@ import {
 
 const source = readFileSync(new URL('../src/services/clinicaTissPrintService.js', import.meta.url), 'utf8')
 const asset = name => readFileSync(new URL('../public/tiss/oficial-202511/' + name, import.meta.url))
-const options = { loadTemplate: asset }
-const fake = () => ({
-  pages: [[]], fontSize: 7, internal: { pageSize: { getWidth: () => 297, getHeight: () => 210 } },
+const options = {}
+const vectorAsset = id => asset(id + '.pdf')
+const fake = () => { const doc = ({
+  pages: [[]], fontSize: 7, internal: { pageSize: { getWidth: () => 297, getHeight: () => 210 }, getCurrentPageInfo() { return { pageNumber: this.owner.pages.length } } },
   addPage() { this.pages.push([]) },
   addImage(bytes, type, x, y, w, h, alias) { this.pages.at(-1).push({ type, x, y, w, h, alias, bytes: bytes.length }) },
   setFontSize(size) { this.fontSize = size },
   setTextColor() {}, setFont() {},
   getTextWidth(text) { return text.length * this.fontSize * 25.4 / 72 * 0.53 },
   text(text, x, y, opts) { this.pages.at(-1).push({ text, x, y, size: this.fontSize, opts }) },
-})
+}); doc.internal.owner = doc; return doc }
 const sample = (count = 1, type = 'SP_SADT') => ({
   guia: { tipo_guia: type, numero_guia_prestador: '000000000009', numero_guia_operadora: '12340001', campos_tiss: { consolidacaoAutorizacao: true }, created_at: '2026-12-20' },
   convenio: { nome: 'OPERADORA TESTE', registro_ans: '123456' },
@@ -48,7 +50,7 @@ test('matrizes correspondem às páginas oficiais e capacidade real de cada bloc
   assert.equal(layouts.honorarios.executed.length, 10)
   assert.equal(layouts.honorarios.professionals.length, 5)
   assert.equal(layouts['outras-despesas'].executed.length, 10)
-  for (const l of Object.values(layouts)) assert.deepEqual([...asset(l.asset).subarray(0, 8)], [137,80,78,71,13,10,26,10])
+  for (const l of Object.values(layouts)) assert.equal(asset(l.asset.replace(/\.png$/, '.pdf')).subarray(0, 5).toString(), '%PDF-')
 })
 test('paginação considera cinco procedimentos e quatro executantes sem omitir item', () => {
   const items = Array.from({ length: 21 }, (_, i) => i)
@@ -61,7 +63,7 @@ test('SP/SADT reimprime o modelo completo e mantém todos os procedimentos e exe
   const doc = fake()
   await renderOfficialSadt(doc, sample(21), options)
   assert.equal(doc.pages.length, 6)
-  assert.ok(doc.pages.every(p => p[0].alias === 'tiss-202511-sp-sadt.png'))
+  assert.ok(doc.pages.every(p => p.length > 0 && !p.some(item => item.type === 'PNG')))
   const texts = doc.pages.flat().filter(t => t.text?.startsWith('PROCEDIMENTO TESTE'))
   for (let i = 1; i <= 21; i++) assert.ok(texts.some(t => t.text === 'PROCEDIMENTO TESTE ' + i))
   assert.equal(doc.pages.flat().filter(t => t.text === 'Profissional de Teste').length, 21 + 6)
@@ -71,13 +73,13 @@ test('honorários e despesas reimprimem formulários com os respectivos limites'
   const doc = fake()
   await renderOfficialHonorario(doc, d, options)
   assert.equal(doc.pages.length, 3)
-  assert.ok(doc.pages.every(p => p[0].alias === 'tiss-202511-honorarios.png'))
+  assert.ok(doc.pages.every(p => p.length > 0 && !p.some(item => item.type === 'PNG')))
   const expense = fake()
   const e = sample(21)
   e.itens = e.itens.map(i => ({ ...i, tipo_lancamento: 'outra_despesa', codigo_despesa: '02', codigo_tabela: '20', unidade_medida: '001' }))
   await renderOfficialOutrasDespesas(expense, e, options)
   assert.equal(expense.pages.length, 4)
-  assert.ok(expense.pages.slice(1).every(p => p[0].alias === 'tiss-202511-outras-despesas.png'))
+  assert.ok(expense.pages.slice(1).every(p => p.length > 0 && !p.some(item => item.type === 'PNG')))
   for (let i = 1; i <= 21; i++) assert.ok(expense.pages.flat().some(t => t.text === 'PROCEDIMENTO TESTE ' + i))
 })
 test('campos mantêm dados ausentes em branco, sem alterar fonte e dentro do papel', async () => {
@@ -91,7 +93,7 @@ test('campos mantêm dados ausentes em branco, sem alterar fonte e dentro do pap
   await renderOfficialSadt(sadt, d, options)
   assert.equal(sadt.pages.length, 1)
   assert.equal(JSON.stringify(d), snapshot)
-  assert.equal(doc.pages[0][0].alias, 'tiss-202511-consulta.png')
+  assert.ok(!doc.pages[0].some(item => item.type === 'PNG'))
   for (const item of doc.pages.flat()) {
     assert.ok(item.x >= 0 && item.x <= 297)
     assert.ok(item.y >= 0 && item.y <= 210)
@@ -115,7 +117,7 @@ test('PDF real jsPDF abre todas as matrizes, em formato A4 paisagem', async () =
     unidade_medida: '001', metadata: { ...i.metadata, registro_anvisa: '123456789012345', referencia_fabricante: 'REFERENCIA TESTE' },
   }))
   await renderOfficialOutrasDespesas(doc, expenses, options)
-  const bytes = new Uint8Array(doc.output('arraybuffer'))
+  const bytes = await composeOfficialPdf(doc, vectorAsset)
   assert.equal(doc.getNumberOfPages(), 4)
   assert.ok(bytes.length > 100000)
   assert.equal(new TextDecoder().decode(bytes.slice(0, 5)), '%PDF-')
@@ -128,6 +130,6 @@ test('PDF real jsPDF abre todas as matrizes, em formato A4 paisagem', async () =
     for (let index = 1; index <= 4; index += 1) {
       doc.setPage(index); doc.setFontSize(6); doc.text('EXEMPLO - DADOS FICTÍCIOS', 8, 208)
     }
-    writeFileSync(process.env.TISS_SAMPLE_PDF, new Uint8Array(doc.output('arraybuffer')))
+    writeFileSync(process.env.TISS_SAMPLE_PDF, await composeOfficialPdf(doc, vectorAsset))
   }
 })

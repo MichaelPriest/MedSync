@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { jsPDF } from 'jspdf'
 import { OFFICIAL_FORMS, officialForm, officialAssetUrl, xmlLeaves, fitOfficialText, renderOfficialForm } from '../../services/tiss/officialFormCatalog'
+import { composeOfficialPdf, downloadOfficialPdf } from '../../services/tiss/officialVectorPdf'
 const input = 'w-full rounded-lg border border-slate-300 bg-white p-2 text-sm text-slate-900'
 const button = 'rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 disabled:opacity-40'
 const createDoc = form => new jsPDF({ orientation: form.portrait ? 'portrait' : 'landscape', unit: 'pt', format: [form.width, form.height] })
@@ -55,7 +56,7 @@ export default function ModelosTiss() {
     try {
       const doc = createDoc(form)
       await renderOfficialForm(doc, form, pages)
-      doc.save('TISS_ANS_202511_' + form.id + '.pdf')
+      downloadOfficialPdf(await composeOfficialPdf(doc), 'TISS_ANS_202511_' + form.id + '.pdf')
     } catch (e) { setError(e.message) }
     finally { setBusy(false) }
   }
@@ -67,6 +68,7 @@ export default function ModelosTiss() {
       <select aria-label="Modelo oficial" className={input + ' max-w-xl'} value={form.id} onChange={e => hasFields ? setNextModel(e.target.value) : changeModel(e.target.value)}>{OFFICIAL_FORMS.map(f => <option key={f.id} value={f.id}>{f.title} (p. {f.page})</option>)}</select>
       <button className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" disabled={busy} onClick={save}>{busy ? 'Gerando…' : 'Baixar PDF'}</button>
     </div>
+    <p className="text-sm text-slate-600">{form.vector ? 'PDF vetorial: linhas e fontes da ANS, sem imagem de fundo.' : 'Original ANS digitalizado: esta versão mantém a imagem enquanto o redesenho vetorial não é validado.'}</p>
     {nextModel && <div className="flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Trocar o modelo descarta os campos inseridos. <button className={button} onClick={() => changeModel(nextModel)}>Trocar modelo</button><button className={button} onClick={() => setNextModel('')}>Cancelar</button></div>}
     {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-red-800">{error}</p>}
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
