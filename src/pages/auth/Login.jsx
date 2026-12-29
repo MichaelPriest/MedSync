@@ -5,12 +5,15 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { Building2, Mail, Lock, Eye, EyeOff, Loader, Sparkles, AlertCircle } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { getAccessArea, getLoginPath, getPostLoginPath } from '../../utils/accessArea'
 
 export default function Login() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
-  const saas = params.get('acesso') === 'saas'
-  const loginPath = saas ? '/login?acesso=saas' : '/login'
+  const access = getAccessArea(params.get('acesso'))
+  const saas = access === 'saas'
+  const subscriber = access === 'assinante'
+  const loginPath = getLoginPath(access)
   const {
     login,
     logout,
@@ -38,8 +41,8 @@ export default function Login() {
   const redirecionarPorTipoUsuario = useCallback(() => {
     if (!profile || (profile.tenant_id && !tenantAtual) || platformAccessLoading) return
     if (saas && !isPlatformAdmin) return
-    navigate(saas ? '/dashboard-saas' : '/escolher-empresa', { replace: true })
-  }, [navigate, saas, profile, tenantAtual, isPlatformAdmin, platformAccessLoading])
+    navigate(getPostLoginPath(access), { replace: true })
+  }, [navigate, saas, access, profile, tenantAtual, isPlatformAdmin, platformAccessLoading])
 
   useEffect(() => {
     if (authLoading || platformAccessLoading || tenantLoading || tenantError) return
@@ -235,8 +238,8 @@ export default function Login() {
           <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-br from-blue-600 to-indigo-700 rounded-2xl mb-4 shadow-lg">
             <Building2 className="w-8 h-8 text-white" />
           </div>
-          <h1 className="text-2xl font-bold text-gray-900">{saas ? 'Gestão SaaS' : 'Entrar no MedSync'}</h1>
-          <p className="text-gray-600 mt-1">{saas ? 'Acesso exclusivo para administradores da plataforma.' : 'Acesse a Clínica e a Conciliação.'}</p>
+          <h1 className="text-2xl font-bold text-gray-900">{saas ? 'Gestão SaaS' : subscriber ? 'Portal do assinante' : 'Entrar no MedSync'}</h1>
+          <p className="text-gray-600 mt-1">{saas ? 'Acesso exclusivo para administradores da plataforma.' : subscriber ? 'Consulte sua assinatura, faturas e atendimento.' : 'Acesse a Clínica e a Conciliação.'}</p>
         </div>
 
         {error && (
@@ -254,14 +257,14 @@ export default function Login() {
           </div>
         )}
 
-        <div role="group" aria-label="Área de acesso" className="mb-6 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
-          {['Sistema', 'Gestão SaaS'].map((label, index) => {
-            const selected = saas === (index === 1)
+        <div role="group" aria-label="Área de acesso" className="mb-6 grid grid-cols-1 gap-1 rounded-xl sm:grid-cols-3 bg-slate-100 p-1">
+          {[['sistema', 'Sistema'], ['assinante', 'Assinante'], ['saas', 'Gestão SaaS']].map(([id, label]) => {
+            const selected = access === id
             return (
               <button key={label} type="button" aria-pressed={selected} disabled={loading || magicLinkLoading}
                 className={`rounded-lg px-2 py-3 text-sm font-semibold ${selected ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-600'}`}
                 onClick={() => {
-                  setParams(index ? { acesso: 'saas' } : {}, { replace: true })
+                  setParams(id === 'sistema' ? {} : { acesso: id }, { replace: true })
                   setMagicLinkSent(false)
                   setError('')
                 }}>
@@ -333,7 +336,7 @@ export default function Login() {
                 <Loader className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" />
                 Entrando...
               </span>
-            ) : saas ? 'Entrar na gestão SaaS' : 'Entrar com senha'}
+            ) : saas ? 'Entrar na gestão SaaS' : subscriber ? 'Entrar no portal do assinante' : 'Entrar com senha'}
           </button>
         </form>
 
@@ -352,7 +355,7 @@ export default function Login() {
           <p className="text-xs text-gray-500 text-center mt-2">Receba um link no email para acessar sem senha</p>
         </div>
 
-        {!saas && <p className="mt-6 text-center text-sm text-gray-600">
+        {!saas && !subscriber && <p className="mt-6 text-center text-sm text-gray-600">
           Não tem uma conta?{' '}
           <Link to="/registro" className="text-blue-600 hover:underline font-medium">
             Criar conta grátis
