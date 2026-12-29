@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
+import { useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
@@ -8,6 +8,9 @@ import toast from 'react-hot-toast'
 
 export default function Login() {
   const navigate = useNavigate()
+  const [params, setParams] = useSearchParams()
+  const saas = params.get('acesso') === 'saas'
+  const loginPath = saas ? '/login?acesso=saas' : '/login'
   const {
     login,
     logout,
@@ -33,13 +36,14 @@ export default function Login() {
   const [formData, setFormData] = useState({ email: '', senha: '' })
 
   const redirecionarPorTipoUsuario = useCallback(() => {
-    if (!profile || !tenantAtual || platformAccessLoading) return
-    navigate(isPlatformAdmin ? '/dashboard-saas' : '/dashboard', { replace: true })
-  }, [navigate, profile, tenantAtual, isPlatformAdmin, platformAccessLoading])
+    if (!profile || (profile.tenant_id && !tenantAtual) || platformAccessLoading) return
+    if (saas && !isPlatformAdmin) return
+    navigate(saas ? '/dashboard-saas' : '/dashboard', { replace: true })
+  }, [navigate, saas, profile, tenantAtual, isPlatformAdmin, platformAccessLoading])
 
   useEffect(() => {
     if (authLoading || platformAccessLoading || tenantLoading || tenantError) return
-    if (user && profile && tenantAtual) redirecionarPorTipoUsuario()
+    if (user && profile) redirecionarPorTipoUsuario()
   }, [
     user,
     profile,
@@ -80,12 +84,12 @@ export default function Login() {
         toast.error('Link inválido ou expirado')
       } finally {
         setLoading(false)
-        window.history.replaceState({}, document.title, '/login')
+        window.history.replaceState(window.history.state, document.title, loginPath)
       }
     }
 
     void handleMagicLink()
-  }, [])
+  }, [loginPath])
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -119,7 +123,7 @@ export default function Login() {
       const { error: magicError } = await supabase.auth.signInWithOtp({
         email: formData.email,
         options: {
-          emailRedirectTo: `${window.location.origin}/login`
+          emailRedirectTo: `${window.location.origin}${loginPath}`
         }
       })
 
@@ -183,6 +187,19 @@ export default function Login() {
     )
   }
 
+  if (user && profile && !authLoading && !platformAccessLoading && saas && !isPlatformAdmin) {
+    return (
+      <main className="min-h-screen grid place-items-center p-4">
+        <div className="max-w-md rounded-2xl bg-white p-8 shadow-xl text-center">
+          <h1 className="text-xl font-bold">Acesso SaaS restrito</h1>
+          <p className="my-4 text-slate-600">Esta conta não tem acesso à gestão da plataforma.</p>
+          <Link className="block rounded-xl bg-blue-700 p-3 text-white" to="/login" replace>Continuar no sistema</Link>
+          <button className="mt-4 text-blue-700" onClick={() => void logout()}>Usar outra conta</button>
+        </div>
+      </main>
+    )
+  }
+
   if (user && (authLoading || platformAccessLoading || !profile || tenantLoading || !tenantAtual)) {
     const etapa = authLoading || !profile
       ? 'Validando seu perfil de acesso...'
@@ -218,8 +235,8 @@ export default function Login() {
           <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-br from-blue-600 to-indigo-700 rounded-2xl mb-4 shadow-lg">
             <Building2 className="w-8 h-8 text-white" />
           </div>
-          <h1 className="text-2xl font-bold text-gray-900">Bem-vindo de volta</h1>
-          <p className="text-gray-600 mt-1">Entre com suas credenciais</p>
+          <h1 className="text-2xl font-bold text-gray-900">{saas ? 'Gestão SaaS' : 'Entrar no MedSync'}</h1>
+          <p className="text-gray-600 mt-1">{saas ? 'Acesso exclusivo para administradores da plataforma.' : 'Acesse a Clínica e a Conciliação.'}</p>
         </div>
 
         {error && (
@@ -237,25 +254,21 @@ export default function Login() {
           </div>
         )}
 
-        <div className="flex border-b mb-6">
-          <button className="flex-1 py-2 text-center font-medium text-blue-600 border-b-2 border-blue-600">
-            Senha
-          </button>
-          <button
-            type="button"
-            onClick={() => setMagicLinkSent(false)}
-            className="flex-1 py-2 text-center font-medium text-gray-500 hover:text-gray-700"
-          >
-            Link Mágico
-          </button>
-        </div>
-
-        <div className="bg-blue-50 p-3 rounded-lg mb-4 text-sm border border-blue-200">
-          <p className="text-blue-800 font-medium mb-1">🔐 Acessos disponíveis:</p>
-          <ul className="text-xs text-blue-700 space-y-1">
-            <li>• <strong>Cliente:</strong> Acesso ao sistema de conciliação</li>
-            <li>• <strong>Gestor SaaS:</strong> Acesso global exclusivo da equipe MedSync</li>
-          </ul>
+        <div role="group" aria-label="Área de acesso" className="mb-6 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
+          {['Sistema', 'Gestão SaaS'].map((label, index) => {
+            const selected = saas === (index === 1)
+            return (
+              <button key={label} type="button" aria-pressed={selected} disabled={loading || magicLinkLoading}
+                className={`rounded-lg px-2 py-3 text-sm font-semibold ${selected ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-600'}`}
+                onClick={() => {
+                  setParams(index ? { acesso: 'saas' } : {}, { replace: true })
+                  setMagicLinkSent(false)
+                  setError('')
+                }}>
+                {label}
+              </button>
+            )
+          })}
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -320,7 +333,7 @@ export default function Login() {
                 <Loader className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" />
                 Entrando...
               </span>
-            ) : 'Entrar com senha'}
+            ) : saas ? 'Entrar na gestão SaaS' : 'Entrar com senha'}
           </button>
         </form>
 
@@ -339,15 +352,15 @@ export default function Login() {
           <p className="text-xs text-gray-500 text-center mt-2">Receba um link no email para acessar sem senha</p>
         </div>
 
-        <p className="mt-6 text-center text-sm text-gray-600">
+        {!saas && <p className="mt-6 text-center text-sm text-gray-600">
           Não tem uma conta?{' '}
           <Link to="/registro" className="text-blue-600 hover:underline font-medium">
             Criar conta grátis
           </Link>
-        </p>
+        </p>}
 
         <p className="mt-4 text-center text-xs text-gray-400">
-          MedSync v2.0.0 • Sistema de Conciliação Hospitalar
+          MedSync • Gestão em saúde
         </p>
       </div>
     </div>

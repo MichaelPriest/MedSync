@@ -122,7 +122,7 @@ const ProtectedRoute = ({ children, requiredPlan = null, requiredRoles = null, f
   const tenantRestoring = Boolean(user && profile?.tenant_id && !tenantError && (tenantLoading || tenantAtual?.id !== profile.tenant_id))
   const entitlementsRestoring = Boolean(user && profile && feature && (entitlementsLoading || (tenantAtual?.id && entitlementSource === 'initial')))
   if (loading || tenantRestoring || entitlementsRestoring || (user && profile && platformAdminOnly && platformAccessLoading) || (user && profile && requiredPlan && (tenantLoading || entitlementsLoading))) return <RouteLoading />
-  if (!user) return <Navigate to="/login" replace />
+  if (!user) return <Navigate to={platformAdminOnly ? '/login?acesso=saas' : '/login'} replace />
   if (!profile) return <AccessBlocked message={profileError || 'Seu usuário não possui um perfil de acesso configurado. Procure um administrador.'} onLogout={logout} />
   if (profile.status && profile.status !== 'ativo') return <AccessBlocked message="Seu usuário está inativo. Procure um administrador." onLogout={logout} />
   if (!profile.tenant_id) return <AccessBlocked message="Seu usuário não está associado a uma organização." onLogout={logout} />
