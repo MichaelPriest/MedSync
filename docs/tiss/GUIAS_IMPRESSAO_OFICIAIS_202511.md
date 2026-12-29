@@ -4,7 +4,7 @@ Origem: Padrão TISS, Componente de Conteúdo e Estrutura, edição novembro/202
 seção de representação gráfica, PDF fornecido pelo responsável do sistema (541
 páginas). SHA-256 do documento: `d96ab600aa82e936738b81d18381305bde79b0aa5ede285b5b1cd6376c213d9a`.
 
-As matrizes foram extraídas diretamente das páginas indicadas, em A4 paisagem,
+As matrizes foram extraídas diretamente das páginas indicadas, em A4, preservando a orientação de cada página,
 240 dpi, escala de cinza. Apenas o número ilustrativo (quando existente) e a
 legenda de logotipo foram removidos; o desenho, as bordas, as posições dos
 campos, a numeração e os textos da ANS são preservados. O PDF final usa a matriz
@@ -37,10 +37,14 @@ dados, valores, XML, hash, APIs TISS ou transmissão.
 
 ## Catálogo oficial para demais fluxos
 
-As páginas abaixo foram localizadas no mesmo PDF. Elas **não** são geradores de
-PDF integrados nesta alteração: dependem de dados e fluxos específicos, em
-alguns casos já suportados apenas como XML/retorno. Não apresentar como
-funcionalidade concluída.
+As 18 matrizes estão disponíveis na central Modelos oficiais TISS. As quatro
+acima continuam com geração automática. As 14 abaixo permitem baixar o modelo
+em branco ou preenchê-lo com dados digitados e folhas adicionais, ou selecionar
+valores de um XML local pelo caminho completo. O usuário posiciona e revisa
+cada campo. O preenchimento automático específico desses 14 ainda depende de
+mapeamento dos respectivos fluxos e homologação. Não há persistência de dados
+na central, nem transmissão ao convênio. As guias de prorrogação e solicitação
+de internação preservam a orientação retrato; as demais a paisagem.
 
 | Modelo | Página PDF |
 |---|---:|
@@ -62,7 +66,7 @@ funcionalidade concluída.
 ## Verificação
 
 ```sh
-node --test tests/clinicaLotesTissImpressao.test.mjs tests/clinicaTissImpressaoMultipagina.test.mjs
+node --test tests/clinicaLotesTissImpressao.test.mjs tests/clinicaTissImpressaoMultipagina.test.mjs tests/tissOfficialFormCatalog.test.mjs
 ```
 
 Os testes incluem as capacidades reais do formulário, paginação, dados

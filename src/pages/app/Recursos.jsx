@@ -2505,6 +2505,7 @@ export default function Recursos() {
               <p className="break-all text-sm text-gray-600">Lote: {conciliacao?.numero_lote}</p>
             </div>
             <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto sm:justify-end sm:gap-3">
+              <Link to={(location.pathname.startsWith('/clinica/') ? '/clinica/modelos-tiss' : '/conciliacao/modelos-tiss') + '?modelo=recurso-glosa'} className="rounded-lg border px-3 py-2 text-xs font-semibold">Guia oficial de recurso</Link>
               <span className="text-xs text-gray-500 bg-gray-100 px-2 py-1 rounded">{itensDisponiveis.length} itens disponíveis</span>
               {recursosComProtocolo > 0 && (
                 <span className="text-xs text-green-600 bg-green-50 px-2 py-1 rounded-full flex items-center gap-1"><Check className="w-3 h-3" />{recursosComProtocolo} com protocolo</span>
