@@ -1,11 +1,12 @@
-import { swalConfirmText, swalInfo } from '../../lib/swal'
+import SubscriberPortal from './SubscriberPortal'
+import { swalInfo } from '../../lib/swal'
 import { useState, useEffect } from 'react'
 import { useNavigate as _useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
 import { applyTheme, getSavedTheme, getSavedFontSize, applyFontSize, getSavedAnimations, applyAnimations } from '../../lib/theme'
-import { Mail, Phone, Save, Lock, Shield, Globe, Camera, CheckCircle, AlertCircle, ChevronRight, LogOut, Home, Moon, Sun, Upload, Download, Trash2, Edit, Eye, EyeOff, MapPin, Hash, AtSign, Smartphone, Globe2, Facebook, Twitter, Linkedin, Instagram, Youtube, Monitor, Droplet, Leaf, Flower2, Heart, Coffee, Star, Zap, Award, Clock, Loader, LayoutGrid, Palette, Sparkles, Database, Server, Cloud, Key, Fingerprint, QrCode, Mailbox, Archive, Package, Truck, Gift, BadgeCheck, Medal, Trophy, Target, UserPlus } from 'lucide-react'
+import { X, Type, Mail, Phone, Save, Lock, Shield, Globe, Camera, CheckCircle, AlertCircle, ChevronRight, LogOut, Home, Moon, Sun, Upload, Download, Trash2, Edit, Eye, EyeOff, MapPin, Hash, AtSign, Smartphone, Globe2, Facebook, Twitter, Linkedin, Instagram, Youtube, Monitor, Droplet, Leaf, Flower2, Heart, Coffee, Star, Zap, Award, Clock, Loader, LayoutGrid, Palette, Sparkles, Database, Server, Cloud, Key, Fingerprint, QrCode, Mailbox, Archive, Package, Truck, Gift, BadgeCheck, Medal, Trophy, Target, UserPlus } from 'lucide-react'
 import { EmpresasIcon as Building2, DocumentoClinicoIcon as FileText, PerfilIcon as User, NotificacaoIcon as Bell, AssinaturasIcon as CreditCard, PacienteIcon as Users, ConfiguracaoSistemaIcon as Settings, AjudaIcon as HelpCircle, ReceitaSaasIcon as TrendingUp, AgendaClinicaIcon as Calendar, AdministradoresIcon as ShieldCheck } from '../../components/layout/MedSyncCoreIcons'
 
 // =============================================
@@ -32,6 +33,7 @@ const SuccessAlert = ({ message, onClose }) => (
 // COMPONENTE: Sidebar de Configurações
 // =============================================
 const ConfigSidebar = ({ activeTab, setActiveTab }) => {
+  const { profile } = useAuth()
   const menuSections = [
     {
       title: 'Conta',
@@ -62,7 +64,7 @@ const ConfigSidebar = ({ activeTab, setActiveTab }) => {
   ]
 
   return (
-    <div className="w-80 bg-white border-r h-full overflow-y-auto flex-shrink-0">
+    <div className="w-full max-h-56 bg-white border-r overflow-y-auto flex-shrink-0 lg:max-h-none lg:h-full lg:w-72">
       <div className="p-6">
         <div className="flex items-center gap-3 mb-6 pb-4 border-b">
           <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-xl flex items-center justify-center shadow-lg">
@@ -83,7 +85,7 @@ const ConfigSidebar = ({ activeTab, setActiveTab }) => {
               </h3>
             </div>
             <div className="space-y-1">
-              {section.items.map((item) => {
+              {section.items.filter(item => profile?.role === 'admin_grupo' || !['geral','usuarios','integracoes','faturamento'].includes(item.id)).map((item) => {
                 const Icon = item.icon
                 const isActive = activeTab === item.id
                 return (
@@ -746,7 +748,7 @@ const SegurancaTab = ({ setShowSuccess }) => {
     confirmar: false
   })
   const [error, setError] = useState('')
-  const [twoFactorEnabled, setTwoFactorEnabled] = useState(false)
+
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -864,36 +866,7 @@ const SegurancaTab = ({ setShowSuccess }) => {
           </form>
         </div>
 
-        <div className="bg-white rounded-2xl border border-gray-200 p-6">
-          <div className="flex items-center justify-between flex-wrap gap-4">
-            <div>
-              <div className="flex items-center gap-2 mb-1">
-                <Fingerprint className="w-5 h-5 text-blue-600" />
-                <h3 className="font-semibold text-gray-900">Autenticação de Dois Fatores (2FA)</h3>
-              </div>
-              <p className="text-sm text-gray-600">
-                Adicione uma camada extra de segurança à sua conta
-              </p>
-            </div>
-            <label className="relative inline-flex items-center cursor-pointer">
-              <input 
-                type="checkbox" 
-                className="sr-only peer"
-                checked={twoFactorEnabled}
-                onChange={(e) => setTwoFactorEnabled(e.target.checked)}
-              />
-              <div className="w-12 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-            </label>
-          </div>
-          {twoFactorEnabled && (
-            <div className="mt-4 p-4 bg-blue-50 rounded-xl border border-blue-200">
-              <p className="text-sm text-blue-800 flex items-center gap-2">
-                <QrCode className="w-4 h-4" />
-                Escaneie o QR Code com seu aplicativo autenticador
-              </p>
-            </div>
-          )}
-        </div>
+
       </div>
     </div>
   )
@@ -903,6 +876,7 @@ const SegurancaTab = ({ setShowSuccess }) => {
 // COMPONENTE: Notificacoes Tab (Atualizado)
 // =============================================
 const NotificacoesTab = ({ setShowSuccess }) => {
+  const { profile, refreshProfile } = useAuth()
   const [config, setConfig] = useState({
     email: {
       conciliacao_concluida: true,
@@ -926,7 +900,21 @@ const NotificacoesTab = ({ setShowSuccess }) => {
     }
   })
 
-  const handleSave = () => {
+  useEffect(() => {
+    const saved = profile?.preferencias?.notificacoes
+    if (saved) setConfig(prev => ({
+      email: { ...prev.email, ...saved.email },
+      push: { ...prev.push, ...saved.push },
+      horario: { ...prev.horario, ...saved.horario }
+    }))
+  }, [profile?.preferencias])
+
+  const handleSave = async () => {
+    const { error } = await supabase.from('profiles').update({
+      preferencias: { ...profile?.preferencias, notificacoes: config }
+    }).eq('id', profile.id).select('id').single()
+    if (error) return swalInfo('Aviso', 'Não foi possível salvar as preferências.')
+    await refreshProfile()
     setShowSuccess('Preferências de notificação salvas!')
   }
 
@@ -940,7 +928,7 @@ const NotificacoesTab = ({ setShowSuccess }) => {
             </div>
             <div>
               <h2 className="text-2xl font-bold text-gray-900">Notificações</h2>
-              <p className="text-gray-600">Configure como e quando deseja receber alertas</p>
+              <p className="text-gray-600">Salve suas preferências. O envio depende dos canais disponíveis para sua empresa.</p>
             </div>
           </div>
         </div>
@@ -1195,488 +1183,19 @@ const AparenciaTab = ({ setShowSuccess }) => {
 }
 
 // =============================================
-// COMPONENTE: Faturamento Tab (Atualizado)
-// =============================================
-const FaturamentoTab = ({ tenant, setShowSuccess }) => {
-  const planoAtual = tenant?.plano || 'trial'
-  const [selectedPlan, setSelectedPlan] = useState(null)
-  const [showUpgradeModal, setShowUpgradeModal] = useState(false)
-  const [loading, setLoading] = useState(false)
-  
-  const planos = [
-    { nome: 'Trial', preco: 'Grátis', periodo: '14 dias', precoValor: 0, features: ['1 unidade', 'Processamento básico', 'Suporte por email'], color: 'gray' },
-    { nome: 'Basic', preco: 'R$ 297', periodo: 'mês', precoValor: 297, features: ['Até 3 unidades', 'Processamento ilimitado', 'Relatórios'], color: 'blue', popular: false },
-    { nome: 'Pro', preco: 'R$ 597', periodo: 'mês', precoValor: 597, features: ['Até 10 unidades', 'Conciliação com IA', 'Suporte 24/7'], color: 'purple', popular: true },
-    { nome: 'Enterprise', preco: 'Personalizado', periodo: '', precoValor: null, features: ['Unidades ilimitadas', 'SLA garantido', 'Gerente exclusivo'], color: 'amber' }
-  ]
-
-  const getColorClasses = (color) => {
-    const colors = {
-      gray: 'from-gray-500 to-gray-600',
-      blue: 'from-blue-500 to-blue-600',
-      purple: 'from-purple-500 to-purple-600',
-      amber: 'from-amber-500 to-amber-600'
-    }
-    return colors[color] || colors.blue
-  }
-
-  const handleUpgrade = (plano) => {
-    setSelectedPlan(plano)
-    setShowUpgradeModal(true)
-  }
-
-  const handleConfirmUpgrade = async () => {
-    setLoading(true)
-    try {
-      await new Promise(resolve => setTimeout(resolve, 1500))
-      setShowUpgradeModal(false)
-      setShowSuccess(`Plano ${selectedPlan?.nome} contratado com sucesso!`)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  return (
-    <div className="p-8">
-      <div className="max-w-6xl mx-auto">
-        <div className="mb-8">
-          <div className="flex items-center gap-3 mb-2">
-            <div className="w-10 h-10 bg-gradient-to-br from-amber-500 to-orange-600 rounded-xl flex items-center justify-center shadow-lg">
-              <CreditCard className="w-5 h-5 text-white" />
-            </div>
-            <div>
-              <h2 className="text-2xl font-bold text-gray-900">Faturamento e Assinatura</h2>
-              <p className="text-gray-600">Gerencie seu plano e histórico de pagamentos</p>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-gradient-to-r from-blue-600 to-indigo-700 rounded-2xl shadow-xl p-8 mb-8 text-white">
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-            <div>
-              <p className="text-blue-100 text-sm mb-1 flex items-center gap-1">
-                <BadgeCheck className="w-4 h-4" />
-                Plano Atual
-              </p>
-              <p className="text-4xl font-bold">{planoAtual.toUpperCase()}</p>
-            </div>
-            <div className="text-right">
-              <p className="text-blue-100 text-sm mb-1">Próxima cobrança</p>
-              <p className="text-xl font-semibold">15/06/2026</p>
-            </div>
-          </div>
-          <div className="mt-6 pt-6 border-t border-white/20 flex justify-between items-center">
-            <span className="text-sm text-blue-100">Status</span>
-            <span className="px-3 py-1 bg-green-500/30 text-green-100 rounded-full text-sm font-medium">Ativo</span>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          {planos.map((plano) => (
-            <div key={plano.nome} className={`relative bg-white rounded-2xl shadow-lg border-2 transition-all duration-300 hover:shadow-xl ${
-              planoAtual === plano.nome.toLowerCase() 
-                ? 'border-blue-500 shadow-blue-100' 
-                : plano.popular 
-                  ? 'border-purple-400 shadow-purple-100' 
-                  : 'border-gray-200'
-            }`}>
-              {plano.popular && (
-                <div className="absolute -top-3 left-1/2 transform -translate-x-1/2">
-                  <span className="px-3 py-1 bg-gradient-to-r from-purple-600 to-pink-600 text-white text-xs font-bold rounded-full shadow-lg">
-                    Mais Popular
-                  </span>
-                </div>
-              )}
-              <div className={`p-6 rounded-t-2xl bg-gradient-to-r ${getColorClasses(plano.color)} text-white`}>
-                <h4 className="text-xl font-bold">{plano.nome}</h4>
-                <div className="mt-2">
-                  <span className="text-3xl font-bold">{plano.preco}</span>
-                  {plano.periodo && <span className="text-sm opacity-90">/{plano.periodo}</span>}
-                </div>
-              </div>
-              <div className="p-6">
-                <ul className="space-y-3 mb-6">
-                  {plano.features.map((feature, i) => (
-                    <li key={i} className="flex items-start gap-2 text-sm">
-                      <CheckCircle className="w-4 h-4 text-green-500 flex-shrink-0 mt-0.5" />
-                      <span className="text-gray-600">{feature}</span>
-                    </li>
-                  ))}
-                </ul>
-                <button 
-                  onClick={() => handleUpgrade(plano)}
-                  disabled={planoAtual === plano.nome.toLowerCase()}
-                  className={`w-full py-3 rounded-xl font-semibold transition-all duration-200 ${
-                    planoAtual === plano.nome.toLowerCase()
-                      ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                      : `bg-gradient-to-r ${getColorClasses(plano.color)} text-white hover:shadow-lg transform hover:-translate-y-0.5`
-                  }`}
-                >
-                  {planoAtual === plano.nome.toLowerCase() ? 'Plano Atual' : 'Fazer Upgrade'}
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {showUpgradeModal && selectedPlan && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full mx-4 p-6 animate-in zoom-in duration-300">
-            <div className={`w-16 h-16 rounded-2xl bg-gradient-to-r ${getColorClasses(selectedPlan.color)} flex items-center justify-center mx-auto mb-4 shadow-lg`}>
-              <Crown className="w-8 h-8 text-white" />
-            </div>
-            <h3 className="text-xl font-bold text-center text-gray-900 mb-2">Confirmar Upgrade</h3>
-            <p className="text-gray-600 text-center mb-4">
-              Contratar plano <strong className="text-blue-600">{selectedPlan.nome}</strong> por {selectedPlan.preco}/{selectedPlan.periodo || 'mês'}?
-            </p>
-            <div className="bg-gray-50 rounded-xl p-4 mb-6">
-              <div className="flex justify-between mb-2">
-                <span className="text-gray-600">Plano atual:</span>
-                <span className="font-medium">{planoAtual.toUpperCase()}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-gray-600">Novo plano:</span>
-                <span className="font-medium text-blue-600">{selectedPlan.nome}</span>
-              </div>
-            </div>
-            <div className="flex gap-3">
-              <button 
-                onClick={() => setShowUpgradeModal(false)} 
-                className="flex-1 px-4 py-3 border border-gray-200 rounded-xl hover:bg-gray-50 transition font-medium"
-              >
-                Cancelar
-              </button>
-              <button 
-                onClick={handleConfirmUpgrade} 
-                disabled={loading}
-                className={`flex-1 px-4 py-3 bg-gradient-to-r ${getColorClasses(selectedPlan.color)} text-white rounded-xl hover:shadow-lg transition-all font-medium disabled:opacity-50 flex items-center justify-center gap-2`}
-              >
-                {loading ? <Loader className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
-                Confirmar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  )
-}
-
-// =============================================
-// COMPONENTE: Usuarios Tab (Atualizado)
-// =============================================
-const UsuariosTab = ({ setShowSuccess }) => {
-  const [usuarios, setUsuarios] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [showInviteModal, setShowInviteModal] = useState(false)
-  const [inviteData, setInviteData] = useState({ email: '', role: 'usuario', nome: '' })
-
-  useEffect(() => {
-    carregarUsuarios()
-  }, [])
-
-  const carregarUsuarios = async () => {
-    setLoading(true)
-    const { data } = await supabase.from('profiles').select('*').order('created_at', { ascending: false })
-    setUsuarios(data || [])
-    setLoading(false)
-  }
-
-  const handleInvite = (e) => {
-    e.preventDefault()
-    setShowSuccess(`Convite enviado para ${inviteData.email}!`)
-    setShowInviteModal(false)
-    setInviteData({ email: '', role: 'usuario', nome: '' })
-  }
-
-  const handleRemoveUser = async (_userId) => {
-    if (await swalConfirmText('Deseja remover este usuário?')) {
-      setShowSuccess('Usuário removido com sucesso!')
-    }
-  }
-
-  return (
-    <div className="p-8">
-      <div className="max-w-5xl mx-auto">
-        <div className="mb-8">
-          <div className="flex justify-between items-start">
-            <div>
-              <div className="flex items-center gap-3 mb-2">
-                <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-cyan-600 rounded-xl flex items-center justify-center shadow-lg">
-                  <Users className="w-5 h-5 text-white" />
-                </div>
-                <div>
-                  <h2 className="text-2xl font-bold text-gray-900">Usuários</h2>
-                  <p className="text-gray-600">Gerencie os usuários com acesso ao sistema</p>
-                </div>
-              </div>
-            </div>
-            <button 
-              onClick={() => setShowInviteModal(true)} 
-              className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-blue-600 to-cyan-600 text-white rounded-xl hover:from-blue-700 hover:to-cyan-700 transition-all shadow-lg"
-            >
-              <UserPlus className="w-4 h-4" />
-              Convidar Usuário
-            </button>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-sm">
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead className="bg-gray-50 border-b border-gray-200">
-                <tr>
-                  <th className="text-left py-4 px-6 text-xs font-semibold text-gray-500 uppercase">Usuário</th>
-                  <th className="text-left py-4 px-6 text-xs font-semibold text-gray-500 uppercase">Email</th>
-                  <th className="text-left py-4 px-6 text-xs font-semibold text-gray-500 uppercase">Função</th>
-                  <th className="text-left py-4 px-6 text-xs font-semibold text-gray-500 uppercase">Status</th>
-                  <th className="text-left py-4 px-6 text-xs font-semibold text-gray-500 uppercase">Ações</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {loading ? (
-                <tr>
-                  <td colSpan="5" className="py-12 text-center">
-                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto"></div>
-                  </td>
-                </tr>
-              ) : usuarios.length === 0 ? (
-                <tr>
-                  <td colSpan="5" className="py-12 text-center text-gray-500">
-                    <Users className="w-12 h-12 mx-auto mb-3 text-gray-300" />
-                    Nenhum usuário encontrado
-                  </td>
-                </tr>
-              ) : (
-                usuarios.map((usuario) => (
-                  <tr key={usuario.id} className="hover:bg-gray-50 transition-all">
-                    <td className="py-4 px-6">
-                      <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 bg-gradient-to-br from-blue-100 to-cyan-100 rounded-full flex items-center justify-center">
-                          <User className="w-4 h-4 text-blue-600" />
-                        </div>
-                        <span className="font-medium text-gray-900">{usuario.nome_completo || '—'}</span>
-                      </div>
-                    </td>
-                    <td className="py-4 px-6 text-sm text-gray-600">{usuario.email}</td>
-                    <td className="py-4 px-6">
-                      <span className={`px-2 py-1 text-xs rounded-lg font-medium ${
-                        usuario.role === 'admin_grupo' 
-                          ? 'bg-purple-100 text-purple-700' 
-                          : 'bg-gray-100 text-gray-700'
-                      }`}>
-                        {usuario.role === 'admin_grupo' ? 'Administrador' : 'Usuário'}
-                      </span>
-                    </td>
-                    <td className="py-4 px-6">
-                      <span className="flex items-center gap-1 px-2 py-1 text-xs rounded-lg bg-green-100 text-green-700 w-fit">
-                        <CheckCircle className="w-3 h-3" />
-                        Ativo
-                      </span>
-                    </td>
-                    <td className="py-4 px-6">
-                      <button 
-                        onClick={() => handleRemoveUser(usuario.id)}
-                        className="p-2 text-red-500 hover:bg-red-50 rounded-lg transition"
-                        title="Remover usuário"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-          </div>
-          <div className="px-6 py-3 bg-gray-50 border-t border-gray-200 text-sm text-gray-500">
-            Total de {usuarios.length} usuário(s)
-          </div>
-        </div>
-      </div>
-
-      {/* Modal de Convite */}
-      {showInviteModal && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full mx-4 p-6 animate-in zoom-in duration-300">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-cyan-600 rounded-xl flex items-center justify-center">
-                <Mail className="w-5 h-5 text-white" />
-              </div>
-              <h3 className="text-xl font-bold text-gray-900">Convidar Usuário</h3>
-            </div>
-            
-            <form onSubmit={handleInvite}>
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Nome Completo</label>
-                  <div className="relative">
-                    <User className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
-                    <input
-                      type="text"
-                      placeholder="Nome do usuário"
-                      className="w-full pl-10 pr-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500"
-                      value={inviteData.nome}
-                      onChange={(e) => setInviteData({...inviteData, nome: e.target.value})}
-                      required
-                    />
-                  </div>
-                </div>
-                
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Email</label>
-                  <div className="relative">
-                    <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
-                    <input
-                      type="email"
-                      placeholder="email@exemplo.com"
-                      className="w-full pl-10 pr-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500"
-                      value={inviteData.email}
-                      onChange={(e) => setInviteData({...inviteData, email: e.target.value})}
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Função</label>
-                  <div className="relative">
-                    <Shield className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
-                    <select 
-                      className="w-full pl-10 pr-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 bg-white"
-                      value={inviteData.role}
-                      onChange={(e) => setInviteData({...inviteData, role: e.target.value})}
-                    >
-                      <option value="usuario">Usuário</option>
-                      <option value="admin_grupo">Administrador</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex gap-3 mt-6 pt-4 border-t border-gray-100">
-                <button
-                  type="button"
-                  onClick={() => setShowInviteModal(false)}
-                  className="flex-1 px-4 py-2.5 border border-gray-200 rounded-xl hover:bg-gray-50 transition font-medium"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 px-4 py-2.5 bg-gradient-to-r from-blue-600 to-cyan-600 text-white rounded-xl hover:from-blue-700 hover:to-cyan-700 transition font-medium shadow-lg"
-                >
-                  Enviar Convite
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-    </div>
-  )
-}
-
-// =============================================
-// COMPONENTE: Integracoes Tab (Atualizado)
-// =============================================
-const IntegracoesTab = ({ setShowSuccess }) => {
-  const [integracoes, setIntegracoes] = useState([
-    { id: 1, nome: 'API TISS', descricao: 'Integração com padrão TISS ANS', status: true, icon: FileText, color: 'blue' },
-    { id: 2, nome: 'Webhook', descricao: 'Notificações em tempo real', status: false, icon: Globe2, color: 'purple' },
-    { id: 3, nome: 'Exportação Excel', descricao: 'Exportação automática de relatórios', status: true, icon: Download, color: 'green' },
-    { id: 4, nome: 'Google Drive', descricao: 'Backup automático na nuvem', status: false, icon: Cloud, color: 'amber' },
-    { id: 5, nome: 'E-Signature', descricao: 'Assinatura digital de documentos', status: false, icon: FileText, color: 'indigo' }
-  ])
-
-  const handleToggle = (id) => {
-    setIntegracoes(integracoes.map(i => i.id === id ? {...i, status: !i.status} : i))
-    setShowSuccess('Configuração atualizada!')
-  }
-
-  const getColorClasses = (color) => {
-    const colors = {
-      blue: 'from-blue-500 to-blue-600',
-      purple: 'from-purple-500 to-purple-600',
-      green: 'from-green-500 to-green-600',
-      amber: 'from-amber-500 to-amber-600',
-      indigo: 'from-indigo-500 to-indigo-600'
-    }
-    return colors[color] || colors.blue
-  }
-
-  return (
-    <div className="p-8">
-      <div className="max-w-4xl mx-auto">
-        <div className="mb-8">
-          <div className="flex items-center gap-3 mb-2">
-            <div className="w-10 h-10 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center shadow-lg">
-              <Globe2 className="w-5 h-5 text-white" />
-            </div>
-            <div>
-              <h2 className="text-2xl font-bold text-gray-900">Integrações</h2>
-              <p className="text-gray-600">Conecte o sistema com outras plataformas</p>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-sm">
-          <div className="divide-y divide-gray-100">
-            {integracoes.map((integracao) => {
-              const Icon = integracao.icon
-              return (
-                <div key={integracao.id} className="p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 hover:bg-gray-50 transition">
-                  <div className="flex items-center gap-4">
-                    <div className={`w-12 h-12 bg-gradient-to-br ${getColorClasses(integracao.color)} rounded-xl flex items-center justify-center shadow-md`}>
-                      <Icon className="w-6 h-6 text-white" />
-                    </div>
-                    <div>
-                      <p className="font-semibold text-gray-900">{integracao.nome}</p>
-                      <p className="text-sm text-gray-500">{integracao.descricao}</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    {integracao.status && (
-                      <span className="px-2 py-1 text-xs rounded-full bg-green-100 text-green-700 flex items-center gap-1">
-                        <CheckCircle className="w-3 h-3" />
-                        Conectado
-                      </span>
-                    )}
-                    <label className="relative inline-flex items-center cursor-pointer">
-                      <input 
-                        type="checkbox" 
-                        className="sr-only peer" 
-                        checked={integracao.status} 
-                        onChange={() => handleToggle(integracao.id)}
-                      />
-                      <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-                    </label>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-// =============================================
 // COMPONENTE PRINCIPAL
 // =============================================
 export default function ConfiguracoesConta() {
   const { profile } = useAuth()
   const { tenantAtual } = useTenant()
-  const [activeTab, setActiveTab] = useState('geral')
+  const [activeTab, setActiveTab] = useState(profile?.role === 'admin_grupo' ? 'geral' : 'perfil')
   const [loading, setLoading] = useState(false)
   const [showSuccess, setShowSuccess] = useState('')
 
   const handleSave = () => setLoading(false)
 
   return (
-    <div className="flex h-full">
+    <div className="flex h-full flex-col lg:flex-row">
       <ConfigSidebar activeTab={activeTab} setActiveTab={setActiveTab} />
       
       <main className="flex-1 overflow-y-auto bg-gray-50">
@@ -1685,9 +1204,9 @@ export default function ConfiguracoesConta() {
         {activeTab === 'seguranca' && <SegurancaTab setShowSuccess={setShowSuccess} />}
         {activeTab === 'notificacoes' && <NotificacoesTab setShowSuccess={setShowSuccess} />}
         {activeTab === 'aparencia' && <AparenciaTab setShowSuccess={setShowSuccess} />}
-        {activeTab === 'faturamento' && <FaturamentoTab tenant={tenantAtual} setShowSuccess={setShowSuccess} />}
-        {activeTab === 'usuarios' && <UsuariosTab setShowSuccess={setShowSuccess} />}
-        {activeTab === 'integracoes' && <IntegracoesTab setShowSuccess={setShowSuccess} />}
+        {activeTab === 'faturamento' && <SubscriberPortal />}
+        {activeTab === 'usuarios' && <div className="p-8"><Link className="font-semibold text-blue-700 underline" to="/configuracoes/sistema?aba=usuarios">Gerenciar usuários e permissões da empresa</Link></div>}
+        {activeTab === 'integracoes' && <div className="p-8"><Link className="font-semibold text-blue-700 underline" to="/configuracoes/integracao">Configurar integrações da empresa</Link></div>}
       </main>
 
       {showSuccess && <SuccessAlert message={showSuccess} onClose={() => setShowSuccess('')} />}

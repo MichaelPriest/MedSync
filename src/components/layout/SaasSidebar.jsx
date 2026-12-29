@@ -25,6 +25,8 @@ import MedSyncSidebarIcon from './MedSyncSidebarIcons'
 
 const platformItems = [
   { href: '/dashboard-saas', label: 'Dashboard', icon: LayoutDashboard },
+  { href: '/saas/atendimento', label: 'Atendimento', icon: HelpCircle },
+  { href: '/saas/vinculos', label: 'Vínculos', icon: Users },
   { href: '/tenants', label: 'Empresas', icon: Building2 },
   { href: '/assinaturas', label: 'Assinaturas', icon: CreditCard },
   { href: '/faturamento', label: 'Faturamento', icon: TrendingUp },
@@ -58,12 +60,13 @@ export default function SaasSidebar() {
   const menuItems = useMemo(() => {
     if (!isPlatformAdmin) {
       return [
+        ...(profile?.role === 'admin_grupo' ? [{ href: '/assinante', label: 'Portal do assinante', icon: CreditCard }] : []),
         { href: '/configuracoes/conta', label: 'Minha Conta', icon: Settings },
         { href: '/dashboard', label: 'Voltar ao Sistema', icon: ArrowLeft }
       ]
     }
     return [...platformItems, { href: '/configuracoes/conta', label: 'Minha Conta', icon: Settings }]
-  }, [isPlatformAdmin])
+  }, [isPlatformAdmin, profile?.role])
 
   return (
     <aside className={`bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 text-white flex flex-col transition-all duration-300 shadow-2xl ${collapsed ? 'w-20' : 'w-72'}`}>
