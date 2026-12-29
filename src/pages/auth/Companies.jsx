@@ -1,3 +1,4 @@
+import Swal from 'sweetalert2'
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { Building2, ChevronRight } from 'lucide-react'
@@ -80,10 +81,16 @@ export function CompanyAdmin() {
     const form = event.currentTarget
     const body = Object.fromEntries(new FormData(form))
     const nome = tenants.find(t => t.id === body.empresa)?.nome
-    if (!window.confirm(`${body.action === 'grant' ? 'Vincular como ' + body.role : 'Desativar acesso'} — ${body.email} em ${nome}?`)) return
+    if (busy) return
     setBusy(true)
     setMessage('')
     try {
+      const confirmation = await Swal.fire({
+        title: 'Confirmar alteração de vínculo?',
+        text: `${body.action === 'grant' ? 'Vincular como ' + body.role : 'Desativar acesso'} — ${body.email} em ${nome}?`,
+        icon: 'warning', showCancelButton: true, confirmButtonText: 'Confirmar', cancelButtonText: 'Cancelar',
+      })
+      if (!confirmation.isConfirmed) return
       const { data, error } = await supabase.functions.invoke('empresas-login', { body })
       if (error || !data?.ok) throw new Error(error?.message || 'Falha ao alterar vínculo.')
       form.reset()

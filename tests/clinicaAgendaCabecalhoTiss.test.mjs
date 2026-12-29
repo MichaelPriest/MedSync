@@ -7,7 +7,7 @@ const migration = read('supabase/migrations/20261119162500_clinica_cabecalho_tis
 const agenda = read('src/pages/app/clinica/AgendaClinica.jsx')
 const editor = read('src/components/clinica/ClinicCustomSessionsEditor.jsx')
 const service = read('src/services/clinicaTissRuntimeService.js')
-const pdf = read('src/services/clinicaTissPrintService.js')
+const pdf = read('src/services/tiss/officialGuideRenderer.js')
 
 test('agenda armazena cabecalho TISS e repassa no check-in por trigger', () => {
   for (const field of ['tiss_indicador_acidente', 'tiss_regime_atendimento', 'tiss_tipo_atendimento', 'tiss_tipo_consulta']) {
@@ -46,8 +46,9 @@ test('agendamentos simples e em lote gravam cabecalho por RPC antes de abrir ate
 })
 
 test('PDF SP-SADT tolera ausencia de autorizacao', () => {
-  assert.match(pdf, /au\?\.respondido_em/)
-  assert.match(pdf, /au\?\.solicitado_em/)
-  assert.match(pdf, /au\?\.validade_senha/)
-  assert.doesNotMatch(pdf, /\bau\.respondido_em/)
+  assert.match(pdf, /au = d\.autorizacao \|\| \{\}/)
+  assert.match(pdf, /au\.resposta\?\.data_autorizacao_informada/)
+  assert.match(pdf, /au\.respondido_em/)
+  assert.match(pdf, /au\.solicitado_em/)
+  assert.match(pdf, /au\.validade_senha/)
 })

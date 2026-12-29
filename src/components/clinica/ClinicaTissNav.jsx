@@ -17,6 +17,7 @@ const links = [
   { to: '/clinica/autorizacoes', label: 'Autorizações', icon: ShieldCheck, feature: 'clinica_autorizacoes' },
   { to: '/clinica/prontuario', label: 'Prontuário', icon: BookOpen, feature: 'clinica_prontuario' },
   { to: '/clinica/faturamento-tiss', label: 'Faturamento', icon: FileText, feature: 'clinica_faturamento_tiss' },
+  { to: '/clinica/modelos-tiss', label: 'Modelos TISS', icon: FileText, feature: 'clinica_faturamento_tiss' },
   { to: '/clinica/lotes-tiss', label: 'Lotes TISS', icon: Layers3, feature: 'clinica_lotes_tiss' },
   { to: '/clinica/glosas-recursos', label: 'Glosas e recursos', icon: FileWarning, feature: 'clinica_faturamento_tiss' },
   { to: '/clinica/financeiro', label: 'Financeiro', icon: WalletCards, feature: 'clinica_faturamento_tiss' },

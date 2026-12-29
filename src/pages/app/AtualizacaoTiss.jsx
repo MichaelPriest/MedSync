@@ -294,6 +294,7 @@ export default function AtualizacaoTiss() {
               <h1 className="mt-2 text-2xl font-bold flex items-center gap-2"><AtualizacaoTissIcon className="h-7 w-7 shrink-0 text-blue-700 dark:text-blue-300"/>Atualização via Webservice</h1>
               <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-300">Solicite diretamente à operadora demonstrativos e status. O MedSync preserva o XML retornado e somente atualiza guias, glosas, pagamentos ou recursos quando a resposta da operadora contém evidência compatível.</p>
             </div>
+            <Link to="/integracoes/tiss/modelos?modelo=pagamento" className="rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-medium hover:bg-white/20">Modelos oficiais TISS</Link>
             <Link to="/integracoes/tiss/retornos" className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-medium hover:bg-white/20"><Inbox className="h-4 w-4" /> Caixa de Retornos TISS</Link>
           </div>
         </div>
