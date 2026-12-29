@@ -1834,7 +1834,7 @@ export default function ConfiguracoesSistema() {
   const { profile, refreshProfile } = useAuth()
   const { tenantAtual } = useTenant()
   const navigate = useNavigate()
-  const [activeTab, setActiveTab] = useState('empresa')
+  const [activeTab, setActiveTab] = useState(() => new URLSearchParams(window.location.search).get('aba') === 'usuarios' ? 'usuarios' : 'empresa')
   const [loading, _setLoading] = useState(false)
   const [showSuccess, setShowSuccess] = useState('')
 
