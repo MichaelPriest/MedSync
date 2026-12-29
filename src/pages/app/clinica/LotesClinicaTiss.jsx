@@ -642,7 +642,11 @@ export default function LotesClinicaTiss() {
     const url = URL.createObjectURL(blob)
     const anchor = document.createElement('a')
     anchor.href = url
-    anchor.download = `TISS_${loteSelecionado.numero_lote}_v${loteSelecionado.versao_tiss}.xml`
+    const safeName = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '')
+    const generatedDate = new Date(loteSelecionado.xml_gerado_em || loteSelecionado.metadata?.xml_tiss?.gerado_em || loteSelecionado.updated_at)
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(generatedDate).map(p => [p.type, p.value]))
+    const fallbackName = [safeName(loteSelecionado.numero_lote), safeName(loteSelecionado.convenios?.nome || 'CONVENIO'), safeName(loteSelecionado.unidades?.nome || (unidadeAtual?.id === loteSelecionado.unidade_id ? unidadeAtual?.nome : '') || 'UNIDADE'), parts.day + parts.month + parts.year, parts.hour + parts.minute + parts.second].join('_') + '.xml'
+    anchor.download = loteSelecionado.metadata?.xml_tiss?.nome_arquivo || fallbackName
     document.body.appendChild(anchor)
     anchor.click()
     anchor.remove()
