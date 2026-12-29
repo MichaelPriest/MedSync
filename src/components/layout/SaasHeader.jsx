@@ -164,6 +164,8 @@ export default function SaasHeader({ onMenuClick }) {
                       <Settings className="w-4 h-4 text-gray-500" />
                       {isPlatformAdmin ? 'Painel SaaS' : 'Voltar ao sistema'}
                     </button>
+                    {isPlatformAdmin && <button type="button" className="w-full px-4 py-3 text-left text-sm hover:bg-sky-50"
+                      onClick={() => { setShowUserMenu(false); navigate('/saas/vinculos') }}>Vínculos de empresas</button>}
                     <button
                       type="button"
                       onClick={() => { navigate('/ajuda'); setShowUserMenu(false) }}

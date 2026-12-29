@@ -11,7 +11,7 @@ if (!supabaseUrl || !supabaseAnonKey) {
 }
 
 // Configuração com opções adicionais
-export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+export const primaryClient = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
     persistSession: true,
     autoRefreshToken: true,
@@ -21,6 +21,75 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     schema: 'public'
   }
 })
+
+const scopeKey = 'medsync.company.session'
+const active = sessionStorage.getItem(scopeKey)
+const loginUrl = import.meta.env.VITE_CLINICA_PREVIEW === 'true' ? '#/login' : '/login'
+function companyClient(key) {
+  return createClient(supabaseUrl, supabaseAnonKey, {
+    auth: { storageKey: key, storage: sessionStorage, detectSessionInUrl: false }
+  })
+}
+export const supabase = active ? companyClient(active) : primaryClient
+
+function resetCompany() {
+  sessionStorage.removeItem(scopeKey)
+  if (active) sessionStorage.removeItem(active)
+  for (const key of ['user_profile', 'unidadeAtual', 'tenant_selecionado', 'tenant_logo']) localStorage.removeItem(key)
+}
+
+if (active) {
+  primaryClient.auth.onAuthStateChange((event, session) => {
+    if (event === 'SIGNED_OUT' || !session || !active.startsWith('ms-' + session.user.id + ':')) {
+      resetCompany()
+      window.location.replace(loginUrl)
+      if (loginUrl.startsWith('#')) window.location.reload()
+    }
+  })
+}
+
+export async function validateCompanySession(user) {
+  if (!active) return !user?.app_metadata?.medsync_owner
+  if (!user?.app_metadata?.medsync_owner) return false
+  const { data, error } = await primaryClient.rpc('minhas_empresas_medsync')
+  return !error && data?.some(row => row.perfil === user.id && !row.principal)
+}
+
+export async function leaveCompany() {
+  if (!active) return
+  resetCompany()
+  try { await primaryClient.auth.signOut({ scope: 'local' }) }
+  finally {
+    window.location.replace(loginUrl)
+    if (loginUrl.startsWith('#')) window.location.reload()
+  }
+}
+
+export async function openCompany(choice) {
+  const { data: { user }, error } = await primaryClient.auth.getUser()
+  if (error || !user) throw new Error('Entre novamente na conta principal.')
+  let nextKey
+  if (!choice.principal) {
+    const { data, error: denied } = await primaryClient.functions.invoke('empresas-login', {
+      body: { action: 'select', empresa: choice.empresa }
+    })
+    if (denied || !data?.access_token) throw new Error('Não foi possível abrir esta empresa.')
+    nextKey = 'ms-' + user.id + ':' + crypto.randomUUID()
+    const next = companyClient(nextKey)
+    const result = await next.auth.setSession(data)
+    if (result.error || result.data.user?.id !== choice.perfil || result.data.user?.app_metadata?.medsync_owner !== user.id) {
+      await next.auth.signOut({ scope: 'local' })
+      throw new Error('Não foi possível validar o vínculo.')
+    }
+  } else if (choice.perfil !== user.id) throw new Error('Conta principal alterada.')
+  if (active) await supabase.auth.signOut({ scope: 'local' })
+  resetCompany()
+  if (nextKey) sessionStorage.setItem(scopeKey, nextKey)
+  if (import.meta.env.VITE_CLINICA_PREVIEW === 'true') {
+    window.location.hash = '/dashboard'
+    window.location.reload()
+  } else window.location.replace('/dashboard')
+}
 
 const PRIVATE_ATTACHMENT_SCHEME = 'medsync-private://anexos/'
 const ATTACHMENT_STORAGE_MARKERS = [

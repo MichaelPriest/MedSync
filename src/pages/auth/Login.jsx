@@ -38,7 +38,7 @@ export default function Login() {
   const redirecionarPorTipoUsuario = useCallback(() => {
     if (!profile || (profile.tenant_id && !tenantAtual) || platformAccessLoading) return
     if (saas && !isPlatformAdmin) return
-    navigate(saas ? '/dashboard-saas' : '/dashboard', { replace: true })
+    navigate(saas ? '/dashboard-saas' : '/escolher-empresa', { replace: true })
   }, [navigate, saas, profile, tenantAtual, isPlatformAdmin, platformAccessLoading])
 
   useEffect(() => {
