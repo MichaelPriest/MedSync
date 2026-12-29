@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { Building2, ChevronRight } from 'lucide-react'
+import { eligibleCompanies, companyDestination } from '../../utils/accessArea'
 import { useAuth } from '../../contexts/AuthContext'
 import { primaryClient, openCompany, supabase } from '../../lib/supabase/client'
 
@@ -9,34 +10,40 @@ export function CompanyPicker() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const switching = params.has('trocar')
+  const subscriber = params.get('acesso') === 'assinante'
+  const destination = companyDestination(subscriber)
   const [rows, setRows] = useState([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     let live = true
+    setRows([])
+    setError('')
     primaryClient.rpc('minhas_empresas_medsync').then(({ data, error }) => {
       if (!live) return
       if (error || !data?.length) return setError('Não foi possível confirmar suas empresas. Verifique seu acesso.')
-      if (!switching && data.length === 1 && data[0].perfil === user.id) {
-        navigate('/dashboard', { replace: true })
-      } else setRows(data)
+      const eligible = eligibleCompanies(data, subscriber)
+      if (!eligible.length) return setError('Sua conta não administra nenhuma empresa com acesso ao portal do assinante.')
+      if (!switching && eligible.length === 1 && eligible[0].perfil === user.id) {
+        navigate(destination, { replace: true })
+      } else setRows(eligible)
     })
     return () => { live = false }
-  }, [navigate, switching, user.id])
+  }, [navigate, switching, subscriber, destination, user.id])
 
   async function choose(row) {
-    if (row.perfil === user.id) return navigate('/dashboard', { replace: true })
+    if (row.perfil === user.id) return navigate(destination, { replace: true })
     setBusy(true)
     setError('')
-    try { await openCompany(row) }
+    try { await openCompany(row, destination) }
     catch (err) { setError(err.message); setBusy(false) }
   }
 
   return (
     <main className="grid min-h-screen place-items-center bg-slate-100 p-4">
       <section className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-lg">
-        <p className="font-bold text-blue-700">MedSync</p>
+        <p className="font-bold text-blue-700">{subscriber ? 'MedSync · Portal do assinante' : 'MedSync'}</p>
         <h1 className="my-4 text-2xl font-bold text-slate-900">{switching ? 'Trocar empresa' : 'Escolha uma empresa'}</h1>
         {error && <p role="alert" className="my-4 text-red-700">{error} <button className="underline" onClick={() => window.location.reload()}>Tentar novamente</button></p>}
         {!error && !rows.length && <p role="status">Consultando empresas…</p>}
@@ -45,12 +52,13 @@ export function CompanyPicker() {
             className="mb-3 flex w-full items-center gap-3 rounded-xl border p-4 text-left hover:border-sky-500 disabled:opacity-50">
             <Building2 className="shrink-0 text-blue-600" />
             <span className="min-w-0 flex-1 break-words font-semibold">{row.nome}
-              <span className="block text-sm font-normal text-slate-600">{row.papel.replaceAll('_', ' ')}{row.perfil === user.id && switching ? ' · Atual' : ''}</span>
+              <span className="block text-sm font-normal text-slate-600">{(row.papel || 'usuario').replaceAll('_', ' ')}{row.perfil === user.id && switching ? ' · Atual' : ''}</span>
             </span>
             <ChevronRight className="shrink-0" />
           </button>
         ))}
         {busy && <p role="status">Abrindo empresa…</p>}
+        {subscriber && <Link className="block mt-4 text-sm font-semibold text-blue-700" to="/escolher-empresa?trocar=1">Acessar o sistema</Link>}
         <button disabled={busy} className="mt-4 text-sm text-blue-700" onClick={() => void logout()}>Sair da conta</button>
       </section>
     </main>
