@@ -512,7 +512,10 @@ export default function AppHeader() {
                   </>
                 )}
                 
-                {/* Opções comuns */}
+                <button type="button" className="flex w-full items-center gap-3 px-4 py-3 text-sm text-slate-700 hover:bg-sky-50"
+                  onClick={() => { setShowUserMenu(false); navigate('/escolher-empresa?trocar=1') }}>
+                  <Building2 className="h-4 w-4" /> Trocar empresa
+                </button>
                 {hasFeature('notificacoes') && (
                   <button 
                     onClick={() => { navigate('/notificacoes'); setShowUserMenu(false) }}
