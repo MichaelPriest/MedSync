@@ -19,7 +19,7 @@ import {
   Users,
   ShieldCheck
 } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
 import MedSyncSidebarIcon from './MedSyncSidebarIcons'
 
@@ -57,16 +57,7 @@ export default function SaasSidebar() {
     localStorage.setItem('saas_sidebar_collapsed', String(next))
   }
 
-  const menuItems = useMemo(() => {
-    if (!isPlatformAdmin) {
-      return [
-        ...(profile?.role === 'admin_grupo' ? [{ href: '/assinante', label: 'Portal do assinante', icon: CreditCard }] : []),
-        { href: '/configuracoes/conta', label: 'Minha Conta', icon: Settings },
-        { href: '/dashboard', label: 'Voltar ao Sistema', icon: ArrowLeft }
-      ]
-    }
-    return [...platformItems, { href: '/configuracoes/conta', label: 'Minha Conta', icon: Settings }]
-  }, [isPlatformAdmin, profile?.role])
+  const menuItems = [...platformItems, { href: '/saas/minha-conta', label: 'Minha conta', icon: Settings }, { href: '/dashboard', label: 'Voltar ao sistema', icon: ArrowLeft }]
 
   return (
     <aside className={`bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 text-white flex flex-col transition-all duration-300 shadow-2xl ${collapsed ? 'w-20' : 'w-72'}`}>
@@ -80,7 +71,7 @@ export default function SaasSidebar() {
               <span className="font-bold text-xl bg-gradient-to-r from-white to-gray-300 bg-clip-text text-transparent">MedSync</span>
               <div className="flex items-center gap-2 mt-0.5">
                 <span className="text-xs text-blue-400">●</span>
-                <span className="text-xs text-gray-400">{isPlatformAdmin ? 'Administração SaaS' : 'Configurações da Conta'}</span>
+                <span className="text-xs text-gray-400">Administração SaaS</span>
               </div>
             </div>
           )}
@@ -110,7 +101,7 @@ export default function SaasSidebar() {
       <div className="p-4 border-t border-gray-700/50 space-y-2">
         {profile && (
           <NavLink
-            to="/configuracoes/conta"
+            to="/saas/minha-conta"
             className={`flex items-center ${collapsed ? 'justify-center' : 'gap-3'} rounded-xl px-3 py-2 text-gray-300 transition hover:bg-gray-700/50 hover:text-white`}
             title={profile.nome_completo || profile.nome || 'Minha Conta'}
           >
