@@ -2,7 +2,7 @@ import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import { composeOfficialPdf, downloadOfficialPdf, officialPdfUrl } from './tiss/officialVectorPdf.js'
 import { supabase } from '../lib/supabase/client'
-import { renderOfficialConsulta, renderOfficialSadt, renderOfficialOutrasDespesas, renderOfficialHonorario } from './tiss/officialGuideRenderer.js'
+import { renderOfficialConsulta, renderOfficialSadt, renderOfficialOutrasDespesas, renderOfficialHonorario, officialGuideOrientation } from './tiss/officialGuideRenderer.js'
 
 const clean = (value) => String(value ?? '').trim()
 const money = (value) => Number(value || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -157,7 +157,7 @@ export async function gerarGuiasLoteTissPdfClinica({
     )
   )
 
-  const orientacaoInicial = 'landscape'
+  const orientacaoInicial = officialGuideOrientation(dadosGuias[0].guia.tipo_guia)
   const doc = new jsPDF({ orientation: orientacaoInicial, unit: 'mm', format: 'a4' })
   doc.setProperties({
     title: `Lote TISS ${clean(numeroLote) || loteId} - Guias para impressão`,
@@ -173,7 +173,7 @@ export async function gerarGuiasLoteTissPdfClinica({
       throw new Error(`Tipo de guia sem layout de impressão: ${tipo || 'não informado'}.`)
     }
 
-    const orientacao = 'landscape'
+    const orientacao = officialGuideOrientation(tipo)
     if (tipo !== 'SP_SADT' && dados.itens.some(item => item.tipo_lancamento === 'outra_despesa')) {
       throw new Error('Anexo de outras despesas exige guia SP/SADT.')
     }
@@ -243,7 +243,7 @@ export async function gerarGuiasLoteTissPdfClinica({
 
 export async function gerarGuiaTissPdfClinica({ tenantId, guiaId, modo = 'imprimir', janela = null }) {
   const dados = await carregarGuiaImpressaoClinica({ tenantId, guiaId })
-  const orientation = 'landscape'
+  const orientation = officialGuideOrientation(dados.guia.tipo_guia)
   const doc = new jsPDF({ orientation, unit: 'mm', format: 'a4' })
   doc.setProperties({
     title: `Guia TISS ${clean(dados.guia.numero_guia_prestador) || dados.guia.id}`,

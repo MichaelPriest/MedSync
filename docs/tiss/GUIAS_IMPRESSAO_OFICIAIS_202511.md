@@ -4,8 +4,7 @@ Origem: Padrão TISS, Componente de Conteúdo e Estrutura, edição novembro/202
 seção de representação gráfica, PDF fornecido pelo responsável do sistema (541
 páginas). SHA-256 do documento: `d96ab600aa82e936738b81d18381305bde79b0aa5ede285b5b1cd6376c213d9a`.
 
-As matrizes foram extraídas diretamente das páginas indicadas, em A4, preservando a orientação de cada página,
-240 dpi, escala de cinza. Apenas o número ilustrativo (quando existente) e a
+As matrizes foram extraídas diretamente das páginas indicadas, em A4. As prévias são em 240 dpi, escala de cinza. A orientação original é mantida, exceto consulta e honorários, ajustados para retrato. Apenas o número ilustrativo (quando existente) e a
 legenda de logotipo foram removidos; o desenho, as bordas, as posições dos
 campos, a numeração e os textos da ANS são preservados. O PDF final incorpora os operadores gráficos e fontes originais das 14 páginas
 vetoriais como formulário PDF, por trás dos dados (também vetoriais). Não
@@ -46,8 +45,9 @@ em branco ou preenchê-lo com dados digitados e folhas adicionais, ou selecionar
 valores de um XML local pelo caminho completo. O usuário posiciona e revisa
 cada campo. O preenchimento automático específico desses 14 ainda depende de
 mapeamento dos respectivos fluxos e homologação. Não há persistência de dados
-na central, nem transmissão ao convênio. As guias de prorrogação e solicitação
-de internação preservam a orientação retrato; as demais a paisagem.
+na central, nem transmissão ao convênio. As guias de prorrogação e solicitação de internação preservam a orientação
+retrato original; consulta e honorários também são impressas em retrato por
+solicitação do responsável. As demais mantêm paisagem.
 
 | Modelo | Página PDF |
 |---|---:|
@@ -94,3 +94,13 @@ gerados pelo jsPDF. Não há fallback silencioso de vetor para PNG. As páginas
 (solicitação de internação) são digitalizações no original e precisam de
 redesenho e conferência manual para se tornarem vetoriais. A central informa
 claramente essa condição.
+
+## Consulta e honorários em A4 retrato
+
+Por solicitação do responsável, consulta e honorários individuais usam folha
+A4 retrato na central, impressão individual e lote misto. A edição de referência
+contém esses dois desenhos em páginas paisagem. Recortam-se somente as margens
+brancas e posiciona-se o formulário na parte superior da folha retrato, com
+escala uniforme e sem rotação ou deformação. A transformação dos campos
+preenchidos usa a mesma geometria da matriz; continuações preservam a orientação.
+Os outros modelos não foram alterados.

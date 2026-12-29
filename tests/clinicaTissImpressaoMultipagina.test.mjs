@@ -6,7 +6,7 @@ import { composeOfficialPdf } from '../src/services/tiss/officialVectorPdf.js'
 import { OFFICIAL_GUIDE_LAYOUTS as layouts } from '../src/services/tiss/officialGuideLayouts.js'
 import {
   paginateOfficialProcedures, renderOfficialConsulta, renderOfficialSadt,
-  renderOfficialHonorario, renderOfficialOutrasDespesas,
+  renderOfficialHonorario, renderOfficialOutrasDespesas, officialGuideOrientation,
 } from '../src/services/tiss/officialGuideRenderer.js'
 
 const source = readFileSync(new URL('../src/services/clinicaTissPrintService.js', import.meta.url), 'utf8')
@@ -98,18 +98,21 @@ test('campos mantêm dados ausentes em branco, sem alterar fonte e dentro do pap
     assert.ok(item.x >= 0 && item.x <= 297)
     assert.ok(item.y >= 0 && item.y <= 210)
   }
-  assert.match(source, /const orientation = 'landscape'/)
-  assert.match(source, /const orientacaoInicial = 'landscape'/)
+  assert.match(source, /const orientation = officialGuideOrientation\(dados.guia.tipo_guia\)/)
+  assert.match(source, /const orientacaoInicial = officialGuideOrientation\(dadosGuias\[0\]\.guia.tipo_guia\)/)
+  assert.equal(officialGuideOrientation('CONSULTA'), 'portrait')
+  assert.equal(officialGuideOrientation('HONORARIO_INDIVIDUAL'), 'portrait')
+  assert.equal(officialGuideOrientation('SP_SADT'), 'landscape')
   assert.match(source, /stampPageNumbers\(doc, dados\)/)
 })
 
-test('PDF real jsPDF abre todas as matrizes, em formato A4 paisagem', async () => {
-  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true })
+test('PDF real jsPDF combina matrizes A4 retrato e paisagem', async () => {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true })
   const d = sample(1, 'CONSULTA')
   await renderOfficialConsulta(doc, d, options)
   doc.addPage('a4', 'landscape')
   await renderOfficialSadt(doc, sample(4), options)
-  doc.addPage('a4', 'landscape')
+  doc.addPage('a4', 'portrait')
   await renderOfficialHonorario(doc, sample(4, 'HONORARIO_INDIVIDUAL'), options)
   const expenses = sample(3)
   expenses.itens = expenses.itens.map(i => ({
@@ -123,13 +126,29 @@ test('PDF real jsPDF abre todas as matrizes, em formato A4 paisagem', async () =
   assert.equal(new TextDecoder().decode(bytes.slice(0, 5)), '%PDF-')
   for (let index = 1; index <= 4; index += 1) {
     doc.setPage(index)
-    assert.ok(Math.abs(doc.internal.pageSize.getWidth() - 297) < 0.1)
-    assert.ok(Math.abs(doc.internal.pageSize.getHeight() - 210) < 0.1)
+    const portrait = index === 1 || index === 3
+    assert.ok(Math.abs(doc.internal.pageSize.getWidth() - (portrait ? 210 : 297)) < 0.1)
+    assert.ok(Math.abs(doc.internal.pageSize.getHeight() - (portrait ? 297 : 210)) < 0.1)
   }
   if (process.env.TISS_SAMPLE_PDF) {
     for (let index = 1; index <= 4; index += 1) {
-      doc.setPage(index); doc.setFontSize(6); doc.text('EXEMPLO - DADOS FICTÍCIOS', 8, 208)
+      doc.setPage(index); doc.setFontSize(6); doc.text('EXEMPLO - DADOS FICTÍCIOS', 8, doc.internal.pageSize.getHeight() - 5)
     }
     writeFileSync(process.env.TISS_SAMPLE_PDF, await composeOfficialPdf(doc, vectorAsset))
   }
+})
+
+test('continuações de consulta e honorários permanecem retrato no lote misto', async () => {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
+  await renderOfficialConsulta(doc, sample(2, 'CONSULTA'), options)
+  doc.addPage('a4', 'landscape')
+  await renderOfficialSadt(doc, sample(4), options)
+  doc.addPage('a4', 'portrait')
+  await renderOfficialHonorario(doc, sample(11, 'HONORARIO_INDIVIDUAL'), options)
+  assert.equal(doc.getNumberOfPages(), 6)
+  for (let i = 1; i <= 6; i++) {
+    doc.setPage(i)
+    assert.equal(doc.internal.pageSize.getWidth() < doc.internal.pageSize.getHeight(), i !== 3)
+  }
+  await composeOfficialPdf(doc, vectorAsset)
 })

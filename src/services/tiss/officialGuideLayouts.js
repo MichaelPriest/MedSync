@@ -1,3 +1,5 @@
+import { OFFICIAL_PORTRAIT_GEOMETRY } from './officialPortraitGeometry.js'
+
 // Coordenadas em pontos PDF, extraídas das páginas oficiais ANS 2025-11.
 export const OFFICIAL_GUIDE_LAYOUTS = {
   "consulta": {
@@ -228,4 +230,28 @@ export const OFFICIAL_GUIDE_LAYOUTS = {
       {"x":67.92,"w":689.29,"y":523.5,"cells":null},
     ],
   },
+}
+
+// O recorte oficial e a camada de dados recebem a mesma transformação
+// uniforme: nenhuma coluna, célula ou linha muda de proporção.
+function transformField(value, geometry) {
+  if (Array.isArray(value)) return value.map(item => transformField(item, geometry))
+  if (!value || typeof value !== 'object') return value
+  const { scale, dx, dy } = geometry
+  if ('x' in value && 'y' in value && 'w' in value) {
+    return { ...value, x: value.x * scale + dx, y: value.y * scale + dy,
+      w: value.w * scale, scale,
+      ...(value.cells ? { cells: value.cells.map(x => x * scale + dx) } : {}) }
+  }
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, transformField(item, geometry)]))
+}
+for (const [id, geometry] of Object.entries(OFFICIAL_PORTRAIT_GEOMETRY)) {
+  const original = OFFICIAL_GUIDE_LAYOUTS[id]
+  const { scale, dx, dy } = geometry
+  const [x, y, w, h] = original.logo
+  OFFICIAL_GUIDE_LAYOUTS[id] = {
+    ...transformField(original, geometry),
+    logo: [x * scale + dx, y * scale + dy, w * scale, h * scale],
+    orientation: 'portrait', scale,
+  }
 }

@@ -63,7 +63,8 @@ function write(doc, field, value, { numeric = false, size = 7 } = {}) {
   const text = clean(value).replace(/\s+/g, ' ')
   doc.setTextColor(0)
   doc.setFont('helvetica', field.bold ? 'bold' : 'normal')
-  size = field.size || size
+  const scale = field.scale || 1
+  size = (field.size || size) * scale
   const cells = field.cells
   if (cells?.length) {
     const digits = numeric ? text.replace(/[.,:/\s]/g, '') : (/^\d{2}\/\d{2}\/\d{4}$|^\d{2}:\d{2}$/.test(text) ? text.replace(/[/ :]/g, '') : text)
@@ -76,7 +77,7 @@ function write(doc, field, value, { numeric = false, size = 7 } = {}) {
       return
     }
   }
-  const safe = fit(doc, text, field.w, size, 4)
+  const safe = fit(doc, text, field.w, size, 4 * scale)
   if ((cells || field.bold) && safe !== text) throw new Error('O valor excede o espaço do campo oficial TISS. Confira o cadastro.')
   if (safe) doc.text(safe, pt(field.x), pt(field.y))
 }
@@ -93,8 +94,9 @@ function printObservation(doc, lines, value, size = 6.5) {
   for (const field of lines || []) {
     if (!remaining) break
     doc.setFont('helvetica', 'normal')
-    doc.setFontSize(size)
-    const portion = fit(doc, remaining, field.w, size, size)
+    const fontSize = size * (field.scale || 1)
+    doc.setFontSize(fontSize)
+    const portion = fit(doc, remaining, field.w, fontSize, fontSize)
     if (!portion) break
     doc.text(portion, pt(field.x), pt(field.y))
     remaining = remaining.slice(portion.length).trimStart()
@@ -113,7 +115,7 @@ async function background(doc, layout, d, options) {
       return
     } catch { /* nome da operadora é a alternativa */ }
   }
-  write(doc, { x, y: y + Math.min(h - 2, 10), w }, d.convenio?.nome, { size: 8 })
+  write(doc, { x, y: y + Math.min(h - 2, 10 * (layout.scale || 1)), w, scale: layout.scale }, d.convenio?.nome, { size: 8 })
 }
 function totals(items) {
   const out = { procedimentos: 0, taxas: 0, materiais: 0, opme: 0, medicamentos: 0, gases: 0, diarias: 0, geral: 0 }
@@ -170,13 +172,15 @@ export function paginateOfficialProcedures(items, executor, itemLimit, executorL
   return pages
 }
 
+export const officialGuideOrientation = tipo => ['CONSULTA', 'HONORARIO_INDIVIDUAL'].includes(tipo) ? 'portrait' : 'landscape'
+
 export async function renderOfficialConsulta(doc, d, options = {}) {
   const l = OFFICIAL_GUIDE_LAYOUTS.consulta
   const a = d.atendimento || {}, b = d.beneficiario || {}, p = d.paciente || {}, pr = d.profissional || {}
   const items = procedureItems(d)
   if (!items.length) items.push({})
   for (const [index, item] of items.entries()) {
-    if (index) doc.addPage('a4', 'landscape')
+    if (index) doc.addPage('a4', 'portrait')
     await background(doc, l, d, options)
     fill(doc, l, {
       1: ans(d), 2: d.guia.numero_guia_prestador, 3: operatorGuide(d),
@@ -234,7 +238,7 @@ export async function renderOfficialHonorario(doc, d, options = {}) {
   const proc = procedureItems(d)
   const pages = paginateOfficialProcedures(proc, item => getExecutor(d, item), l.executed.length, l.professionals.length)
   for (const [page, entries] of pages.entries()) {
-    if (page) doc.addPage('a4', 'landscape')
+    if (page) doc.addPage('a4', 'portrait')
     await background(doc, l, d, options)
     fill(doc, l, {
       1: ans(d), 2: d.guia.numero_guia_prestador, 3: g.numeroGuiaSolicitacaoInternacao, 4: password(d), 5: operatorGuide(d),

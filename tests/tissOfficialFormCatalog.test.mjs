@@ -9,10 +9,10 @@ import { OFFICIAL_FORMS, officialForm, renderOfficialForm, fitOfficialText, xmlL
 const pdf = form => new jsPDF({ orientation: form.portrait ? 'portrait' : 'landscape', unit: 'pt', format: [form.width, form.height] })
 const loadVector = async id => new Uint8Array(await readFile(new URL('../public/tiss/oficial-202511/' + id + '.pdf', import.meta.url)))
 const load = async f => new Uint8Array(await readFile(new URL('../public/tiss/oficial-202511/' + f.asset, import.meta.url)))
-test('18 official forms, 2 portrait and 4 automatic', async () => {
+test('18 official forms, 4 portrait and 4 automatic', async () => {
   assert.equal(OFFICIAL_FORMS.length, 18)
   assert.equal(new Set(OFFICIAL_FORMS.map(f => f.page)).size, 18)
-  assert.equal(OFFICIAL_FORMS.filter(f => f.portrait).length, 2)
+  assert.equal(OFFICIAL_FORMS.filter(f => f.portrait).length, 4)
   assert.equal(OFFICIAL_FORMS.filter(f => f.automatic).length, 4)
   assert.equal(OFFICIAL_FORMS.filter(f => f.vector).length, 14)
   assert.ok(OFFICIAL_FORMS.filter(f => f.automatic).every(f => f.vector))

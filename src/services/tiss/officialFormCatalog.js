@@ -1,8 +1,8 @@
 import { hasOfficialVector, markOfficialVectorPage } from './officialVectorPdf.js'
 const entries = [
-  ['consulta', 'Guia de consulta', 469, true],
+  ['consulta', 'Guia de consulta', 469, true, true],
   ['sp-sadt', 'Guia SP/SADT', 520, true],
-  ['honorarios', 'Guia de honorário individual', 474, true],
+  ['honorarios', 'Guia de honorário individual', 474, true, true],
   ['outras-despesas', 'Anexo de outras despesas', 409, true],
   ['opme', 'Anexo de solicitação de OPME', 414],
   ['quimioterapia', 'Anexo de solicitação de quimioterapia', 419],
