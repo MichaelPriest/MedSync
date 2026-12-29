@@ -1,3 +1,4 @@
+import BackButton from './BackButton'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
@@ -58,6 +59,7 @@ export default function SaasHeader({ onMenuClick }) {
       <div className="px-4 lg:px-8 py-4">
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-4 min-w-0">
+            <BackButton home={isPlatformAdmin ? "/dashboard-saas" : "/dashboard"} />
             {onMenuClick && (
               <button
                 type="button"

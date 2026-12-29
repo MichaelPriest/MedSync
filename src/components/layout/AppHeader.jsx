@@ -1,3 +1,4 @@
+import BackButton from './BackButton'
 import { useLocation, useNavigate } from 'react-router-dom'
 import MedSyncSidebarIcon from './MedSyncSidebarIcons'
 import { useAuth } from '../../contexts/AuthContext'
@@ -192,8 +193,9 @@ export default function AppHeader() {
   return (
     <header className={`sticky top-0 z-40 border-b backdrop-blur-xl ${isClinicRoute ? "h-[72px] border-slate-200/80 bg-white px-5 py-0 shadow-[0_4px_24px_rgba(15,23,42,0.03)] lg:px-6" : "border-gray-100 bg-white/80 px-4 py-3 shadow-sm lg:px-6"}`}>
       <div className={`flex items-center justify-between ${isClinicRoute ? 'h-full' : ''}`}>
+        <BackButton />
         {isClinicRoute ? (
-          <div className="relative w-full max-w-[720px]">
+          <div className="relative min-w-0 w-full max-w-[720px]">
             <div className={`flex h-10 items-center gap-3 rounded-xl border bg-[#f7faff] px-3 shadow-inner shadow-slate-100/60 transition ${clinicSearchOpen ? 'border-blue-300 bg-white ring-4 ring-blue-50' : 'border-slate-200 hover:border-blue-200'}`}>
               <Search className="h-4.5 w-4.5 shrink-0 text-slate-400" />
               <input
