@@ -12,6 +12,7 @@ import { EntitlementsProvider, useEntitlements } from './contexts/EntitlementsCo
 import BackButton from './components/layout/BackButton'
 import AuthLayout from './layouts/AuthLayout'
 import AppLayout from './layouts/AppLayout'
+import SubscriberPortal, { Requests } from './pages/saas/SubscriberPortal'
 import SaasLayout from './layouts/SaasLayout'
 
 import LandingPage from './pages/LandingPage'
@@ -156,6 +157,8 @@ const AppRoutes = () => {
     </Route>
     <Route path="/escolher-empresa" element={<ProtectedRoute><CompanyPicker /></ProtectedRoute>} />
     <Route element={<SaasLayout />}>
+      <Route path="/assinante" element={<ProtectedRoute requiredRoles={ADMIN_ROLES}><SubscriberPortal /></ProtectedRoute>} />
+      <Route path="/saas/atendimento" element={<ProtectedRoute platformAdminOnly><Requests manager /></ProtectedRoute>} />
       <Route path="/saas/vinculos" element={<ProtectedRoute platformAdminOnly><CompanyAdmin /></ProtectedRoute>} />
       <Route path="/selecionar-tenant" element={<ProtectedRoute platformAdminOnly><SelecionarTenant /></ProtectedRoute>} /><Route path="/configuracoes/conta" element={<ProtectedRoute><ConfiguracoesConta /></ProtectedRoute>} /><Route path="/planos" element={<ProtectedRoute platformAdminOnly><Planos /></ProtectedRoute>} /><Route path="/assinaturas" element={<ProtectedRoute platformAdminOnly><Assinaturas /></ProtectedRoute>} /><Route path="/faturamento" element={<ProtectedRoute platformAdminOnly><Faturamento /></ProtectedRoute>} /><Route path="/tenants" element={<ProtectedRoute platformAdminOnly><Tenants /></ProtectedRoute>} /><Route path="/dashboard-saas" element={<ProtectedRoute platformAdminOnly><DashboardSaaS /></ProtectedRoute>} /><Route path="/relatorios-saas" element={<ProtectedRoute platformAdminOnly><RelatoriosSaaS /></ProtectedRoute>} /><Route path="/saas/funcionalidades" element={<ProtectedRoute platformAdminOnly><FuncionalidadesSaaS /></ProtectedRoute>} /><Route path="/saas/uso" element={<ProtectedRoute platformAdminOnly><UsoLimitesSaaS /></ProtectedRoute>} /><Route path="/saas/billing" element={<ProtectedRoute platformAdminOnly><BillingOperacaoSaaS /></ProtectedRoute>} /><Route path="/saas/leads" element={<ProtectedRoute platformAdminOnly><LeadsSaaS /></ProtectedRoute>} /><Route path="/saas/administradores" element={<ProtectedRoute platformAdminOnly><AdministradoresSaaS /></ProtectedRoute>} /></Route>
     <Route element={<AppLayout />}>
