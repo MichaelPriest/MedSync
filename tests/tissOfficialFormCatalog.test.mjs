@@ -14,8 +14,9 @@ test('18 official forms, 4 portrait and 4 automatic', async () => {
   assert.equal(new Set(OFFICIAL_FORMS.map(f => f.page)).size, 18)
   assert.equal(OFFICIAL_FORMS.filter(f => f.portrait).length, 4)
   assert.equal(OFFICIAL_FORMS.filter(f => f.automatic).length, 4)
-  assert.equal(OFFICIAL_FORMS.filter(f => f.vector).length, 14)
+  assert.equal(OFFICIAL_FORMS.filter(f => f.vector).length, 18)
   assert.ok(OFFICIAL_FORMS.filter(f => f.automatic).every(f => f.vector))
+  assert.equal(OFFICIAL_FORMS.filter(f => f.traced).length, 4)
   for (const form of OFFICIAL_FORMS) {
     const bytes = await load(form)
     const view = new DataView(bytes.buffer, bytes.byteOffset)
@@ -23,7 +24,7 @@ test('18 official forms, 4 portrait and 4 automatic', async () => {
     const ratio = view.getUint32(16) / view.getUint32(20)
     assert.ok(Math.abs(ratio - form.width / form.height) < .002, form.id)
     const doc = pdf(form)
-    await renderOfficialForm(doc, form, [[], [{ x: 10, y: 20, width: 200, size: 7, text: 'EXEMPLO' }]], load)
+    await renderOfficialForm(doc, form, [[], [{ x: 10, y: 20, width: 200, size: 7, text: 'EXEMPLO' }]])
     assert.equal(doc.getNumberOfPages(), 2)
     assert.ok(Math.abs(doc.internal.pageSize.getWidth() - form.width) < .01)
     assert.match(doc.output(), /EXEMPLO/)
@@ -34,8 +35,12 @@ test('18 official forms, 4 portrait and 4 automatic', async () => {
     const resources = final.getPages()[0].node.Resources().lookup(PDFName.of('XObject'))
     assert.ok(resources)
     const xobjects = resources.entries().map(([,ref]) => final.context.lookup(ref))
-    assert.ok(xobjects.some(obj => obj.dict.get(PDFName.of('Subtype')).toString() === (form.vector ? '/Form' : '/Image')))
-    if (form.vector) assert.ok(xobjects.every(obj => obj.dict.get(PDFName.of('Subtype')).toString() !== '/Image'))
+    assert.ok(xobjects.some(obj => obj.dict.get(PDFName.of('Subtype')).toString() === '/Form'))
+    // Inspeciona também objetos indiretos aninhados: nenhum raster em
+    // qualquer uma das folhas ou matrizes, não apenas no primeiro nível.
+    const images = final.context.enumerateIndirectObjects().filter(([, obj]) =>
+      obj.dict?.get(PDFName.of('Subtype'))?.toString() === '/Image')
+    assert.equal(images.length, 0, form.id)
 
   }
 })

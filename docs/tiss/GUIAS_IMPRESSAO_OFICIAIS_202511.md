@@ -9,7 +9,7 @@ legenda de logotipo foram removidos; o desenho, as bordas, as posições dos
 campos, a numeração e os textos da ANS são preservados. O PDF final incorpora os operadores gráficos e fontes originais das 14 páginas
 vetoriais como formulário PDF, por trás dos dados (também vetoriais). Não
 rasteriza as linhas ou textos oficiais. A matriz PNG permanece apenas na
-prévia do editor e no PDF dos quatro originais digitalizados. Logotipos reais
+prévia do editor. As quatro matrizes digitalizadas foram reconstruídas como curvas Bézier, sem incorporar imagem nem substituir texto via OCR. Logotipos reais
 continuam utilizando o arquivo cadastrado.
 Não se utiliza imagem de paciente nem se incorporam dados de produção no
 repositório.
@@ -91,9 +91,12 @@ fontes incorporadas e subconjuntos de glifos. O motor `officialVectorPdf.js`
 reutiliza cada formulário em lotes e preserva a ação de impressão e os dados
 gerados pelo jsPDF. Não há fallback silencioso de vetor para PNG. As páginas
 419 (quimioterapia), 466 (comprovante presencial), 481 (prorrogação) e 505
-(solicitação de internação) são digitalizações no original e precisam de
-redesenho e conferência manual para se tornarem vetoriais. A central informa
-claramente essa condição.
+(solicitação de internação) são digitalizações no original. A reconstrução
+usa Potrace (curvas Bézier), três camadas de cinza e análise a 432 dpi.
+Os rótulos dessas quatro matrizes são contornos gráficos, não texto selecionável;
+os dados preenchidos continuam texto PDF. A central identifica essa origem.
+A reconstrução é uma aproximação gráfica das digitalizações, não equivalência
+pixel a pixel. A homologação clínica de cada fluxo continua pendente.
 
 ## Consulta e honorários em A4 retrato
 
@@ -104,3 +107,9 @@ brancas e posiciona-se o formulário na parte superior da folha retrato, com
 escala uniforme e sem rotação ou deformação. A transformação dos campos
 preenchidos usa a mesma geometria da matriz; continuações preservam a orientação.
 Os outros modelos não foram alterados.
+
+A geração das matrizes digitalizadas usa `scripts/tiss_trace_scan.py` com
+PyMuPDF, NumPy, SciPy, ReportLab e libpotrace (somente ambiente de geração).
+O aplicativo usa os PDFs já gerados e não depende dessas bibliotecas em produção.
+O teste inspeciona todos os objetos indiretos de cada PDF final e rejeita imagens
+nas matrizes. A geração do PDF não tem fallback para PNG.

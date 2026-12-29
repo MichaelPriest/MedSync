@@ -68,7 +68,7 @@ export default function ModelosTiss() {
       <select aria-label="Modelo oficial" className={input + ' max-w-xl'} value={form.id} onChange={e => hasFields ? setNextModel(e.target.value) : changeModel(e.target.value)}>{OFFICIAL_FORMS.map(f => <option key={f.id} value={f.id}>{f.title} (p. {f.page})</option>)}</select>
       <button className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" disabled={busy} onClick={save}>{busy ? 'Gerando…' : 'Baixar PDF'}</button>
     </div>
-    <p className="text-sm text-slate-600">{form.vector ? 'PDF vetorial: linhas e fontes da ANS, sem imagem de fundo.' : 'Original ANS digitalizado: esta versão mantém a imagem enquanto o redesenho vetorial não é validado.'}</p>
+    <p className="text-sm text-slate-600">{form.traced ? 'PDF vetorial reconstruído do original digitalizado: rótulos em contornos, dados preenchidos selecionáveis, sem imagem de fundo.' : 'PDF vetorial: linhas e fontes da ANS, sem imagem de fundo.'}</p>
     {nextModel && <div className="flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Trocar o modelo descarta os campos inseridos. <button className={button} onClick={() => changeModel(nextModel)}>Trocar modelo</button><button className={button} onClick={() => setNextModel('')}>Cancelar</button></div>}
     {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-red-800">{error}</p>}
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">

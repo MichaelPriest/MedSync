@@ -6,6 +6,7 @@ const validIds = new Set([
   'consulta', 'sp-sadt', 'honorarios', 'outras-despesas', 'opme', 'radioterapia',
   'odontologia-inicial', 'analise-conta', 'pagamento-odontologico', 'pagamento',
   'recurso-odontologico', 'resumo-internacao', 'recurso-glosa', 'tratamento-odontologico',
+  'quimioterapia', 'comprovante-presencial', 'prorrogacao', 'solicitacao-internacao',
 ])
 export const hasOfficialVector = id => validIds.has(id)
 export function markOfficialVectorPage(doc, id) {

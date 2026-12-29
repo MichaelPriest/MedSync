@@ -4,7 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import fitz
-from PIL import Image, ImageDraw
+from tiss_trace_scan import trace_scan
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("source", type=Path)
@@ -41,11 +41,13 @@ with fitz.open(args.source) as doc:
         page.apply_redactions(images=0, graphics=0, text=0)
         pixmap = page.get_pixmap(matrix=fitz.Matrix(scale, scale), colorspace=fitz.csGRAY, alpha=False)
         if number in masks:
-            im = Image.frombytes("L", (pixmap.width, pixmap.height), pixmap.samples)
-            draw = ImageDraw.Draw(im)
-            for rect in masks[number]:
-                draw.rectangle(tuple(round(v * scale) for v in rect), fill=255)
-            im.save(destination / f"{name}.png", optimize=True)
+            # Reconstrói contornos sem incorporar imagens nem OCR inexato.
+            trace_scan(page, masks[number], destination / f"{name}.pdf")
+            with fitz.open(destination / f"{name}.pdf") as traced:
+                if traced[0].get_images():
+                    raise RuntimeError(f"Reconstrução {name} contém imagem")
+                traced[0].get_pixmap(matrix=fitz.Matrix(scale, scale), colorspace=fitz.csGRAY,
+                                     alpha=False).save(destination / f"{name}.png")
         else:
             # Preserva os operadores gráficos e fontes originais, sem rasterizar.
             if page.get_images():

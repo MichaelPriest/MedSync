@@ -19,10 +19,11 @@ const entries = [
   ['recurso-glosa', 'Guia de recurso de glosa', 513],
   ['tratamento-odontologico', 'Guia de tratamento odontológico', 532],
 ]
+const tracedForms = new Set(['quimioterapia', 'comprovante-presencial', 'prorrogacao', 'solicitacao-internacao'])
 export const OFFICIAL_FORMS = Object.freeze(entries.map(([id, title, page, automatic = false, portrait = false]) => Object.freeze({
   id, title, page, automatic, portrait,
   width: portrait ? 595.32 : 841.92, height: portrait ? 841.92 : 595.32,
-  asset: id + '.png', vector: hasOfficialVector(id),
+  asset: id + '.png', vector: hasOfficialVector(id), traced: tracedForms.has(id),
 })))
 export const officialForm = (id) => OFFICIAL_FORMS.find(form => form.id === id)
 export const officialAssetUrl = (form) => (import.meta.env?.BASE_URL || '/') + 'tiss/oficial-202511/' + form.asset
@@ -78,19 +79,12 @@ export function fitOfficialText(doc, form, field) {
   return { text: chars.slice(0, low).join(''), fontSize }
 }
 
-export async function renderOfficialForm(doc, form, pages, loadAsset = async (f) => {
-  const response = await fetch(officialAssetUrl(f))
-  if (!response.ok) throw new Error('Modelo oficial indisponível.')
-  return new Uint8Array(await response.arrayBuffer())
-}) {
-  if (!officialForm(form.id) || !pages.length) throw new Error('Modelo ou páginas inválidos.')
-  const bytes = form.vector ? null : await loadAsset(form)
-  if (bytes && (bytes[0] !== 137 || bytes[1] !== 80 || bytes[2] !== 78 || bytes[3] !== 71)) throw new Error('Modelo oficial inválido.')
+export async function renderOfficialForm(doc, form, pages) {
+  if (!officialForm(form.id) || !hasOfficialVector(form.id) || !pages.length) throw new Error('Modelo ou páginas inválidos.')
   const orientation = form.portrait ? 'portrait' : 'landscape'
   for (let index = 0; index < pages.length; index++) {
     if (index) doc.addPage([form.width, form.height], orientation)
-    if (form.vector) markOfficialVectorPage(doc, form.id)
-    else doc.addImage(bytes, 'PNG', 0, 0, form.width, form.height, 'official-' + form.id, 'FAST')
+    markOfficialVectorPage(doc, form.id)
     doc.setTextColor(0)
     for (const field of pages[index]) {
       const fitted = fitOfficialText(doc, form, field)
