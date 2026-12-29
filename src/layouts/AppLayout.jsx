@@ -1,4 +1,5 @@
 import { Outlet, useLocation } from 'react-router-dom'
+import BackButton from '../components/layout/BackButton'
 import AppHeader from '../components/layout/AppHeader'
 import AppSidebar from '../components/layout/AppSidebar'
 import MobileQuickActions from '../components/layout/MobileQuickActions'
@@ -12,6 +13,7 @@ export default function AppLayout() {
     <NotificationProvider>
       {isCallDisplay ? (
         <main className="min-h-screen w-full overflow-y-auto bg-slate-950">
+          <BackButton floating />
           <Outlet />
         </main>
       ) : (
