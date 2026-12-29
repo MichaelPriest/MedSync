@@ -1,0 +1,78 @@
+# Impressão TISS — matrizes oficiais ANS (novembro/2025)
+
+Origem: Padrão TISS, Componente de Conteúdo e Estrutura, edição novembro/2025,
+seção de representação gráfica, PDF fornecido pelo responsável do sistema (541
+páginas). SHA-256 do documento: `d96ab600aa82e936738b81d18381305bde79b0aa5ede285b5b1cd6376c213d9a`.
+
+As matrizes foram extraídas diretamente das páginas indicadas, em A4 paisagem,
+240 dpi, escala de cinza. Apenas o número ilustrativo (quando existente) e a
+legenda de logotipo foram removidos; o desenho, as bordas, as posições dos
+campos, a numeração e os textos da ANS são preservados. O PDF final usa a matriz
+como fundo e imprime os dados reais nas posições oficiais (texto vetorial).
+Não se utiliza imagem de paciente nem se incorporam dados de produção no
+repositório.
+
+## Integrações de impressão existentes da Clínica
+
+| Tipo | Página PDF | Situação |
+|---|---:|---|
+| Consulta | 469 | Integrado — 1 procedimento por folha |
+| SP/SADT | 520 | Integrado — 5 procedimentos, 4 executantes, 10 datas/assinaturas de série por folha |
+| Honorários individuais | 474 | Integrado — 10 procedimentos, 5 executantes por folha |
+| Anexo de outras despesas | 409 | Integrado — 10 despesas por folha |
+
+Quando a identificação dos executantes atinge o limite antes dos procedimentos, abre-se
+outra folha. A referência do executante identifica a posição do procedimento na
+folha. Os totais completos da guia são mantidos em todas as suas folhas, como
+antes; a paginação adicional do MedSync fica fora da área do formulário.
+A descrição/observação pode ser limitada pelo espaço impresso, sem alteração
+do registro ou XML. Identificadores que não couberem não são truncados
+silenciosamente. Campos sem dados permanecem em branco; não são geradas
+assinaturas, códigos regulatórios ou autorizações fictícias.
+
+O serviço compartilhado `clinicaTissPrintService.js` é usado tanto pelo
+Faturamento TISS (guia individual) quanto por Lotes TISS (PDF único). O relatório
+de relação de contas é independente e mantém seu layout. Não há alteração de
+dados, valores, XML, hash, APIs TISS ou transmissão.
+
+## Catálogo oficial para demais fluxos
+
+As páginas abaixo foram localizadas no mesmo PDF. Elas **não** são geradores de
+PDF integrados nesta alteração: dependem de dados e fluxos específicos, em
+alguns casos já suportados apenas como XML/retorno. Não apresentar como
+funcionalidade concluída.
+
+| Modelo | Página PDF |
+|---|---:|
+| Anexo solicitação OPME | 414 |
+| Anexo solicitação quimioterapia | 419 |
+| Anexo solicitação radioterapia | 427 |
+| Anexo guia tratamento odontológico (situação inicial) | 434 |
+| Demonstrativo de análise de conta | 437 |
+| Demonstrativo de pagamento odontológico | 446 |
+| Demonstrativo de pagamento | 457 |
+| Guia de comprovante presencial | 466 |
+| Guia de prorrogação de internação/complementação de tratamento | 481 |
+| Guia de recurso de glosa odontológica | 487 |
+| Guia de resumo de internação | 494 |
+| Guia de solicitação de internação | 505 |
+| Guia de recurso de glosa | 513 |
+| Guia de tratamento odontológico | 532 |
+
+## Verificação
+
+```sh
+node --test tests/clinicaLotesTissImpressao.test.mjs tests/clinicaTissImpressaoMultipagina.test.mjs
+```
+
+Os testes incluem as capacidades reais do formulário, paginação, dados
+ausentes, preservação de itens, PNGs e geração de PDF A4 real com jsPDF.
+Para validar visualmente:
+
+```sh
+TISS_SAMPLE_PDF=/tmp/guias-tiss-exemplo.pdf node --test tests/clinicaTissImpressaoMultipagina.test.mjs
+```
+
+O exemplo contém apenas dados fictícios. Antes da liberação, conferir campos
+com uma guia de homologação de cada tipo, inclusive código do prestador de
+cada modalidade de faturamento e autorização.
