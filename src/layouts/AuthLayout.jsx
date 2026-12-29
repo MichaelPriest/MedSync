@@ -1,7 +1,8 @@
-﻿import { Outlet, Navigate } from 'react-router-dom'
+﻿import { Outlet, Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 
 export default function AuthLayout() {
+  const { pathname } = useLocation()
   const { user, loading } = useAuth()
 
   if (loading) {
@@ -12,7 +13,7 @@ export default function AuthLayout() {
     )
   }
 
-  if (user) {
+  if (user && pathname !== '/login') {
     return <Navigate to="/dashboard" replace />
   }
 
