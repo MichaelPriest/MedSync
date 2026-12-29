@@ -1,5 +1,5 @@
 import { createContext, useContext, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { supabase } from '../lib/supabase/client'
+import { supabase, leaveCompany, validateCompanySession } from '../lib/supabase/client'
 import { isTransientAuthNetworkError, PROFILE_NETWORK_RETRY_DELAYS_MS } from '../utils/authNetworkResilience.js'
 
 const AuthContext = createContext({})
@@ -293,6 +293,7 @@ export function AuthProvider({ children }) {
     } catch (error) {
       console.warn('Falha ao encerrar sessão remotamente:', error)
     } finally {
+      await leaveCompany().catch(() => {})
       clearAuthState()
 
       const keysToRemove = [
@@ -309,6 +310,23 @@ export function AuthProvider({ children }) {
       keysToRemove.forEach((key) => localStorage.removeItem(key))
     }
   }, [clearAuthState])
+
+  useEffect(() => {
+    if (!user?.app_metadata?.medsync_owner) return
+    let live = true
+    const verify = async () => {
+      const valid = await validateCompanySession(user).catch(() => false)
+      if (live && !valid) void logout()
+    }
+    void verify()
+    const timer = setInterval(verify, 60000)
+    window.addEventListener('focus', verify)
+    return () => {
+      live = false
+      clearInterval(timer)
+      window.removeEventListener('focus', verify)
+    }
+  }, [user, logout])
 
   const refreshProfile = useCallback(async () => {
     if (!user?.id) return null
