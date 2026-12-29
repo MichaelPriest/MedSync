@@ -1,4 +1,5 @@
 import { ehCaminhoRetornoTiss, urlTemporariaRetornoTiss } from './xmlTiss.js'
+import { normalizeCompanyDestination } from '../../utils/accessArea'
 import { createClient } from '@supabase/supabase-js'
 import { notify } from '../notify'
 import { guardPaymentMutation, PAYMENT_EVIDENCE_MESSAGE } from '../../utils/paymentEvidenceGuard'
@@ -65,7 +66,8 @@ export async function leaveCompany() {
   }
 }
 
-export async function openCompany(choice) {
+export async function openCompany(choice, destination = '/dashboard') {
+  const target = normalizeCompanyDestination(destination)
   const { data: { user }, error } = await primaryClient.auth.getUser()
   if (error || !user) throw new Error('Entre novamente na conta principal.')
   let nextKey
@@ -86,9 +88,9 @@ export async function openCompany(choice) {
   resetCompany()
   if (nextKey) sessionStorage.setItem(scopeKey, nextKey)
   if (import.meta.env.VITE_CLINICA_PREVIEW === 'true') {
-    window.location.hash = '/dashboard'
+    window.location.hash = target
     window.location.reload()
-  } else window.location.replace('/dashboard')
+  } else window.location.replace(target)
 }
 
 const PRIVATE_ATTACHMENT_SCHEME = 'medsync-private://anexos/'

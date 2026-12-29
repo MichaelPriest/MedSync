@@ -501,7 +501,7 @@ export default function AppHeader() {
                     </button>
                     
                     <button 
-                      onClick={() => { navigate('/configuracoes/conta'); setShowUserMenu(false) }}
+                      onClick={() => { navigate('/saas/minha-conta'); setShowUserMenu(false) }}
                       className="w-full px-4 py-3 text-left text-sm hover:bg-gray-50 transition flex items-center gap-3 group"
                     >
                       <div className="p-1.5 rounded-lg bg-gray-100 text-gray-600 group-hover:bg-sky-100 group-hover:text-sky-600 transition">
@@ -512,6 +512,14 @@ export default function AppHeader() {
                   </>
                 )}
                 
+                {profile?.role === 'admin_grupo' && <button type="button" className="flex w-full items-center gap-3 px-4 py-3 text-sm text-slate-700 hover:bg-sky-50"
+                  onClick={() => { setShowUserMenu(false); navigate('/assinante') }}>
+                  <Crown className="h-4 w-4" /> Portal do assinante
+                </button>}
+                <button type="button" className="flex w-full items-center gap-3 px-4 py-3 text-sm text-slate-700 hover:bg-sky-50"
+                  onClick={() => { setShowUserMenu(false); navigate('/configuracoes/conta') }}>
+                  <Settings className="h-4 w-4" /> Minha conta
+                </button>
                 <button type="button" className="flex w-full items-center gap-3 px-4 py-3 text-sm text-slate-700 hover:bg-sky-50"
                   onClick={() => { setShowUserMenu(false); navigate('/escolher-empresa?trocar=1') }}>
                   <Building2 className="h-4 w-4" /> Trocar empresa

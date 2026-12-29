@@ -321,7 +321,7 @@ function Footer() {
       <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
         <div className="flex flex-col gap-8 md:flex-row md:items-center md:justify-between">
           <div className="flex items-center gap-3"><div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600"><RefreshCw className="h-4 w-4 text-white" /></div><div><p className="font-bold text-white">MedSync</p><p className="text-xs">Plataforma integrada de gestão em saúde</p></div></div>
-          <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm"><Link to="/termos" className="hover:text-white">Termos</Link><Link to="/privacidade" className="hover:text-white">Privacidade</Link><Link to="/lgpd" className="hover:text-white">LGPD</Link><Link to="/login" className="hover:text-white">Entrar</Link></div>
+          <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm"><Link to="/termos" className="hover:text-white">Termos</Link><Link to="/privacidade" className="hover:text-white">Privacidade</Link><Link to="/lgpd" className="hover:text-white">LGPD</Link><Link to="/login" className="hover:text-white">Entrar</Link><Link to="/login?acesso=assinante" className="hover:text-white">Portal do assinante</Link></div>
         </div>
         <div className="mt-8 border-t border-slate-800 pt-6 text-xs">© 2026 MedSync. Produtos de operação clínica e conciliação TISS na mesma plataforma.</div>
       </div>
