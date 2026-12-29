@@ -1,4 +1,3 @@
-import SubscriberPortal from './SubscriberPortal'
 import { swalInfo } from '../../lib/swal'
 import { useState, useEffect } from 'react'
 import { useNavigate as _useNavigate, Link } from 'react-router-dom'
@@ -32,7 +31,7 @@ const SuccessAlert = ({ message, onClose }) => (
 // =============================================
 // COMPONENTE: Sidebar de Configurações
 // =============================================
-const ConfigSidebar = ({ activeTab, setActiveTab }) => {
+const ConfigSidebar = ({ activeTab, setActiveTab, personalOnly }) => {
   const { profile } = useAuth()
   const menuSections = [
     {
@@ -85,7 +84,7 @@ const ConfigSidebar = ({ activeTab, setActiveTab }) => {
               </h3>
             </div>
             <div className="space-y-1">
-              {section.items.filter(item => profile?.role === 'admin_grupo' || !['geral','usuarios','integracoes','faturamento'].includes(item.id)).map((item) => {
+              {section.items.filter(item => (!personalOnly && profile?.role === 'admin_grupo') || !['geral','usuarios','integracoes','faturamento'].includes(item.id)).map((item) => {
                 const Icon = item.icon
                 const isActive = activeTab === item.id
                 return (
@@ -1185,10 +1184,10 @@ const AparenciaTab = ({ setShowSuccess }) => {
 // =============================================
 // COMPONENTE PRINCIPAL
 // =============================================
-export default function ConfiguracoesConta() {
+export default function ConfiguracoesConta({ personalOnly = false }) {
   const { profile } = useAuth()
   const { tenantAtual } = useTenant()
-  const [activeTab, setActiveTab] = useState(profile?.role === 'admin_grupo' ? 'geral' : 'perfil')
+  const [activeTab, setActiveTab] = useState(!personalOnly && profile?.role === 'admin_grupo' ? 'geral' : 'perfil')
   const [loading, setLoading] = useState(false)
   const [showSuccess, setShowSuccess] = useState('')
 
@@ -1196,7 +1195,7 @@ export default function ConfiguracoesConta() {
 
   return (
     <div className="flex h-full flex-col lg:flex-row">
-      <ConfigSidebar activeTab={activeTab} setActiveTab={setActiveTab} />
+      <ConfigSidebar personalOnly={personalOnly} activeTab={activeTab} setActiveTab={setActiveTab} />
       
       <main className="flex-1 overflow-y-auto bg-gray-50">
         {activeTab === 'geral' && <GeralTab tenant={tenantAtual} onSave={handleSave} loading={loading} setShowSuccess={setShowSuccess} />}
@@ -1204,7 +1203,7 @@ export default function ConfiguracoesConta() {
         {activeTab === 'seguranca' && <SegurancaTab setShowSuccess={setShowSuccess} />}
         {activeTab === 'notificacoes' && <NotificacoesTab setShowSuccess={setShowSuccess} />}
         {activeTab === 'aparencia' && <AparenciaTab setShowSuccess={setShowSuccess} />}
-        {activeTab === 'faturamento' && <SubscriberPortal />}
+        {activeTab === 'faturamento' && <div className="p-8"><Link className="font-semibold text-blue-700 underline" to="/assinante">Abrir portal do assinante</Link></div>}
         {activeTab === 'usuarios' && <div className="p-8"><Link className="font-semibold text-blue-700 underline" to="/configuracoes/sistema?aba=usuarios">Gerenciar usuários e permissões da empresa</Link></div>}
         {activeTab === 'integracoes' && <div className="p-8"><Link className="font-semibold text-blue-700 underline" to="/configuracoes/integracao">Configurar integrações da empresa</Link></div>}
       </main>
