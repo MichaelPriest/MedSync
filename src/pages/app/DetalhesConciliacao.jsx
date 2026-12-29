@@ -1,6 +1,8 @@
 import { swalConfirmText, swalInfo } from '../../lib/swal'
 // src/pages/app/DetalhesConciliacao.jsx
 import { useState, useEffect } from 'react'
+import { useAuth } from '../../contexts/AuthContext'
+import { ActionButtons } from './Conciliacao'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { buscarTodasPaginas } from '../../lib/supabase/queryAllPages'
@@ -12,7 +14,7 @@ import { calcularResumoFinanceiroConciliacao, extrairDemonstrativosSolusConcilia
 import * as XLSX from 'xlsx'
 import jsPDF from 'jspdf'
 import _autoTable from 'jspdf-autotable'
-import { RefreshCw, AlertCircle, Edit, Paperclip, Eye, Trash2, Plus, ChevronDown, ChevronRight, ChevronLeft, Image, File, Download, Clock, Hash, MapPin, Phone, Mail, User, Package, TrendingUp, TrendingDown, CheckCircle, XCircle, ExternalLink, Copy, Check, Info, PieChart, Activity, Send, FileUp, Scale, FileSpreadsheet, FileJson, Sparkles, Shield, Zap, Loader, FolderOpen, FolderSync, XCircle as XCircleIcon } from 'lucide-react'
+import { RefreshCw, AlertCircle, Paperclip, Eye, Trash2, Plus, ChevronDown, ChevronRight, ChevronLeft, Image, File, Download, Clock, Hash, MapPin, Phone, Mail, User, Package, TrendingUp, TrendingDown, CheckCircle, XCircle, ExternalLink, Copy, Check, Info, PieChart, Activity, Send, FileUp, Scale, FileSpreadsheet, FileJson, Sparkles, Shield, Zap, Loader, FolderOpen, FolderSync, XCircle as XCircleIcon } from 'lucide-react'
 import { DocumentoClinicoIcon as FileText, UnidadeClinicaIcon as Building2, AgendaClinicaIcon as Calendar, FinanceiroClinicoIcon as DollarSign, NotaFiscalIcon as Receipt, RelatorioClinicoIcon as BarChart3, FinanceiroClinicoIcon as Wallet, ImportarDemonstrativoIcon as Upload, ConciliacaoIcon } from '../../components/layout/MedSyncCoreIcons'
 import { ConvenioCardIcon as CreditCard, GuiaFaturamentoIcon as FileCode, LoteGuiasIcon as Layers } from '../../components/layout/MedSyncTissIcons'
 
@@ -812,6 +814,7 @@ const SecaoAnexos = ({ titulo, categoria, categorias = null, anexos, conciliacao
 // COMPONENTE PRINCIPAL
 // =============================================
 export default function DetalhesConciliacao() {
+  const { profile, user } = useAuth()
   const { id } = useParams()
   const navigate = useNavigate()
   const [loading, setLoading] = useState(true)
@@ -1408,7 +1411,7 @@ const exportToPDF = () => {
             </div>
           </div>
 
-          <div className="grid w-full grid-cols-3 gap-2 sm:flex sm:w-auto">
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
             <div className="relative">
               <button
                 onClick={() => setShowExportMenu(!showExportMenu)}
@@ -1434,12 +1437,13 @@ const exportToPDF = () => {
               {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
               {copied ? 'Copiado!' : 'Copiar ID'}
             </button>
-            <Link to={`/conciliacao/editar/${id}`} className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-white px-2 py-2 text-sm font-medium text-sky-700 shadow-md transition hover:bg-sky-50 sm:w-auto sm:px-4">
-              <Edit className="w-4 h-4" /> Editar
-            </Link>
           </div>
         </div>
       </div>
+
+      <section aria-label="Atalhos da conciliação" className="border-b border-gray-100 bg-white px-3 py-3 sm:px-6">
+        <ActionButtons inDetails conciliacao={conciliacao} profile={profile} user={user} onRefresh={carregarDados} />
+      </section>
 
       {/* Cards de Resumo Rápido - COM RECURSOS */}
       <div className="border-b border-gray-100 bg-white px-3 py-3 sm:px-6 sm:py-4">
