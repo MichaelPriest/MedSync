@@ -1,17 +1,21 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { AjudaIcon, DocumentoClinicoIcon } from '../layout/MedSyncCoreIcons'
 import { supabase } from '../../lib/supabase/client'
 import { useTenant } from '../../contexts/TenantContext'
 import { useAuth } from '../../contexts/AuthContext'
 
-const input = 'w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900'
-const btn = 'rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50'
-const card = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm'
+const managerInput = 'w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900'
+const managerBtn = 'rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50'
+const managerCard = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm'
 const date = value => value ? value.slice(0,10).split('-').reverse().join('/') : '—'
 const types = ['Plano','Cancelamento','Cobrança','Acessos','Suporte']
 const states = ['Aberta','Em análise','Concluída','Recusada']
 
 export function Requests({ manager = false }) {
+  const input = manager ? managerInput : "w-full rounded-xl border border-gray-200 bg-white p-3 text-sm text-gray-900 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-100"
+  const btn = manager ? managerBtn : "rounded-xl bg-gradient-to-r from-sky-600 to-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:from-sky-700 hover:to-indigo-700 disabled:opacity-50"
+  const card = manager ? managerCard : "rounded-2xl border border-gray-100 bg-white p-5 shadow-sm"
   const { tenantAtual } = useTenant()
   const { profile, isPlatformAdmin } = useAuth()
   const [filter, setFilter] = useState(manager ? 'Pendentes' : 'Todas')
@@ -65,12 +69,13 @@ export function Requests({ manager = false }) {
   if (!allowed) return null
   return (
     <section className={manager ? 'mx-auto max-w-5xl space-y-5 p-5' : 'space-y-6 py-2'}>
-      {manager ? <h2 className="text-2xl font-bold">Atendimento às empresas</h2> : <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Atendimento</h1>
-        <p className="mt-1 text-sm text-slate-600">Registre e acompanhe as solicitações da sua empresa.</p>
+      {manager ? <h2 className="text-2xl font-bold">Atendimento às empresas</h2> : <div className="flex items-center gap-4 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-700 p-6 text-white shadow-sm">
+        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-white/15"><AjudaIcon className="h-7 w-7" /></span>
+        <div><h1 className="text-2xl font-bold">Atendimento</h1>
+        <p className="mt-1 text-sm text-blue-100">Registre e acompanhe as solicitações da sua empresa.</p></div>
       </div>}
       {!manager && <form className={card + ' space-y-4 sm:p-6'} onSubmit={e => submit(e)}>
-        <div className="border-b border-slate-100 pb-4"><h2 className="font-semibold text-slate-900">Nova solicitação</h2><p className="mt-1 text-sm text-slate-500">Escolha o assunto e descreva o que precisa.</p></div>
+        <div className="flex items-center gap-3 border-b border-gray-100 pb-4"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-sky-50 text-sky-700"><DocumentoClinicoIcon className="h-5 w-5" /></span><div><h2 className="font-semibold text-gray-900">Nova solicitação</h2><p className="mt-1 text-sm text-gray-500">Escolha o assunto e descreva o que precisa.</p></div></div>
         <label className="block text-sm font-medium text-slate-700">Assunto<select className={input + " mt-2"} name="tipo">{types.map(t => <option key={t}>{t}</option>)}</select></label>
         <label className="block text-sm font-medium text-slate-700">Descrição<textarea name="texto" required minLength={8} maxLength={1500} rows={4} className={input + " mt-2 resize-y"} placeholder="Informe o produto e a alteração desejada. Não inclua dados de pacientes ou senhas." /></label>
         <p className="text-sm text-slate-600">O envio abre um atendimento. Alterações de plano e cancelamentos dependem da análise da equipe.</p>
