@@ -136,7 +136,9 @@ const payloadNamespaces = {
   s12: 'http://www.w3.org/2003/05/soap-envelope',
 }
 const inspectPayload = (xml: string) => {
-  const raw = trim(xml)
+  // JavaScript strings are Unicode; libxml2-wasm encodes fromString as UTF-8.
+  // Align the declaration in the validation copy, without changing the exported XML or hash.
+  const raw = trim(xml).replace(/^(<\?xml\b[^?]*?\bencoding\s*=\s*)(["'])[^"']+\2/i, '$1$2UTF-8$2')
   if (/<!DOCTYPE|<!ENTITY/i.test(raw)) throw new HttpError(400, 'DTD e entidades XML não são permitidas.')
   if (!raw.startsWith('<')) throw new HttpError(400, 'Payload TISS não é um XML válido para validação XSD.')
   let document: XmlDocument
