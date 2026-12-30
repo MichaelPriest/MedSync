@@ -1,8 +1,11 @@
 import { abrirAnexoPrivado } from '../../../services/anexosService'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
+import { useEntitlements } from '../../../contexts/EntitlementsContext'
+import { carregarNotasLotes } from '../../../services/clinicaNotasFiscaisService'
+import { lotePendenteNF, notaNumero, STATUS_LOTE_NF } from '../../../lib/clinica/notasFiscais.js'
 import { CheckCircle2, Download, ExternalLink, Loader2, PackagePlus, Plus, Printer, RefreshCw, Upload, Search, X } from 'lucide-react'
-import { AgendaClinicaIcon as CalendarDays, FinanceiroClinicoIcon as CircleDollarSign, ConferenciaIcon as FileCheck2, EnvioTissIcon as Send } from '../../../components/layout/MedSyncCoreIcons'
+import { NotaFiscalIcon as Receipt, AgendaClinicaIcon as CalendarDays, FinanceiroClinicoIcon as CircleDollarSign, ConferenciaIcon as FileCheck2, EnvioTissIcon as Send } from '../../../components/layout/MedSyncCoreIcons'
 import { LoteGuiasIcon as Layers3 } from '../../../components/layout/MedSyncTissIcons'
 import {
   ClinicCombobox,
@@ -117,7 +120,36 @@ export default function LotesClinicaTiss() {
   const conferindoRef = useRef(false)
   const [modalOpen, setModalOpen] = useState(false)
   const [step, setStep] = useState(0)
-  const [tab, setTab] = useState('elaboracao')
+  const { hasFeature, loading: permissaoCarregando, error: permissaoErro } = useEntitlements()
+  const acessoNF = !permissaoCarregando && !permissaoErro && hasFeature('conciliacoes')
+  const [params] = useSearchParams()
+  const [tab, setTab] = useState(() => params.get('nf') ? 'enviados' : 'elaboracao')
+  const [filtroNF, setFiltroNF] = useState(() => params.get('nf') === 'pendente' ? 'pendente' : '')
+  const [estadoNF, setEstadoNF] = useState(null)
+  const escopoNF = [tenantAtual?.id, unidadeAtual?.id, acessoNF].join(':')
+  const atualNF = acessoNF && estadoNF?.lotes === lotes && estadoNF?.escopo === escopoNF ? estadoNF : null
+  const mapaNF = atualNF?.mapa
+  const autorizadosNF = useMemo(() => new Set(atualNF?.autorizados || []), [atualNF])
+  useEffect(() => {
+    let ativo = true
+    setEstadoNF(null)
+    if (!acessoNF || !tenantAtual?.id) return () => { ativo = false }
+    carregarNotasLotes({tenantId:tenantAtual.id,unidadeId:unidadeAtual?.id,lotes,ativo:()=>ativo})
+      .then(dados=>{if(ativo)setEstadoNF({...dados,lotes,escopo:escopoNF})})
+      .catch(()=>{if(ativo)setEstadoNF({erro:true,lotes,escopo:escopoNF})})
+    return () => { ativo = false }
+  },[lotes,tenantAtual?.id,unidadeAtual?.id,acessoNF,escopoNF])
+  const renderNF = lote => {
+    if (!STATUS_LOTE_NF.includes(lote.status)) return '—'
+    if (!acessoNF) return '—'
+    if (atualNF?.erro) return 'Consulta indisponível'
+    if (!mapaNF) return 'Consultando…'
+    if (!autorizadosNF.has(lote.id)) return '—'
+    const vinculo = mapaNF[lote.id]
+    if (!vinculo) return 'Sem conciliação vinculada'
+    const numeros = vinculo.notas.map(notaNumero).filter(Boolean).join(', ')
+    return <Link onClick={e=>e.stopPropagation()} className="inline-flex items-center gap-1 font-semibold text-blue-700" to={`/conciliacao/upload-nota-fiscal/${vinculo.id}`} title="Abrir cadastro de NF da Conciliação"><Receipt className="h-4 w-4 shrink-0" aria-hidden="true"/>{numeros || (vinculo.notas.length ? 'Ver NF' : 'Vincular NF')}</Link>
+  }
   const [buscaLote, setBuscaLote] = useState('')
   const [filtroConvenioLote, setFiltroConvenioLote] = useState('')
   const [dataInicialLote, setDataInicialLote] = useState('')
@@ -308,17 +340,18 @@ export default function LotesClinicaTiss() {
     if (tab === 'rejeitados' && l.status !== 'rejeitado') return false
     if (tab === 'cancelados' && l.status !== 'cancelado') return false
     if (tab === 'elaboracao' && !['rascunho', 'pronto_envio'].includes(l.status)) return false
+    if (acessoNF && filtroNF && mapaNF && (!autorizadosNF.has(l.id) || (filtroNF === 'pendente' ? !lotePendenteNF(l,mapaNF) : !mapaNF[l.id]?.notas.length))) return false
     if (filtroConvenioLote && l.convenio_id !== filtroConvenioLote) return false
     const termo = buscaLote.trim().toLocaleLowerCase('pt-BR')
     if (termo) {
-      const alvo = [l.numero_lote, l.protocolo, l.descricao, l.convenios?.nome].filter(Boolean).join(' ').toLocaleLowerCase('pt-BR')
+      const alvo = [l.numero_lote, l.protocolo, l.descricao, l.convenios?.nome, ...(mapaNF?.[l.id]?.notas.map(notaNumero) || [])].filter(Boolean).join(' ').toLocaleLowerCase('pt-BR')
       if (!alvo.includes(termo)) return false
     }
     const criado = String(l.created_at || '').slice(0, 10)
     if (dataInicialLote && (!criado || criado < dataInicialLote)) return false
     if (dataFinalLote && (!criado || criado > dataFinalLote)) return false
     return true
-  }), [lotes, tab, filtroConvenioLote, buscaLote, dataInicialLote, dataFinalLote])
+  }), [lotes, tab, filtroConvenioLote, buscaLote, dataInicialLote, dataFinalLote, acessoNF, filtroNF, mapaNF, autorizadosNF])
 
   const abrirModal = () => {
     setLoteEmEdicao(null)
@@ -834,7 +867,7 @@ export default function LotesClinicaTiss() {
           <div className="grid gap-2 border-b border-slate-100 p-3 md:grid-cols-2 xl:grid-cols-4">
             <label className="relative block md:col-span-2 xl:col-span-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input value={buscaLote} onChange={(e) => setBuscaLote(e.target.value)} placeholder="Buscar lote, protocolo ou convênio..." className={`${clinicFieldClass} pl-9`} />
+              <input value={buscaLote} onChange={(e) => setBuscaLote(e.target.value)} placeholder="Buscar lote, protocolo, NF ou convênio..." className={`${clinicFieldClass} pl-9`} />
             </label>
             <select value={filtroConvenioLote} onChange={(e) => setFiltroConvenioLote(e.target.value)} className={clinicFieldClass}>
               <option value="">Todos os convênios</option>
@@ -846,6 +879,7 @@ export default function LotesClinicaTiss() {
               {(buscaLote || filtroConvenioLote || dataInicialLote || dataFinalLote) && <button type="button" onClick={() => { setBuscaLote(''); setFiltroConvenioLote(''); setDataInicialLote(''); setDataFinalLote('') }} title="Limpar filtros" className={clinicSecondaryButtonClass}><X className="h-4 w-4" /></button>}
             </div>
           </div>
+          {acessoNF && <div className="px-3 pt-2"><select aria-label="Filtrar notas fiscais" className={clinicFieldClass} value={filtroNF} onChange={e=>setFiltroNF(e.target.value)} disabled={!mapaNF}><option value="">Todas as notas fiscais</option><option value="pendente">NF pendente</option><option value="vinculada">NF vinculada</option></select>{!mapaNF && <p className="mt-1 text-xs text-slate-500">{atualNF?.erro ? 'Não foi possível consultar as notas fiscais. Atualize a página.' : 'Consultando notas fiscais; filtro ainda não aplicado.'}</p>}</div>}
           <div className="px-4 pt-2 text-[11px] text-slate-500">{lotesVisiveis.length} lote(s) encontrado(s) nesta visualização.</div>
           <div className="p-3">
             <ClinicDataTable
@@ -867,6 +901,7 @@ export default function LotesClinicaTiss() {
                 { key:'versao_tiss', header:'Versão TISS', className:'text-xs text-slate-600', cell:(lote)=>lote.versao_tiss || '—' },
                 { key:'guias', header:'Guias', sortValue:(lote)=>lote.quantidade_guias||lote.clinica_lote_guias?.length||0, className:'text-xs text-slate-600', cell:(lote)=>lote.quantidade_guias||lote.clinica_lote_guias?.length||0 },
                 { key:'valor_total', header:'Valor apresentado', className:'text-xs font-semibold text-slate-800', cell:(lote)=>money(lote.valor_total) },
+                ...(acessoNF ? [{ key:'nf', header:'Nota fiscal', sortable:false, className:'text-xs', cell:renderNF }] : []),
                 { key:'protocolo', header:'Protocolo', className:'text-xs text-slate-600', cell:(lote)=>lote.protocolo || '—' },
                 { key:'created_at', header:'Criado em', sortValue:(lote)=>lote.created_at||'', className:'text-xs text-slate-600', cell:(lote)=>lote.created_at ? new Date(lote.created_at).toLocaleString('pt-BR') : '—' },
                 { key:'status', header:'Status', cell:(lote)=><ClinicStatusBadge tone={statusTone[lote.status]||'slate'}>{lote.status}</ClinicStatusBadge> },
@@ -889,6 +924,7 @@ export default function LotesClinicaTiss() {
           <h2 className="text-sm font-bold text-slate-900">Resumo do lote selecionado</h2>
           {loteSelecionado ? (
             <div className="mt-4 space-y-4">
+              {acessoNF && <div className="rounded-lg border border-slate-200 p-3"><p className="mb-1 text-xs font-bold text-slate-700">Nota fiscal</p><div className="text-xs">{renderNF(loteSelecionado)}</div></div>}
               <div className="rounded-xl bg-slate-50 p-4">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Lote</p>
                 <div className="mt-2 flex items-center justify-between gap-2"><p className="text-lg font-extrabold text-slate-950">#{loteSelecionado.numero_lote}</p><ClinicStatusBadge tone={statusTone[loteSelecionado.status] || 'slate'}>{loteSelecionado.status}</ClinicStatusBadge></div>
