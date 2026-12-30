@@ -8,6 +8,8 @@ import { ClinicLoading,ClinicMetricCard,ClinicPage,ClinicPanel,ClinicStatusBadge
 import PainelAuditoriaDashboard from '../../../components/clinica/PainelAuditoriaDashboard'
 import { useAuth } from '../../../contexts/AuthContext'
 import { useTenant } from '../../../contexts/TenantContext'
+import { useEntitlements } from '../../../contexts/EntitlementsContext'
+import { contarLotesPendentesNF } from '../../../services/clinicaNotasFiscaisService'
 import { obterResumoClinica } from '../../../services/clinicaTissRuntimeService'
 import { listarPainelClinica } from '../../../services/clinicaDashboardService'
 import { janelaDashboardClinica } from '../../../lib/clinica/consultasClinica.js'
@@ -31,7 +33,9 @@ function Atencao({valor,label,to,icon:Icon}){
 }
 export default function DashboardClinica(){
  const {profile}=useAuth(),{tenantAtual,unidadeAtual}=useTenant()
- const scope=(tenantAtual?.id||'')+':'+(unidadeAtual?.id||'')
+ const {hasFeature,loading:permissaoCarregando,error:permissaoErro}=useEntitlements()
+ const acessoNF=!permissaoCarregando&&!permissaoErro&&hasFeature('conciliacoes')
+ const scope=(tenantAtual?.id||'')+':'+(unidadeAtual?.id||'')+':'+acessoNF
  const [estado,setEstado]=useState(null),[loading,setLoading]=useState(true)
  const [janela,setJanela]=useState(janelaDashboardClinica),[modo,setModo]=useState('quantidades')
  const requestRef=useRef(0)
@@ -40,13 +44,13 @@ export default function DashboardClinica(){
    const request=++requestRef.current,periodo=janelaDashboardClinica(),ativo=()=>request===requestRef.current
    const args={tenantId:tenantAtual.id,unidadeId:unidadeAtual?.id||null,janela:periodo,ativo}
    setLoading(true)
-   const [summary,detalhes]=await Promise.allSettled([obterResumoClinica(args),listarPainelClinica(args)])
+   const [summary,detalhes,nf]=await Promise.allSettled([obterResumoClinica(args),listarPainelClinica(args),acessoNF?contarLotesPendentesNF(args):Promise.resolve(null)])
    if(!ativo())return
    setJanela(periodo)
-   setEstado({scope,resumo:summary.status==='fulfilled'?summary.value:null,dados:detalhes.status==='fulfilled'?detalhes.value:null,
+   setEstado({scope,notasPendentes:nf.status==='fulfilled'?nf.value:null,resumo:summary.status==='fulfilled'?summary.value:null,dados:detalhes.status==='fulfilled'?detalhes.value:null,
      erroResumo:summary.status==='rejected',erroDados:detalhes.status==='rejected',atualizadoEm:new Date(),request})
    setLoading(false)
- },[tenantAtual?.id,unidadeAtual?.id,scope])
+ },[tenantAtual?.id,unidadeAtual?.id,scope,acessoNF])
  useEffect(()=>{void carregar();return()=>{requestRef.current++}},[carregar])
  const atual=estado?.scope===scope?estado:null,carregando=loading||!atual
  const resumo=carregando?null:atual.resumo,dados=carregando?null:atual.dados
@@ -89,6 +93,7 @@ export default function DashboardClinica(){
            <Atencao valor={agenda?.atrasados} label="Horário passado, ainda agendado ou confirmado" to="/clinica/agenda" icon={CalendarDays}/>
            <Atencao valor={agenda?.semProfissional} label="Sessões sem profissional vinculado" to="/clinica/agenda" icon={Stethoscope}/>
            <Atencao valor={resumo?.guiasPendentes} label="Guias em rascunho ou pendência" to={tiss+'?tab=guias'} icon={FileText}/>
+           {acessoNF && <Atencao valor={atual.notasPendentes} label="Lotes com nota fiscal pendente" to="/clinica/lotes-tiss?nf=pendente" icon={FileText}/>}
            <Atencao valor={resumo?.guiasProntas} label="Guias disponíveis para lote" to={tiss+'?tab=guias'} icon={CheckCircle2}/>
          </div>
        </ClinicPanel>
