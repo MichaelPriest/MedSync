@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, ArrowRight, CheckCircle2, RefreshCw } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, RefreshCw } from 'lucide-react'
 import { GlosaGuiaIcon as FileWarning, GuiaAutorizadaIcon as ShieldCheck } from '../../../components/layout/MedSyncTissIcons'
 import {
   ClinicLoading,
@@ -16,10 +16,8 @@ import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
 import { montarCentralGlosas, totaisCentralGlosas } from '../../../lib/operacao/centralGlosas'
-import {
-  carregarCicloFinanceiroClinica,
-  mapearGuiasClinicaPorConciliacao,
-} from '../../../services/clinicaCicloFinanceiroService'
+import { carregarCentralGlosas } from '../../../services/centralGlosasService'
+import { filtrarOrigemCentral, origemClinica } from '../../../lib/operacao/escopoCentralGlosas.js'
 
 const dinheiro = (value) => Number(value || 0).toLocaleString('pt-BR', {
   style: 'currency',
@@ -44,10 +42,9 @@ const toneFor = (etapa) => {
 }
 
 export default function GlosasRecursosClinica() {
-  const { tenantAtual, unidadeAtual } = useTenant()
+  const { tenantAtual, unidadeAtual, unidades } = useTenant()
+  const unidadesKey = (unidades || []).map(u => u.id).sort().join(',')
   const [dados, setDados] = useState({
-    guiasClinica: [],
-    guiasConciliacao: [],
     conciliacoes: [],
     glosas: [],
     recursos: [],
@@ -55,9 +52,12 @@ export default function GlosasRecursosClinica() {
   const [loading, setLoading] = useState(true)
   const [busca, setBusca] = useState('')
   const [filtro, setFiltro] = useState('todos')
+  const [origem, setOrigem] = useState('todos')
+  const [competencia, setCompetencia] = useState('')
+  const [convenio, setConvenio] = useState('')
 
   const requestRef = useRef(0)
-  const scope = (tenantAtual?.id || '') + ':' + (unidadeAtual?.id || '')
+  const scope = (tenantAtual?.id || '') + ':' + (unidadeAtual?.id || '') + ':' + unidadesKey
   const [loadedScope, setLoadedScope] = useState('')
   const [loadError, setLoadError] = useState('')
 
@@ -68,7 +68,7 @@ export default function GlosasRecursosClinica() {
     setLoadError('')
     setLoadedScope('')
     try {
-      const resultado = await carregarCicloFinanceiroClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null })
+      const resultado = await carregarCentralGlosas({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null, unidades: unidadesKey.split(',').filter(Boolean), conferirUnidade: true, ativo: () => request === requestRef.current })
       if (request !== requestRef.current) return
       setDados(resultado)
     } catch (error) {
@@ -82,17 +82,12 @@ export default function GlosasRecursosClinica() {
         setLoading(false)
       }
     }
-  }, [tenantAtual?.id, unidadeAtual?.id, scope])
+  }, [tenantAtual?.id, unidadeAtual?.id, unidadesKey, scope])
 
   useEffect(() => {
     void carregar()
     return () => { requestRef.current++ }
   }, [carregar])
-
-  const guiasPorConciliacao = useMemo(
-    () => mapearGuiasClinicaPorConciliacao(dados),
-    [dados],
-  )
 
   const itens = useMemo(
     () => montarCentralGlosas({
@@ -103,27 +98,29 @@ export default function GlosasRecursosClinica() {
     [dados],
   )
 
-  const totais = useMemo(() => totaisCentralGlosas(itens), [itens])
+  const itensOrigem = useMemo(() => filtrarOrigemCentral(itens, origem), [itens, origem])
+  const convenios = useMemo(() => [...new Set(itensOrigem.map(i => i.conciliacao?.convenios?.nome).filter(Boolean))].sort(), [itensOrigem])
 
   const filtrados = useMemo(() => {
     const termo = busca.trim().toLocaleLowerCase('pt-BR')
-    return itens.filter((item) => {
+    return itensOrigem.filter((item) => {
       if (filtro !== 'todos' && item.etapa !== filtro) return false
-      if (!termo) return true
       const c = item.conciliacao || {}
+      if (competencia && String(c.data_competencia || '').slice(0,7) !== competencia) return false
+      if (convenio && c.convenios?.nome !== convenio) return false
+      if (!termo) return true
       return [
         item.glosa?.codigo_glosa,
         item.glosa?.descricao,
         c.numero_lote,
         c.protocolo,
         c.convenios?.nome,
-        ...(guiasPorConciliacao.get(c.id) || []).flatMap(({ clinica }) => [
-          clinica.numero_guia_prestador,
-          clinica.numero_guia_operadora,
-        ]),
+        c.unidades?.nome, item.glosa?.numero_guia, item.glosa?.numero_guia_prestador, item.glosa?.numero_guia_operadora,
       ].some((value) => String(value || '').toLocaleLowerCase('pt-BR').includes(termo))
     })
-  }, [itens, filtro, busca, guiasPorConciliacao])
+  }, [itensOrigem, filtro, busca, competencia, convenio])
+
+  const totais = useMemo(() => totaisCentralGlosas(filtrados), [filtrados])
 
   if (loading || loadedScope !== scope) {
     return <ClinicPage><ClinicLoading label="Carregando dados financeiros..." /></ClinicPage>
@@ -142,7 +139,7 @@ export default function GlosasRecursosClinica() {
     <ClinicPage>
       <ClinicPageHeader
         title="Glosas e Recursos"
-        description="Glosas e recursos das conciliações vinculadas à Clínica, na unidade selecionada."
+        description="Mesma base da Conciliação, nas unidades autorizadas. Deferimento não comprova pagamento."
         meta={<ClinicStatusBadge tone="sky">{unidadeAtual?.nome || 'Todas as unidades'}</ClinicStatusBadge>}
         icon={FileWarning}
         eyebrow="Clínica › Pós-faturamento"
@@ -153,21 +150,26 @@ export default function GlosasRecursosClinica() {
         }
       />
 
-      <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <ClinicMetricCard label="Total glosado" value={dinheiro(totais.total_glosado)} hint="nas conciliações vinculadas" icon={AlertTriangle} tone="rose" />
+      <section className="grid grid-cols-2 gap-3 xl:grid-cols-6">
+        <ClinicMetricCard label="Total glosado" value={dinheiro(totais.total_glosado)} hint="nos filtros selecionados" icon={AlertTriangle} tone="rose" />
         <ClinicMetricCard label="Total recursado" value={dinheiro(totais.total_recursado)} hint="valor contestado" icon={ShieldCheck} tone="sky" />
         <ClinicMetricCard label="Deferido" value={dinheiro(totais.total_deferido)} hint="resultado administrativo" icon={CheckCircle2} tone="emerald" />
+        <ClinicMetricCard label="Em recurso" value={totais.em_recurso} hint="glosas com recurso aberto" icon={ShieldCheck} tone="sky" />
+        <ClinicMetricCard label="Saldo administrativo" value={dinheiro(totais.saldo_glosa_administrativo)} hint="não representa caixa" icon={AlertTriangle} tone="rose" />
         <ClinicMetricCard label="Glosas sem recurso" value={totais.sem_recurso} hint="pendências para análise" icon={FileWarning} tone="amber" />
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="grid gap-3 md:grid-cols-[1fr_260px]">
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
           <ClinicSearch
             value={busca}
             onChange={(event) => setBusca(event.target.value)}
             placeholder="Buscar guia, convênio, lote, protocolo ou código de glosa..."
           />
-          <select value={filtro} onChange={(event) => setFiltro(event.target.value)} className={clinicFieldClass}>
+          <select aria-label="Origem" value={origem} onChange={e => { setOrigem(e.target.value); setConvenio('') }} className={clinicFieldClass}><option value="todos">Todas as conciliações</option><option value="clinica">Originadas na Clínica</option><option value="demais">Demais conciliações</option></select>
+          <input aria-label="Competência" type="month" value={competencia} onChange={e => setCompetencia(e.target.value)} className={clinicFieldClass} />
+          <select aria-label="Convênio" value={convenio} onChange={e => setConvenio(e.target.value)} className={clinicFieldClass}><option value="">Todos os convênios</option>{convenios.map(nome => <option key={nome} value={nome}>{nome}</option>)}</select>
+          <select aria-label="Situação" value={filtro} onChange={(event) => setFiltro(event.target.value)} className={clinicFieldClass}>
             <option value="todos">Todas as situações</option>
             {Object.entries(ROTULOS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
@@ -179,25 +181,30 @@ export default function GlosasRecursosClinica() {
           data={filtrados}
           loading={loading}
           loadingLabel="Carregando glosas e recursos..."
-          emptyTitle="Nenhuma glosa vinculada à Clínica"
-          emptyDescription="Quando demonstrativos TISS gerarem glosas para guias originadas na Clínica, elas aparecerão aqui automaticamente."
+          emptyTitle="Nenhuma glosa encontrada"
+          emptyDescription="As glosas e recursos da Conciliação aparecem nas unidades autorizadas. Confira os filtros."
           emptyIcon={CheckCircle2}
           minWidth="1180px"
           pageSize={15}
           initialSort={{ key:'valor_glosa', direction:'desc' }}
           columns={[
             { key:'convenio', header:'Convênio', sortValue:(item)=>item.conciliacao?.convenios?.nome || '', className:'text-xs font-semibold text-slate-900', cell:(item)=>item.conciliacao?.convenios?.nome || 'Convênio' },
-            { key:'guia', header:'Guia', sortValue:(item)=>(guiasPorConciliacao.get(item.conciliacao?.id)||[])[0]?.clinica?.numero_guia_prestador || '', className:'text-xs text-slate-600', cell:(item)=>(guiasPorConciliacao.get(item.conciliacao?.id)||[])[0]?.clinica?.numero_guia_prestador || '—' },
+            { key:'lote', header:'Lote / protocolo', sortValue:item=>item.conciliacao?.numero_lote || '', cell:item=><div><p className="font-semibold">{item.conciliacao?.numero_lote || '—'}</p><p className="text-xs text-slate-500">{item.conciliacao?.protocolo || '—'}</p></div> },
+            { key:'unidade', header:'Unidade', sortValue:item=>item.conciliacao?.unidades?.nome || '', cell:item=>item.conciliacao?.unidades?.nome || '—' },
+            { key:'origem', header:'Origem', sortValue:item=>origemClinica(item)?'Clínica':'Conciliação', cell:item=><ClinicStatusBadge tone={origemClinica(item)?'sky':'slate'}>{origemClinica(item)?'Clínica':'Conciliação'}</ClinicStatusBadge> },
+            { key:'guia', header:'Guia', sortValue:item=>item.glosa?.numero_guia || item.glosa?.numero_guia_prestador || item.glosa?.numero_guia_operadora || '', cell:item=>item.glosa?.numero_guia || item.glosa?.numero_guia_prestador || item.glosa?.numero_guia_operadora || '—' },
             { key:'codigo_glosa', header:'Glosa', sortValue:(item)=>item.glosa?.codigo_glosa || '', cell:(item)=><div><p className="text-xs font-semibold text-slate-800">{item.glosa?.codigo_glosa || '—'}</p><p className="mt-0.5 max-w-[260px] truncate text-[10px] text-slate-400">{item.glosa?.descricao || 'Sem descrição'}</p></div> },
             { key:'valor_glosa', header:'Glosado', className:'text-xs font-bold text-rose-700', cell:(item)=>dinheiro(item.valor_glosa) },
             { key:'valor_solicitado', header:'Recursado', className:'text-xs font-semibold text-blue-700', cell:(item)=>dinheiro(item.valor_solicitado) },
             { key:'valor_deferido', header:'Deferido', className:'text-xs font-semibold text-emerald-700', cell:(item)=>dinheiro(item.valor_deferido) },
+            { key:'valor_indeferido', header:'Indeferido', className:'text-xs font-semibold text-rose-700', cell:item=>dinheiro(item.valor_indeferido) },
             { key:'saldo_glosa_administrativo', header:'Saldo', className:'text-xs font-semibold text-amber-700', cell:(item)=>dinheiro(item.saldo_glosa_administrativo) },
             { key:'etapa', header:'Situação', cell:(item)=><ClinicStatusBadge tone={toneFor(item.etapa)}>{ROTULOS[item.etapa] || item.etapa}</ClinicStatusBadge> },
-            { key:'acoes', header:'Ações', sortable:false, cell:(item)=>{const id=item.conciliacao?.id; return id ? <div className="flex gap-1.5"><Link to={`/clinica/conciliacao/${id}/glosas`} className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-[10px] font-semibold text-slate-700">Detalhar</Link><Link to={`/clinica/conciliacao/${id}/recursos`} className="rounded-lg bg-[#0757f2] px-2.5 py-1.5 text-[10px] font-semibold text-white">Recurso</Link></div> : '—'} },
+            { key:'acoes', header:'Ações', sortable:false, cell:(item)=>{const id=item.conciliacao?.id; return id ? <div className="flex gap-1.5"><Link to={`/clinica/conciliacao/${id}/glosas`} className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-[10px] font-semibold text-slate-700">Glosas</Link><Link to={`/clinica/conciliacao/${id}/recursos`} className="rounded-lg bg-[#0757f2] px-2.5 py-1.5 text-[10px] font-semibold text-white">Recurso</Link></div> : '—'} },
           ]}
         />
       </section>
     </ClinicPage>
   )
 }
+
