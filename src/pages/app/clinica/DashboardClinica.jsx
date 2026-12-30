@@ -9,6 +9,7 @@ import PainelAuditoriaDashboard from '../../../components/clinica/PainelAuditori
 import { useAuth } from '../../../contexts/AuthContext'
 import { useTenant } from '../../../contexts/TenantContext'
 import { obterResumoClinica } from '../../../services/clinicaTissRuntimeService'
+import { contarLotesPendentesNF } from '../../../services/clinicaNotasFiscaisService'
 import { listarPainelClinica } from '../../../services/clinicaDashboardService'
 import { janelaDashboardClinica } from '../../../lib/clinica/consultasClinica.js'
 import { montarAgendaDashboard,montarSerieDashboard } from '../../../lib/clinica/dashboardClinica.js'
@@ -40,10 +41,10 @@ export default function DashboardClinica(){
    const request=++requestRef.current,periodo=janelaDashboardClinica(),ativo=()=>request===requestRef.current
    const args={tenantId:tenantAtual.id,unidadeId:unidadeAtual?.id||null,janela:periodo,ativo}
    setLoading(true)
-   const [summary,detalhes]=await Promise.allSettled([obterResumoClinica(args),listarPainelClinica(args)])
+   const [summary,detalhes,nf]=await Promise.allSettled([obterResumoClinica(args),listarPainelClinica(args),contarLotesPendentesNF(args)])
    if(!ativo())return
    setJanela(periodo)
-   setEstado({scope,resumo:summary.status==='fulfilled'?summary.value:null,dados:detalhes.status==='fulfilled'?detalhes.value:null,
+   setEstado({scope,notasPendentes:nf.status==='fulfilled'?nf.value:null,resumo:summary.status==='fulfilled'?summary.value:null,dados:detalhes.status==='fulfilled'?detalhes.value:null,
      erroResumo:summary.status==='rejected',erroDados:detalhes.status==='rejected',atualizadoEm:new Date(),request})
    setLoading(false)
  },[tenantAtual?.id,unidadeAtual?.id,scope])
@@ -89,6 +90,7 @@ export default function DashboardClinica(){
            <Atencao valor={agenda?.atrasados} label="Horário passado, ainda agendado ou confirmado" to="/clinica/agenda" icon={CalendarDays}/>
            <Atencao valor={agenda?.semProfissional} label="Sessões sem profissional vinculado" to="/clinica/agenda" icon={Stethoscope}/>
            <Atencao valor={resumo?.guiasPendentes} label="Guias em rascunho ou pendência" to={tiss+'?tab=guias'} icon={FileText}/>
+           <Atencao valor={atual.notasPendentes} label="Lotes com nota fiscal pendente" to="/clinica/lotes-tiss?nf=pendente" icon={FileText}/>
            <Atencao valor={resumo?.guiasProntas} label="Guias disponíveis para lote" to={tiss+'?tab=guias'} icon={CheckCircle2}/>
          </div>
        </ClinicPanel>
@@ -121,3 +123,4 @@ export default function DashboardClinica(){
    </>}
  </ClinicPage>
 }
+
