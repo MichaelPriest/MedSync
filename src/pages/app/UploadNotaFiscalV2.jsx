@@ -5,7 +5,7 @@ import * as Tesseract from 'tesseract.js'
 import { ArrowLeft, Check, CheckCircle, CheckSquare, Clock, Edit, File, Filter, Hash, Image, Loader, RefreshCw, Save, Scan, Sparkles, Square, X } from 'lucide-react'
 import { UnidadeClinicaIcon as Building2, AgendaClinicaIcon as Calendar, FinanceiroClinicoIcon as DollarSign, DocumentoClinicoIcon as FileText, NotaFiscalIcon as Receipt, ImportarDemonstrativoIcon as Upload, FinanceiroClinicoIcon as Wallet } from '../../components/layout/MedSyncCoreIcons'
 import { ConvenioCardIcon as CreditCard, LoteGuiasIcon as Layers, GuiaAutorizadaIcon as ShieldCheck } from '../../components/layout/MedSyncTissIcons'
-import { swalInfo } from '../../lib/swal'
+import { swalConfirmText, swalInfo } from '../../lib/swal'
 import { supabase } from '../../lib/supabase/client'
 import { useTenant } from '../../contexts/TenantContext'
 import { confirmarAcessoUnidadeNF } from '../../services/clinicaNotasFiscaisService'
@@ -594,7 +594,7 @@ export default function UploadNotaFiscalV2() {
     finally{setSaving(false)}
   }
   const desvincularNF = async () => {
-    if(!clinica||!temNota||saving||!window.confirm('Desvincular todas as notas deste lote? Os dados fiscais e o PDF original serão preservados no histórico.'))return
+    if(!clinica||!temNota||saving||!await swalConfirmText('Desvincular todas as notas deste lote? Os dados fiscais e o PDF original serão preservados no histórico.', { title: 'Desvincular notas fiscais', confirmText: 'Desvincular', danger: true }))return
     setSaving(true)
     try{
       const {data:row,error}=await supabase.from('conciliacoes').select('id,tenant_id,unidade_id,convenio_id,metadata,updated_at').eq('id',id).eq('tenant_id',tenantId).single()
