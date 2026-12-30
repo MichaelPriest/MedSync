@@ -193,6 +193,7 @@ const AppRoutes = () => {
       <Route path="/clinica/compras-estoque" element={<ProtectedRoute feature="clinica_faturamento_tiss"><ComprasEstoqueClinica /></ProtectedRoute>} />
       <Route path="/clinica/catalogo-itens" element={<ProtectedRoute feature="clinica_faturamento_tiss"><CatalogoItensClinica /></ProtectedRoute>} />
       <Route path="/clinica/estrutura-fisica" element={<ProtectedRoute feature="clinica_agenda"><EstruturaFisicaClinica /></ProtectedRoute>} />
+      <Route path="/clinica/conciliacao/:id/nota-fiscal" element={<ProtectedRoute feature="clinica_faturamento_tiss"><UploadNotaFiscal /></ProtectedRoute>} />
       <Route path="/clinica/conciliacao/:id/glosas" element={<ProtectedRoute feature="clinica_faturamento_tiss"><Glosas /></ProtectedRoute>} />
       <Route path="/clinica/conciliacao/:id/recursos" element={<ProtectedRoute feature="clinica_faturamento_tiss"><Recursos /></ProtectedRoute>} />
       <Route path="/clinica/unidades" element={<ProtectedRoute feature="clinica_unidades"><UnidadesClinica /></ProtectedRoute>} />
@@ -212,3 +213,4 @@ const Router = String(import.meta.env.VITE_CLINICA_PREVIEW || '').toLowerCase() 
 
 function App() { return <Router><AuthProvider><TenantProvider><EntitlementsProvider><AppRoutes /></EntitlementsProvider></TenantProvider></AuthProvider></Router> }
 export default App
+
