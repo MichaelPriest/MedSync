@@ -2077,10 +2077,10 @@ export async function listarArquivosHistoricoLoteClinica({ tenantId, loteId }) {
     supabase.from('clinica_lote_xml_versoes')
       .select('id,numero_versao,nome_arquivo,storage_path,hash_sha256,tamanho_bytes,versao_tiss,origem,validacao_xsd,created_at,created_by')
       .eq('tenant_id', tenantId).eq('lote_id', loteId).order('numero_versao', { ascending: false }),
-    supabase.from('tiss_mensagens_recebidas')
-      .select('id,tipo_mensagem,versao_tiss,status_processamento,storage_path,hash_sha256,created_at,metadata')
-      .eq('tenant_id', tenantId).eq('metadata->>clinica_lote_id', loteId)
-      .not('storage_path', 'is', null).order('created_at', { ascending: false }),
+    // A RPC usa a chave JSON literal, mantém RLS e verifica a unidade.
+    supabase.rpc('listar_retornos_xml_lote_clinica', {
+      p_tenant_id: tenantId, p_lote_id: loteId,
+    }),
   ])
   if (versoesError) throw clinicRuntimeError(versoesError)
   if (mensagensError) throw clinicRuntimeError(mensagensError)
