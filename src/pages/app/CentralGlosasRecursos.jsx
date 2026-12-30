@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, CheckCircle2, Filter, RefreshCw, Search } from 'lucide-react'
 import { GlosaGuiaIcon as FileWarning, GuiaAutorizadaIcon as ShieldCheck, GlosaGuiaIcon } from '../../components/layout/MedSyncTissIcons'
-import { supabase } from '../../lib/supabase/client'
+import { carregarCentralGlosas } from '../../services/centralGlosasService'
 import { useTenant } from '../../contexts/TenantContext'
 import { montarCentralGlosas, totaisCentralGlosas } from '../../lib/operacao/centralGlosas'
 import DataTable from '../../components/ui/DataTable'
@@ -41,25 +41,8 @@ export default function CentralGlosasRecursos() {
     setErro('')
     if (!tenantAtual?.id) { setLoading(false); return }
     setLoading(true)
-    const paginar = async criarConsulta => {
-      const rows = []
-      const pageSize = 500
-      for (let offset = 0; ; offset += pageSize) {
-        if (request !== requestRef.current) return []
-        let query = criarConsulta()
-        if (unidadeAtual?.id) query = query.eq('unidade_id', unidadeAtual.id)
-        const { data, error } = await query.order('id').range(offset, offset + pageSize - 1)
-        if (error) throw error
-        rows.push(...(data || []))
-        if ((data || []).length < pageSize) return rows
-      }
-    }
     try {
-      const [g,r,c] = await Promise.all([
-        paginar(() => supabase.from('glosas').select('*').eq('tenant_id',tenantAtual.id)),
-        paginar(() => supabase.from('recursos').select('*').eq('tenant_id',tenantAtual.id)),
-        paginar(() => supabase.from('conciliacoes').select('id,numero_lote,protocolo,data_competencia,valor_cobrado,valor_glosa,unidades(nome),convenios(nome)').eq('tenant_id',tenantAtual.id)),
-      ])
+      const { glosas: g, recursos: r, conciliacoes: c } = await carregarCentralGlosas({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null, ativo: () => request === requestRef.current })
       if (request === requestRef.current) { setGlosas(g); setRecursos(r); setConciliacoes(c) }
     } catch (error) {
       if (request === requestRef.current) { setGlosas([]); setRecursos([]); setConciliacoes([]); setErro(error.message || 'Falha ao carregar os dados.'); }
@@ -189,3 +172,4 @@ export default function CentralGlosasRecursos() {
     </div>
   </div>
 }
+
