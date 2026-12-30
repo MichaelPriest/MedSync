@@ -15,9 +15,10 @@ import {
 import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
-import { montarCentralGlosas, totaisCentralGlosas } from '../../../lib/operacao/centralGlosas'
+import { montarCentralGlosas } from '../../../lib/operacao/centralGlosas'
 import { carregarCentralGlosas } from '../../../services/centralGlosasService'
 import { filtrarOrigemCentral, origemClinica } from '../../../lib/operacao/escopoCentralGlosas.js'
+import { agruparCentralGlosasPorLote, filtrarLotesCentralGlosas, totaisCentralPorLote } from '../../../lib/operacao/lotesCentralGlosas.js'
 
 const dinheiro = (value) => Number(value || 0).toLocaleString('pt-BR', {
   style: 'currency',
@@ -31,6 +32,7 @@ const ROTULOS = {
   deferido: 'Deferido',
   indeferido: 'Indeferido',
   recurso_concluido: 'Recurso concluído',
+  misto: 'Situações mistas',
 }
 
 const toneFor = (etapa) => {
@@ -101,26 +103,9 @@ export default function GlosasRecursosClinica() {
   const itensOrigem = useMemo(() => filtrarOrigemCentral(itens, origem), [itens, origem])
   const convenios = useMemo(() => [...new Set(itensOrigem.map(i => i.conciliacao?.convenios?.nome).filter(Boolean))].sort(), [itensOrigem])
 
-  const filtrados = useMemo(() => {
-    const termo = busca.trim().toLocaleLowerCase('pt-BR')
-    return itensOrigem.filter((item) => {
-      if (filtro !== 'todos' && item.etapa !== filtro) return false
-      const c = item.conciliacao || {}
-      if (competencia && String(c.data_competencia || '').slice(0,7) !== competencia) return false
-      if (convenio && c.convenios?.nome !== convenio) return false
-      if (!termo) return true
-      return [
-        item.glosa?.codigo_glosa,
-        item.glosa?.descricao,
-        c.numero_lote,
-        c.protocolo,
-        c.convenios?.nome,
-        c.unidades?.nome, item.glosa?.numero_guia, item.glosa?.numero_guia_prestador, item.glosa?.numero_guia_operadora,
-      ].some((value) => String(value || '').toLocaleLowerCase('pt-BR').includes(termo))
-    })
-  }, [itensOrigem, filtro, busca, competencia, convenio])
-
-  const totais = useMemo(() => totaisCentralGlosas(filtrados), [filtrados])
+  const lotes = useMemo(() => agruparCentralGlosasPorLote(itensOrigem), [itensOrigem])
+  const filtrados = useMemo(() => filtrarLotesCentralGlosas(lotes, { busca, filtro, competencia, convenio }), [lotes, busca, filtro, competencia, convenio])
+  const totais = useMemo(() => totaisCentralPorLote(filtrados), [filtrados])
 
   if (loading || loadedScope !== scope) {
     return <ClinicPage><ClinicLoading label="Carregando dados financeiros..." /></ClinicPage>
@@ -139,7 +124,7 @@ export default function GlosasRecursosClinica() {
     <ClinicPage>
       <ClinicPageHeader
         title="Glosas e Recursos"
-        description="Mesma base da Conciliação, nas unidades autorizadas. Deferimento não comprova pagamento."
+        description="Glosas e recursos consolidados por lote da Conciliação, nas unidades autorizadas. Deferimento não comprova pagamento."
         meta={<ClinicStatusBadge tone="sky">{unidadeAtual?.nome || 'Todas as unidades'}</ClinicStatusBadge>}
         icon={FileWarning}
         eyebrow="Clínica › Pós-faturamento"
@@ -151,12 +136,12 @@ export default function GlosasRecursosClinica() {
       />
 
       <section className="grid grid-cols-2 gap-3 xl:grid-cols-6">
-        <ClinicMetricCard label="Total glosado" value={dinheiro(totais.total_glosado)} hint="nos filtros selecionados" icon={AlertTriangle} tone="rose" />
+        <ClinicMetricCard label="Total glosado" value={dinheiro(totais.total_glosado)} hint={totais.quantidade_lotes + " lote(s) nos filtros"} icon={AlertTriangle} tone="rose" />
         <ClinicMetricCard label="Total recursado" value={dinheiro(totais.total_recursado)} hint="valor contestado" icon={ShieldCheck} tone="sky" />
         <ClinicMetricCard label="Deferido" value={dinheiro(totais.total_deferido)} hint="resultado administrativo" icon={CheckCircle2} tone="emerald" />
-        <ClinicMetricCard label="Em recurso" value={totais.em_recurso} hint="glosas com recurso aberto" icon={ShieldCheck} tone="sky" />
+        <ClinicMetricCard label="Lotes em recurso" value={totais.em_recurso} hint="com pelo menos um recurso aberto" icon={ShieldCheck} tone="sky" />
         <ClinicMetricCard label="Saldo administrativo" value={dinheiro(totais.saldo_glosa_administrativo)} hint="não representa caixa" icon={AlertTriangle} tone="rose" />
-        <ClinicMetricCard label="Glosas sem recurso" value={totais.sem_recurso} hint="pendências para análise" icon={FileWarning} tone="amber" />
+        <ClinicMetricCard label="Lotes com glosas sem recurso" value={totais.sem_recurso} hint="com pelo menos uma glosa sem recurso" icon={FileWarning} tone="amber" />
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -177,14 +162,16 @@ export default function GlosasRecursosClinica() {
       </section>
 
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="px-4 py-3 text-xs font-medium text-slate-600">{totais.quantidade_lotes} lote(s) encontrados. Os filtros de guia, glosa e situação mostram o lote completo, preservando seus totais.</div>
         <ClinicDataTable
           data={filtrados}
           loading={loading}
           loadingLabel="Carregando glosas e recursos..."
-          emptyTitle="Nenhuma glosa encontrada"
+          emptyTitle="Nenhum lote encontrado"
           emptyDescription="As glosas e recursos da Conciliação aparecem nas unidades autorizadas. Confira os filtros."
           emptyIcon={CheckCircle2}
-          minWidth="1180px"
+          minWidth="1350px"
+          getRowId={item => item.id}
           pageSize={15}
           initialSort={{ key:'valor_glosa', direction:'desc' }}
           columns={[
@@ -192,8 +179,10 @@ export default function GlosasRecursosClinica() {
             { key:'lote', header:'Lote / protocolo', sortValue:item=>item.conciliacao?.numero_lote || '', cell:item=><div><p className="font-semibold">{item.conciliacao?.numero_lote || '—'}</p><p className="text-xs text-slate-500">{item.conciliacao?.protocolo || '—'}</p></div> },
             { key:'unidade', header:'Unidade', sortValue:item=>item.conciliacao?.unidades?.nome || '', cell:item=>item.conciliacao?.unidades?.nome || '—' },
             { key:'origem', header:'Origem', sortValue:item=>origemClinica(item)?'Clínica':'Conciliação', cell:item=><ClinicStatusBadge tone={origemClinica(item)?'sky':'slate'}>{origemClinica(item)?'Clínica':'Conciliação'}</ClinicStatusBadge> },
-            { key:'guia', header:'Guia', sortValue:item=>item.glosa?.numero_guia || item.glosa?.numero_guia_prestador || item.glosa?.numero_guia_operadora || '', cell:item=>item.glosa?.numero_guia || item.glosa?.numero_guia_prestador || item.glosa?.numero_guia_operadora || '—' },
-            { key:'codigo_glosa', header:'Glosa', sortValue:(item)=>item.glosa?.codigo_glosa || '', cell:(item)=><div><p className="text-xs font-semibold text-slate-800">{item.glosa?.codigo_glosa || '—'}</p><p className="mt-0.5 max-w-[260px] truncate text-[10px] text-slate-400">{item.glosa?.descricao || 'Sem descrição'}</p></div> },
+            { key:'competencia', header:'Competência', sortValue:item=>item.conciliacao?.data_competencia || '', cell:item=>{const valor=String(item.conciliacao?.data_competencia || '').slice(0,7);return valor ? valor.split('-').reverse().join('/') : '—'} },
+            { key:'valor_cobrado', header:'Faturado', sortValue:item=>Number(item.conciliacao?.valor_cobrado || 0), className:'text-xs font-semibold text-slate-700', cell:item=>dinheiro(item.conciliacao?.valor_cobrado) },
+            { key:'quantidade_glosas', header:'Glosas', className:'text-xs font-semibold text-slate-700', cell:item=>item.quantidade_glosas },
+            { key:'quantidade_recursos', header:'Recursos', className:'text-xs font-semibold text-slate-700', cell:item=>item.quantidade_recursos },
             { key:'valor_glosa', header:'Glosado', className:'text-xs font-bold text-rose-700', cell:(item)=>dinheiro(item.valor_glosa) },
             { key:'valor_solicitado', header:'Recursado', className:'text-xs font-semibold text-blue-700', cell:(item)=>dinheiro(item.valor_solicitado) },
             { key:'valor_deferido', header:'Deferido', className:'text-xs font-semibold text-emerald-700', cell:(item)=>dinheiro(item.valor_deferido) },
@@ -207,4 +196,5 @@ export default function GlosasRecursosClinica() {
     </ClinicPage>
   )
 }
+
 
