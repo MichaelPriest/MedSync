@@ -30,7 +30,7 @@ export async function carregarCentralGlosas({ tenantId, unidadeId = null, unidad
       if ((data || []).length < pageSize) return rows
     }
   }
-  const campos = 'id,tenant_id,unidade_id,numero_lote,protocolo,data_competencia,valor_cobrado,valor_glosa,unidades(nome),convenios(nome)'
+  const campos = 'id,tenant_id,unidade_id,numero_lote,protocolo,data_competencia,valor_cobrado,valor_glosa,valor_glosa_aceito,unidades(nome),convenios(nome)'
   const [glosas, recursos, conciliacoes] = await Promise.all([
     paginar('glosas','*'),
     paginar('recursos','*'),
