@@ -34,3 +34,9 @@ pendência e recurso aberto contam **lotes**, não itens. Busca por guia,
 código de glosa e situação seleciona o lote inteiro; os totais continuam
 integrais. A Conciliação mantém sua grade detalhada por glosa. Testes em
 `tests/clinicaCentralGlosasPorLote.test.mjs`.
+
+A coluna Glosa aceita lê `conciliacoes.valor_glosa_aceito` uma vez por lote;
+não altera o saldo administrativo existente. Protocolo de faturamento usa
+`conciliacoes.protocolo`; protocolos de recurso usam `recursos.numero_protocolo`
+(distintos, sem inferir números ausentes). Ambos são pesquisáveis. Detalhes
+abrem painel somente leitura com glosas e recursos já autorizados da lista.
