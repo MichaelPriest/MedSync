@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useLocation } from 'react-router-dom'
 import * as pdfjsLib from 'pdfjs-dist'
 import * as Tesseract from 'tesseract.js'
 import { ArrowLeft, Check, CheckCircle, CheckSquare, Clock, Edit, File, Filter, Hash, Image, Loader, RefreshCw, Save, Scan, Sparkles, Square, X } from 'lucide-react'
@@ -7,7 +7,9 @@ import { UnidadeClinicaIcon as Building2, AgendaClinicaIcon as Calendar, Finance
 import { ConvenioCardIcon as CreditCard, LoteGuiasIcon as Layers, GuiaAutorizadaIcon as ShieldCheck } from '../../components/layout/MedSyncTissIcons'
 import { swalInfo } from '../../lib/swal'
 import { supabase } from '../../lib/supabase/client'
-import { uploadAnexoPrivado } from '../../services/anexosService'
+import { useTenant } from '../../contexts/TenantContext'
+import { notasDaConciliacao, mesmoEscopoFiscal, normalizarNumeroNF, notaNumero, STATUS_LOTE_NF } from '../../lib/clinica/notasFiscais.js'
+import { abrirAnexoPrivado, uploadAnexoPrivado } from '../../services/anexosService'
 import { extractNotaFiscalFields, notaFiscalConfidence, pdfItemsToLayoutText } from '../../lib/notaFiscalOcr'
 import { consultarNfseFiscal, deveUsarFallbackDocumento } from '../../services/nfseFiscalService'
 
@@ -194,6 +196,15 @@ const fromNota = (nota, convenio) => {
 export default function UploadNotaFiscalV2() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const clinica = pathname.startsWith('/clinica/')
+  const { tenantAtual, unidadeAtual } = useTenant()
+  const tenantId = tenantAtual?.id
+  const unidadeId = unidadeAtual?.id
+  const backHref = clinica ? '/clinica/lotes-tiss?nf=todas' : '/conciliacao'
+  const [fontesNF, setFontesNF] = useState([])
+  const [fonteNF, setFonteNF] = useState('')
+  const [erroEscopo, setErroEscopo] = useState(false)
   const fileInputRef = useRef(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -241,23 +252,42 @@ export default function UploadNotaFiscalV2() {
     ;(async () => {
       try {
         setLoading(true)
+        setErroEscopo(false); setConciliacao(null); setSelecionadas([]); setSelecionaveis([]); setFontesNF([]); setFonteNF('')
         const { data, error } = await supabase.from('conciliacoes')
           .select('*, unidades(id,nome,cnpj,cidade,uf), convenios(id,nome,cnpj)')
           .eq('id', id).single()
         if (error) throw error
         if (!alive) return
+        if (clinica) {
+          if (!tenantId || data.tenant_id !== tenantId || !data.unidade_id || (unidadeId && data.unidade_id !== unidadeId) || !data.metadata?.clinica_lote_id) throw new Error('Conciliação fora do escopo clínico.')
+          const {data:lote,error:loteError}=await supabase.from('clinica_lotes_tiss').select('id,tenant_id,unidade_id,convenio_id,status')
+            .eq('id',data.metadata.clinica_lote_id).eq('tenant_id',tenantId).maybeSingle()
+          if(loteError || !mesmoEscopoFiscal(data,lote) || !STATUS_LOTE_NF.includes(lote.status)) throw new Error('Lote clínico não integrado ou fora da unidade.')
+          if (!alive) return
+        }
         setConciliacao(data)
         const existentes = Array.isArray(data?.metadata?.notas_fiscais) && data.metadata.notas_fiscais.length ? data.metadata.notas_fiscais : (data?.metadata?.nota_fiscal ? [data.metadata.nota_fiscal] : [])
         const bases = (existentes.length ? existentes : [{}]).map((nota) => { const base = fromNota(nota, data?.convenios); if (!base.data_emissao) base.data_emissao = new Date().toISOString().slice(0, 10); return base })
         setNotasDraft(bases); setSnapshotNotas(bases); setNotaAtiva(0); setFormData(bases[0]); setSnapshot(bases[0])
 
         if (data?.tenant_id && data?.convenio_id) {
-          const { data: outras, error: outrasError } = await supabase.from('conciliacoes')
-            .select('id, numero_lote, valor_cobrado, data_competencia, status, metadata, unidades(id,nome), convenios(id,nome)')
+          let consultaOutras = supabase.from('conciliacoes')
+            .select('id, tenant_id, unidade_id, convenio_id, numero_lote, valor_cobrado, data_competencia, status, metadata, unidades(id,nome), convenios(id,nome)')
             .eq('tenant_id', data.tenant_id).eq('convenio_id', data.convenio_id).neq('id', id)
-            .in('status', ['processada', 'conciliada', 'pendente', 'paga']).order('data_competencia', { ascending: false })
-          if (outrasError) throw outrasError
+             .order('data_competencia', { ascending: false })
+          if(clinica) consultaOutras=consultaOutras.eq('unidade_id',data.unidade_id).neq('status','cancelada')
+          else consultaOutras=consultaOutras.in('status',['processada','conciliada','pendente','paga'])
+          const outras = []
+          for(let offset=0;;offset+=200) {
+            const {data:pagina,error:outrasError}=await consultaOutras.order('id').range(offset,offset+(clinica?199:999))
+            if(outrasError) throw outrasError
+            outras.push(...(pagina||[]))
+            if(!clinica || (pagina||[]).length<200) break
+          }
+          if (!alive) return
+          if(clinica) setFontesNF(outras.filter(c=>mesmoEscopoFiscal(data,c)&&notasDaConciliacao(c.metadata).length))
           setSelecionaveis((outras || []).filter((c) => {
+            if (clinica) return mesmoEscopoFiscal(data,c) && Boolean(c.metadata?.clinica_lote_id) && !notasDaConciliacao(c.metadata).length
             const nf = c.metadata?.nota_fiscal
             if (!nf) return true
             if (typeof nf === 'string') return !nf.trim()
@@ -268,12 +298,14 @@ export default function UploadNotaFiscalV2() {
           }))
         }
       } catch (error) {
+        if (!alive) return
+        setErroEscopo(true); setConciliacao(null)
         console.error('Erro ao carregar nota fiscal:', error)
         void swalInfo('Aviso', 'Não foi possível carregar os dados da nota fiscal.')
       } finally { if (alive) setLoading(false) }
     })()
     return () => { alive = false }
-  }, [id])
+  }, [id, clinica, tenantId, unidadeId])
 
   const setField = (key, value) => setFormData((prev) => { const next = { ...prev, [key]: value }; setNotasDraft((items) => items.map((item, index) => index === notaAtiva ? next : item)); return next })
   const selecionarNota = (index) => { setNotasDraft((items) => items.map((item, i) => i === notaAtiva ? { ...item, ...formData } : item)); setNotaAtiva(index); setFormData(notasDraft[index] || vazio); setOcrData(null); if (fileInputRef.current) fileInputRef.current.value = '' }
@@ -442,17 +474,17 @@ export default function UploadNotaFiscalV2() {
   const carregarAnexoPersistido = async (nota) => {
     if (!nota || typeof nota !== 'object') return null
     if (nota.anexo_id) {
-      const { data, error } = await supabase.from('anexos').select('*').eq('id', nota.anexo_id).maybeSingle()
+      const { data, error } = await supabase.from('anexos').select('*').eq('id', nota.anexo_id).eq('tenant_id',conciliacao.tenant_id).maybeSingle()
       if (error) throw error
       if (data) return data
     }
     if (nota.storage_path) {
-      const { data, error } = await supabase.from('anexos').select('*').eq('storage_path', nota.storage_path).limit(1)
+      const { data, error } = await supabase.from('anexos').select('*').eq('storage_path', nota.storage_path).eq('tenant_id',conciliacao.tenant_id).limit(1)
       if (error) throw error
       if (data?.[0]) return data[0]
     }
     if (nota.url_arquivo) {
-      const { data, error } = await supabase.from('anexos').select('*').eq('url', nota.url_arquivo).limit(1)
+      const { data, error } = await supabase.from('anexos').select('*').eq('url', nota.url_arquivo).eq('tenant_id',conciliacao.tenant_id).limit(1)
       if (error) throw error
       if (data?.[0]) return data[0]
     }
@@ -461,7 +493,8 @@ export default function UploadNotaFiscalV2() {
 
   const clonarAnexoParaConciliacoes = async (anexo, ids) => {
     if (!anexo || !ids.length) return
-    let query = supabase.from('anexos').select('conciliacao_id').in('conciliacao_id', ids)
+    if(anexo.tenant_id!==conciliacao.tenant_id)throw new Error('Anexo fora do tenant.')
+    let query = supabase.from('anexos').select('conciliacao_id').eq('tenant_id',conciliacao.tenant_id).in('conciliacao_id', ids)
     if (anexo.storage_path) query = query.eq('storage_path', anexo.storage_path)
     else if (anexo.url) query = query.eq('url', anexo.url)
     else return
@@ -479,8 +512,15 @@ export default function UploadNotaFiscalV2() {
     if (error) throw error
   }
 
+  const conferirDestinoClinico = async row => {
+    if(!mesmoEscopoFiscal(conciliacao,row)||!row?.metadata?.clinica_lote_id)throw new Error('Conciliação fora do escopo clínico.')
+    const {data:lote,error}=await supabase.from('clinica_lotes_tiss').select('id,tenant_id,unidade_id,convenio_id,status').eq('id',row.metadata.clinica_lote_id).eq('tenant_id',tenantId).maybeSingle()
+    if(error||!mesmoEscopoFiscal(row,lote)||!STATUS_LOTE_NF.includes(lote.status))throw error||new Error('Lote clínico não integrado ou fora do escopo.')
+  }
+
   const handleSubmit = async (event) => {
     event.preventDefault()
+    if (!conciliacao || erroEscopo || saving) return
     if (!String(formData.nota_fiscal || '').trim()) {
       void swalInfo('Aviso', 'Informe o número da nota fiscal.')
       return
@@ -491,6 +531,12 @@ export default function UploadNotaFiscalV2() {
       const existentes = Array.isArray(metadataAtual.notas_fiscais) && metadataAtual.notas_fiscais.length ? metadataAtual.notas_fiscais : (metadataAtual.nota_fiscal ? [metadataAtual.nota_fiscal] : [])
       const rascunhos = notasDraft.map((nota, index) => index === notaAtiva ? { ...nota, ...formData } : nota)
       const notasFiscais = []
+      if (clinica) {
+        const numeros = rascunhos.map(n=>normalizarNumeroNF(n.nota_fiscal))
+        if(numeros.some(n=>!n||n==='0')||new Set(numeros).size!==numeros.length) throw new Error('Informe números de NF válidos e distintos.')
+        const existentesOutros=fontesNF.flatMap(c=>notasDaConciliacao(c.metadata))
+        if(numeros.some(n=>existentesOutros.some(nf=>normalizarNumeroNF(notaNumero(nf))===n)&&!existentes.some(nf=>normalizarNumeroNF(notaNumero(nf))===n))) throw new Error('NF já cadastrada nesta unidade e convênio. Use Associar nota existente.')
+      }
       for (const rascunho of rascunhos) {
         if (!String(rascunho.nota_fiscal || '').trim()) { void swalInfo('Aviso', 'Preencha o número de todas as notas fiscais antes de salvar.'); return }
         const anterior = existentes.find((nota) => String(nota?.numero || nota || '') === String(rascunho.nota_fiscal).trim()) || {}
@@ -503,32 +549,79 @@ export default function UploadNotaFiscalV2() {
       const idsExtras = selecionadas.map((c) => c.id)
       const ids = [id, ...idsExtras]
       for (const concId of ids) {
-        const { data: row, error: fetchError } = await supabase.from('conciliacoes').select('metadata').eq('id', concId).single()
+        const { data: row, error: fetchError } = await supabase.from('conciliacoes').select('metadata,tenant_id,unidade_id,convenio_id,updated_at').eq('id', concId).single()
         if (fetchError) throw fetchError
+        if(clinica){await conferirDestinoClinico(row);if(concId!==id&&notasDaConciliacao(row.metadata).length)throw new Error('Destino já possui NF; recarregue antes de continuar.')}
         const metadata = row?.metadata && typeof row.metadata === 'object' ? row.metadata : {}
-        const { error: updateError } = await supabase.from('conciliacoes').update({ metadata: { ...metadata, nota_fiscal: notasFiscais[0], notas_fiscais: notasFiscais }, updated_at: new Date().toISOString() }).eq('id', concId)
-        if (updateError) throw updateError
+        let atualizar = supabase.from('conciliacoes').update({ metadata: { ...metadata, nota_fiscal: notasFiscais[0], notas_fiscais: notasFiscais }, updated_at: new Date().toISOString() }).eq('id', concId)
+        if(clinica) atualizar=atualizar.eq('tenant_id',tenantId).eq('unidade_id',conciliacao.unidade_id).eq('convenio_id',conciliacao.convenio_id).eq('updated_at',row.updated_at)
+        const { data: gravado, error: updateError } = await atualizar.select('id').single()
+        if (updateError || !gravado) throw updateError || new Error('Vínculo não confirmado.')
       }
       if (idsExtras.length) for (const nota of notasFiscais) { const anexo = await carregarAnexoPersistido(nota); if (anexo) await clonarAnexoParaConciliacoes(anexo, idsExtras) }
       void swalInfo('Notas fiscais salvas', `${notasFiscais.length} nota(s) fiscal(is) registrada(s) em ${ids.length} conciliação(ões).`)
-      navigate('/conciliacao')
+      navigate(backHref)
     } catch (error) {
       console.error('Erro ao salvar NF:', error)
       void swalInfo('Aviso', `Erro ao salvar nota fiscal: ${error.message}`)
     } finally { setSaving(false) }
   }
 
+  // Clínica: associa documentos existentes sem reenvio do PDF nem mudança dos dados fiscais.
+  const associarExistente = async () => {
+    if (!clinica || !conciliacao || !fonteNF || saving || temNota) return
+    setSaving(true)
+    try {
+      const {data:fonte,error}=await supabase.from('conciliacoes').select('id,tenant_id,unidade_id,convenio_id,metadata').eq('id',fonteNF).eq('tenant_id',tenantId).single()
+      if(error||!mesmoEscopoFiscal(conciliacao,fonte)) throw error||new Error('Nota fora do escopo.')
+      const notas=notasDaConciliacao(fonte.metadata)
+      if(!notas.length) throw new Error('A nota de origem não está mais disponível.')
+      const ids=[...new Set([id,...selecionadas.map(c=>c.id)])]
+      for(const destino of ids){
+        const {data:row,error:e}=await supabase.from('conciliacoes').select('id,tenant_id,unidade_id,convenio_id,metadata,updated_at').eq('id',destino).eq('tenant_id',tenantId).single()
+        if(e)throw e
+        await conferirDestinoClinico(row)
+        if(notasDaConciliacao(row.metadata).length) throw new Error('Destino já possui NF.')
+        for(const nota of notas){const anexo=await carregarAnexoPersistido(nota);if(anexo)await clonarAnexoParaConciliacoes(anexo,[destino])}
+        const {error:saveError}=await supabase.from('conciliacoes').update({metadata:{...row.metadata,nota_fiscal:notas[0],notas_fiscais:notas},updated_at:new Date().toISOString()}).eq('id',destino).eq('tenant_id',tenantId).eq('unidade_id',row.unidade_id).eq('convenio_id',row.convenio_id).eq('updated_at',row.updated_at).select('id').single()
+        if(saveError)throw saveError
+      }
+      navigate(backHref)
+    } catch(error){void swalInfo('Aviso','Não foi possível concluir todos os vínculos. Recarregue e confira os lotes: '+error.message)}
+    finally{setSaving(false)}
+  }
+  const desvincularNF = async () => {
+    if(!clinica||!temNota||saving||!window.confirm('Desvincular todas as notas deste lote? Os dados fiscais e o PDF original serão preservados no histórico.'))return
+    setSaving(true)
+    try{
+      const {data:row,error}=await supabase.from('conciliacoes').select('id,tenant_id,unidade_id,convenio_id,metadata,updated_at').eq('id',id).eq('tenant_id',tenantId).single()
+      if(error)throw error
+      await conferirDestinoClinico(row)
+      const {nota_fiscal,notas_fiscais,...metadata}=row.metadata
+      const historico=Array.isArray(metadata.notas_fiscais_desvinculadas)?metadata.notas_fiscais_desvinculadas:[]
+      const {error:e}=await supabase.from('conciliacoes').update({metadata:{...metadata,notas_fiscais_desvinculadas:[...historico,{notas:notas_fiscais?.length?notas_fiscais:[nota_fiscal],desvinculado_em:new Date().toISOString()}]},updated_at:new Date().toISOString()}).eq('id',id).eq('tenant_id',tenantId).eq('unidade_id',row.unidade_id).eq('convenio_id',row.convenio_id).eq('updated_at',row.updated_at).select('id').single()
+      if(e)throw e
+      navigate(backHref)
+    }catch(error){void swalInfo('Aviso',error.message)}finally{setSaving(false)}
+  }
+
   if (loading) return <div className="flex h-screen items-center justify-center bg-gray-50"><Loader className="h-8 w-8 animate-spin text-sky-600" /></div>
+  if (erroEscopo || !conciliacao || (clinica && (conciliacao.id!==id || conciliacao.tenant_id!==tenantId || (unidadeId && conciliacao.unidade_id!==unidadeId)))) return <div className="p-6"><p>Nota fiscal indisponível neste escopo.</p><Link to={backHref}>Voltar</Link></div>
   const totalSelecionado = selecionadas.reduce((sum, c) => sum + Number(c.valor_cobrado || 0), 0)
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <div className="sticky top-0 z-20 border-b bg-white px-4 py-3 shadow-sm"><div className="mx-auto flex max-w-6xl items-center justify-between gap-3"><div className="flex items-center gap-3"><Link to="/conciliacao" className="rounded-xl p-2 hover:bg-gray-100"><ArrowLeft className="h-5 w-5 text-gray-600" /></Link><div><h1 className="flex items-center gap-2 text-lg font-bold text-gray-900"><Receipt className="h-5 w-5 text-sky-600" />{temNota ? 'Nota Fiscal' : 'Adicionar Nota Fiscal'}</h1><p className="text-sm text-gray-500">Conciliação {conciliacao?.numero_lote || '—'} · {conciliacao?.convenios?.nome || 'Convênio não identificado'}</p></div></div><span className={`rounded-full px-3 py-1 text-xs font-semibold ${somenteVisualizacao ? 'bg-emerald-50 text-emerald-700' : editando ? 'bg-amber-50 text-amber-700' : 'bg-sky-50 text-sky-700'}`}>{somenteVisualizacao ? 'Registrada' : editando ? 'Modo edição' : 'Nova nota'}</span></div></div>
+      <div className="sticky top-0 z-20 border-b bg-white px-4 py-3 shadow-sm"><div className="mx-auto flex max-w-6xl items-center justify-between gap-3"><div className="flex items-center gap-3"><Link to={backHref} className="rounded-xl p-2 hover:bg-gray-100"><ArrowLeft className="h-5 w-5 text-gray-600" /></Link><div><h1 className="flex items-center gap-2 text-lg font-bold text-gray-900"><Receipt className="h-5 w-5 text-sky-600" />{temNota ? 'Nota Fiscal' : 'Adicionar Nota Fiscal'}</h1><p className="text-sm text-gray-500">Conciliação {conciliacao?.numero_lote || '—'} · {conciliacao?.convenios?.nome || 'Convênio não identificado'}</p></div></div><span className={`rounded-full px-3 py-1 text-xs font-semibold ${somenteVisualizacao ? 'bg-emerald-50 text-emerald-700' : editando ? 'bg-amber-50 text-amber-700' : 'bg-sky-50 text-sky-700'}`}>{somenteVisualizacao ? 'Registrada' : editando ? 'Modo edição' : 'Nova nota'}</span></div></div>
 
       <div className="mx-auto max-w-6xl p-4">
         <div className="mb-4 grid gap-3 sm:grid-cols-3"><InfoCard icon={Building2} label="Unidade" value={conciliacao?.unidades?.nome} /><InfoCard icon={CreditCard} label="Convênio" value={conciliacao?.convenios?.nome} /><InfoCard icon={Hash} label="Lote / pré-nota" value={conciliacao?.numero_lote} /></div>
         <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
           <main className="space-y-4">
+            {clinica && <section className="rounded-xl border bg-white p-4 space-y-3">
+              <h2 className="font-semibold text-sm">Vinculação de nota fiscal</h2>
+              {!temNota && <><label className="text-sm">Nota existente na mesma unidade e convênio<select className="mt-1 block w-full rounded-lg border p-2" value={fonteNF} onChange={e=>setFonteNF(e.target.value)}><option value="">Selecione a nota existente</option>{fontesNF.map(c=><option key={c.id} value={c.id}>NF {notasDaConciliacao(c.metadata).map(notaNumero).join(', ')} · Lote {c.numero_lote}</option>)}</select></label><button type="button" disabled={!fonteNF||saving} onClick={()=>void associarExistente()} className="rounded-lg bg-blue-600 px-4 py-2 text-white disabled:opacity-50">Associar nota existente ({1+selecionadas.length} lote(s))</button><button type="button" disabled={saving} onClick={()=>setShowLinks(true)} className="ml-2 rounded-lg border px-3 py-2">Selecionar outros lotes</button></>}
+              {temNota && <><div className="flex flex-wrap gap-2">{notasExistentes.map((nota,index)=><button key={index} type="button" disabled={!nota?.anexo_id&&!nota?.storage_path&&!nota?.url_arquivo} onClick={async()=>{try{const anexo=await carregarAnexoPersistido(nota);if(!anexo)throw new Error('Anexo não encontrado.');await abrirAnexoPrivado(anexo)}catch(e){void swalInfo('Aviso',e.message)}}} className="rounded-lg border px-3 py-2 text-sm disabled:opacity-50">Abrir PDF NF {notaNumero(nota)}</button>)}</div><button type="button" onClick={()=>void desvincularNF()} disabled={saving} className="rounded-lg border border-rose-300 px-3 py-2 text-rose-700">Desvincular notas deste lote</button></>}
+            </section>}
             <section className="rounded-xl border bg-white p-4 shadow-sm"><div className="mb-3 flex items-center justify-between"><h2 className="flex items-center gap-2 text-sm font-semibold text-gray-800"><Scan className="h-4 w-4 text-sky-600" />Documento da NFS-e</h2><span className="flex items-center gap-1 text-xs text-gray-400"><ShieldCheck className="h-3.5 w-3.5" />Anexo privado</span></div><div className="rounded-xl border-2 border-dashed border-gray-200 bg-gray-50/60 p-6 text-center">{processing ? <><Loader className="mx-auto h-9 w-9 animate-spin text-sky-600" /><p className="mt-2 text-sm font-medium text-gray-700">Lendo documento...</p><div className="mx-auto mt-3 h-2 max-w-md overflow-hidden rounded-full bg-gray-200"><div className="h-full bg-sky-600 transition-all" style={{ width: `${ocrProgress}%` }} /></div></> : formData.arquivo ? <div><div className="flex items-center justify-center gap-3">{formData.arquivo.type.includes('pdf') ? <File className="h-9 w-9 text-rose-500" /> : <Image className="h-9 w-9 text-emerald-500" />}<div className="text-left"><p className="text-sm font-semibold">{formData.arquivo.name}</p><p className="text-xs text-gray-500">{(formData.arquivo.size / 1024).toFixed(1)} KB</p></div></div><button type="button" disabled={somenteVisualizacao} onClick={() => setField('arquivo', null)} className="mt-3 rounded-lg border px-3 py-1.5 text-sm hover:bg-white disabled:opacity-50"><X className="mr-1 inline h-4 w-4" />Remover</button></div> : <><Upload className="mx-auto h-10 w-10 text-gray-400" /><p className="mt-2 text-sm font-medium text-gray-700">PDF ou imagem da nota fiscal</p><p className="mt-1 text-xs text-gray-500">Consulta fiscal oficial quando disponível; depois texto estruturado do PDF e OCR como fallback.</p><input ref={fileInputRef} id="nf-file" type="file" accept=".pdf,.jpg,.jpeg,.png,.bmp,.tif,.tiff,.gif" className="hidden" onChange={handleFile} /><label htmlFor="nf-file" className={`mt-4 inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2 text-sm font-medium text-white ${somenteVisualizacao ? 'pointer-events-none opacity-50' : 'cursor-pointer hover:bg-sky-700'}`}><Scan className="h-4 w-4" />Selecionar e ler</label></>}</div></section>
 
             <form onSubmit={handleSubmit} className="rounded-xl border bg-white shadow-sm">
@@ -539,7 +632,7 @@ export default function UploadNotaFiscalV2() {
                 {tab === 'tributos' && <div><div className="mb-4 rounded-xl border border-sky-100 bg-sky-50 p-3 text-sm text-sky-800"><Wallet className="mr-2 inline h-4 w-4" />Estes valores pertencem à <strong>Nota Fiscal</strong> e permanecem separados dos tributos retidos pela operadora no demonstrativo TISS.</div><div className="grid gap-4 sm:grid-cols-3">{TAX_KEYS.map((key) => <Field key={key} icon={DollarSign} type="number" step="0.01" label={`${key.toUpperCase()} (R$)`} disabled={somenteVisualizacao} value={formData[`${key}_valor`]} onChange={(v) => setField(`${key}_valor`, v)} />)}</div></div>}
                 {tab === 'vinculos' && <div className="space-y-4"><div className="rounded-xl border bg-gray-50 p-4"><div className="flex items-start justify-between gap-3"><div><h3 className="flex items-center gap-2 text-sm font-semibold"><Layers className="h-4 w-4 text-purple-600" />Conciliações que compõem a mesma NF</h3><p className="mt-1 text-xs text-gray-500">A conciliação atual já está incluída. O seletor mantém os filtros e seleção múltipla do fluxo anterior.</p></div><button type="button" disabled={somenteVisualizacao} onClick={() => { limparFiltros(); setShowLinks(true) }} className="rounded-xl bg-purple-600 px-3 py-2 text-xs font-medium text-white hover:bg-purple-700 disabled:opacity-50">Selecionar conciliações</button></div>{selecionadas.length > 0 && <div className="mt-4 space-y-2">{selecionadas.map((c) => <div key={c.id} className="flex items-center justify-between rounded-lg border bg-white p-3"><div><p className="text-sm font-medium">{c.unidades?.nome || 'Unidade'}</p><p className="text-xs text-gray-500">Lote {c.numero_lote || '—'} · {c.data_competencia ? new Date(`${String(c.data_competencia).slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR') : 'sem competência'}</p></div><p className="text-sm font-semibold text-emerald-600">R$ {moeda(c.valor_cobrado)}</p></div>)}<div className="flex justify-between border-t pt-3 text-sm"><span>Total adicional</span><strong className="text-emerald-700">R$ {moeda(totalSelecionado)}</strong></div></div>}</div></div>}
               </div>
-              <div className="flex flex-wrap justify-end gap-2 border-t bg-gray-50 p-4"><Link to="/conciliacao" className="rounded-xl border bg-white px-4 py-2 text-sm hover:bg-gray-100">Voltar</Link>{somenteVisualizacao ? <button type="button" onClick={() => setEditando(true)} className="flex items-center gap-2 rounded-xl bg-sky-600 px-5 py-2 text-sm font-medium text-white hover:bg-sky-700"><Edit className="h-4 w-4" />Editar NF</button> : <>{temNota && <button type="button" onClick={cancelarEdicao} className="rounded-xl border bg-white px-4 py-2 text-sm hover:bg-gray-100">Cancelar edição</button>}<button type="submit" disabled={saving} className="flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"><Save className="h-4 w-4" />{saving ? 'Salvando...' : temNota ? 'Salvar alterações' : 'Salvar Nota Fiscal'}</button></>}</div>
+              <div className="flex flex-wrap justify-end gap-2 border-t bg-gray-50 p-4"><Link to={backHref} className="rounded-xl border bg-white px-4 py-2 text-sm hover:bg-gray-100">Voltar</Link>{somenteVisualizacao ? <button type="button" onClick={() => setEditando(true)} className="flex items-center gap-2 rounded-xl bg-sky-600 px-5 py-2 text-sm font-medium text-white hover:bg-sky-700"><Edit className="h-4 w-4" />Editar NF</button> : <>{temNota && <button type="button" onClick={cancelarEdicao} className="rounded-xl border bg-white px-4 py-2 text-sm hover:bg-gray-100">Cancelar edição</button>}<button type="submit" disabled={saving} className="flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"><Save className="h-4 w-4" />{saving ? 'Salvando...' : temNota ? 'Salvar alterações' : 'Salvar Nota Fiscal'}</button></>}</div>
             </form>
           </main>
           <aside className="space-y-4"><div className="rounded-xl border bg-white p-4 shadow-sm"><h3 className="flex items-center gap-2 text-sm font-semibold"><Sparkles className="h-4 w-4 text-amber-500" />Resumo</h3><div className="mt-3 space-y-3 text-sm"><Summary label="NFS-e" value={formData.nota_fiscal || '—'} /><Summary label="Valor" value={formData.valor_total !== '' ? `R$ ${moeda(parseMoney(formData.valor_total))}` : '—'} /><Summary label="Emissão" value={formData.data_emissao || '—'} /><Summary label="Código" value={formData.codigo_verificacao || '—'} /></div></div><div className="rounded-xl border border-emerald-100 bg-emerald-50 p-4"><div className="flex gap-2"><ShieldCheck className="mt-0.5 h-5 w-5 text-emerald-600" /><div><p className="text-sm font-semibold text-emerald-800">Documento protegido</p><p className="mt-1 text-xs leading-relaxed text-emerald-700">O comprovante é armazenado no bucket privado. A tela não gera URL pública para a nota fiscal.</p></div></div></div></aside>
@@ -562,3 +655,4 @@ function InfoCard({ icon: Icon, label, value }) { return <div className="rounded
 function Field({ label, icon: Icon, value, onChange, disabled, type = 'text', step }) { return <div><label className="mb-1 block text-xs font-medium text-gray-600">{label}</label><div className="relative"><Icon className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" /><input type={type} step={step} disabled={disabled} value={value ?? ''} onChange={(e) => onChange(e.target.value)} className="w-full rounded-xl border border-gray-200 py-2 pl-9 pr-3 text-sm focus:border-sky-500 focus:ring-2 focus:ring-sky-100 disabled:bg-gray-50 disabled:text-gray-600" /></div></div> }
 function Summary({ label, value }) { return <div className="flex items-start justify-between gap-4"><span className="text-gray-500">{label}</span><strong className="text-right text-gray-900">{value}</strong></div> }
 function Modal({ title, icon: Icon, children, onClose, wide = false }) { return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3"><div className={`max-h-[92vh] w-full overflow-hidden rounded-2xl bg-white shadow-2xl ${wide ? 'max-w-3xl' : 'max-w-lg'}`}><div className="flex items-center justify-between border-b px-5 py-4"><h3 className="flex items-center gap-2 font-bold text-gray-900"><Icon className="h-5 w-5 text-sky-600" />{title}</h3><button onClick={onClose} className="rounded-lg p-1.5 hover:bg-gray-100"><X className="h-5 w-5" /></button></div><div className="max-h-[calc(92vh-68px)] overflow-y-auto p-5">{children}</div></div></div> }
+
