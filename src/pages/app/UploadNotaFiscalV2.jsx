@@ -8,6 +8,7 @@ import { ConvenioCardIcon as CreditCard, LoteGuiasIcon as Layers, GuiaAutorizada
 import { swalInfo } from '../../lib/swal'
 import { supabase } from '../../lib/supabase/client'
 import { useTenant } from '../../contexts/TenantContext'
+import { confirmarAcessoUnidadeNF } from '../../services/clinicaNotasFiscaisService'
 import { notasDaConciliacao, mesmoEscopoFiscal, normalizarNumeroNF, notaNumero, STATUS_LOTE_NF } from '../../lib/clinica/notasFiscais.js'
 import { abrirAnexoPrivado, uploadAnexoPrivado } from '../../services/anexosService'
 import { extractNotaFiscalFields, notaFiscalConfidence, pdfItemsToLayoutText } from '../../lib/notaFiscalOcr'
@@ -260,6 +261,7 @@ export default function UploadNotaFiscalV2() {
         if (!alive) return
         if (clinica) {
           if (!tenantId || data.tenant_id !== tenantId || !data.unidade_id || (unidadeId && data.unidade_id !== unidadeId) || !data.metadata?.clinica_lote_id) throw new Error('Conciliação fora do escopo clínico.')
+          if(!await confirmarAcessoUnidadeNF(data.unidade_id))throw new Error('Acesso à unidade não autorizado.')
           const {data:lote,error:loteError}=await supabase.from('clinica_lotes_tiss').select('id,tenant_id,unidade_id,convenio_id,status')
             .eq('id',data.metadata.clinica_lote_id).eq('tenant_id',tenantId).maybeSingle()
           if(loteError || !mesmoEscopoFiscal(data,lote) || !STATUS_LOTE_NF.includes(lote.status)) throw new Error('Lote clínico não integrado ou fora da unidade.')
@@ -513,7 +515,7 @@ export default function UploadNotaFiscalV2() {
   }
 
   const conferirDestinoClinico = async row => {
-    if(!mesmoEscopoFiscal(conciliacao,row)||!row?.metadata?.clinica_lote_id)throw new Error('Conciliação fora do escopo clínico.')
+    if(!mesmoEscopoFiscal(conciliacao,row)||!row?.metadata?.clinica_lote_id||!await confirmarAcessoUnidadeNF(row.unidade_id))throw new Error('Conciliação fora do escopo clínico.')
     const {data:lote,error}=await supabase.from('clinica_lotes_tiss').select('id,tenant_id,unidade_id,convenio_id,status').eq('id',row.metadata.clinica_lote_id).eq('tenant_id',tenantId).maybeSingle()
     if(error||!mesmoEscopoFiscal(row,lote)||!STATUS_LOTE_NF.includes(lote.status))throw error||new Error('Lote clínico não integrado ou fora do escopo.')
   }
@@ -532,6 +534,7 @@ export default function UploadNotaFiscalV2() {
       const rascunhos = notasDraft.map((nota, index) => index === notaAtiva ? { ...nota, ...formData } : nota)
       const notasFiscais = []
       if (clinica) {
+        await conferirDestinoClinico(conciliacao)
         const numeros = rascunhos.map(n=>normalizarNumeroNF(n.nota_fiscal))
         if(numeros.some(n=>!n||n==='0')||new Set(numeros).size!==numeros.length) throw new Error('Informe números de NF válidos e distintos.')
         const existentesOutros=fontesNF.flatMap(c=>notasDaConciliacao(c.metadata))
