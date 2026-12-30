@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, CheckCircle2, RefreshCw } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Eye, RefreshCw, X } from 'lucide-react'
 import { GlosaGuiaIcon as FileWarning, GuiaAutorizadaIcon as ShieldCheck } from '../../../components/layout/MedSyncTissIcons'
 import {
   ClinicLoading,
@@ -32,7 +32,7 @@ function DetalhesLote({ lote, onClose }) {
   const c = lote.conciliacao
   const recursos = [...new Map(lote.itens.flatMap(i => i.recursos.map(r => [r.id, { ...r, glosa: i.glosa }]))).values()]
   const guia = g => g.numero_guia_prestador || g.numero_guia || g.numero_guia_operadora || '—'
-  return <ClinicDrawer open onOpenChange={open => { if (!open) onClose() }} title={`Detalhes do lote ${c.numero_lote || '—'}`} description={`${c.convenios?.nome || '—'} · ${c.unidades?.nome || '—'} · Consulta somente leitura`} wide width="max-w-[1200px]" footer={<button type="button" onClick={onClose} className={clinicSecondaryButtonClass}>Fechar</button>}>
+  return <ClinicDrawer open onOpenChange={open => { if (!open) onClose() }} title={`Detalhes do lote ${c.numero_lote || '—'}`} description={`${c.convenios?.nome || '—'} · ${c.unidades?.nome || '—'} · Consulta somente leitura`} wide width="max-w-[1200px]" footer={<button type="button" onClick={onClose} className={clinicSecondaryButtonClass}><X className="h-4 w-4" aria-hidden="true" />Fechar</button>}>
     <div className="space-y-5">
       <dl className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 p-4 sm:grid-cols-3">
         {[
@@ -245,7 +245,7 @@ export default function GlosasRecursosClinica() {
             { key:'valor_indeferido', header:'Indeferido', className:'text-xs font-semibold text-rose-700', cell:item=>dinheiro(item.valor_indeferido) },
             { key:'saldo_glosa_administrativo', header:'Saldo', className:'text-xs font-semibold text-amber-700', cell:(item)=>dinheiro(item.saldo_glosa_administrativo) },
             { key:'etapa', header:'Situação', cell:(item)=><ClinicStatusBadge tone={toneFor(item.etapa)}>{ROTULOS[item.etapa] || item.etapa}</ClinicStatusBadge> },
-            { key:'acoes', header:'Ações', sortable:false, cell:(item)=>{const id=item.conciliacao?.id; return id ? <div className="flex gap-1.5"><button type="button" onClick={()=>setDetalheId(item.id)} className="rounded-lg border border-blue-200 px-2.5 py-1.5 text-[10px] font-semibold text-blue-700">Detalhes</button><Link to={`/clinica/conciliacao/${id}/glosas`} className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-[10px] font-semibold text-slate-700">Glosas</Link><Link to={`/clinica/conciliacao/${id}/recursos`} className="rounded-lg bg-[#0757f2] px-2.5 py-1.5 text-[10px] font-semibold text-white">Recurso</Link></div> : '—'} },
+            { key:'acoes', header:'Ações', sortable:false, cell:(item)=>{const id=item.conciliacao?.id; return id ? <div className="flex gap-1.5"><button type="button" onClick={()=>setDetalheId(item.id)} className="inline-flex items-center gap-1 rounded-lg border border-blue-200 px-2.5 py-1.5 text-[10px] font-semibold text-blue-700"><Eye className="h-3.5 w-3.5" aria-hidden="true" />Detalhes</button><Link to={`/clinica/conciliacao/${id}/glosas`} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[10px] font-semibold text-slate-700"><FileWarning className="h-3.5 w-3.5" aria-hidden="true" />Glosas</Link><Link to={`/clinica/conciliacao/${id}/recursos`} className="inline-flex items-center gap-1 rounded-lg bg-[#0757f2] px-2.5 py-1.5 text-[10px] font-semibold text-white"><ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />Recurso</Link></div> : '—'} },
           ]}
         />
       </section>
