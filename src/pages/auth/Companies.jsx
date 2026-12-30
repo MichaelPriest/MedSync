@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { Building2, ChevronRight } from 'lucide-react'
 import { eligibleCompanies, companyDestination } from '../../utils/accessArea'
 import { useAuth } from '../../contexts/AuthContext'
+import { swalConfirmText } from '../../lib/swal'
 import { primaryClient, openCompany, supabase } from '../../lib/supabase/client'
 
 export function CompanyPicker() {
@@ -80,7 +81,7 @@ export function CompanyAdmin() {
     const form = event.currentTarget
     const body = Object.fromEntries(new FormData(form))
     const nome = tenants.find(t => t.id === body.empresa)?.nome
-    if (!window.confirm(`${body.action === 'grant' ? 'Vincular como ' + body.role : 'Desativar acesso'} — ${body.email} em ${nome}?`)) return
+    if (!await swalConfirmText(`${body.action === 'grant' ? 'Vincular como ' + body.role : 'Desativar acesso'} — ${body.email} em ${nome}?`, { title: 'Confirmar alteração de vínculo', danger: body.action !== 'grant' })) return
     setBusy(true)
     setMessage('')
     try {
