@@ -19,7 +19,7 @@ inequívoca aparecem como pendentes, mas não podem criar vínculos por aproxima
 ## Critérios antes de liberar
 - Testar em ambiente isolado com usuários de duas unidades e dois tenants.
 - RLS atual observada no Primary protege por tenant, não comprovadamente por
-  unidade. Os filtros e validações do cliente não constituem uma barreira de
+  unidade. O fluxo chama a RPC existente `usuario_tem_acesso_unidade` antes da leitura de NF e gravação, mas filtros e validações do cliente não constituem uma barreira de
   autorização de banco. Revisar permissões por unidade e implementar/verificar
   controle servidor antes de liberar a rota.
 - Testar escrita concorrente, vínculo duplicado e atomicidade do lote múltiplo:
