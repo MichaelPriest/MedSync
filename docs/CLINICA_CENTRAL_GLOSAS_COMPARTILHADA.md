@@ -22,3 +22,15 @@ informa o número, aparece um traço.
 Nenhuma migration, alteração de valores ou transmissão TISS. A autorização
 prévia no cliente e nas consultas não substitui políticas RLS nos endpoints
 legados; validar usuários de diferentes unidades na homologação.
+
+
+## Consolidação por lote na Clínica
+
+A grade exibe uma linha por ID da conciliação, preservando lotes de mesmo
+número em unidades/convênios/protocolos diferentes. Glosas e recursos têm
+contagem por identificador, valores são somados em centavos e o saldo
+administrativo segue o cálculo existente por glosa. Os indicadores de
+pendência e recurso aberto contam **lotes**, não itens. Busca por guia,
+código de glosa e situação seleciona o lote inteiro; os totais continuam
+integrais. A Conciliação mantém sua grade detalhada por glosa. Testes em
+`tests/clinicaCentralGlosasPorLote.test.mjs`.
