@@ -19,6 +19,8 @@ export function agruparCentralGlosasPorLote(itens = []) {
   }
   return [...grupos.values()].map(lote => ({
     id: lote.id, conciliacao: lote.conciliacao, itens: lote.itens,
+    valor_glosa_aceito: lote.conciliacao.valor_glosa_aceito ?? null,
+    protocolos_recurso: [...new Set(lote.itens.flatMap(i => (i.recursos || []).map(r => String(r.numero_protocolo ?? '').trim())).filter(Boolean))],
     quantidade_glosas: lote.glosas.size, quantidade_recursos: lote.recursos.size,
     etapas: [...lote.etapas], etapa: lote.etapas.size === 1 ? [...lote.etapas][0] : 'misto',
     sem_recurso: lote.itens.filter(i => i.etapa === 'glosa_sem_recurso').length,
@@ -35,7 +37,7 @@ export function filtrarLotesCentralGlosas(lotes, { busca = '', filtro = 'todos',
     if (competencia && String(c.data_competencia || '').slice(0,7) !== competencia) return false
     if (convenio && c.convenios?.nome !== convenio) return false
     if (!termo) return true
-    const campos = [c.numero_lote,c.protocolo,c.convenios?.nome,c.unidades?.nome]
+    const campos = [c.numero_lote,c.protocolo,c.convenios?.nome,c.unidades?.nome,...lote.protocolos_recurso]
     return campos.some(v => String(v || '').toLocaleLowerCase('pt-BR').includes(termo)) ||
       lote.itens.some(({glosa}) => [glosa.codigo_glosa,glosa.descricao,glosa.numero_guia,glosa.numero_guia_prestador,glosa.numero_guia_operadora].some(v => String(v || '').toLocaleLowerCase('pt-BR').includes(termo)))
   })
